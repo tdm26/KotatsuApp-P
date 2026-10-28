@@ -7,6 +7,7 @@
 - Android Studio: `G:\AndroidFolder`
 - Android SDK: `C:\Users\TDM\AppData\Local\Android\Sdk`
 - Android Studio runtime: Java 21 (`G:\AndroidFolder\jbr`)
+- Parser compiler toolchain: Java 8 (`JAVA8_HOME`)
 
 The Android application is a complete Git working directory restored from the official `devel` branch. Its upstream baseline is commit `34f6e5232bf7f0bcdf8f3fbddb986697518e82a4`. Development work belongs on `personal-development`; the local `devel` branch remains an unmodified reference to `origin/devel`.
 
@@ -20,7 +21,15 @@ The parser library is a separate Git working directory at commit `4d1e521aef7e4d
 4. Confirm that the SDK path is `C:\Users\TDM\AppData\Local\Android\Sdk`.
 5. Let Gradle synchronize with the versions already declared by the project. Do not accept an AGP, Gradle, Kotlin, or KSP upgrade merely because a newer version is available.
 
-To edit and test manga website integrations directly, open `C:\Users\TDM\KotatsuParsers` as a second Android Studio/IntelliJ project.
+The app is now configured locally to include `C:\Users\TDM\KotatsuParsers` as a composite Gradle build. After restarting Android Studio and synchronizing Gradle, the parser project appears alongside the app project and parser edits are compiled directly into the debug APK. Opening the parser checkout in a second Android Studio/IntelliJ window remains useful for running its focused integration tests.
+
+This local integration is opt-in and machine-specific. The ignored `local.properties` contains:
+
+```properties
+kotatsu.parsers.localDir=C:/Users/TDM/KotatsuParsers
+```
+
+Removing that line returns the app to its pinned JitPack parser dependency. The parser build reads Java 8 from `JAVA8_HOME`; that user environment variable is already configured on this computer. Restart Android Studio after changing it so the Gradle process inherits the value.
 
 ## Command-line build
 
@@ -28,6 +37,7 @@ From PowerShell in `C:\Users\TDM\Kotatsu-devel`:
 
 ```powershell
 $env:JAVA_HOME = 'G:\AndroidFolder\jbr'
+$env:JAVA8_HOME = [Environment]::GetEnvironmentVariable('JAVA8_HOME', 'User')
 $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 .\gradlew.bat clean testDebugUnitTest assembleDebug
 ```
@@ -65,13 +75,13 @@ The major application feature packages are named directly under `org.koitharu.ko
 
 ## How manga sources work
 
-The app does not contain the individual website domains and scraping rules. It resolves this dependency through JitPack:
+The app does not contain the individual website domains and scraping rules. Its normal production build resolves this dependency through JitPack:
 
 ```text
 com.github.KotatsuApp:kotatsu-parsers:4d1e521aef
 ```
 
-The pinned revision is declared as `parsers` in `gradle/libs.versions.toml`, and the dependency is created in `app/build.gradle`.
+The pinned revision is declared as `parsers` in `gradle/libs.versions.toml`, and the dependency is created in `app/build.gradle`. When `kotatsu.parsers.localDir` is present, `settings.gradle` substitutes the local parser project for that module without changing the production version pin.
 
 Each website integration lives in the parser repository. A parser generally declares:
 
@@ -93,6 +103,35 @@ The app's source settings can override a parser's domain at runtime. This is use
 7. Commit the parser fix on `C:\Users\TDM\KotatsuParsers`'s `personal-development` branch.
 8. Integrate a tested parser build into the app in a separate, opt-in change. Do not silently replace the pinned production dependency. A local composite-build switch or a maintained JitPack fork should be added when parser integration work begins.
 9. Run the Android unit tests and rebuild the debug APK.
+
+## Current ManhuaTop repair
+
+ManhuaTop is implemented in:
+
+`C:\Users\TDM\KotatsuParsers\src\main\kotlin\org\koitharu\kotatsu\parsers\site\madara\en\TopManhua.kt`
+
+The domain is still `manhuatop.org`, but the website no longer uses the old Madara/WordPress page structure. It now serves catalogue, chapter, and reader data through JSON endpoints. The parser was therefore changed from a generic `MadaraParser` subclass to a site-specific `PagedMangaParser` rather than merely replacing a URL.
+
+The old Madara base class also advertised username/password support. Opening ManhuaTop's source settings made the app search the redesigned site for a username element that no longer exists, producing the **Cannot find username** error. The replacement parser does not implement the authentication provider, so those irrelevant login fields and that lookup are removed for ManhuaTop.
+
+Verified parser behavior:
+
+- catalogue listing and card parsing;
+- pagination;
+- title search;
+- genre/tag loading with duplicate labels removed;
+- details and chapter loading;
+- reader image pages and image requests;
+- domain validation and public-link resolution;
+- compilation into the Android debug app through the local composite build.
+
+The repeatable workflow for a later source repair is:
+
+1. Edit that source's parser under `C:\Users\TDM\KotatsuParsers\src\main\kotlin`.
+2. Temporarily select its source ID in `src\test\kotlin\org\koitharu\kotatsu\parsers\MangaSources.kt`.
+3. Run the relevant `MangaParserTest` cases from the parser checkout, then restore the selector to `names = []`.
+4. Synchronize/build `C:\Users\TDM\Kotatsu-devel`; the composite build packages the edited parser automatically.
+5. Install the debug APK and test the source on a device before treating details, anti-bot handling, downloads, and reading as verified.
 
 At recovery time the parser tree contains 374 files annotated `@Broken`; 16 explicitly say the site is still alive but changed template. This is too broad to repair safely as one bulk URL replacement. Work source-by-source, starting with the sites actually needed.
 

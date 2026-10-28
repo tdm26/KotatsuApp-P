@@ -26,6 +26,19 @@ The original source snapshot was correct, but it was missing `.git` history and 
 
 Permanent manga website/domain/parser repairs belong in this repository, not in the Android app repository.
 
+The app's ignored `local.properties` now opts into this checkout as a composite build. `settings.gradle` substitutes it for the normal JitPack dependency, so local parser edits are packaged into debug builds without publishing a fork first. The normal remote dependency remains the fallback when the opt-in property is absent.
+
+## ManhuaTop repair
+
+- Source ID: `TOPMANHUA`
+- Domain: `manhuatop.org` (unchanged)
+- Parser: `src/main/kotlin/org/koitharu/kotatsu/parsers/site/madara/en/TopManhua.kt`
+- Root cause: ManhuaTop replaced its Madara/WordPress HTML with a custom frontend and JSON APIs. The old generic parser could no longer find manga cards. Its inherited authentication provider also searched for obsolete username/login elements, causing the source-settings popup.
+- Fix: replaced the generic Madara subclass with a site-specific paged parser for discovery, search, filters, chapter data, and reader pages. It no longer advertises unsupported account authentication.
+- Focused parser integration tests: catalogue list, pagination, title search, tags, details/chapters, reader pages/images, domain validation, and link resolution all passed against the live site.
+- Live API checks: catalogue cards, chapter records, and reader image records returned successfully.
+- App integration: Gradle dependency insight confirmed `com.github.KotatsuApp:kotatsu-parsers:4d1e521aef -> project :KotatsuParsers`.
+
 ## Verified setup
 
 - Android Studio found at `G:\AndroidFolder` (`AI-253.31033.145.2533.15113396`).
@@ -41,17 +54,17 @@ Permanent manga website/domain/parser repairs belong in this repository, not in 
 
 The first non-clean build failed in KSP/Hilt with invalid generic `WorkerAssistedFactory<T>` diagnostics. A clean rebuild passed. Root cause: stale generated output left by the earlier AGP/KSP upgrade attempt.
 
+After the ManhuaTop repair, `clean testDebugUnitTest assembleDebug` passed against the local parser composite build. Results: 13 unit tests, 0 failures, 0 errors, 1 skipped. The rebuilt APK SHA-256 is `5B9F284CEBA7F4955F48F660C432FB30F7D089322CE2B0CEC37E824CEDBE0560`. The first clean attempt repeated the known transient KSP/Hilt diagnostic; the immediate second clean build completed successfully.
+
 ## Unverified or pending
 
 - No ADB device or emulator was attached. App launch and on-device feature regression testing have not run.
-- No individual manga website was changed yet because the requested broken source names/new domains were not supplied.
-- The app still uses the official JitPack parser revision. An opt-in local parser integration mechanism should be added when the first parser repair is selected.
+- ManhuaTop UI navigation, Android WebView/Cloudflare behavior, reader rendering, and downloads still require an on-device test. The JVM integration tests do not replace this.
 - Existing build warnings include translation placeholder warnings, `android:extractNativeLibs`/legacy packaging guidance, a Room transaction warning, Gradle 10 deprecations, and Kotlin/Android API deprecations. They do not block the current baseline build.
 
 ## Next safe phase
 
-1. Select one broken manga source by its exact in-app name.
-2. Confirm its current official domain and whether its template/API changed.
-3. Repair and narrowly test its parser in `C:\Users\TDM\KotatsuParsers`.
-4. Add opt-in local parser substitution to the Android build, or publish the maintained parser fork.
-5. Rebuild the debug APK and test that source on an emulator/device.
+1. Restart Android Studio so it inherits the configured `JAVA8_HOME`, then synchronize Gradle.
+2. Install the rebuilt debug APK on an emulator or test device.
+3. Verify ManhuaTop catalogue, search, details, chapters, reader images, and downloads on-device.
+4. Repair additional broken sources one at a time using the same parser-test and composite-build workflow.

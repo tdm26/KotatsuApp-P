@@ -17,6 +17,13 @@ pluginManagement {
 		}
 	}
 }
+
+def localProperties = new java.util.Properties()
+def localPropertiesFile = file('local.properties')
+if (localPropertiesFile.isFile()) {
+	localPropertiesFile.withInputStream { localProperties.load(it) }
+}
+
 dependencyResolutionManagement {
 	repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
 	repositories {
@@ -30,3 +37,17 @@ dependencyResolutionManagement {
 
 include ':app'
 rootProject.name = "Kotatsu"
+
+def localParsersPath = localProperties.getProperty('kotatsu.parsers.localDir')
+if (localParsersPath) {
+	def localParsersDir = file(localParsersPath)
+	if (!localParsersDir.isDirectory()) {
+		throw new GradleException("Local parser checkout does not exist: $localParsersDir")
+	}
+	includeBuild(localParsersDir) {
+		dependencySubstitution {
+			// Compile website parser edits directly into local app builds.
+			substitute module('com.github.KotatsuApp:kotatsu-parsers') using project(':')
+		}
+	}
+}
