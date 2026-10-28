@@ -20,6 +20,7 @@ import org.koitharu.kotatsu.explore.data.MangaSourcesRepository
 import org.koitharu.kotatsu.parsers.model.MangaParserSource
 import org.koitharu.kotatsu.sourcehealth.data.SourceHealthRepository
 import org.koitharu.kotatsu.sourcehealth.data.SourceRepairRepository
+import org.koitharu.kotatsu.sourcehealth.domain.KnownShutdownSources
 import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthRecord
 import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthStatus
 import org.koitharu.kotatsu.sourcehealth.probe.SourceProbeDepth
@@ -68,9 +69,9 @@ class SourceHealthViewModel @Inject constructor(
 		scanSession.sourceIds,
 	) { records, known, busy, scan, activeScanSourceIds ->
 		val recordsById = records.associateBy(SourceHealthRecord::sourceId)
-		(known + recordsById.keys + activeScanSourceIds).mapNotNull { sourceId ->
+		(known + recordsById.keys + activeScanSourceIds + KnownShutdownSources.sourceIds).mapNotNull { sourceId ->
 			val source = MangaParserSource.entries.find { it.name == sourceId } ?: return@mapNotNull null
-			val record = recordsById[sourceId] ?: SourceHealthRecord(
+			val record = recordsById[sourceId] ?: KnownShutdownSources.recordOrNull(sourceId) ?: SourceHealthRecord(
 				sourceId = sourceId,
 				status = if (source.isBroken) SourceHealthStatus.PARSER_BROKEN else SourceHealthStatus.UNKNOWN,
 			)
@@ -87,19 +88,18 @@ class SourceHealthViewModel @Inject constructor(
 		if (filter == null) {
 			items
 		} else {
-			items.filter { filter.matches(it.health.effectiveStatus) }
+			items.filter { filter.matches(it.health) }
 		}
 	}.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
 
 	val overview: StateFlow<SourceHealthOverview> = allItems.combine(operationProgress) { items, _ ->
-		val statuses = items.map { it.health.effectiveStatus }
 		SourceHealthOverview(
-			working = statuses.count(SourceHealthFilter.WORKING::matches),
-			verification = statuses.count(SourceHealthFilter.VERIFICATION::matches),
-			needsRepair = statuses.count(SourceHealthFilter.NEEDS_REPAIR::matches),
-			temporary = statuses.count(SourceHealthFilter.TEMPORARY::matches),
-			hidden = statuses.count(SourceHealthFilter.HIDDEN::matches),
-			unknown = statuses.count(SourceHealthFilter.NOT_CHECKED::matches),
+			working = items.count { SourceHealthFilter.WORKING.matches(it.health) },
+			verification = items.count { SourceHealthFilter.VERIFICATION.matches(it.health) },
+			downNeedsFix = items.count { SourceHealthFilter.NEEDS_REPAIR.matches(it.health) },
+			timeout = items.count { SourceHealthFilter.TEMPORARY.matches(it.health) },
+			shutdown = items.count { SourceHealthFilter.HIDDEN.matches(it.health) },
+			unknown = items.count { SourceHealthFilter.NOT_CHECKED.matches(it.health) },
 		)
 	}.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, SourceHealthOverview(0, 0, 0, 0, 0, 0))
 

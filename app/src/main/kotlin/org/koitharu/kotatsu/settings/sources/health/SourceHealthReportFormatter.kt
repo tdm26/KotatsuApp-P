@@ -2,6 +2,7 @@ package org.koitharu.kotatsu.settings.sources.health
 
 import org.koitharu.kotatsu.BuildConfig
 import org.koitharu.kotatsu.sourcehealth.data.SourceDiagnosticSanitizer
+import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthErrorCategory
 import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthRecord
 import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthStatus
 import org.koitharu.kotatsu.sourcehealth.repair.SourceRepairHistory
@@ -95,19 +96,22 @@ class SourceHealthReportFormatter @Inject constructor(
 				"made in the parser source repository, tested, and shipped in a newly built APK.")
 			appendReportSection("Parser-code candidates", parserCandidates)
 			appendReportSection(
-				"Verification or login required",
+				"Captcha / Login",
 				problems.filter { it.reportStatus in VERIFICATION_STATUSES && !it.isParserCodeCandidate() },
 			)
 			appendReportSection(
-				"Temporary, rate-limit, or network restrictions",
-				problems.filter { it.reportStatus in TEMPORARY_STATUSES && !it.isParserCodeCandidate() },
+				"Timeout",
+				problems.filter { it.isTimeout() && !it.isParserCodeCandidate() },
 			)
 			appendReportSection(
-				"Repair or recheck pending",
-				problems.filter { it.reportStatus in RECHECK_STATUSES && !it.isParserCodeCandidate() },
+				"Down Site — Needs Fix",
+				problems.filter {
+					(it.reportStatus in TEMPORARY_STATUSES || it.reportStatus in RECHECK_STATUSES) &&
+						!it.isTimeout() && !it.isParserCodeCandidate()
+				},
 			)
 			appendReportSection(
-				"Confirmed unavailable",
+				"Site Shutdown",
 				problems.filter {
 					it.reportStatus == SourceHealthStatus.CONFIRMED_UNAVAILABLE && !it.isParserCodeCandidate()
 				},
@@ -184,6 +188,10 @@ class SourceHealthReportFormatter @Inject constructor(
 
 	private fun SourceHealthItem.isParserCodeCandidate(): Boolean =
 		health.status == SourceHealthStatus.PARSER_BROKEN || health.effectiveStatus == SourceHealthStatus.PARSER_BROKEN
+
+	private fun SourceHealthItem.isTimeout(): Boolean =
+		reportStatus == SourceHealthStatus.TEMPORARY_FAILURE &&
+			health.errorCategory == SourceHealthErrorCategory.TIMEOUT
 
 	private fun SourceHealthStatus.isReportableProblem(): Boolean = when (this) {
 		SourceHealthStatus.WORKING,

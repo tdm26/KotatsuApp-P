@@ -62,7 +62,7 @@
 						android:layout_width="wrap_content"
 						android:layout_height="wrap_content"
 						android:checkable="true"
-						tools:text="Verification 12" />
+						tools:text="Captcha / Login 12" />
 
 					<com.google.android.material.chip.Chip
 						android:id="@+id/chip_filter_needs_repair"
@@ -70,7 +70,7 @@
 						android:layout_width="wrap_content"
 						android:layout_height="wrap_content"
 						android:checkable="true"
-						tools:text="Needs parser repair 40" />
+						tools:text="Down Site — Needs Fix 40" />
 
 					<com.google.android.material.chip.Chip
 						android:id="@+id/chip_filter_temporary"
@@ -78,7 +78,7 @@
 						android:layout_width="wrap_content"
 						android:layout_height="wrap_content"
 						android:checkable="true"
-						tools:text="Temporary 80" />
+						tools:text="Timeout 80" />
 
 					<com.google.android.material.chip.Chip
 						android:id="@+id/chip_filter_hidden"
@@ -86,7 +86,7 @@
 						android:layout_width="wrap_content"
 						android:layout_height="wrap_content"
 						android:checkable="true"
-						tools:text="Hidden 25" />
+						tools:text="Site Shutdown 25" />
 
 					<com.google.android.material.chip.Chip
 						android:id="@+id/chip_filter_not_checked"

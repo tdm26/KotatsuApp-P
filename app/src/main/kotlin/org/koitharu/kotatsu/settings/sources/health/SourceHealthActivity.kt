@@ -173,10 +173,10 @@ class SourceHealthActivity : BaseActivity<ActivitySourceHealthBinding>(), Source
 		viewBinding.chipFilterVerification.text =
 			filterTitle(R.string.source_health_filter_verification, overview.verification)
 		viewBinding.chipFilterNeedsRepair.text =
-			filterTitle(R.string.source_health_needs_repair, overview.needsRepair)
+			filterTitle(R.string.source_health_filter_down_needs_fix, overview.downNeedsFix)
 		viewBinding.chipFilterTemporary.text =
-			filterTitle(R.string.source_health_filter_temporary, overview.temporary)
-		viewBinding.chipFilterHidden.text = filterTitle(R.string.source_health_filter_hidden, overview.hidden)
+			filterTitle(R.string.source_health_filter_timeout, overview.timeout)
+		viewBinding.chipFilterHidden.text = filterTitle(R.string.source_health_filter_shutdown, overview.shutdown)
 		viewBinding.chipFilterNotChecked.text = filterTitle(R.string.source_health_unknown, overview.unknown)
 	}
 

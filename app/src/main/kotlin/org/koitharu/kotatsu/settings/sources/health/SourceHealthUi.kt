@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.koitharu.kotatsu.R
+import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthErrorCategory
+import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthRecord
 import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthStatus
 import org.koitharu.kotatsu.sourcehealth.probe.SourceScanSafetyIssue
 import org.koitharu.kotatsu.sourcehealth.probe.SourceScanState
@@ -23,13 +25,17 @@ enum class SourceHealthFilter {
 	NOT_CHECKED,
 	;
 
-	fun matches(status: SourceHealthStatus): Boolean = when (this) {
+	fun matches(record: SourceHealthRecord): Boolean = matches(record.effectiveStatus, record.errorCategory)
+
+	fun matches(status: SourceHealthStatus, errorCategory: SourceHealthErrorCategory? = null): Boolean = when (this) {
 		WORKING -> status == SourceHealthStatus.WORKING
 		VERIFICATION -> status == SourceHealthStatus.NEEDS_VERIFICATION || status == SourceHealthStatus.NEEDS_LOGIN
 		NEEDS_REPAIR -> status == SourceHealthStatus.PARSER_BROKEN || status == SourceHealthStatus.FIXING ||
-			status == SourceHealthStatus.RECHECK_PENDING
-		TEMPORARY -> status == SourceHealthStatus.RATE_LIMITED || status == SourceHealthStatus.TEMPORARY_FAILURE ||
-			status == SourceHealthStatus.REGION_OR_NETWORK_RESTRICTED
+			status == SourceHealthStatus.RECHECK_PENDING || status == SourceHealthStatus.RATE_LIMITED ||
+			status == SourceHealthStatus.REGION_OR_NETWORK_RESTRICTED ||
+			(status == SourceHealthStatus.TEMPORARY_FAILURE && errorCategory != SourceHealthErrorCategory.TIMEOUT)
+		TEMPORARY -> status == SourceHealthStatus.TEMPORARY_FAILURE &&
+			errorCategory == SourceHealthErrorCategory.TIMEOUT
 		HIDDEN -> status == SourceHealthStatus.CONFIRMED_UNAVAILABLE
 		NOT_CHECKED -> status == SourceHealthStatus.UNKNOWN || status == SourceHealthStatus.STALE
 	}

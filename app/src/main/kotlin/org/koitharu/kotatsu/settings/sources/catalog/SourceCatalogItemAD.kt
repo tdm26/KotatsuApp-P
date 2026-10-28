@@ -15,6 +15,7 @@ import org.koitharu.kotatsu.core.util.ext.setTextAndVisible
 import org.koitharu.kotatsu.databinding.ItemEmptyHintBinding
 import org.koitharu.kotatsu.databinding.ItemSourceCatalogBinding
 import org.koitharu.kotatsu.list.ui.model.ListModel
+import org.koitharu.kotatsu.sourcehealth.domain.KnownShutdownSources
 import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthStatus
 import org.koitharu.kotatsu.settings.sources.health.titleResId
 import androidx.appcompat.R as appcompatR
@@ -43,7 +44,9 @@ fun sourceCatalogItemSourceAD(
 
 	bind {
 		binding.textViewTitle.text = item.source.getTitle(context)
-		val healthStatus = item.healthStatus ?: SourceHealthStatus.PARSER_BROKEN.takeIf { item.source.isBroken }
+		val healthStatus = item.healthStatus
+			?: SourceHealthStatus.CONFIRMED_UNAVAILABLE.takeIf { KnownShutdownSources.contains(item.source.name) }
+			?: SourceHealthStatus.PARSER_BROKEN.takeIf { item.source.isBroken }
 		val summary = item.source.getSummary(context)
 		binding.textViewDescription.text = healthStatus?.titleResId()?.let {
 			context.getString(R.string.source_summary_pattern, summary, context.getString(it))

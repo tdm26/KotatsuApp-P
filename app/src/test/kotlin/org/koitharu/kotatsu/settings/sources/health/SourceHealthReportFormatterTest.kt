@@ -109,4 +109,42 @@ class SourceHealthReportFormatterTest {
 
 		assertNull(formatter.formatProblemSites(items, generatedAt = 0))
 	}
+
+	@Test
+	fun `problem report keeps captcha timeout down and shutdown separate`() {
+		val sources = MangaParserSource.entries.filterNot { it.isBroken }.take(4)
+		val records = listOf(
+			SourceHealthRecord(
+				sourceId = sources[0].name,
+				status = SourceHealthStatus.NEEDS_VERIFICATION,
+				errorCategory = SourceHealthErrorCategory.CAPTCHA,
+			),
+			SourceHealthRecord(
+				sourceId = sources[1].name,
+				status = SourceHealthStatus.TEMPORARY_FAILURE,
+				errorCategory = SourceHealthErrorCategory.TIMEOUT,
+			),
+			SourceHealthRecord(
+				sourceId = sources[2].name,
+				status = SourceHealthStatus.TEMPORARY_FAILURE,
+				errorCategory = SourceHealthErrorCategory.DNS,
+			),
+			SourceHealthRecord(
+				sourceId = sources[3].name,
+				status = SourceHealthStatus.CONFIRMED_UNAVAILABLE,
+			),
+		)
+		val report = formatter.formatProblemSites(
+			items = sources.zip(records).map { (source, health) ->
+				SourceHealthItem(source, health, canRepair = false, isBusy = false)
+			},
+			generatedAt = 0,
+		)
+
+		requireNotNull(report)
+		assertTrue(report.content.contains("## Captcha / Login (1)"))
+		assertTrue(report.content.contains("## Timeout (1)"))
+		assertTrue(report.content.contains("## Down Site — Needs Fix (1)"))
+		assertTrue(report.content.contains("## Site Shutdown (1)"))
+	}
 }

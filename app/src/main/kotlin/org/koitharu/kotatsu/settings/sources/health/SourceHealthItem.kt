@@ -18,13 +18,13 @@ data class SourceHealthItem(
 data class SourceHealthOverview(
 	val working: Int,
 	val verification: Int,
-	val needsRepair: Int,
-	val temporary: Int,
-	val hidden: Int,
+	val downNeedsFix: Int,
+	val timeout: Int,
+	val shutdown: Int,
 	val unknown: Int,
 ) {
 	val total: Int
-		get() = working + verification + needsRepair + temporary + hidden + unknown
+		get() = working + verification + downNeedsFix + timeout + shutdown + unknown
 }
 
 data class SourceHealthDetails(

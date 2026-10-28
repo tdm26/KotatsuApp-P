@@ -97,6 +97,80 @@ class SharedParserFamilyFixtureTest {
 		assertEquals("https://cdn.fixture.test/pages/reader-fixture-2.jpg", pages.last().url)
 	}
 
+	@Test
+	fun `grouple redesigned details parse description tags people and chapters offline`() = runTest {
+		val context = FixtureLoaderContext { request ->
+			when (request.url.encodedPath) {
+				"/list" -> fixture("grouple-list.html")
+				"/grouple-fixture" -> fixture("grouple-details.html")
+				else -> error("Unexpected Grouple fixture request: ${request.method} ${request.url}")
+			}
+		}
+		val parser = context.newParserInstance(MangaParserSource.READMANGA_RU)
+
+		val manga = parser.getList(0, SortOrder.UPDATED, MangaListFilter.EMPTY).single()
+		assertEquals("Grouple Fixture", manga.title)
+		assertEquals("/grouple-fixture", manga.url)
+
+		val details = parser.getDetails(manga)
+		assertEquals("Grouple Fixture", details.title)
+		assertTrue(details.description.orEmpty().contains("redesigned Grouple description"))
+		assertEquals(setOf("action", "found-family"), details.tags.mapTo(mutableSetOf()) { it.key })
+		assertEquals(setOf("Fixture Author"), details.authors)
+		assertEquals(MangaState.ONGOING, details.state)
+		assertEquals("https://cdn.fixture.test/covers/grouple.jpg", details.coverUrl)
+		assertEquals(1, details.chapters?.size)
+		assertEquals(1f, details.chapters?.single()?.number)
+		assertEquals(1, details.chapters?.single()?.volume)
+		assertEquals("/grouple-fixture/vol1/1", details.chapters?.single()?.url)
+	}
+
+	@Test
+	fun `manga18 replacement domain layouts parse catalogue and details offline`() = runTest {
+		val context = FixtureLoaderContext { request ->
+			when (request.url.encodedPath) {
+				"/" -> fixture("manga18-list.html")
+				"/comic/manga18-fixture" -> fixture("manga18-details.html")
+				else -> error("Unexpected Manga18 fixture request: ${request.method} ${request.url}")
+			}
+		}
+		val parser = context.newParserInstance(MangaParserSource.HENTAI3ZCC)
+
+		val list = parser.getList(0, SortOrder.UPDATED, MangaListFilter.EMPTY)
+		assertEquals(1, list.size)
+		assertEquals("Manga18 Fixture", list.single().title)
+		assertEquals("/comic/manga18-fixture", list.single().url)
+
+		val details = parser.getDetails(list.single())
+		assertTrue(details.description.orEmpty().contains("Manga18 fixture description"))
+		assertEquals(setOf("Fixture Author"), details.authors)
+		assertEquals(1, details.chapters?.size)
+		assertEquals("/comic/manga18-fixture/english", details.chapters?.single()?.url)
+	}
+
+	@Test
+	fun `gallery redesign parses catalogue details and reader-page count offline`() = runTest {
+		val context = FixtureLoaderContext { request ->
+			when (request.url.encodedPath) {
+				"/" -> fixture("gallery-list.html")
+				"/gallery/gallery-fixture/" -> fixture("gallery-details.html")
+				"/g/gallery-fixture/1/" -> fixture("gallery-reader.html")
+				else -> error("Unexpected gallery fixture request: ${request.method} ${request.url}")
+			}
+		}
+		val parser = context.newParserInstance(MangaParserSource.HENTAIENVY)
+
+		val manga = parser.getList(0, SortOrder.UPDATED, MangaListFilter.EMPTY).single()
+		assertEquals("Gallery Fixture", manga.title)
+		val details = parser.getDetails(manga)
+		assertTrue(details.description.orEmpty().contains("Gallery fixture description"))
+		assertEquals(setOf("fixture-tag"), details.tags.mapTo(mutableSetOf()) { it.key })
+		val pages = parser.getPages(details.chapters.orEmpty().single())
+		assertEquals(2, pages.size)
+		assertEquals("/g/gallery-fixture/1/", pages.first().url)
+		assertEquals("/g/gallery-fixture/2/", pages.last().url)
+	}
+
 	private fun fixture(name: String): String = requireNotNull(
 		javaClass.getResource("/fixtures/shared-parser-families/$name"),
 	) { "Missing shared parser fixture: $name" }.readText()
