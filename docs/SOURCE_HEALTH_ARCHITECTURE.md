@@ -59,7 +59,7 @@ All registered parser IDs are now assimilated into the source registry. Static b
 
 ## Persistence and concurrency
 
-`SourceHealthRepository.record` evaluates and writes evidence within one Room transaction. Probe batches will be capped at 100 records per repository read, while the future runner will impose a much smaller network concurrency and per-domain cooldown. Exhaustive scanning will be manual-only.
+`SourceHealthRepository.record` evaluates and writes evidence within one Room transaction. Personal probe batches are capped at 100 records per repository read. The batch runner imposes a much smaller network concurrency and per-domain cooldown. Exhaustive scanning is manual-only.
 
 ## Probe execution
 
@@ -75,6 +75,7 @@ The classifier keeps Cloudflare/CAPTCHA, login, rate limit, offline, DNS/timeout
 - a 20-second per-probe timeout;
 - progress counts and typed results;
 - pause/resume and coroutine cancellation;
+- preflight and per-probe runtime checks that stop unsafe scans after connectivity or power conditions change;
 - an upper input guard of 2,000 source IDs.
 
 No scheduler or always-running background service has been added. M3 does not itself scan any live source; a caller must explicitly supply the source IDs and collect the flow.
@@ -90,7 +91,7 @@ No scheduler or always-running background service has been added. M3 does not it
 - **Verify / open** opens the normal Kotatsu list, preserving the existing human CAPTCHA/login resolution path. A one-shot `VerificationSessionCoordinator` rechecks the actual catalogue/details parser once when the user returns. If verification is still required, it records that status without opening another browser or creating a prompt loop.
 - **Settings** opens that source's existing Kotatsu settings directly. A user can update its domain override there when a site has genuinely moved, then return and use **Check** for catalogue/details validation. This does not pretend a domain-only edit can repair a changed parser.
 - **Details** shows the typed state, evidence and capped repair ledger; it also provides reversible per-source overrides and a share action that re-sanitizes every free-text field into a redacted diagnostic report.
-- **Scan all** is manual-only and requires a warning/confirmation that it will contact many independent websites. It uses the same bounded batch runner and provides progress, pause, resume and cancel controls.
+- **Scan all** is manual-only and requires a warning/confirmation that it will contact many independent websites. It uses the same bounded batch runner and provides progress, pause, resume and cancel controls. It refuses offline, metered, Data Saver, Battery Saver or uncharged-below-20-percent conditions, and rechecks those constraints before every probe so a mid-scan network/power change stops the batch instead of writing hundreds of device-offline results. The smaller **Check my sources** path blocks offline/Data Saver but remains available on metered or low-power devices.
 
 The dashboard does not scan on open, schedule background checks, auto-accept a domain move, or treat a CAPTCHA/login/rate limit as a dead site. No live scan was run while implementing or testing the UI.
 
@@ -113,7 +114,7 @@ The ledger retains at most 20 sanitized attempts per source and prevents overlap
 
 Current JVM tests cover meaningful success, 403 and HTTP 200 soft challenges, login, rate limiting, device offline, parser changes, legitimate empty results, permanent-unavailability proof, recovery, user overrides, source eligibility and diagnostic redaction. One-shot verification-return tests prove that returning to the health screen requests exactly one parser recheck, including after host recreation, and cannot create an automatic retry loop. The existing `MangaDatabaseTest` automatically includes migrations 27→28 and 28→29, but it is an instrumentation test and must be run on an emulator/device.
 
-M3 deterministic tests cover exception classification, bounded concurrency, same-domain serialization and pause/resume using fake probers. A registry-sized test runs 1,256 mock sources through the same batch runner and verifies that concurrency never exceeds three; a separate cancellation test verifies that an in-flight scan stops before the remaining probes start. Real websites are not part of the unit suite; live source checks remain separate integration evidence.
+M3 deterministic tests cover exception classification, bounded concurrency, same-domain serialization and pause/resume using fake probers. A registry-sized test runs 1,256 mock sources through the same batch runner and verifies that concurrency never exceeds three; separate tests verify cancellation and a mid-scan safety-state change stop before remaining probes start. Policy tests cover offline, Data Saver, metered-network, Battery Saver, low-battery and charging behavior. Real websites are not part of the unit suite; live source checks remain separate integration evidence.
 
 M5 deterministic tests cover cooldown, the two-attempt ceiling, overlap rejection, meaningful validation, successful rollback and rollback-failure escalation. Redacted-report coverage injects credential-like values into both health evidence and repair history and verifies none survive export formatting. Schema-27→29 source-data migration passed on a Samsung SM-X210.
 

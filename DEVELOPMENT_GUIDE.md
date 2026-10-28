@@ -156,6 +156,8 @@ Room migration validation is in `MangaDatabaseTest`, which is an Android instrum
 
 The in-app dashboard is available at **Settings → Sources → Source health**. Opening it is read-only. **Check my sources** probes at most 100 library-linked, pinned, explicitly enabled, failing, or recently used sources. **Scan all** is a separate, confirmed action; it is never started by a build, app launch, or dashboard open. Use pause/cancel during a long run, and do not treat challenge/login/rate-limit results as parser defects.
 
+**Scan all** requires an unmetered connection, Data Saver and Battery Saver off, and either at least 20 percent battery or a charger. Those constraints are checked again before each probe so losing Wi-Fi or entering power-saving mode stops queued work. The smaller **Check my sources** path remains available on metered/low-power devices but still refuses offline or Data Saver-restricted execution.
+
 For a source marked **Verification required** or **Login required**, use **Verify / open** and complete only the site's normal human flow. When you return to Source Health, the app makes one catalogue/details recheck. It does not auto-open the browser again if the challenge remains.
 
 For a future domain move, open the source's **Settings** action from its Source Health card, change only the domain value, return, and press **Check**. A working home page is not enough: keep the override only when catalogue and representative details succeed. If the structure/API changed, restore the old/default domain and make a tested parser update instead.

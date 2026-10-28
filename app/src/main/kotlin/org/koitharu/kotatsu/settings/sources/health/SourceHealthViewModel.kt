@@ -28,6 +28,10 @@ import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthStatus
 import org.koitharu.kotatsu.sourcehealth.probe.SourceProbeBatchRunner
 import org.koitharu.kotatsu.sourcehealth.probe.SourceProbeDepth
 import org.koitharu.kotatsu.sourcehealth.probe.SourceProbeRunner
+import org.koitharu.kotatsu.sourcehealth.probe.SourceScanKind
+import org.koitharu.kotatsu.sourcehealth.probe.SourceScanSafetyException
+import org.koitharu.kotatsu.sourcehealth.probe.SourceScanSafetyIssue
+import org.koitharu.kotatsu.sourcehealth.probe.SourceScanSafetyPolicy
 import org.koitharu.kotatsu.sourcehealth.probe.SourceScanController
 import org.koitharu.kotatsu.sourcehealth.probe.SourceScanProgress
 import org.koitharu.kotatsu.sourcehealth.probe.SourceScanState
@@ -43,6 +47,7 @@ class SourceHealthViewModel @Inject constructor(
 	private val healthRepository: SourceHealthRepository,
 	private val probeRunner: SourceProbeRunner,
 	private val batchRunner: SourceProbeBatchRunner,
+	private val scanSafetyPolicy: SourceScanSafetyPolicy,
 	private val repairRegistry: SourceRepairRegistry,
 	private val repairEngine: SourceRepairEngine,
 	private val repairRepository: SourceRepairRepository,
@@ -111,12 +116,17 @@ class SourceHealthViewModel @Inject constructor(
 
 	fun checkMySources() {
 		launchJob(Dispatchers.IO) {
-			startScan(sourcesRepository.getHealthCheckSources())
+			startScan(sourcesRepository.getHealthCheckSources(), SourceScanKind.PRIORITIZED)
 		}
 	}
 
 	fun scanAll() {
-		startScan(sourcesRepository.allMangaSources)
+		val issue = scanSafetyPolicy.currentIssue(SourceScanKind.EXHAUSTIVE)
+		if (issue != null) {
+			messages.call(issue.messageResId())
+			return
+		}
+		startScan(sourcesRepository.allMangaSources, SourceScanKind.EXHAUSTIVE)
 	}
 
 	fun checkSource(source: MangaParserSource) {
@@ -201,7 +211,7 @@ class SourceHealthViewModel @Inject constructor(
 		scanState.value = SourceScanState.CANCELLED
 	}
 
-	private fun startScan(sources: Collection<MangaParserSource>) {
+	private fun startScan(sources: Collection<MangaParserSource>, kind: SourceScanKind) {
 		if (scanJob?.isActive == true) return
 		val ids = sources.map(MangaParserSource::name).distinct()
 		if (ids.isEmpty()) {
@@ -216,7 +226,7 @@ class SourceHealthViewModel @Inject constructor(
 		scanJob = viewModelScope.launch(Dispatchers.IO) {
 			val autoFixCandidates = LinkedHashMap<String, SourceHealthRecord>()
 			try {
-				batchRunner.scan(ids, SourceProbeDepth.CATALOG_AND_DETAILS, controller).collect {
+				batchRunner.scan(ids, SourceProbeDepth.CATALOG_AND_DETAILS, controller, kind).collect {
 					scanProgress.value = it
 					it.lastRecord?.let { record ->
 						if (autoFixEnabled.value && hasCompatibleRepair(record)) {
@@ -240,6 +250,8 @@ class SourceHealthViewModel @Inject constructor(
 						R.string.source_health_scan_complete
 					},
 				)
+			} catch (e: SourceScanSafetyException) {
+				messages.call(e.issue.messageResId())
 			} catch (_: CancellationException) {
 				messages.call(R.string.canceled)
 			} finally {
@@ -257,5 +269,13 @@ class SourceHealthViewModel @Inject constructor(
 		if (!autoFixEnabled.value || !hasCompatibleRepair(health)) return false
 		repairEngine.repair(health.sourceId)
 		return true
+	}
+
+	private fun SourceScanSafetyIssue.messageResId(): Int = when (this) {
+		SourceScanSafetyIssue.OFFLINE -> R.string.source_health_scan_blocked_offline
+		SourceScanSafetyIssue.DATA_SAVER -> R.string.source_health_scan_blocked_data_saver
+		SourceScanSafetyIssue.METERED_NETWORK -> R.string.source_health_scan_blocked_metered
+		SourceScanSafetyIssue.POWER_SAVER -> R.string.source_health_scan_blocked_power_saver
+		SourceScanSafetyIssue.LOW_BATTERY -> R.string.source_health_scan_blocked_low_battery
 	}
 }

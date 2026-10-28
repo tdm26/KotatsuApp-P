@@ -21,7 +21,23 @@ import javax.inject.Inject
 
 class SourceProbeBatchRunner @Inject constructor(
 	private val prober: SourceProber,
+	private val safetyPolicy: SourceScanSafetyPolicy,
 ) {
+	internal constructor(prober: SourceProber) : this(
+		prober = prober,
+		safetyPolicy = SourceScanSafetyPolicy(
+			SourceScanEnvironment {
+				SourceScanEnvironmentSnapshot(
+					isOnline = true,
+					isMetered = false,
+					isDataSaverRestricted = false,
+					isPowerSaveMode = false,
+					batteryPercent = 100,
+					isCharging = true,
+				)
+			},
+		),
+	)
 
 	internal var maxConcurrency: Int = DEFAULT_MAX_CONCURRENCY
 	internal var domainCooldownMs: Long = DEFAULT_DOMAIN_COOLDOWN_MS
@@ -30,7 +46,9 @@ class SourceProbeBatchRunner @Inject constructor(
 		sourceIds: Collection<String>,
 		depth: SourceProbeDepth,
 		controller: SourceScanController,
+		kind: SourceScanKind = SourceScanKind.PRIORITIZED,
 	): Flow<SourceScanProgress> = channelFlow {
+		safetyPolicy.requireAllowed(kind)
 		val sources = sourceIds.distinct()
 		require(sources.size <= MAX_SCAN_SOURCES) { "Too many sources: ${sources.size}" }
 		val semaphore = Semaphore(maxConcurrency)
@@ -57,10 +75,12 @@ class SourceProbeBatchRunner @Inject constructor(
 						launch {
 							semaphore.withPermit {
 								controller.awaitRunning()
+								safetyPolicy.requireAllowed(kind)
 								val domain = prober.domainKey(sourceId)
 								val domainGate = domainGates.getOrPut(domain) { Mutex() }
 								val record = domainGate.withLock {
 									controller.awaitRunning()
+									safetyPolicy.requireAllowed(kind)
 									val waitMs = domainCooldownMs - (
 										System.currentTimeMillis() - (domainLastStart[domain] ?: 0L)
 										)

@@ -108,12 +108,51 @@ class SourceProbeBatchRunnerTest {
 		assertTrue(prober.concurrent.get() <= 3)
 	}
 
+	@Test
+	fun `exhaustive scan stops when runtime safety changes`() = runTest {
+		val prober = FakeProber(delayMs = 1)
+		var safetyChecks = 0
+		val safetyPolicy = SourceScanSafetyPolicy(
+			SourceScanEnvironment {
+				safetyChecks++
+				SourceScanEnvironmentSnapshot(
+					isOnline = safetyChecks <= 3,
+					isMetered = false,
+					isDataSaverRestricted = false,
+					isPowerSaveMode = false,
+					batteryPercent = 100,
+					isCharging = false,
+				)
+			},
+		)
+		val runner = SourceProbeBatchRunner(prober, safetyPolicy).apply {
+			maxConcurrency = 1
+			domainCooldownMs = 0
+		}
+		var issue: SourceScanSafetyIssue? = null
+
+		try {
+			runner.scan(
+				sourceIds = listOf("A", "B", "C"),
+				depth = SourceProbeDepth.CATALOG,
+				controller = SourceScanController(),
+				kind = SourceScanKind.EXHAUSTIVE,
+			).toList()
+		} catch (e: SourceScanSafetyException) {
+			issue = e.issue
+		}
+
+		assertEquals(SourceScanSafetyIssue.OFFLINE, issue)
+		assertEquals(1, prober.started.get())
+	}
+
 	private class FakeProber(
 		private val delayMs: Long,
 		private val sharedDomain: String? = null,
 	) : SourceProber {
 
 		val concurrent = AtomicInteger()
+		val started = AtomicInteger()
 		val maxConcurrent = AtomicInteger()
 		val concurrentByDomain = ConcurrentHashMap<String, AtomicInteger>()
 		val maxByDomain = ConcurrentHashMap<String, AtomicInteger>()
@@ -121,6 +160,7 @@ class SourceProbeBatchRunnerTest {
 		override fun domainKey(sourceId: String): String = sharedDomain ?: "$sourceId.example"
 
 		override suspend fun probe(sourceId: String, depth: SourceProbeDepth): SourceHealthRecord {
+			started.incrementAndGet()
 			val domain = domainKey(sourceId)
 			val current = concurrent.incrementAndGet()
 			maxConcurrent.updateAndGet { maxOf(it, current) }

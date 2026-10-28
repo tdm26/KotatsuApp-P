@@ -6,6 +6,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import org.koitharu.kotatsu.sourcehealth.probe.SourceProbeRunner
 import org.koitharu.kotatsu.sourcehealth.probe.SourceProber
+import org.koitharu.kotatsu.sourcehealth.probe.AndroidSourceScanEnvironment
+import org.koitharu.kotatsu.sourcehealth.probe.SourceScanEnvironment
 import org.koitharu.kotatsu.sourcehealth.data.SourceRepairRepository
 import org.koitharu.kotatsu.sourcehealth.repair.SourceRepairLedger
 
@@ -18,4 +20,7 @@ interface SourceHealthModule {
 
 	@Binds
 	fun bindSourceRepairLedger(implementation: SourceRepairRepository): SourceRepairLedger
+
+	@Binds
+	fun bindSourceScanEnvironment(implementation: AndroidSourceScanEnvironment): SourceScanEnvironment
 }

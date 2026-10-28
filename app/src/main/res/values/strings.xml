@@ -528,6 +528,11 @@
     <string name="source_health_scan_auto_fix_complete">Source scan and safe auto-fix pass complete</string>
     <string name="source_health_scan_all">Scan all</string>
     <string name="source_health_scan_all_confirm">This checks every built-in source in small, rate-limited batches. It can take a long time and sends real requests to many independent websites. Continue only when you intentionally want a complete scan.</string>
+    <string name="source_health_scan_blocked_data_saver">Scan stopped because Android Data Saver is restricting background network access</string>
+    <string name="source_health_scan_blocked_low_battery">Scan all requires at least 20 percent battery or a connected charger</string>
+    <string name="source_health_scan_blocked_metered">Scan all requires an unmetered network to protect mobile data</string>
+    <string name="source_health_scan_blocked_offline">Connect to a network before checking sources</string>
+    <string name="source_health_scan_blocked_power_saver">Turn off Battery Saver or connect a charger before scanning all sources</string>
     <string name="source_health_check">Check</string>
     <string name="source_health_fix_safely">Fix safely</string>
     <string name="source_health_details">Details</string>
