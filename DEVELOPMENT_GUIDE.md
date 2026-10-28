@@ -197,3 +197,5 @@ Do not edit a production application's private database or storage directly. Use
 - Gradle reports deprecations that will need attention before Gradle 10.
 - Existing resource-format, manifest, Room, and Kotlin deprecation warnings should be handled incrementally with regression tests, not through a bulk modernization.
 - A Samsung SM-X210 ran the final seven-test instrumentation suite successfully, including schema-27→29 source-data migration, generated backup/restore and old-backup compatibility. An explicit `MainActivity` launch/process check also passed. Reader, download, Source Health UI and ManhuaTop behavior still require manual device testing.
+
+The later Auto Fix data-preservation fixture is `MigrateUseCaseTest`. It validates favorite categories, reading position and page bookmarks against the real Room database, including retaining an unmappable bookmark on the original manga. The fixture compiles; rerun `connectedDebugAndroidTest` when the SM-X210 is attached to complete its first execution.

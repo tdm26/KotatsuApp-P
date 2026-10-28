@@ -8,7 +8,6 @@ import org.koitharu.kotatsu.core.parser.MangaRepository
 import org.koitharu.kotatsu.details.domain.ProgressUpdateUseCase
 import org.koitharu.kotatsu.history.data.HistoryEntity
 import org.koitharu.kotatsu.history.data.toMangaHistory
-import org.koitharu.kotatsu.list.domain.ReadingProgress.Companion.PROGRESS_NONE
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.parsers.model.MangaChapter
 import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
@@ -43,78 +42,104 @@ constructor(
 			newManga
 		}
 		mangaDataRepository.storeManga(newDetails, replaceExisting = true)
-		database.withTransaction {
-			// replace favorites
-			val favoritesDao = database.getFavouritesDao()
-			val oldFavourites = favoritesDao.findAllRaw(oldDetails.id)
-			if (oldFavourites.isNotEmpty()) {
-				favoritesDao.delete(oldManga.id)
-				for (f in oldFavourites) {
-					val e =
-						f.copy(
-							mangaId = newManga.id,
-						)
-					favoritesDao.upsert(e)
-				}
+		val newHistory = migrateStoredData(oldDetails, newDetails)
+		// scrobbling
+		for (scrobbler in scrobblers) {
+			if (!scrobbler.isEnabled) {
+				continue
 			}
-			// replace history
-			val historyDao = database.getHistoryDao()
-			val oldHistory = historyDao.find(oldDetails.id)
-			val newHistory =
-				if (oldHistory != null) {
-					val newHistory = makeNewHistory(oldDetails, newDetails, oldHistory)
-					historyDao.delete(oldDetails.id)
-					historyDao.upsert(newHistory)
-					newHistory
-				} else {
-					null
-				}
-			// track
-			val tracksDao = database.getTracksDao()
-			val oldTrack = tracksDao.find(oldDetails.id)
-			if (oldTrack != null) {
-				val lastChapter = newDetails.chapters?.lastOrNull()
-				val newTrack =
-					TrackEntity(
-						mangaId = newDetails.id,
-						lastChapterId = lastChapter?.id ?: 0L,
-						newChapters = 0,
-						lastCheckTime = System.currentTimeMillis(),
-						lastChapterDate = lastChapter?.uploadDate ?: 0L,
-						lastResult = TrackEntity.RESULT_EXTERNAL_MODIFICATION,
-						lastError = null,
-					)
-				tracksDao.delete(oldDetails.id)
-				tracksDao.upsert(newTrack)
-			}
-			// scrobbling
-			for (scrobbler in scrobblers) {
-				if (!scrobbler.isEnabled) {
-					continue
-				}
-				val prevInfo = scrobbler.getScrobblingInfoOrNull(oldDetails.id) ?: continue
-				scrobbler.unregisterScrobbling(oldDetails.id)
-				scrobbler.linkManga(newDetails.id, prevInfo.targetId)
-				scrobbler.updateScrobblingInfo(
-					mangaId = newDetails.id,
-					rating = prevInfo.rating,
-					status =
-						prevInfo.status ?: when {
-							newHistory == null -> ScrobblingStatus.PLANNED
-							newHistory.percent == 1f -> ScrobblingStatus.COMPLETED
-							else -> ScrobblingStatus.READING
-						},
-					comment = prevInfo.comment,
+			val prevInfo = scrobbler.getScrobblingInfoOrNull(oldDetails.id) ?: continue
+			scrobbler.unregisterScrobbling(oldDetails.id)
+			scrobbler.linkManga(newDetails.id, prevInfo.targetId)
+			scrobbler.updateScrobblingInfo(
+				mangaId = newDetails.id,
+				rating = prevInfo.rating,
+				status =
+					prevInfo.status ?: when {
+						newHistory == null -> ScrobblingStatus.PLANNED
+						newHistory.percent == 1f -> ScrobblingStatus.COMPLETED
+						else -> ScrobblingStatus.READING
+					},
+				comment = prevInfo.comment,
+			)
+			if (newHistory != null) {
+				scrobbler.scrobble(
+					manga = newDetails,
+					chapterId = newHistory.chapterId,
 				)
-				if (newHistory != null) {
-					scrobbler.scrobble(
-						manga = newDetails,
-						chapterId = newHistory.chapterId,
-					)
-				}
 			}
 		}
 		progressUpdateUseCase(newManga)
+	}
+
+	internal suspend fun migrateStoredData(
+		oldDetails: Manga,
+		newDetails: Manga,
+	): HistoryEntity? = database.withTransaction {
+		// replace favorites
+		val favoritesDao = database.getFavouritesDao()
+		val oldFavourites = favoritesDao.findAllRaw(oldDetails.id)
+		if (oldFavourites.isNotEmpty()) {
+			favoritesDao.delete(oldDetails.id)
+			for (f in oldFavourites) {
+				val e =
+					f.copy(
+						mangaId = newDetails.id,
+					)
+				favoritesDao.upsert(e)
+			}
+		}
+		// replace history
+		val historyDao = database.getHistoryDao()
+		val oldHistory = historyDao.find(oldDetails.id)
+		val newHistory =
+			if (oldHistory != null) {
+				val newHistory = makeNewHistory(oldDetails, newDetails, oldHistory)
+				historyDao.delete(oldDetails.id)
+				historyDao.upsert(newHistory)
+				newHistory
+			} else {
+				null
+			}
+		// replace bookmarks only when their chapter can be mapped safely
+		val bookmarksDao = database.getBookmarksDao()
+		if (oldDetails.id != newDetails.id) {
+			for (bookmark in bookmarksDao.findByManga(oldDetails.id)) {
+				val newChapterId = findReplacementChapterId(
+					oldManga = oldDetails,
+					newManga = newDetails,
+					oldChapterId = bookmark.chapterId,
+				) ?: continue
+				bookmarksDao.upsert(
+					listOf(
+						bookmark.copy(
+							mangaId = newDetails.id,
+							chapterId = newChapterId,
+						),
+					),
+				)
+				bookmarksDao.delete(bookmark)
+			}
+		}
+		// track
+		val tracksDao = database.getTracksDao()
+		val oldTrack = tracksDao.find(oldDetails.id)
+		if (oldTrack != null) {
+			val lastChapter = newDetails.chapters?.lastOrNull()
+			val newTrack =
+				TrackEntity(
+					mangaId = newDetails.id,
+					lastChapterId = lastChapter?.id ?: 0L,
+					newChapters = 0,
+					lastCheckTime = System.currentTimeMillis(),
+					lastChapterDate = lastChapter?.uploadDate ?: 0L,
+					lastResult = TrackEntity.RESULT_EXTERNAL_MODIFICATION,
+					lastError = null,
+				)
+			tracksDao.delete(oldDetails.id)
+			tracksDao.upsert(newTrack)
+		}
+		newHistory
 	}
 
 	private fun makeNewHistory(
@@ -175,10 +200,33 @@ constructor(
 			chapterId = newChapterId,
 			page = history.page,
 			scroll = history.scroll,
-			percent = PROGRESS_NONE,
+			percent = history.percent,
 			deletedAt = 0,
 			chaptersCount = checkNotNull(newChapters[newBranch]).size,
 		)
+	}
+
+	private fun findReplacementChapterId(
+		oldManga: Manga,
+		newManga: Manga,
+		oldChapterId: Long,
+	): Long? {
+		val oldChapter = oldManga.chapters?.firstOrNull { it.id == oldChapterId } ?: return null
+		val oldBranchChapters = oldManga.chapters.orEmpty().filter { it.branch == oldChapter.branch }
+		val oldIndex = oldBranchChapters.indexOfFirst { it.id == oldChapterId }
+		if (oldIndex < 0) return null
+		val newChapters = newManga.chapters.orEmpty().groupBy { it.branch }
+		val newBranch = if (newChapters.containsKey(oldChapter.branch)) {
+			oldChapter.branch
+		} else {
+			newManga.getPreferredBranch(null)
+		}
+		val candidates = newChapters[newBranch].orEmpty()
+		return (
+			candidates.findByNumber(oldChapter.volume, oldChapter.number)
+				?: candidates.getOrNull(oldIndex)
+				?: candidates.lastOrNull()
+			)?.id
 	}
 
 	private fun List<MangaChapter>.findByNumber(

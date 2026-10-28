@@ -29,6 +29,8 @@ This branch upgrades the Room database additively from schema 27 to 28 (`source_
 
 `MangaDatabaseTest.migrate27ToCurrentPreservesExistingSourceData` creates a schema-27 database with a representative configured source, migrates it through both new schemas, validates schema 29, verifies every original source field, and checks that both additive tables exist. The first broader backup/restore run exposed a legacy mapping defect where an empty alternate-title or author collection could return as one blank entry. The mapping now stores empty collections as `null`, ignores legacy blank values, and has JVM regression coverage. The final seven-test instrumentation suite passed on a Samsung SM-X210, including schema migration, generated backup/restore and old-backup compatibility.
 
+The existing broken-manga **Auto Fix** path now moves safely mappable page bookmarks together with favorite categories and reading history. It matches chapters by branch plus volume/number, then bounded index fallback. A bookmark whose old chapter cannot be mapped remains attached to the original manga, preserving the user's record instead of guessing or deleting it. Reading page, scroll and stored percentage are retained until the normal post-migration progress recalculation succeeds. A dedicated Hilt/Room instrumentation fixture covers both the mapped and deliberately unmappable cases; it compiles and still needs its first tablet execution after the device disconnected.
+
 ## Rollback
 
 The debug and production apps are independent. If the development app has a problem, stop using it and return to the still-installed old app. Do not restore a newer backup over the only older backup copy. Keep dated backups so rollback never depends on a single file.

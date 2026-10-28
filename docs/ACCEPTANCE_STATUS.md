@@ -21,7 +21,7 @@ This matrix separates deterministic offline coverage from checks that require an
 | 13 | NSFW/locale/plugin settings remain independent | PARTIAL | health policy is separate and local/plugin sources bypass parser static metadata; on-device regression remains pending |
 | 14 | Shared parser fix does not regress sibling sources | COVERED OFFLINE FOUNDATION | real Madara and MangaReader family fixtures cover catalogue/details/chapters/tags/pages; future shared fixes must add affected negative fixtures |
 | 15 | Failed repair rolls back and stops looping | COVERED OFFLINE | repair engine, cooldown, two-attempt limit and rollback tests |
-| 16 | Existing manga Auto Fix preserves progress/data | PARTIAL | existing `MigrateUseCase` remains separate and unchanged; full user-flow test needs a device/data fixture |
+| 16 | Existing manga Auto Fix preserves progress/data | COMPILED / DEVICE PENDING | `MigrateUseCase` now transactionally preserves favorite categories, mapped chapter/page/scroll/percent history, and safely mappable page bookmarks; unmappable bookmarks remain on the original manga instead of being guessed or deleted. The dedicated Hilt/Room tablet fixture compiles and awaits execution after the SM-X210 disconnected |
 | 17 | Room upgrade preserves old data | COVERED ON DEVICE | schema-27→28→29 source-data preservation, generated backup/restore and old-backup compatibility passed on a Samsung SM-X210 |
 | 18 | 1000+ scan is bounded, pausable and cancellable | COVERED OFFLINE | 1,256 fake-source stress test, three-request ceiling and cancellation/pause coverage |
 | 19 | No secrets leak | COVERED OFFLINE | persistence sanitizer and exported-report tests inject token/cookie/password-like values |

@@ -105,7 +105,7 @@ The ledger retains at most 20 sanitized attempts per source and prevents overlap
 ## Existing systems preserved
 
 - `CaptchaHandler`, `CloudFlareInterceptor` and WebView verification remain the human-verification path.
-- `MigrateUseCase` and the existing alternatives Auto Fix continue to handle manga migration, not source health.
+- `MigrateUseCase` and the existing alternatives Auto Fix continue to handle manga migration, not source health. Its transactional data phase preserves favorite categories and reading history, migrates only bookmarks whose chapters map safely, and leaves unmappable bookmarks on the original manga.
 - External plugin sources and local manga remain eligible and are never hidden by static parser metadata.
 - No health transition deletes or rewrites manga, favorites, history, bookmarks, categories, pins or downloads.
 
