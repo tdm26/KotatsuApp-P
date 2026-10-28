@@ -1,5 +1,6 @@
 package org.koitharu.kotatsu.sourcehealth.probe
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
@@ -62,6 +63,49 @@ class SourceProbeBatchRunnerTest {
 		controller.resume()
 
 		assertEquals(2, result.await().last().checked)
+	}
+
+	@Test
+	fun `full registry sized mock scan remains request bounded`() = runTest {
+		val prober = FakeProber(delayMs = 1)
+		val runner = SourceProbeBatchRunner(prober).apply {
+			maxConcurrency = 3
+			domainCooldownMs = 0
+		}
+		val sources = (1..1_256).map { "SOURCE_$it" }
+
+		val progress = runner.scan(sources, SourceProbeDepth.CATALOG, SourceScanController()).toList()
+
+		assertEquals(sources.size + 1, progress.size)
+		assertEquals(sources.size, progress.last().checked)
+		assertEquals(3, prober.maxConcurrent.get())
+		assertEquals(sources.size, progress.last().statusCounts[SourceHealthStatus.WORKING])
+	}
+
+	@Test
+	fun `cancel stops a running scan before remaining probes start`() = runTest {
+		val prober = FakeProber(delayMs = 1_000)
+		val runner = SourceProbeBatchRunner(prober).apply {
+			maxConcurrency = 3
+			domainCooldownMs = 0
+		}
+		val controller = SourceScanController()
+		val result = async {
+			runner.scan((1..100).map { "SOURCE_$it" }, SourceProbeDepth.CATALOG, controller).toList()
+		}
+		runCurrent()
+		assertEquals(3, prober.concurrent.get())
+
+		controller.cancel()
+		var wasCancelled = false
+		try {
+			result.await()
+		} catch (_: CancellationException) {
+			wasCancelled = true
+		}
+
+		assertTrue(wasCancelled)
+		assertTrue(prober.concurrent.get() <= 3)
 	}
 
 	private class FakeProber(

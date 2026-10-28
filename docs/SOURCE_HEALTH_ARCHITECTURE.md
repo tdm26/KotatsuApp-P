@@ -110,7 +110,7 @@ The ledger retains at most 20 sanitized attempts per source and prevents overlap
 
 Current JVM tests cover meaningful success, challenge, login, rate limiting, device offline, parser changes, legitimate empty results, permanent-unavailability proof, recovery, user overrides, source eligibility and diagnostic redaction. The existing `MangaDatabaseTest` automatically includes migrations 27→28 and 28→29, but it is an instrumentation test and must be run on an emulator/device.
 
-M3 deterministic tests cover exception classification, bounded concurrency, same-domain serialization and pause/resume using fake probers. Real websites are not part of the unit suite; live source checks remain separate integration evidence.
+M3 deterministic tests cover exception classification, bounded concurrency, same-domain serialization and pause/resume using fake probers. A registry-sized test runs 1,256 mock sources through the same batch runner and verifies that concurrency never exceeds three; a separate cancellation test verifies that an in-flight scan stops before the remaining probes start. Real websites are not part of the unit suite; live source checks remain separate integration evidence.
 
 M5 deterministic tests cover cooldown, the two-attempt ceiling, overlap rejection, meaningful validation, successful rollback and rollback-failure escalation. The migration instrumentation APK compiles, but schema migration still requires an attached emulator/device to execute.
 
