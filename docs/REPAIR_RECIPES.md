@@ -32,6 +32,10 @@ Every implemented recipe must declare:
 
 The local registry is compiled into the app; it cannot download or execute remote repair rules. Every attempt is written to the additive `source_repair_history` ledger. History is capped at 20 records per source, diagnostics are sanitized, stale interrupted attempts recover to `RECHECK_PENDING`, and rollback failure also forces `RECHECK_PENDING` rather than claiming restoration.
 
+## Verification/session prevention rule
+
+`VerificationSessionCoordinator` is not an automatic repair recipe and never changes cookies itself. When a user explicitly opens a source marked `NEEDS_VERIFICATION` or `NEEDS_LOGIN`, the existing Kotatsu browser/auth flow remains responsible for the human action and site-scoped session. Returning to Source Health consumes one pending event and runs one catalogue/details check. An unresolved challenge stays `NEEDS_VERIFICATION` and does not reopen the browser or loop. Regression tests: `VerificationSessionCoordinatorTest` and `CloudFlareInterceptorTest`.
+
 ## Developer-maintained fixes
 
 ### `developer.parser.manhuatop.api-v1`

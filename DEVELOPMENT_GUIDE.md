@@ -141,6 +141,7 @@ The Source Auto-Fix & Health Manager is being implemented in milestones. Its ver
 - `docs/SOURCE_AUDIT_RESULTS.md`
 - `docs/REPAIR_RECIPES.md`
 - `docs/UPGRADE_AND_DATA_SAFETY.md`
+- `docs/ACCEPTANCE_STATUS.md`
 
 Run the deterministic health tests with:
 
@@ -154,6 +155,8 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 Room migration validation is in `MangaDatabaseTest`, which is an Android instrumentation test. Run it on an attached emulator/device before shipping a build that upgrades an existing database.
 
 The in-app dashboard is available at **Settings → Sources → Source health**. Opening it is read-only. **Check my sources** probes at most 100 library-linked, pinned, explicitly enabled, failing, or recently used sources. **Scan all** is a separate, confirmed action; it is never started by a build, app launch, or dashboard open. Use pause/cancel during a long run, and do not treat challenge/login/rate-limit results as parser defects.
+
+For a source marked **Verification required** or **Login required**, use **Verify / open** and complete only the site's normal human flow. When you return to Source Health, the app makes one catalogue/details recheck. It does not auto-open the browser again if the challenge remains.
 
 At recovery time the parser tree contains 374 sources annotated `@Broken`; 17 explicitly describe a changed template/structure. This is too broad to repair safely as one bulk URL replacement. Work source-by-source, starting with the sites actually needed.
 

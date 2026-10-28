@@ -29,7 +29,17 @@ class CloudFlareInterceptor : Interceptor {
 				),
 			)
 
-			else -> response
+			else -> if (response.isSoftCloudFlareChallenge()) {
+				response.closeThrowing(
+					CloudFlareProtectedException(
+						url = request.url.toString(),
+						source = request.tag(MangaSource::class.java),
+						headers = request.headers,
+					),
+				)
+			} else {
+				response
+			}
 		}
 	}
 
@@ -42,3 +52,24 @@ class CloudFlareInterceptor : Interceptor {
 		throw error
 	}
 }
+
+/**
+ * Some protection pages deliberately return HTTP 200. Detect only strong Cloudflare challenge
+ * markers so ordinary HTML errors remain available to the parser instead of becoming false
+ * verification prompts.
+ */
+internal fun Response.isSoftCloudFlareChallenge(): Boolean {
+	if (code != 200 || body?.contentType()?.let { it.type == "text" && it.subtype == "html" } != true) {
+		return false
+	}
+	val html = peekBody(SOFT_CHALLENGE_PEEK_BYTES).string()
+	return html.contains("window._cf_chl_opt", ignoreCase = true) ||
+		html.contains("id=\"challenge-error-title\"", ignoreCase = true) ||
+		html.contains("id='challenge-error-title'", ignoreCase = true) ||
+		(
+			html.contains("challenge-form", ignoreCase = true) &&
+				html.contains("cf-chl", ignoreCase = true)
+		)
+}
+
+private const val SOFT_CHALLENGE_PEEK_BYTES = 256L * 1024L

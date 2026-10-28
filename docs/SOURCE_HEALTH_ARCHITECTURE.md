@@ -10,7 +10,7 @@ The system must never infer that a source is permanently unavailable from one re
 
 - M1 — source recovery, baseline app build, separate parser checkout and local composite build: complete.
 - M2 — persisted health state, evidence evaluator, eligibility policy and deterministic unit tests: implemented; Android migration validation still requires an emulator/device.
-- M3 — typed probe classification and bounded manual batch runner: implemented. Existing browser verification is preserved; explicit health-UI session coordination is pending.
+- M3 — typed probe classification, bounded manual batch runner and one-shot health-UI verification return coordination: implemented. Existing human browser verification is preserved.
 - M4 — shared catalog/search eligibility integration and Source Catalog hidden-status control: implemented; dedicated health dashboard remains pending.
 - M5 — local versioned repair registry, bounded attempt ledger, parser validation and rollback framework: implemented. Its first executable recipe is a non-mutating transient retry; risky domain/cache/session recipes remain intentionally absent.
 - M6 — full 1,256-source static audit: complete. Consented live audits remain pending and were not inferred from implementation work.
@@ -65,7 +65,7 @@ All registered parser IDs are now assimilated into the source registry. Static b
 
 `SourceProbeRunner` uses the same `MangaRepository.Factory`, parser configuration, network stack, cookies and mirror behavior as normal app requests. It does not declare success from a homepage response. A catalogue probe must return actual manga; the deeper mode also loads and validates representative details.
 
-The classifier keeps Cloudflare/CAPTCHA, login, rate limit, offline, DNS/timeout/TLS, server, region and parser failures distinct. HTTP 403 is conservatively treated as verification-required, while 404 and other client errors remain unknown rather than unavailable.
+The classifier keeps Cloudflare/CAPTCHA, login, rate limit, offline, DNS/timeout/TLS, server, region and parser failures distinct. HTTP 403 is conservatively treated as verification-required, while 404 and other client errors remain unknown rather than unavailable. `CloudFlareInterceptor` also recognizes strong Cloudflare markers in HTTP 200 HTML soft-challenge pages. It deliberately leaves generic 200 error HTML to normal parser classification so ordinary site errors do not create false verification prompts.
 
 `SourceProbeBatchRunner` is manual/cold-flow infrastructure with:
 
@@ -87,7 +87,7 @@ No scheduler or always-running background service has been added. M3 does not it
 - **Check** performs a single catalogue-plus-details probe for one source.
 - **Fix safely** appears only when the local registry has a recipe whose typed preconditions match the source.
 - **Auto-fix safe problems** is persisted and enabled by default. It runs only matching local registry recipes after a user-initiated check or scan, sequentially after batch probing, while retaining the recipe attempt cap, cooldown, validation and rollback rules.
-- **Verify / open** opens the normal Kotatsu list, preserving the existing human CAPTCHA/login resolution path.
+- **Verify / open** opens the normal Kotatsu list, preserving the existing human CAPTCHA/login resolution path. A one-shot `VerificationSessionCoordinator` rechecks the actual catalogue/details parser once when the user returns. If verification is still required, it records that status without opening another browser or creating a prompt loop.
 - **Details** shows the typed state, evidence and capped repair ledger; it also provides reversible per-source overrides and a share action that re-sanitizes every free-text field into a redacted diagnostic report.
 - **Scan all** is manual-only and requires a warning/confirmation that it will contact many independent websites. It uses the same bounded batch runner and provides progress, pause, resume and cancel controls.
 
@@ -110,7 +110,7 @@ The ledger retains at most 20 sanitized attempts per source and prevents overlap
 
 ## Test strategy
 
-Current JVM tests cover meaningful success, challenge, login, rate limiting, device offline, parser changes, legitimate empty results, permanent-unavailability proof, recovery, user overrides, source eligibility and diagnostic redaction. The existing `MangaDatabaseTest` automatically includes migrations 27→28 and 28→29, but it is an instrumentation test and must be run on an emulator/device.
+Current JVM tests cover meaningful success, 403 and HTTP 200 soft challenges, login, rate limiting, device offline, parser changes, legitimate empty results, permanent-unavailability proof, recovery, user overrides, source eligibility and diagnostic redaction. One-shot verification-return tests prove that returning to the health screen requests exactly one parser recheck, including after host recreation, and cannot create an automatic retry loop. The existing `MangaDatabaseTest` automatically includes migrations 27→28 and 28→29, but it is an instrumentation test and must be run on an emulator/device.
 
 M3 deterministic tests cover exception classification, bounded concurrency, same-domain serialization and pause/resume using fake probers. A registry-sized test runs 1,256 mock sources through the same batch runner and verifies that concurrency never exceeds three; a separate cancellation test verifies that an in-flight scan stops before the remaining probes start. Real websites are not part of the unit suite; live source checks remain separate integration evidence.
 

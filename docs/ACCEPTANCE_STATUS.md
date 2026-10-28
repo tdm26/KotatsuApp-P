@@ -1,0 +1,35 @@
+# Source Health Acceptance Status
+
+Last updated: 2026-10-28
+
+This matrix separates deterministic offline coverage from checks that require an Android device or explicit permission to contact live sources. `PARTIAL` does not mean a failed test; it means the complete end-to-end acceptance case has not been executed in this environment.
+
+| # | Acceptance case | Status | Evidence / remaining limitation |
+|---:|---|---|---|
+| 1 | Meaningful working source remains visible | COVERED OFFLINE | evaluator and eligibility tests; real Madara/MangaReader fixture parsers return catalogue/details |
+| 2 | 403/200 challenge remains visible, human verifies, parser restores | PARTIAL | 403 and HTTP 200 soft-challenge classification, eligibility and one-shot return coordination are unit-tested; actual WebView/cookie return requires a device |
+| 3 | CAPTCHA loop stops without dead classification | COVERED OFFLINE / DEVICE PENDING | challenge status is never dead and the coordinator emits one recheck only; WebView behavior is unverified on-device |
+| 4 | Login required remains visible | COVERED OFFLINE | classifier/evaluator/eligibility tests |
+| 5 | 429 honors Retry-After and never marks dead | COVERED OFFLINE | classifier, evaluator and repair precondition tests |
+| 6 | DNS/timeout/offline/5xx remain temporary or unknown | COVERED OFFLINE | typed classifier/evaluator paths; no live network inference |
+| 7 | Reviewed domain migration validates and rolls back | NOT ENABLED | intentionally no automatic domain-mutating recipe; requires a reviewed authentic mapping and dedicated tests |
+| 8 | Browser works but selectors fail → parser broken/repair queue | COVERED OFFLINE | parse failure and eligibility tests; management UI retains the source |
+| 9 | HTTP 200 error/challenge is never false working | COVERED OFFLINE | strong 200 challenge-marker test plus negative ordinary/error HTML tests; real success still requires parsed catalogue/details |
+| 10 | Legitimate empty search is inconclusive | COVERED OFFLINE | evaluator regression test preserves prior working status |
+| 11 | Confirmed shutdown hides without deleting user data | PARTIAL | separated-evidence evaluator and eligibility tests; additive migrations compile, but device data verification remains pending |
+| 12 | Recovered source returns to search | COVERED OFFLINE | meaningful-success recovery and eligibility tests |
+| 13 | NSFW/locale/plugin settings remain independent | PARTIAL | health policy is separate and local/plugin sources bypass parser static metadata; on-device regression remains pending |
+| 14 | Shared parser fix does not regress sibling sources | COVERED OFFLINE FOUNDATION | real Madara and MangaReader family fixtures cover catalogue/details/chapters/tags/pages; future shared fixes must add affected negative fixtures |
+| 15 | Failed repair rolls back and stops looping | COVERED OFFLINE | repair engine, cooldown, two-attempt limit and rollback tests |
+| 16 | Existing manga Auto Fix preserves progress/data | PARTIAL | existing `MigrateUseCase` remains separate and unchanged; full user-flow test needs a device/data fixture |
+| 17 | Room upgrade preserves old data | COMPILED / DEVICE PENDING | schema-27→28→29 preservation instrumentation test and old backup restore test compile but have not run |
+| 18 | 1000+ scan is bounded, pausable and cancellable | COVERED OFFLINE | 1,256 fake-source stress test, three-request ceiling and cancellation/pause coverage |
+| 19 | No secrets leak | COVERED OFFLINE | persistence sanitizer and exported-report tests inject token/cookie/password-like values |
+| 20 | Dead excluded; verification never filtered | COVERED OFFLINE | shared eligibility-policy regression tests |
+| 21 | Build/test APK and launch when device exists | PARTIAL | clean unit/build regression passes and both APKs compile; no ADB device/emulator was attached for launch |
+
+## External validation still requiring user/environment action
+
+- Install the separate `org.koitharu.kotatsu.debug` APK on an emulator/test device and run launch, migration, backup/restore, Source Health UI, browser verification, reader and download checks.
+- With explicit authorization, run small paced live-source batches. No bulk live scan has been performed.
+- Add a domain/canonicalization recipe only after an authentic mapping, transactional operation, rollback and deterministic source fixture exist.

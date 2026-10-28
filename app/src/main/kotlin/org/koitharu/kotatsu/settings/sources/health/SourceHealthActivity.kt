@@ -19,16 +19,23 @@ import org.koitharu.kotatsu.core.ui.BaseActivity
 import org.koitharu.kotatsu.core.util.ext.observe
 import org.koitharu.kotatsu.core.util.ext.observeEvent
 import org.koitharu.kotatsu.databinding.ActivitySourceHealthBinding
+import org.koitharu.kotatsu.parsers.model.MangaParserSource
 import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthStatus
 import org.koitharu.kotatsu.sourcehealth.probe.SourceScanState
+import org.koitharu.kotatsu.sourcehealth.verification.VerificationSessionCoordinator
 
 @AndroidEntryPoint
 class SourceHealthActivity : BaseActivity<ActivitySourceHealthBinding>(), SourceHealthItemListener {
 
 	private val viewModel by viewModels<SourceHealthViewModel>()
+	private lateinit var verificationSession: VerificationSessionCoordinator
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
+		verificationSession = VerificationSessionCoordinator(
+			pendingSourceId = savedInstanceState?.getString(STATE_VERIFICATION_SOURCE),
+			hostWasPaused = savedInstanceState?.getBoolean(STATE_VERIFICATION_PAUSED) == true,
+		)
 		setContentView(ActivitySourceHealthBinding.inflate(layoutInflater))
 		setDisplayHomeAsUp(isEnabled = true, showUpAsClose = false)
 		val adapter = SourceHealthAdapter(this)
@@ -85,7 +92,33 @@ class SourceHealthActivity : BaseActivity<ActivitySourceHealthBinding>(), Source
 	}
 
 	override fun onOpenSource(item: SourceHealthItem) {
+		if (
+			item.health.effectiveStatus == SourceHealthStatus.NEEDS_VERIFICATION ||
+			item.health.effectiveStatus == SourceHealthStatus.NEEDS_LOGIN
+		) {
+			verificationSession.begin(item.source.name)
+		}
 		router.openList(item.source, null, null)
+	}
+
+	override fun onPause() {
+		verificationSession.onHostPaused()
+		super.onPause()
+	}
+
+	override fun onResume() {
+		super.onResume()
+		verificationSession.consumeRecheckOnResume()?.let { sourceId ->
+			MangaParserSource.entries.find { it.name == sourceId }?.let(viewModel::checkSource)
+		}
+	}
+
+	override fun onSaveInstanceState(outState: Bundle) {
+		verificationSession.snapshot().let { state ->
+			outState.putString(STATE_VERIFICATION_SOURCE, state.pendingSourceId)
+			outState.putBoolean(STATE_VERIFICATION_PAUSED, state.hostWasPaused)
+		}
+		super.onSaveInstanceState(outState)
 	}
 
 	override fun onShowDetails(item: SourceHealthItem) {
@@ -166,5 +199,10 @@ class SourceHealthActivity : BaseActivity<ActivitySourceHealthBinding>(), Source
 			.setNegativeButton(android.R.string.cancel, null)
 			.setPositiveButton(R.string.source_health_scan_all) { _, _ -> viewModel.scanAll() }
 			.show()
+	}
+
+	private companion object {
+		const val STATE_VERIFICATION_SOURCE = "verification_source"
+		const val STATE_VERIFICATION_PAUSED = "verification_paused"
 	}
 }

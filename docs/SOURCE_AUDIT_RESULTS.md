@@ -61,10 +61,30 @@ Only 172 rows contain a literal `ConfigKey.Domain` in the same source file. The 
 - Cloudflare state already persists separately as `sources.cf_state`, and the CAPTCHA handler correctly uses human WebView verification. It must be integrated as `NEEDS_VERIFICATION`, not replaced.
 - existing alternatives Auto Fix migrates manga records; it is a different responsibility from source health.
 - the M3 probe runner now supplies the bounded, same-session parser validation foundation, but no source is scanned until a user-facing/manual caller explicitly selects it.
+- HTTP 200 Cloudflare soft-challenge pages with strong challenge markers are now classified through the existing human verification path instead of being mistaken for parser breakage. Ordinary 200 error pages remain parser evidence, not automatic verification prompts.
+- returning from a user-opened verification/login path now triggers exactly one real catalogue/details recheck; the coordinator consumes its pending state so an unresolved challenge cannot cause an automatic prompt loop.
+
+## Archived upstream issue research
+
+The archived GitHub issue reports below are historical hypotheses and regression themes, not proof of current site status. No source health status was changed from these reports alone.
+
+| Historical report | Observed symptom | Audit/repair implication |
+|---|---|---|
+| [Kotatsu #1131](https://github.com/KotatsuApp/Kotatsu/issues/1131), [parsers #657](https://github.com/KotatsuApp/kotatsu-parsers/issues/657), [parsers #633](https://github.com/KotatsuApp/kotatsu-parsers/issues/633) | repeated CAPTCHA/Cloudflare loops after browser completion | never classify as dead; one human action, one parser recheck, then back off |
+| [parsers #1295](https://github.com/KotatsuApp/kotatsu-parsers/issues/1295) | site works in browser while app parser receives 403 | preserve the distinction between browser reachability, session integration and parser function |
+| [parsers #1896](https://github.com/KotatsuApp/kotatsu-parsers/issues/1896) | domain changes and path/subdomain values do not restore the app parser | domain replacement is only a hypothesis until catalogue/details validation succeeds |
+| [parsers #2360](https://github.com/KotatsuApp/kotatsu-parsers/issues/2360) | global search yields few/no usable sources amid down/CAPTCHA reports | eligibility must be shared and protected sources must remain visible; do not block search on live checks |
+| [parsers #2345](https://github.com/KotatsuApp/kotatsu-parsers/issues/2345) | pagination/index bounds failure across multiple sources | cluster by shared family/network behavior and add a fixture before a broad fix |
+| [parsers #2363](https://github.com/KotatsuApp/kotatsu-parsers/issues/2363) | chapters missing for a particular source | catalogue success alone is insufficient; representative details/chapters remain required evidence |
+| [Kotatsu #1562](https://github.com/KotatsuApp/Kotatsu/issues/1562) | request to update source definitions without rebuilding the app | compiled Kotlin/parser changes still require a trusted tested APK; this project does not download executable parser rules |
+
+The resulting maintenance queue remains grouped by CAPTCHA/session loops, browser-versus-parser access, domain/canonicalization, empty search, pagination, chapters/pages and source eligibility. Each issue needs current deterministic evidence before code or health state changes.
 
 ## Pending staged audit
 
-1. Select representative offline fixtures for the Madara and MangaReader families.
-2. Review archived upstream issues as hypotheses.
-3. With explicit scan authorization, validate enabled/favorite/recently failing sources first using bounded requests.
+1. With explicit scan authorization, validate enabled/favorite/recently failing sources first using bounded requests.
+2. Cluster any reproduced failures against the archived issue themes and dominant parser families.
+3. Add or update a deterministic fixture before applying a shared parser correction.
 4. Record every attempted source here with evidence, date and limitations.
+
+Completed offline audit work: the Madara (`AQUAMANGA`) and MangaReader (`CYPHERSCANS`) representative fixtures exercise real composite-build parsers for catalogue, details, chapters, tags and pages without network access; the archived issue review above is complete for the prioritized failure classes.
