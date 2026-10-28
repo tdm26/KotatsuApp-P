@@ -3,7 +3,9 @@ package org.koitharu.kotatsu.core.os
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.os.Build
+import androidx.core.content.edit
 import androidx.core.content.getSystemService
+import androidx.preference.PreferenceManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -18,6 +20,7 @@ import org.junit.runner.RunWith
 import org.koitharu.kotatsu.SampleData
 import org.koitharu.kotatsu.awaitForIdle
 import org.koitharu.kotatsu.core.db.MangaDatabase
+import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.history.data.HistoryRepository
 import javax.inject.Inject
 
@@ -41,6 +44,11 @@ class AppShortcutManagerTest {
 	fun setUp() {
 		hiltRule.inject()
 		database.clearAllTables()
+		val context = InstrumentationRegistry.getInstrumentation().targetContext
+		PreferenceManager.getDefaultSharedPreferences(context).edit {
+			putBoolean(AppSettings.KEY_SHORTCUTS, true)
+		}
+		checkNotNull(context.getSystemService<ShortcutManager>()).removeAllDynamicShortcuts()
 	}
 
 	@Test
@@ -52,7 +60,7 @@ class AppShortcutManagerTest {
 		awaitUpdate()
 		assertTrue(getShortcuts().isEmpty())
 		historyRepository.addOrUpdate(
-			manga = SampleData.manga,
+			manga = SampleData.mangaDetails,
 			chapterId = SampleData.chapter.id,
 			page = 4,
 			scroll = 2,

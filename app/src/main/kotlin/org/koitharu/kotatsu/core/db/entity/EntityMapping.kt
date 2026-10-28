@@ -10,7 +10,6 @@ import org.koitharu.kotatsu.parsers.model.SortOrder
 import org.koitharu.kotatsu.parsers.util.longHashCode
 import org.koitharu.kotatsu.parsers.util.mapToSet
 import org.koitharu.kotatsu.parsers.util.nullIfEmpty
-import org.koitharu.kotatsu.parsers.util.toArraySet
 import org.koitharu.kotatsu.parsers.util.toTitleCase
 
 private const val VALUES_DIVIDER = '\n'
@@ -30,7 +29,7 @@ fun Collection<TagEntity>.toMangaTagsList() = map(TagEntity::toMangaTag)
 fun MangaEntity.toManga(tags: Set<MangaTag>, chapters: List<ChapterEntity>?) = Manga(
 	id = this.id,
 	title = this.title,
-	altTitles = this.altTitles?.split(VALUES_DIVIDER)?.toArraySet().orEmpty(),
+	altTitles = this.altTitles.toValuesSet(),
 	state = this.state?.let { MangaState(it) },
 	rating = this.rating,
 	contentRating = ContentRating(this.contentRating)
@@ -39,7 +38,7 @@ fun MangaEntity.toManga(tags: Set<MangaTag>, chapters: List<ChapterEntity>?) = M
 	publicUrl = this.publicUrl,
 	coverUrl = this.coverUrl,
 	largeCoverUrl = this.largeCoverUrl,
-	authors = this.authors?.split(VALUES_DIVIDER)?.toArraySet().orEmpty(),
+	authors = this.authors.toValuesSet(),
 	source = MangaSource(this.source),
 	tags = tags,
 	chapters = chapters?.toMangaChapters(),
@@ -72,14 +71,20 @@ fun Manga.toEntity() = MangaEntity(
 	source = source.name,
 	largeCoverUrl = largeCoverUrl,
 	coverUrl = coverUrl.orEmpty(),
-	altTitles = altTitles.joinToString(VALUES_DIVIDER.toString()),
+	altTitles = altTitles.joinToString(VALUES_DIVIDER.toString()).nullIfEmpty(),
 	rating = rating,
 	isNsfw = isNsfw,
 	contentRating = contentRating?.name,
 	state = state?.name,
 	title = title,
-	authors = authors.joinToString(VALUES_DIVIDER.toString()),
+	authors = authors.joinToString(VALUES_DIVIDER.toString()).nullIfEmpty(),
 )
+
+private fun String?.toValuesSet(): Set<String> = if (isNullOrEmpty()) {
+	emptySet()
+} else {
+	split(VALUES_DIVIDER).filterTo(LinkedHashSet()) { it.isNotEmpty() }
+}
 
 fun MangaTag.toEntity() = TagEntity(
 	title = title,

@@ -196,4 +196,4 @@ Do not edit a production application's private database or storage directly. Use
 - JitPack and other hosted dependencies may disappear; preserve source and consider reproducible local publication before that becomes urgent.
 - Gradle reports deprecations that will need attention before Gradle 10.
 - Existing resource-format, manifest, Room, and Kotlin deprecation warnings should be handled incrementally with regression tests, not through a bulk modernization.
-- No emulator or device was attached during recovery, so launch, reader, download, and on-device database behavior still require device testing.
+- A Samsung SM-X210 was later attached for partial instrumentation. Schema-27→29 source-data migration and the old-backup restore fixture passed. The tablet disconnected before the corrected full suite and explicit launch check could finish; reader, download, Source Health UI and ManhuaTop behavior still require manual device testing.

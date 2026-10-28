@@ -20,21 +20,22 @@ class MangaDatabaseTest {
 	)
 
 	private val migrations = getDatabaseMigrations(InstrumentationRegistry.getInstrumentation().targetContext)
+	private val forwardMigrations = migrations.filter { it.startVersion < it.endVersion }
 
 	@Test
 	fun versions() {
-		assertEquals(1, migrations.first().startVersion)
-		repeat(migrations.size) { i ->
-			assertEquals(i + 1, migrations[i].startVersion)
-			assertEquals(i + 2, migrations[i].endVersion)
+		assertEquals(1, forwardMigrations.first().startVersion)
+		repeat(forwardMigrations.size) { i ->
+			assertEquals(i + 1, forwardMigrations[i].startVersion)
+			assertEquals(i + 2, forwardMigrations[i].endVersion)
 		}
-		assertEquals(DATABASE_VERSION, migrations.last().endVersion)
+		assertEquals(DATABASE_VERSION, forwardMigrations.last().endVersion)
 	}
 
 	@Test
 	fun migrateAll() {
-		helper.createDatabase(TEST_DB, 1).close()
-		for (migration in migrations) {
+		helper.createDatabase(TEST_DB, EARLIEST_EXPORTED_SCHEMA).close()
+		for (migration in forwardMigrations.filter { it.startVersion >= EARLIEST_EXPORTED_SCHEMA }) {
 			helper.runMigrationsAndValidate(
 				TEST_DB,
 				migration.endVersion,
@@ -99,5 +100,6 @@ class MangaDatabaseTest {
 
 		const val TEST_DB = "test-db"
 		const val UPGRADE_TEST_DB = "upgrade-test-db"
+		const val EARLIEST_EXPORTED_SCHEMA = 27
 	}
 }

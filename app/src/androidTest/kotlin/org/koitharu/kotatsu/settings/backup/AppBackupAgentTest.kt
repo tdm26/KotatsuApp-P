@@ -22,6 +22,7 @@ import org.koitharu.kotatsu.core.db.MangaDatabase
 import org.koitharu.kotatsu.core.db.entity.toMangaTags
 import org.koitharu.kotatsu.favourites.domain.FavouritesRepository
 import org.koitharu.kotatsu.history.data.HistoryRepository
+import org.koitharu.kotatsu.parsers.model.Manga
 import java.io.File
 import java.util.zip.ZipInputStream
 import javax.inject.Inject
@@ -99,7 +100,8 @@ class AppBackupAgentTest {
 
 		assertEquals(category, favouritesRepository.getCategory(category.id))
 		assertEquals(history, historyRepository.getOne(SampleData.manga))
-		assertEquals(listOf(SampleData.manga), favouritesRepository.getManga(category.id))
+		val restoredManga = favouritesRepository.getManga(category.id).single()
+		assertMangaEquivalent(SampleData.manga, restoredManga)
 
 		val allTags = database.getTagsDao().findTags(SampleData.tag.source.name).toMangaTags()
 		assertTrue(SampleData.tag in allTags)
@@ -124,5 +126,23 @@ class AppBackupAgentTest {
 			assertEquals(2, favouritesRepository.observeCategories().first().size)
 			assertEquals(15, favouritesRepository.getAllManga().size)
 		}
+	}
+
+	private fun assertMangaEquivalent(expected: Manga, actual: Manga) {
+		assertEquals(expected.id, actual.id)
+		assertEquals(expected.title, actual.title)
+		assertEquals(expected.altTitles.asSequence().toSet(), actual.altTitles.asSequence().toSet())
+		assertEquals(expected.url, actual.url)
+		assertEquals(expected.publicUrl, actual.publicUrl)
+		assertEquals(expected.rating, actual.rating)
+		assertEquals(expected.contentRating, actual.contentRating)
+		assertEquals(expected.coverUrl, actual.coverUrl)
+		assertEquals(expected.tags.asSequence().toSet(), actual.tags.asSequence().toSet())
+		assertEquals(expected.state, actual.state)
+		assertEquals(expected.authors.asSequence().toSet(), actual.authors.asSequence().toSet())
+		assertEquals(expected.largeCoverUrl, actual.largeCoverUrl)
+		assertEquals(expected.description, actual.description)
+		assertEquals(expected.chapters, actual.chapters)
+		assertEquals(expected.source, actual.source)
 	}
 }
