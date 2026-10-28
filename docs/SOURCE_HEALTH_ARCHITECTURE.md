@@ -11,7 +11,7 @@ The system must never infer that a source is permanently unavailable from one re
 - M1 — source recovery, baseline app build, separate parser checkout and local composite build: complete.
 - M2 — persisted health state, evidence evaluator, eligibility policy and deterministic unit tests: implemented; Android migration validation still requires an emulator/device.
 - M3 — typed probe classification and bounded manual batch runner: implemented. Existing browser verification is preserved; explicit health-UI session coordination is pending.
-- M4 — shared catalog/search eligibility integration: pending. The policy exists but is not yet connected to UI/query call sites.
+- M4 — shared catalog/search eligibility integration and Source Catalog hidden-status control: implemented; dedicated health dashboard remains pending.
 - M5 — repair registry/history and transactional safe recipes: pending.
 - M6-M8 — full static audit, consented live audits, shared parser fixes, UI and on-device verification: pending.
 
@@ -49,7 +49,11 @@ An empty search is inconclusive: it never increments source failures and cannot 
 - allow a verified dynamic `WORKING` result to restore a source carrying stale static broken metadata;
 - preserve a management/debug override that shows every source.
 
-The policy is deliberately not wired into live search during M2. Wiring happens in M4 after repository-level flows, preferences and UI affordances exist, avoiding a half-integrated filter that could hide sources without explanation.
+The policy is applied in `MangaSourcesRepository`, the shared provider used by Explore, global search, continued disabled-source search, suggestions and source recommendations. Confirmed-unavailable, parser-broken and fixing sources are skipped by default. Verification, login, rate-limit, temporary and regional states remain eligible. Static broken metadata can only be overridden by a meaningful dynamic `WORKING` result or explicit working override; an inconclusive timeout/challenge cannot restore it.
+
+Source Catalog defaults to the same safe hidden policy and provides a **Show hidden sources** chip. When shown, each source includes its typed status reason. The Manage Sources list and backup saved-filter export deliberately request all enabled sources, including unavailable ones, so hiding never erases management access or backup coverage.
+
+All registered parser IDs are now assimilated into the source registry. Static broken sources are inserted disabled and with `addedIn = 0`, preventing them from being presented as newly added or silently enabled by the global “all sources” preference.
 
 ## Persistence and concurrency
 

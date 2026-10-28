@@ -18,6 +18,9 @@ interface SourceHealthDao {
 	@Query("SELECT * FROM $TABLE_SOURCE_HEALTH ORDER BY source")
 	fun observeAll(): Flow<List<SourceHealthEntity>>
 
+	@Query("SELECT * FROM $TABLE_SOURCE_HEALTH ORDER BY source")
+	suspend fun findAll(): List<SourceHealthEntity>
+
 	@Query("SELECT * FROM $TABLE_SOURCE_HEALTH WHERE expires_at <= :now ORDER BY expires_at LIMIT :limit")
 	suspend fun findExpired(now: Long, limit: Int): List<SourceHealthEntity>
 

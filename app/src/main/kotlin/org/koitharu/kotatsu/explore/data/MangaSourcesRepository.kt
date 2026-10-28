@@ -35,6 +35,12 @@ import org.koitharu.kotatsu.parsers.model.MangaSource
 import org.koitharu.kotatsu.parsers.network.CloudFlareHelper
 import org.koitharu.kotatsu.parsers.util.mapNotNullToSet
 import org.koitharu.kotatsu.parsers.util.mapToSet
+import org.koitharu.kotatsu.sourcehealth.data.SourceHealthRepository
+import org.koitharu.kotatsu.sourcehealth.data.SourceDiagnosticSanitizer
+import org.koitharu.kotatsu.sourcehealth.domain.SourceEligibilityPolicy
+import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthEvaluator
+import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthRecord
+import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthTtlPolicy
 import java.util.Collections
 import java.util.EnumSet
 import java.util.concurrent.atomic.AtomicBoolean
@@ -46,7 +52,24 @@ class MangaSourcesRepository @Inject constructor(
 	@LocalizedAppContext private val context: Context,
 	private val db: MangaDatabase,
 	private val settings: AppSettings,
+	private val healthRepository: SourceHealthRepository,
+	private val eligibilityPolicy: SourceEligibilityPolicy,
 ) {
+	constructor(
+		context: Context,
+		db: MangaDatabase,
+		settings: AppSettings,
+	) : this(
+		context = context,
+		db = db,
+		settings = settings,
+		healthRepository = SourceHealthRepository(
+			database = db,
+			evaluator = SourceHealthEvaluator(SourceHealthTtlPolicy()),
+			sanitizer = SourceDiagnosticSanitizer(),
+		),
+		eligibilityPolicy = SourceEligibilityPolicy(),
+	)
 
 	private val isNewSourcesAssimilated = AtomicBoolean(false)
 	private val dao: MangaSourcesDao
@@ -54,14 +77,16 @@ class MangaSourcesRepository @Inject constructor(
 
 	val allMangaSources: Set<MangaParserSource> = Collections.unmodifiableSet(
 		EnumSet.noneOf<MangaParserSource>(MangaParserSource::class.java).also {
-            MangaParserSource.entries.filterNotTo(it, MangaParserSource::isBroken)
-        }
+			MangaParserSource.entries.toCollection(it)
+		}
 	)
 
-	suspend fun getEnabledSources(): List<MangaSource> {
+	suspend fun getEnabledSources(includeUnavailable: Boolean = false): List<MangaSource> {
 		assimilateNewSources()
 		val order = settings.sourcesSortOrder
+		val health = healthRepository.getAll().associateBy(SourceHealthRecord::sourceId)
 		return dao.findAll(!settings.isAllSourcesEnabled, order).toSources(settings.isNsfwContentDisabled, order)
+			.let { if (includeUnavailable) it else it.filterEligible(health) }
 			.let { enabled ->
 				val external = getExternalSources()
 				val list = ArrayList<MangaSourceInfo>(enabled.size + external.size)
@@ -71,17 +96,19 @@ class MangaSourcesRepository @Inject constructor(
 			}
 	}
 
-	suspend fun getPinnedSources(): Set<MangaSource> {
+	suspend fun getPinnedSources(includeUnavailable: Boolean = false): Set<MangaSource> {
 		assimilateNewSources()
 		val skipNsfw = settings.isNsfwContentDisabled
+		val health = healthRepository.getAll().associateBy(SourceHealthRecord::sourceId)
 		return dao.findAllPinned().mapNotNullToSet {
 			it.source.toMangaSourceOrNull()?.takeUnless { x -> skipNsfw && x.isNsfw() }
-		}
+		}.filterTo(HashSet()) { includeUnavailable || it.isEligible(health) }
 	}
 
 	suspend fun getTopSources(limit: Int): List<MangaSource> {
 		assimilateNewSources()
-		return dao.findLastUsed(limit).toSources(settings.isNsfwContentDisabled, null)
+		val health = healthRepository.getAll().associateBy(SourceHealthRecord::sourceId)
+		return dao.findLastUsed(limit).toSources(settings.isNsfwContentDisabled, null).filterEligible(health)
 	}
 
 	suspend fun getDisabledSources(): Set<MangaSource> {
@@ -95,6 +122,8 @@ class MangaSourcesRepository @Inject constructor(
 			val source = name.toMangaSourceOrNull() ?: continue
 			result.remove(source)
 		}
+		val health = healthRepository.getAll().associateBy(SourceHealthRecord::sourceId)
+		result.removeAll { !it.isEligible(health) }
 		return result
 	}
 
@@ -121,12 +150,11 @@ class MangaSourcesRepository @Inject constructor(
 		).run {
 			mapNotNullTo(ArrayList(size)) { it.mangaSource as? MangaParserSource }
 		}
+		val health = healthRepository.getAll().associateBy(SourceHealthRecord::sourceId)
 		if (locale != null) {
 			sources.retainAll { it.locale == locale }
 		}
-		if (excludeBroken) {
-			sources.removeAll { it.isBroken }
-		}
+		sources.removeAll { !eligibilityPolicy.isEligibleForNormalDiscovery(health[it.name], it.isBroken, !excludeBroken) }
 		if (types.isNotEmpty()) {
 			sources.retainAll { it.contentType in types }
 		}
@@ -148,9 +176,13 @@ class MangaSourcesRepository @Inject constructor(
 			observeAllEnabled().flatMapLatest { isAllSourcesEnabled ->
 				dao.observeAll(!isAllSourcesEnabled, SourcesSortOrder.MANUAL)
 			},
-		) { skipNsfw, sources ->
+			healthRepository.observeAll(),
+		) { skipNsfw, sources, healthRecords ->
+			val health = healthRecords.associateBy(SourceHealthRecord::sourceId)
 			sources.count {
-				it.source.toMangaSourceOrNull()?.let { s -> !skipNsfw || !s.isNsfw() } == true
+				it.source.toMangaSourceOrNull()?.let { source ->
+					(!skipNsfw || !source.isNsfw()) && source.isEligible(health)
+				} == true
 			}
 		}.distinctUntilChanged().onStart { assimilateNewSources() }
 	}
@@ -161,10 +193,12 @@ class MangaSourcesRepository @Inject constructor(
 			observeAllEnabled().flatMapLatest { isAllSourcesEnabled ->
 				dao.observeAll(!isAllSourcesEnabled, SourcesSortOrder.MANUAL)
 			},
-		) { skipNsfw, enabledSources ->
+			healthRepository.observeAll(),
+		) { skipNsfw, enabledSources, healthRecords ->
 			val enabled = enabledSources.mapToSet { it.source }
+			val health = healthRecords.associateBy(SourceHealthRecord::sourceId)
 			allMangaSources.count { x ->
-				x.name !in enabled && (!skipNsfw || !x.isNsfw())
+				x.name !in enabled && (!skipNsfw || !x.isNsfw()) && x.isEligible(health)
 			}
 		}.distinctUntilChanged().onStart { assimilateNewSources() }
 	}
@@ -173,9 +207,11 @@ class MangaSourcesRepository @Inject constructor(
 		observeIsNsfwDisabled(),
 		observeAllEnabled(),
 		observeSortOrder(),
-	) { skipNsfw, allEnabled, order ->
+		healthRepository.observeAll(),
+	) { skipNsfw, allEnabled, order, healthRecords ->
+		val health = healthRecords.associateBy(SourceHealthRecord::sourceId)
 		dao.observeAll(!allEnabled, order).map {
-			it.toSources(skipNsfw, order)
+			it.toSources(skipNsfw, order).filterEligible(health)
 		}
 	}.flattenLatest()
 		.onStart { assimilateNewSources() }
@@ -262,9 +298,9 @@ class MangaSourcesRepository @Inject constructor(
 		val entities = new.map { x ->
 			MangaSourceEntity(
 				source = x.name,
-				isEnabled = isAllEnabled,
+				isEnabled = isAllEnabled && !x.isBroken,
 				sortKey = ++maxSortKey,
-				addedIn = BuildConfig.VERSION_CODE,
+				addedIn = if (x.isBroken) 0 else BuildConfig.VERSION_CODE,
 				lastUsedAt = 0,
 				isPinned = false,
 				cfState = CloudFlareHelper.PROTECTION_NOT_DETECTED,
@@ -303,7 +339,7 @@ class MangaSourcesRepository @Inject constructor(
 		}
 	}
 
-	private suspend fun getNewSources(): MutableSet<out MangaSource> {
+	private suspend fun getNewSources(): MutableSet<MangaParserSource> {
 		val entities = dao.findAll()
 		val result = EnumSet.copyOf(allMangaSources)
 		for (e in entities) {
@@ -377,7 +413,7 @@ class MangaSourcesRepository @Inject constructor(
 				result.add(
 					MangaSourceInfo(
 						mangaSource = source,
-						isEnabled = entity.isEnabled || isAllEnabled,
+						isEnabled = entity.isEnabled || (isAllEnabled && !source.isBroken),
 						isPinned = entity.isPinned,
 					),
 				)
@@ -402,4 +438,13 @@ class MangaSourcesRepository @Inject constructor(
 	}
 
 	private fun String.toMangaSourceOrNull(): MangaParserSource? = MangaParserSource.entries.find { it.name == this }
+
+	private fun MangaSource.isEligible(health: Map<String, SourceHealthRecord>): Boolean = when (this) {
+		is MangaParserSource -> eligibilityPolicy.isEligibleForNormalDiscovery(health[name], isBroken)
+		else -> true
+	}
+
+	private fun List<MangaSourceInfo>.filterEligible(
+		health: Map<String, SourceHealthRecord>,
+	): List<MangaSourceInfo> = filter { it.mangaSource.isEligible(health) }
 }

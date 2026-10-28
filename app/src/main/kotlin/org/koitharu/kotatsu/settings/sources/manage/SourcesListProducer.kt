@@ -66,8 +66,9 @@ class SourcesListProducer @Inject constructor(
 	}
 
 	private suspend fun buildList(): List<SourceConfigItem> {
-		val enabledSources = repository.getEnabledSources().filter { it.unwrap() is MangaParserSource }
-		val pinned = repository.getPinnedSources().mapToSet { it.name }
+		val enabledSources = repository.getEnabledSources(includeUnavailable = true)
+			.filter { it.unwrap() is MangaParserSource }
+		val pinned = repository.getPinnedSources(includeUnavailable = true).mapToSet { it.name }
 		val isNsfwDisabled = settings.isNsfwContentDisabled
 		val isReorderAvailable = settings.sourcesSortOrder == SourcesSortOrder.MANUAL
 		val isDisableAvailable = !settings.isAllSourcesEnabled

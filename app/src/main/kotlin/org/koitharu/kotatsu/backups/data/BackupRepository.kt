@@ -130,7 +130,7 @@ class BackupRepository @Inject constructor(
                 )
 
                 BackupSection.SAVED_FILTERS -> {
-                    val sources = mangaSourcesRepository.getEnabledSources()
+                    val sources = mangaSourcesRepository.getEnabledSources(includeUnavailable = true)
                     val filters = sources.flatMap { source ->
                         savedFiltersRepository.getAll(source)
                     }

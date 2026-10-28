@@ -71,11 +71,13 @@ After the ManhuaTop repair, `clean testDebugUnitTest assembleDebug` passed again
 - Android migration instrumentation is compiled but not executed because no usable ADB emulator/device is attached.
 - M3 core probe infrastructure is implemented on the current checkpoint: real parser catalogue/details operations, typed exception classification, three-request global concurrency, same-domain serialization/pacing, progress, pause/resume and cancellation. Health UI/browser-session coordination remains pending.
 - M3 full unit regression passed: 42 tests, 0 failures, 0 errors, 1 skipped. The debug APK rebuilt successfully with SHA-256 `C2C694A12D0B77C714D196DC1D103D953815D84D18118E5C92D7FA657AC9DC4B`.
-- M4-M8 are not yet implemented. No broad live source scan has been performed.
+- M4 is implemented on the current checkpoint: shared repository eligibility filtering for Explore/search/suggestions, static-broken safe assimilation, Source Catalog **Show hidden sources**, and typed status labels. Management and backups retain unavailable enabled sources.
+- M4 full unit regression passed: 44 tests, 0 failures, 0 errors, 1 skipped. The debug APK rebuilt successfully with SHA-256 `63816CE0E8A30BA088A41F2F565F646496858D27D46E7F5FB1F6FF1631C06AC5`.
+- M5-M8 are not yet implemented. No broad live source scan has been performed.
 - Architecture, audit truth table and repair constraints are documented under `docs/`.
 
 ## Next safe phase
 
-1. Build M3's bounded probe/classification layer around existing parser and CAPTCHA flows.
-2. Wire the tested eligibility policy into catalog/search only after health management UI can explain hidden states.
+1. Implement M5's versioned repair registry, attempt ledger, validation and rollback framework.
+2. Add the Source Health dashboard and manual Check My Sources/Scan All orchestration.
 3. Install a milestone debug APK on an emulator/device for migration and ManhuaTop verification.

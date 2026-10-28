@@ -22,7 +22,7 @@ class SourceEligibilityPolicy @Inject constructor() {
 			SourceHealthStatus.RATE_LIMITED,
 			SourceHealthStatus.TEMPORARY_FAILURE,
 			SourceHealthStatus.REGION_OR_NETWORK_RESTRICTED,
-			SourceHealthStatus.RECHECK_PENDING -> true
+			SourceHealthStatus.RECHECK_PENDING -> !isStaticallyBroken
 			SourceHealthStatus.UNKNOWN,
 			SourceHealthStatus.STALE,
 			null -> !isStaticallyBroken

@@ -88,7 +88,8 @@ class SourcesCatalogActivity : BaseActivity<ActivitySourcesCatalogBinding>(),
 	override fun onChipClick(chip: Chip, data: Any?) {
 		when (data) {
 			is ContentType -> viewModel.setContentType(data, !chip.isChecked)
-			is Boolean -> viewModel.setNewOnly(!chip.isChecked)
+			SourcesCatalogOption.NEW -> viewModel.setNewOnly(!chip.isChecked)
+			SourcesCatalogOption.SHOW_UNAVAILABLE -> viewModel.setShowUnavailable(!chip.isChecked)
 			else -> showLocalesMenu(chip)
 		}
 	}
@@ -129,9 +130,15 @@ class SourcesCatalogActivity : BaseActivity<ActivitySourcesCatalogBinding>(),
 				title = getString(R.string._new),
 				icon = R.drawable.ic_updated,
 				isChecked = appliedFilter.isNewOnly,
-				data = true,
+				data = SourcesCatalogOption.NEW,
 			)
 		}
+		chips += ChipModel(
+			title = getString(R.string.show_hidden_sources),
+			icon = R.drawable.ic_eye_off,
+			isChecked = appliedFilter.showUnavailable,
+			data = SourcesCatalogOption.SHOW_UNAVAILABLE,
+		)
 		contentTypes.mapTo(chips) { type ->
 			ChipModel(
 				title = getString(type.titleResId),

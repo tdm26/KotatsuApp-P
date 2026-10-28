@@ -36,6 +36,23 @@ class SourceEligibilityPolicyTest {
 	}
 
 	@Test
+	fun `inconclusive dynamic failure does not restore statically broken source`() {
+		assertFalse(policy.isEligibleForNormalDiscovery(record(SourceHealthStatus.TEMPORARY_FAILURE), true))
+		assertFalse(policy.isEligibleForNormalDiscovery(record(SourceHealthStatus.NEEDS_VERIFICATION), true))
+	}
+
+	@Test
+	fun `explicit working override restores source`() {
+		val record = SourceHealthRecord(
+			sourceId = "TEST_SOURCE",
+			status = SourceHealthStatus.CONFIRMED_UNAVAILABLE,
+			userOverride = SourceHealthStatus.WORKING,
+		)
+
+		assertTrue(policy.isEligibleForNormalDiscovery(record, true))
+	}
+
+	@Test
 	fun `unverified static broken source stays excluded`() {
 		assertFalse(policy.isEligibleForNormalDiscovery(null, true))
 		assertFalse(policy.isEligibleForNormalDiscovery(record(SourceHealthStatus.UNKNOWN), true))

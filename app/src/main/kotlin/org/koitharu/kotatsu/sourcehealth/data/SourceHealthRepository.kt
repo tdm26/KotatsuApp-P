@@ -23,6 +23,8 @@ class SourceHealthRepository @Inject constructor(
 
 	suspend fun get(sourceId: String): SourceHealthRecord? = dao.find(sourceId)?.toDomain()
 
+	suspend fun getAll(): List<SourceHealthRecord> = dao.findAll().map(SourceHealthEntity::toDomain)
+
 	fun observe(sourceId: String): Flow<SourceHealthRecord?> = dao.observe(sourceId).map { it?.toDomain() }
 
 	fun observeAll(): Flow<List<SourceHealthRecord>> = dao.observeAll().map { list -> list.map(SourceHealthEntity::toDomain) }

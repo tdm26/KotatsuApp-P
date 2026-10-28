@@ -29,9 +29,9 @@ This file distinguishes verified results from hypotheses. No bulk live scan has 
 
 ## Existing architecture findings
 
-- `MangaSourcesRepository.allMangaSources` currently removes every parser carrying static `isBroken` metadata before normal source handling.
-- `queryParserSources` has an `excludeBroken` switch, while Source Catalog explicitly requests `excludeBroken = false`; behavior is therefore inconsistent across surfaces.
-- multi-source search and remote-list code contain direct `isBroken` checks rather than one shared eligibility policy.
+- M4 resolved the inconsistent normal-discovery filtering through `SourceEligibilityPolicy` in `MangaSourcesRepository`.
+- static broken definitions now remain registered but disabled/hidden until a meaningful working result or explicit override restores them.
+- Source Catalog has an explicit **Show hidden sources** control with typed status text; normal search/suggestions skip only confidently ineligible states.
 - Cloudflare state already persists separately as `sources.cf_state`, and the CAPTCHA handler correctly uses human WebView verification. It must be integrated as `NEEDS_VERIFICATION`, not replaced.
 - existing alternatives Auto Fix migrates manga records; it is a different responsibility from source health.
 - the M3 probe runner now supplies the bounded, same-session parser validation foundation, but no source is scanned until a user-facing/manual caller explicitly selects it.

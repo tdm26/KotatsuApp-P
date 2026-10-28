@@ -518,6 +518,19 @@
     <string name="source_summary_pattern" translatable="false">%1$s, %2$s</string>
     <string name="sources_catalog">Sources catalog</string>
     <string name="source_enabled">Source enabled</string>
+    <string name="show_hidden_sources">Show hidden sources</string>
+    <string name="source_health_working">Working</string>
+    <string name="source_health_needs_verification">Verification required</string>
+    <string name="source_health_needs_login">Login required</string>
+    <string name="source_health_rate_limited">Rate limited</string>
+    <string name="source_health_temporary_failure">Temporarily unavailable</string>
+    <string name="source_health_region_restricted">Network or region restricted</string>
+    <string name="source_health_needs_repair">Needs parser repair</string>
+    <string name="source_health_fixing">Repair in progress</string>
+    <string name="source_health_recheck_pending">Recheck pending</string>
+    <string name="source_health_confirmed_unavailable">Confirmed unavailable</string>
+    <string name="source_health_unknown">Not checked</string>
+    <string name="source_health_stale">Check expired</string>
     <string name="no_manga_sources_catalog_text">There are no sources available in this section, or all of it might have been already added.\nStay tuned</string>
     <string name="no_manga_sources_found">No available manga sources found by your query</string>
     <string name="catalog">Catalog</string>

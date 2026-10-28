@@ -14,6 +14,7 @@ import kotlinx.coroutines.plus
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.db.MangaDatabase
 import org.koitharu.kotatsu.core.db.TABLE_SOURCES
+import org.koitharu.kotatsu.core.db.TABLE_SOURCE_HEALTH
 import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.ui.BaseViewModel
 import org.koitharu.kotatsu.core.ui.util.ReversibleAction
@@ -26,6 +27,8 @@ import org.koitharu.kotatsu.list.ui.model.ListModel
 import org.koitharu.kotatsu.list.ui.model.LoadingState
 import org.koitharu.kotatsu.parsers.model.ContentType
 import org.koitharu.kotatsu.parsers.model.MangaSource
+import org.koitharu.kotatsu.sourcehealth.data.SourceHealthRepository
+import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthRecord
 import java.util.EnumSet
 import java.util.Locale
 import javax.inject.Inject
@@ -33,6 +36,7 @@ import javax.inject.Inject
 @HiltViewModel
 class SourcesCatalogViewModel @Inject constructor(
 	private val repository: MangaSourcesRepository,
+	private val healthRepository: SourceHealthRepository,
 	db: MangaDatabase,
 	settings: AppSettings,
 ) : BaseViewModel() {
@@ -48,6 +52,7 @@ class SourcesCatalogViewModel @Inject constructor(
 			types = emptySet(),
 			locale = Locale.getDefault().language.takeIf { it in locales },
 			isNewOnly = false,
+			showUnavailable = false,
 		),
 	)
 
@@ -59,7 +64,7 @@ class SourcesCatalogViewModel @Inject constructor(
 	val content: StateFlow<List<ListModel>> = combine(
 		searchQuery,
 		appliedFilter,
-		db.invalidationTrackerFlow(TABLE_SOURCES),
+		db.invalidationTrackerFlow(TABLE_SOURCES, TABLE_SOURCE_HEALTH),
 	) { q, f, _ ->
 		buildSourcesList(f, q)
 	}.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, listOf(LoadingState))
@@ -102,16 +107,21 @@ class SourcesCatalogViewModel @Inject constructor(
 		appliedFilter.value = appliedFilter.value.copy(isNewOnly = value)
 	}
 
+	fun setShowUnavailable(value: Boolean) {
+		appliedFilter.value = appliedFilter.value.copy(showUnavailable = value)
+	}
+
 	private suspend fun buildSourcesList(filter: SourcesCatalogFilter, query: String?): List<SourceCatalogItem> {
 		val sources = repository.queryParserSources(
 			isDisabledOnly = true,
 			isNewOnly = filter.isNewOnly,
-			excludeBroken = false,
+			excludeBroken = !filter.showUnavailable,
 			types = filter.types,
 			query = query,
 			locale = filter.locale,
 			sortOrder = SourcesSortOrder.ALPHABETIC,
 		)
+		val health = healthRepository.getAll().associateBy(SourceHealthRecord::sourceId)
 		return if (sources.isEmpty()) {
 			listOf(
 				if (query == null) {
@@ -130,7 +140,7 @@ class SourcesCatalogViewModel @Inject constructor(
 			)
 		} else {
 			sources.map {
-				SourceCatalogItem.Source(source = it)
+				SourceCatalogItem.Source(source = it, healthStatus = health[it.name]?.effectiveStatus)
 			}
 		}
 	}
