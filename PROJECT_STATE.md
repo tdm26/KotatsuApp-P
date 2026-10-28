@@ -69,7 +69,9 @@ After the ManhuaTop repair, `clean testDebugUnitTest assembleDebug` passed again
 - Full unit regression passed: 32 tests, 0 failures, 0 errors, 1 skipped. Both `app-debug.apk` and `app-debug-androidTest.apk` compiled successfully.
 - The M2 debug APK SHA-256 is `6154A6DA8CD3778DF665A1C6EDCFA069C3C6394B06F8F70B12B78544CFD4B711`.
 - Android migration instrumentation is compiled but not executed because no usable ADB emulator/device is attached.
-- M3-M8 are not yet implemented. No broad live source scan has been performed.
+- M3 core probe infrastructure is implemented on the current checkpoint: real parser catalogue/details operations, typed exception classification, three-request global concurrency, same-domain serialization/pacing, progress, pause/resume and cancellation. Health UI/browser-session coordination remains pending.
+- M3 full unit regression passed: 42 tests, 0 failures, 0 errors, 1 skipped. The debug APK rebuilt successfully with SHA-256 `C2C694A12D0B77C714D196DC1D103D953815D84D18118E5C92D7FA657AC9DC4B`.
+- M4-M8 are not yet implemented. No broad live source scan has been performed.
 - Architecture, audit truth table and repair constraints are documented under `docs/`.
 
 ## Next safe phase

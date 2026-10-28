@@ -34,6 +34,7 @@ This file distinguishes verified results from hypotheses. No bulk live scan has 
 - multi-source search and remote-list code contain direct `isBroken` checks rather than one shared eligibility policy.
 - Cloudflare state already persists separately as `sources.cf_state`, and the CAPTCHA handler correctly uses human WebView verification. It must be integrated as `NEEDS_VERIFICATION`, not replaced.
 - existing alternatives Auto Fix migrates manga records; it is a different responsibility from source health.
+- the M3 probe runner now supplies the bounded, same-session parser validation foundation, but no source is scanned until a user-facing/manual caller explicitly selects it.
 
 ## Pending staged audit
 

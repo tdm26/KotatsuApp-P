@@ -10,7 +10,7 @@ The system must never infer that a source is permanently unavailable from one re
 
 - M1 — source recovery, baseline app build, separate parser checkout and local composite build: complete.
 - M2 — persisted health state, evidence evaluator, eligibility policy and deterministic unit tests: implemented; Android migration validation still requires an emulator/device.
-- M3 — bounded probe runner and verification-session integration: pending.
+- M3 — typed probe classification and bounded manual batch runner: implemented. Existing browser verification is preserved; explicit health-UI session coordination is pending.
 - M4 — shared catalog/search eligibility integration: pending. The policy exists but is not yet connected to UI/query call sites.
 - M5 — repair registry/history and transactional safe recipes: pending.
 - M6-M8 — full static audit, consented live audits, shared parser fixes, UI and on-device verification: pending.
@@ -55,6 +55,24 @@ The policy is deliberately not wired into live search during M2. Wiring happens 
 
 `SourceHealthRepository.record` evaluates and writes evidence within one Room transaction. Probe batches will be capped at 100 records per repository read, while the future runner will impose a much smaller network concurrency and per-domain cooldown. Exhaustive scanning will be manual-only.
 
+## Probe execution
+
+`SourceProbeRunner` uses the same `MangaRepository.Factory`, parser configuration, network stack, cookies and mirror behavior as normal app requests. It does not declare success from a homepage response. A catalogue probe must return actual manga; the deeper mode also loads and validates representative details.
+
+The classifier keeps Cloudflare/CAPTCHA, login, rate limit, offline, DNS/timeout/TLS, server, region and parser failures distinct. HTTP 403 is conservatively treated as verification-required, while 404 and other client errors remain unknown rather than unavailable.
+
+`SourceProbeBatchRunner` is manual/cold-flow infrastructure with:
+
+- maximum three concurrent source probes;
+- serialization of sources sharing a domain;
+- 1.5-second per-domain pacing;
+- a 20-second per-probe timeout;
+- progress counts and typed results;
+- pause/resume and coroutine cancellation;
+- an upper input guard of 2,000 source IDs.
+
+No scheduler or always-running background service has been added. M3 does not itself scan any live source; a caller must explicitly supply the source IDs and collect the flow.
+
 ## What can auto-fix
 
 Only versioned, whitelisted, reversible operations may run on-device: targeted cache invalidation, paced retry, reviewed domain/canonical URL mapping, source-scoped session guidance/cleanup with consent, and verified constrained configuration changes. Kotlin parser, protocol, selector or anti-bot integration changes cannot be rewritten by the installed APK.
@@ -70,4 +88,4 @@ Only versioned, whitelisted, reversible operations may run on-device: targeted c
 
 Current JVM tests cover meaningful success, challenge, login, rate limiting, device offline, parser changes, legitimate empty results, permanent-unavailability proof, recovery, user overrides, source eligibility and diagnostic redaction. The existing `MangaDatabaseTest` automatically includes migration 27→28, but it is an instrumentation test and must be run on an emulator/device.
 
-M3 adds deterministic probe classification tests, preferably through MockWebServer/fakes, without making real websites part of the unit suite. Live source checks remain separate integration evidence.
+M3 deterministic tests cover exception classification, bounded concurrency, same-domain serialization and pause/resume using fake probers. Real websites are not part of the unit suite; live source checks remain separate integration evidence.
