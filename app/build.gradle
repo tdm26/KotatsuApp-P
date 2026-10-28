@@ -115,6 +115,16 @@ android {
 		}
 	}
 }
+
+// Android Studio can still request this legacy lifecycle task when an older
+// delegated test configuration survives an AGP/Gradle upgrade. AGP 8.13 no
+// longer creates it, so keep a compile-only compatibility alias for Studio.
+tasks.register('unitTestClasses') {
+	group = 'verification'
+	description = 'Compiles debug unit-test classes for Android Studio compatibility.'
+	dependsOn 'compileDebugUnitTestSources'
+}
+
 dependencies {
 	def parsersVersion = libs.versions.parsers.get()
 	if (System.properties.containsKey('parsersVersionOverride')) {
