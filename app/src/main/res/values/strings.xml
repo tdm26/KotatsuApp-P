@@ -319,6 +319,15 @@
     <string name="incognito_mode">Incognito mode</string>
     <string name="no_chapters">No chapters</string>
     <string name="automatic_scroll">Automatic scroll</string>
+    <string name="autoscroll_speed_value">%d dp/s</string>
+    <string name="autoscroll_continuous_description">Continuous scroll: %1$d dp/s · resumes %2$.1f s after touch</string>
+    <string name="autoscroll_paged_description">Turns the page after ~%1$d s · resumes %2$.1f s after touch</string>
+    <string name="resume_after_touch">Resume after touch</string>
+    <string name="seconds_value">%.1f s</string>
+    <string name="speed_slow">Slow</string>
+    <string name="speed_comfort">Comfort</string>
+    <string name="speed_fast">Fast</string>
+    <string name="speed_turbo">Turbo</string>
     <string name="reader_info_pattern">Ch. %1$d/%2$d Pg. %3$d/%4$d</string>
     <string name="reader_info_bar">Show information bar in reader</string>
     <string name="comics_archive">Comics archive</string>

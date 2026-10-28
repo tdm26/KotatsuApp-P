@@ -59,19 +59,101 @@
 		app:layout_constraintStart_toStartOf="parent"
 		app:layout_constraintTop_toTopOf="@id/slider_timer" />
 
-	<org.koitharu.kotatsu.core.ui.widgets.CubicSlider
+	<com.google.android.material.slider.Slider
 		android:id="@+id/slider_timer"
 		android:layout_width="0dp"
 		android:layout_height="wrap_content"
 		android:layout_marginEnd="@dimen/margin_normal"
 		android:contentDescription="@string/speed"
 		android:labelFor="@id/switch_scroll_timer"
-		android:valueFrom="0.000001"
-		android:valueTo="0.97"
+		android:stepSize="0.01"
+		android:valueFrom="0"
+		android:valueTo="1"
 		app:labelBehavior="floating"
 		app:layout_constraintEnd_toEndOf="parent"
 		app:layout_constraintStart_toEndOf="@id/label_timer"
 		app:layout_constraintTop_toBottomOf="@id/switch_scroll_timer" />
+
+	<LinearLayout
+		android:id="@+id/layout_speed_presets"
+		android:layout_width="0dp"
+		android:layout_height="wrap_content"
+		android:layout_marginHorizontal="@dimen/margin_normal"
+		android:orientation="horizontal"
+		app:layout_constraintEnd_toEndOf="parent"
+		app:layout_constraintStart_toStartOf="parent"
+		app:layout_constraintTop_toBottomOf="@id/slider_timer">
+
+		<com.google.android.material.button.MaterialButton
+			android:id="@+id/button_speed_slow"
+			style="@style/Widget.Material3.Button.OutlinedButton"
+			android:layout_width="0dp"
+			android:layout_height="wrap_content"
+			android:layout_weight="1"
+			android:maxLines="1"
+			android:minWidth="0dp"
+			android:paddingHorizontal="4dp"
+			android:text="@string/speed_slow" />
+
+		<com.google.android.material.button.MaterialButton
+			android:id="@+id/button_speed_comfort"
+			style="@style/Widget.Material3.Button.OutlinedButton"
+			android:layout_width="0dp"
+			android:layout_height="wrap_content"
+			android:layout_weight="1"
+			android:maxLines="1"
+			android:minWidth="0dp"
+			android:paddingHorizontal="4dp"
+			android:text="@string/speed_comfort" />
+
+		<com.google.android.material.button.MaterialButton
+			android:id="@+id/button_speed_fast"
+			style="@style/Widget.Material3.Button.OutlinedButton"
+			android:layout_width="0dp"
+			android:layout_height="wrap_content"
+			android:layout_weight="1"
+			android:maxLines="1"
+			android:minWidth="0dp"
+			android:paddingHorizontal="4dp"
+			android:text="@string/speed_fast" />
+
+		<com.google.android.material.button.MaterialButton
+			android:id="@+id/button_speed_turbo"
+			style="@style/Widget.Material3.Button.OutlinedButton"
+			android:layout_width="0dp"
+			android:layout_height="wrap_content"
+			android:layout_weight="1"
+			android:maxLines="1"
+			android:minWidth="0dp"
+			android:paddingHorizontal="4dp"
+			android:text="@string/speed_turbo" />
+
+	</LinearLayout>
+
+	<TextView
+		android:id="@+id/label_resume_delay"
+		android:layout_width="wrap_content"
+		android:layout_height="wrap_content"
+		android:layout_marginStart="@dimen/margin_normal"
+		android:text="@string/resume_after_touch"
+		android:textAppearance="?attr/textAppearanceTitleSmall"
+		app:layout_constraintBottom_toBottomOf="@id/slider_resume_delay"
+		app:layout_constraintStart_toStartOf="parent"
+		app:layout_constraintTop_toTopOf="@id/slider_resume_delay" />
+
+	<com.google.android.material.slider.Slider
+		android:id="@+id/slider_resume_delay"
+		android:layout_width="0dp"
+		android:layout_height="wrap_content"
+		android:layout_marginEnd="@dimen/margin_normal"
+		android:contentDescription="@string/resume_after_touch"
+		android:stepSize="0.5"
+		android:valueFrom="0"
+		android:valueTo="5"
+		app:labelBehavior="floating"
+		app:layout_constraintEnd_toEndOf="parent"
+		app:layout_constraintStart_toEndOf="@id/label_resume_delay"
+		app:layout_constraintTop_toBottomOf="@id/layout_speed_presets" />
 
 	<TextView
 		android:id="@+id/textView_description"
@@ -82,7 +164,7 @@
 		android:textAppearance="?textAppearanceBodySmall"
 		app:layout_constraintEnd_toEndOf="parent"
 		app:layout_constraintStart_toStartOf="parent"
-		app:layout_constraintTop_toBottomOf="@id/slider_timer"
+		app:layout_constraintTop_toBottomOf="@id/slider_resume_delay"
 		tools:text="@string/page_switch_timer" />
 
 	<CheckedTextView

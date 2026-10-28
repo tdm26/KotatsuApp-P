@@ -344,8 +344,9 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		get() = prefs.getBoolean(KEY_SOURCE_HEALTH_AUTO_FIX, true)
 		set(value) = prefs.edit { putBoolean(KEY_SOURCE_HEALTH_AUTO_FIX, value) }
 
-	val isPagesNumbersEnabled: Boolean
+	var isPagesNumbersEnabled: Boolean
 		get() = prefs.getBoolean(KEY_PAGES_NUMBERS, false)
+		set(value) = prefs.edit { putBoolean(KEY_PAGES_NUMBERS, value) }
 
 	val screenshotsPolicy: ScreenshotsPolicy
 		get() = prefs.getEnumValue(KEY_SCREENSHOTS_POLICY, ScreenshotsPolicy.ALLOW)
@@ -420,8 +421,9 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 	val isReaderChapterToastEnabled: Boolean
 		get() = prefs.getBoolean(KEY_READER_CHAPTER_TOAST, true)
 
-	val isReaderKeepScreenOn: Boolean
+	var isReaderKeepScreenOn: Boolean
 		get() = prefs.getBoolean(KEY_READER_SCREEN_ON, true)
+		set(value) = prefs.edit { putBoolean(KEY_READER_SCREEN_ON, value) }
 
 	var readerColorFilter: ReaderColorFilter?
 		get() = runCatching {
@@ -514,12 +516,18 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 
 	@get:FloatRange(from = 0.0, to = 1.0)
 	var readerAutoscrollSpeed: Float
-		get() = prefs.getFloat(KEY_READER_AUTOSCROLL_SPEED, 0f)
+		get() = prefs.getFloat(KEY_READER_AUTOSCROLL_SPEED, 0f).coerceIn(0f, 1f)
 		set(@FloatRange(from = 0.0, to = 1.0) value) = prefs.edit {
 			putFloat(
 				KEY_READER_AUTOSCROLL_SPEED,
 				value,
 			)
+		}
+
+	var readerAutoscrollResumeDelayMs: Int
+		get() = prefs.getInt(KEY_READER_AUTOSCROLL_RESUME_DELAY, 2_000).coerceIn(0, 10_000)
+		set(value) = prefs.edit {
+			putInt(KEY_READER_AUTOSCROLL_RESUME_DELAY, value.coerceIn(0, 10_000))
 		}
 
 	var isReaderAutoscrollFabVisible: Boolean
@@ -779,6 +787,7 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		const val KEY_TIPS_CLOSED = "tips_closed"
 		const val KEY_SSL_BYPASS = "ssl_bypass"
 		const val KEY_READER_AUTOSCROLL_SPEED = "as_speed"
+		const val KEY_READER_AUTOSCROLL_RESUME_DELAY = "as_resume_delay"
 		const val KEY_READER_AUTOSCROLL_FAB = "as_fab"
 		const val KEY_MIRROR_SWITCHING = "mirror_switching"
 		const val KEY_PROXY = "proxy"

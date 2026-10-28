@@ -96,6 +96,8 @@ class ReaderConfigSheet :
         binding.sliderDoubleSensitivity.setValueRounded(settings.readerDoublePagesSensitivity * 100f)
         binding.sliderDoubleSensitivity.setLabelFormatter(IntPercentLabelFormatter(binding.root.context))
         binding.adjustSensitivitySlider(withAnimation = false)
+        binding.switchKeepScreenOn.isChecked = settings.isReaderKeepScreenOn
+        binding.switchPageNumbers.isChecked = settings.isPagesNumbersEnabled
 
         binding.checkableGroup.addOnButtonCheckedListener(this)
         binding.buttonSavePage.setOnClickListener(this)
@@ -107,6 +109,8 @@ class ReaderConfigSheet :
         binding.buttonBookmark.setOnClickListener(this)
         binding.switchDoubleReader.setOnCheckedChangeListener(this)
         binding.switchDoubleFoldable.setOnCheckedChangeListener(this)
+        binding.switchKeepScreenOn.setOnCheckedChangeListener(this)
+        binding.switchPageNumbers.setOnCheckedChangeListener(this)
         binding.sliderDoubleSensitivity.addOnChangeListener(this)
 
         viewModel.isBookmarkAdded.observe(viewLifecycleOwner) {
@@ -190,6 +194,14 @@ class ReaderConfigSheet :
                 settings.isReaderDoubleOnFoldable = isChecked
                 // Re-evaluate double-page considering foldable state and current manual toggle
                 findParentCallback(Callback::class.java)?.onDoubleModeChanged(settings.isReaderDoubleOnLandscape)
+            }
+
+            R.id.switch_keep_screen_on -> {
+                settings.isReaderKeepScreenOn = isChecked
+            }
+
+            R.id.switch_page_numbers -> {
+                settings.isPagesNumbersEnabled = isChecked
             }
         }
     }

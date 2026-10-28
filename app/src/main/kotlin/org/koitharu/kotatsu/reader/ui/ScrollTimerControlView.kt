@@ -28,11 +28,12 @@ import org.koitharu.kotatsu.databinding.ViewScrollTimerBinding
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @AndroidEntryPoint
 class ScrollTimerControlView @JvmOverloads constructor(
 	context: Context,
-	attrs: AttributeSet? = null
+	attrs: AttributeSet? = null,
 ) : ConstraintLayout(context, attrs), CompoundButton.OnCheckedChangeListener, Slider.OnChangeListener,
 	View.OnClickListener, LabelFormatter {
 
@@ -42,17 +43,23 @@ class ScrollTimerControlView @JvmOverloads constructor(
 	var onVisibilityChangeListener: OnVisibilityChangeListener? = null
 
 	private val binding = ViewScrollTimerBinding.inflate(LayoutInflater.from(context), this)
-
 	private var scrollTimer: ScrollTimer? = null
-	private var labelPattern = context.getString(R.string.speed_value)
 	private var readerMode: ReaderMode = ReaderMode.STANDARD
 
 	init {
 		binding.switchScrollTimer.setOnCheckedChangeListener(this)
 		binding.sliderTimer.addOnChangeListener(this)
-		binding.buttonFab.setOnClickListener(this)
+		binding.sliderResumeDelay.addOnChangeListener(this)
 		binding.sliderTimer.setLabelFormatter(this)
+		binding.sliderResumeDelay.setLabelFormatter { value ->
+			context.getString(R.string.seconds_value, value)
+		}
 		binding.buttonClose.setOnClickListener(this)
+		binding.buttonFab.setOnClickListener(this)
+		binding.buttonSpeedSlow.setOnClickListener(this)
+		binding.buttonSpeedComfort.setOnClickListener(this)
+		binding.buttonSpeedFast.setOnClickListener(this)
+		binding.buttonSpeedTurbo.setOnClickListener(this)
 		binding.buttonFab.isGone = resources.getBoolean(R.bool.is_tablet)
 		setPadding(0, 0, 0, context.resources.getDimensionPixelOffset(R.dimen.margin_normal))
 	}
@@ -69,12 +76,24 @@ class ScrollTimerControlView @JvmOverloads constructor(
 			key = AppSettings.KEY_READER_AUTOSCROLL_SPEED,
 			valueProducer = { readerAutoscrollSpeed },
 		).observe(lifecycleOwner) {
-			if (abs(it - binding.sliderTimer.value) > 0.0001) {
+			if (abs(it - binding.sliderTimer.value) > 0.0001f) {
 				binding.sliderTimer.value = it.coerceIn(
 					binding.sliderTimer.valueFrom,
 					binding.sliderTimer.valueTo,
 				)
 			}
+			updateDescription()
+		}
+		settings.observeAsStateFlow(
+			scope = lifecycleOwner.lifecycleScope + Dispatchers.Default,
+			key = AppSettings.KEY_READER_AUTOSCROLL_RESUME_DELAY,
+			valueProducer = { readerAutoscrollResumeDelayMs },
+		).observe(lifecycleOwner) {
+			val seconds = it / 1_000f
+			if (abs(seconds - binding.sliderResumeDelay.value) > 0.0001f) {
+				binding.sliderResumeDelay.value = seconds
+			}
+			updateDescription()
 		}
 		settings.observeAsStateFlow(
 			scope = lifecycleOwner.lifecycleScope + Dispatchers.Default,
@@ -95,23 +114,24 @@ class ScrollTimerControlView @JvmOverloads constructor(
 		when (v.id) {
 			R.id.button_close -> hide()
 			R.id.button_fab -> settings.isReaderAutoscrollFabVisible = !settings.isReaderAutoscrollFabVisible
+			R.id.button_speed_slow -> settings.readerAutoscrollSpeed = 0.15f
+			R.id.button_speed_comfort -> settings.readerAutoscrollSpeed = 0.38f
+			R.id.button_speed_fast -> settings.readerAutoscrollSpeed = 0.68f
+			R.id.button_speed_turbo -> settings.readerAutoscrollSpeed = 0.92f
 		}
 	}
 
-	override fun getFormattedValue(value: Float): String {
-		val valueFrom = binding.sliderTimer.valueFrom
-		val valueTo = binding.sliderTimer.valueTo
-		val percent = (value - valueFrom) / (valueTo - valueFrom)
-		return labelPattern.format(0.1 + percent * 10) // just something to display
-	}
+	override fun getFormattedValue(value: Float): String = context.getString(
+		R.string.autoscroll_speed_value,
+		AutoScrollMotion.speedDpPerSecond(value).roundToInt(),
+	)
 
-	override fun onValueChange(
-		slider: Slider,
-		value: Float,
-		fromUser: Boolean
-	) {
+	override fun onValueChange(slider: Slider, value: Float, fromUser: Boolean) {
 		if (fromUser) {
-			settings.readerAutoscrollSpeed = value
+			when (slider.id) {
+				R.id.slider_timer -> settings.readerAutoscrollSpeed = value
+				R.id.slider_resume_delay -> settings.readerAutoscrollResumeDelayMs = (value * 1_000).roundToInt()
+			}
 		}
 		updateDescription()
 	}
@@ -150,16 +170,23 @@ class ScrollTimerControlView @JvmOverloads constructor(
 	}
 
 	private fun updateDescription() {
-		val timePerPage = scrollTimer?.pageSwitchDelay ?: 0L
-		if (timePerPage <= 0L || readerMode == ReaderMode.WEBTOON) {
-			binding.textViewDescription.isVisible = false
-		} else {
-			binding.textViewDescription.text = context.getString(
-				R.string.page_switch_timer,
-				TimeUnit.MILLISECONDS.toSeconds((scrollTimer ?: return).pageSwitchDelay),
+		if (scrollTimer == null) return
+		val speed = settings.readerAutoscrollSpeed
+		val resumeSeconds = settings.readerAutoscrollResumeDelayMs / 1_000f
+		binding.textViewDescription.text = if (readerMode == ReaderMode.WEBTOON) {
+			context.getString(
+				R.string.autoscroll_continuous_description,
+				AutoScrollMotion.speedDpPerSecond(speed).roundToInt(),
+				resumeSeconds,
 			)
-			binding.textViewDescription.isVisible = true
+		} else {
+			context.getString(
+				R.string.autoscroll_paged_description,
+				TimeUnit.MILLISECONDS.toSeconds(AutoScrollMotion.pageDwellMillis(speed)),
+				resumeSeconds,
+			)
 		}
+		binding.textViewDescription.isVisible = true
 	}
 
 	fun interface OnVisibilityChangeListener {

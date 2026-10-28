@@ -19,6 +19,8 @@ An in-place Android update preserves private app data only when the new APK uses
 
 The Kotatsu ZIP includes these sections: history, favorite categories, favorites, settings, reader-grid settings, bookmarks, enabled sources, scrobbling, statistics and saved filters. Unknown newer sections are ignored by older readers, and the current reader ignores unknown fields when restoring compatible records.
 
+The reader update adds only ordinary settings preferences for automatic-scroll speed and the resume-after-touch delay. It does not alter manga, chapter, history, bookmark or download schemas. Those reader preferences are included when the **settings** backup section is selected.
+
 ## Files not contained in the app-data ZIP
 
 Downloaded manga pages and user-managed local manga folders are not backup sections. Copy those directories separately before uninstalling any build. App-specific files may be deleted by Android when their owning app is uninstalled.
