@@ -1,0 +1,73 @@
+# Source Health Architecture
+
+## Purpose and boundaries
+
+Source Health is an additive system for recording whether a manga source's parser is meaningfully usable. It does not replace source enablement, favorites, history, downloads, the existing manga migration/Auto Fix feature, or Kotatsu's CAPTCHA browser flow.
+
+The system must never infer that a source is permanently unavailable from one request, a CAPTCHA, a login prompt, an empty search, a 403/429 response, device-offline state, DNS failure, timeout, or temporary server error. Structural website changes remain developer work that requires a tested parser update and rebuilt APK.
+
+## Milestone status
+
+- M1 — source recovery, baseline app build, separate parser checkout and local composite build: complete.
+- M2 — persisted health state, evidence evaluator, eligibility policy and deterministic unit tests: implemented; Android migration validation still requires an emulator/device.
+- M3 — bounded probe runner and verification-session integration: pending.
+- M4 — shared catalog/search eligibility integration: pending. The policy exists but is not yet connected to UI/query call sites.
+- M5 — repair registry/history and transactional safe recipes: pending.
+- M6-M8 — full static audit, consented live audits, shared parser fixes, UI and on-device verification: pending.
+
+## Data ownership
+
+Health records live in the additive Room table `source_health`, introduced by migration 27→28. The existing `sources` table remains authoritative for enabled, pinned, ordering, last-used and Cloudflare notification state. No foreign key is used because health records may later cover external plugin sources that are not represented by the parser enum.
+
+The record stores:
+
+- stable source ID;
+- configured and last-known-good domains;
+- typed status, error category and parser operation;
+- whether human verification is required;
+- meaningful-success and failure timestamps;
+- consecutive failures and retry-after time;
+- last remedy ID and sanitized root cause/evidence summary;
+- confidence, optional user override, parser version, check time and expiry.
+
+Credentials, cookies, CAPTCHA solutions and authenticated response bodies are not fields in this table. Diagnostic text is capped and common authorization/cookie/password/token/session values are redacted before persistence.
+
+## State evaluation
+
+`SourceHealthEvaluator` converts typed probe evidence into a record. Meaningful parser success resets failures and restores `WORKING`. Challenge, login, rate-limit, offline, transient, region restriction and parser failures remain distinct.
+
+`CONFIRMED_UNAVAILABLE` requires at least three failures separated across 24 hours plus independent confirmation, unless the source was explicitly removed at the owner's request. A later meaningful parser success restores `WORKING` automatically.
+
+An empty search is inconclusive: it never increments source failures and cannot establish that a site is dead. A site that responds but cannot be parsed becomes `PARSER_BROKEN`, not unavailable.
+
+## Eligibility policy
+
+`SourceEligibilityPolicy` is the future shared decision point for catalog/search/suggestion eligibility:
+
+- exclude `CONFIRMED_UNAVAILABLE`, `PARSER_BROKEN` and `FIXING` from normal cross-source execution;
+- keep verification, login, rate-limit, temporary, regional and recheck states visible;
+- allow a verified dynamic `WORKING` result to restore a source carrying stale static broken metadata;
+- preserve a management/debug override that shows every source.
+
+The policy is deliberately not wired into live search during M2. Wiring happens in M4 after repository-level flows, preferences and UI affordances exist, avoiding a half-integrated filter that could hide sources without explanation.
+
+## Persistence and concurrency
+
+`SourceHealthRepository.record` evaluates and writes evidence within one Room transaction. Probe batches will be capped at 100 records per repository read, while the future runner will impose a much smaller network concurrency and per-domain cooldown. Exhaustive scanning will be manual-only.
+
+## What can auto-fix
+
+Only versioned, whitelisted, reversible operations may run on-device: targeted cache invalidation, paced retry, reviewed domain/canonical URL mapping, source-scoped session guidance/cleanup with consent, and verified constrained configuration changes. Kotlin parser, protocol, selector or anti-bot integration changes cannot be rewritten by the installed APK.
+
+## Existing systems preserved
+
+- `CaptchaHandler`, `CloudFlareInterceptor` and WebView verification remain the human-verification path.
+- `MigrateUseCase` and the existing alternatives Auto Fix continue to handle manga migration, not source health.
+- External plugin sources and local manga remain eligible and are never hidden by static parser metadata.
+- No health transition deletes or rewrites manga, favorites, history, bookmarks, categories, pins or downloads.
+
+## Test strategy
+
+Current JVM tests cover meaningful success, challenge, login, rate limiting, device offline, parser changes, legitimate empty results, permanent-unavailability proof, recovery, user overrides, source eligibility and diagnostic redaction. The existing `MangaDatabaseTest` automatically includes migration 27→28, but it is an instrumentation test and must be run on an emulator/device.
+
+M3 adds deterministic probe classification tests, preferably through MockWebServer/fakes, without making real websites part of the unit suite. Live source checks remain separate integration evidence.

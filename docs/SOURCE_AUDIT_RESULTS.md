@@ -1,0 +1,44 @@
+# Source Audit Results
+
+Last updated: 2026-10-28
+
+This file distinguishes verified results from hypotheses. No bulk live scan has been authorized or performed. Every source not listed as checked is `UNTESTED`.
+
+## Summary
+
+| Scope | Count | Result |
+|---|---:|---|
+| Source recovery and build | 1 app + 1 parser repository | Verified |
+| Focused live source audit | 1 source | Verified |
+| Full parser static audit | 0 completed | Pending |
+| Bulk live source audit | 0 sources | Not authorized / not run |
+| Remaining registered sources | Not yet inventoried in this milestone | UNTESTED |
+
+## Checked sources
+
+### TOPMANHUA — ManhuaTop
+
+- Domain: `manhuatop.org`
+- Previous classification: parser failure despite live site; misleading inherited username lookup.
+- Root cause: site moved from Madara/WordPress markup to custom JSON discovery/reader APIs.
+- Repair: site-specific Kotlin parser; removed unsupported authentication-provider behavior.
+- Evidence: catalogue, pagination, search, tags, details, chapters, reader pages/images, domain and link-resolution integration tests passed against the live source.
+- Parser commit: `8a34d53f`.
+- App packaging: verified through local composite dependency and debug build.
+- Remaining: Android UI/WebView, reader rendering and downloads require on-device testing.
+
+## Existing architecture findings
+
+- `MangaSourcesRepository.allMangaSources` currently removes every parser carrying static `isBroken` metadata before normal source handling.
+- `queryParserSources` has an `excludeBroken` switch, while Source Catalog explicitly requests `excludeBroken = false`; behavior is therefore inconsistent across surfaces.
+- multi-source search and remote-list code contain direct `isBroken` checks rather than one shared eligibility policy.
+- Cloudflare state already persists separately as `sources.cf_state`, and the CAPTCHA handler correctly uses human WebView verification. It must be integrated as `NEEDS_VERIFICATION`, not replaced.
+- existing alternatives Auto Fix migrates manga records; it is a different responsibility from source health.
+
+## Pending staged audit
+
+1. Inventory registered source count, static broken annotations, duplicate IDs and parser-family distribution without making network requests.
+2. Cluster shared parser families and select representative fixtures.
+3. Review archived upstream issues as hypotheses.
+4. With explicit scan authorization, validate enabled/favorite/recently failing sources first using bounded requests.
+5. Record every attempted source here with evidence, date and limitations.

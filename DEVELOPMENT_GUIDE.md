@@ -133,6 +133,25 @@ The repeatable workflow for a later source repair is:
 4. Synchronize/build `C:\Users\TDM\Kotatsu-devel`; the composite build packages the edited parser automatically.
 5. Install the debug APK and test the source on a device before treating details, anti-bot handling, downloads, and reading as verified.
 
+## Source Health development
+
+The Source Auto-Fix & Health Manager is being implemented in milestones. Its verified architecture and current limitations are documented in:
+
+- `docs/SOURCE_HEALTH_ARCHITECTURE.md`
+- `docs/SOURCE_AUDIT_RESULTS.md`
+- `docs/REPAIR_RECIPES.md`
+
+Run the deterministic health tests with:
+
+```powershell
+$env:JAVA_HOME = 'G:\AndroidFolder\jbr'
+$env:JAVA8_HOME = [Environment]::GetEnvironmentVariable('JAVA8_HOME', 'User')
+$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
+.\gradlew.bat testDebugUnitTest --tests 'org.koitharu.kotatsu.sourcehealth.*'
+```
+
+Room migration validation is in `MangaDatabaseTest`, which is an Android instrumentation test. Run it on an attached emulator/device before shipping a build that upgrades an existing database.
+
 At recovery time the parser tree contains 374 files annotated `@Broken`; 16 explicitly say the site is still alive but changed template. This is too broad to repair safely as one bulk URL replacement. Work source-by-source, starting with the sites actually needed.
 
 ## User data and storage

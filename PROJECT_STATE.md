@@ -62,9 +62,18 @@ After the ManhuaTop repair, `clean testDebugUnitTest assembleDebug` passed again
 - ManhuaTop UI navigation, Android WebView/Cloudflare behavior, reader rendering, and downloads still require an on-device test. The JVM integration tests do not replace this.
 - Existing build warnings include translation placeholder warnings, `android:extractNativeLibs`/legacy packaging guidance, a Room transaction warning, Gradle 10 deprecations, and Kotlin/Android API deprecations. They do not block the current baseline build.
 
+## Source Health blueprint progress
+
+- M1 is complete: recovered repositories, baseline verification, local parser composite build and focused ManhuaTop repair.
+- M2 is implemented: typed health/evidence states, additive `source_health` Room table and migration 27→28, transactional repository, TTL policy, shared eligibility policy and redacted diagnostics.
+- Full unit regression passed: 32 tests, 0 failures, 0 errors, 1 skipped. Both `app-debug.apk` and `app-debug-androidTest.apk` compiled successfully.
+- The M2 debug APK SHA-256 is `6154A6DA8CD3778DF665A1C6EDCFA069C3C6394B06F8F70B12B78544CFD4B711`.
+- Android migration instrumentation is compiled but not executed because no usable ADB emulator/device is attached.
+- M3-M8 are not yet implemented. No broad live source scan has been performed.
+- Architecture, audit truth table and repair constraints are documented under `docs/`.
+
 ## Next safe phase
 
-1. Restart Android Studio so it inherits the configured `JAVA8_HOME`, then synchronize Gradle.
-2. Install the rebuilt debug APK on an emulator or test device.
-3. Verify ManhuaTop catalogue, search, details, chapters, reader images, and downloads on-device.
-4. Repair additional broken sources one at a time using the same parser-test and composite-build workflow.
+1. Build M3's bounded probe/classification layer around existing parser and CAPTCHA flows.
+2. Wire the tested eligibility policy into catalog/search only after health management UI can explain hidden states.
+3. Install a milestone debug APK on an emulator/device for migration and ManhuaTop verification.
