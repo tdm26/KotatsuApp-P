@@ -557,7 +557,7 @@
     <string name="source_health_repair_unavailable">No compatible safe repair is available for this result</string>
     <string name="source_health_scan_progress">%1$d of %2$d checked</string>
     <string name="source_health_auto_fix_progress">Safe auto-fix %1$d of %2$d · %3$s</string>
-    <string name="source_health_overview_format">Working %1$d · Verification %2$d · Needs repair %3$d · Temporary %4$d · Hidden %5$d · Unknown %6$d</string>
+    <string name="source_health_overview_format">Working %1$d · Verification %2$d · Needs repair %3$d · Temporary issues %4$d · Hidden %5$d · Not checked %6$d</string>
     <string name="source_health_working">Working</string>
     <string name="source_health_needs_verification">Verification required</string>
     <string name="source_health_needs_login">Login required</string>

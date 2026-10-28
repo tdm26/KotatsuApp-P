@@ -27,9 +27,17 @@ class SourceEligibilityPolicyTest {
 	}
 
 	@Test
-	fun `confirmed unavailable and parser broken are excluded by default`() {
+	fun `confirmed unavailable parser broken and fixing are excluded by default`() {
 		assertFalse(policy.isEligibleForNormalDiscovery(record(SourceHealthStatus.CONFIRMED_UNAVAILABLE), false))
 		assertFalse(policy.isEligibleForNormalDiscovery(record(SourceHealthStatus.PARSER_BROKEN), false))
+		assertFalse(policy.isEligibleForNormalDiscovery(record(SourceHealthStatus.FIXING), false))
+	}
+
+	@Test
+	fun `not checked and expired checks remain eligible without static broken evidence`() {
+		assertTrue(policy.isEligibleForNormalDiscovery(record(SourceHealthStatus.UNKNOWN), false))
+		assertTrue(policy.isEligibleForNormalDiscovery(record(SourceHealthStatus.STALE), false))
+		assertTrue(policy.isEligibleForNormalDiscovery(null, false))
 	}
 
 	@Test

@@ -25,8 +25,8 @@ This matrix separates deterministic offline coverage from checks that require an
 | 17 | Room upgrade preserves old data | COVERED ON DEVICE | schema-27→28→29 source-data preservation, generated backup/restore and old-backup compatibility passed on a Samsung SM-X210 |
 | 18 | 1000+ scan is bounded, pausable and cancellable | COVERED OFFLINE | 1,256 fake-source stress test, three-request ceiling, cancellation/pause coverage, runtime power/network guards, visible post-scan auto-fix phase, guaranteed progress cleanup and a 20-attempt auto-fix cap |
 | 19 | No secrets leak | COVERED OFFLINE | persistence sanitizer and exported-report tests inject token/cookie/password-like values |
-| 20 | Dead excluded; verification never filtered | COVERED OFFLINE | shared eligibility policy now feeds normal source lists, typed source-name suggestions and disabled-source recommendations; policy regression tests cover protected/unavailable states |
-| 21 | Build/test APK and launch when device exists | COVERED ON EMULATOR AND DEVICE | 72 JVM tests pass; all 9 current instrumentation tests and explicit cold `MainActivity` launch/process checks passed on the Medium_Tablet API-35 emulator. The preceding seven-test suite and launch check also passed on a Samsung SM-X210 |
+| 20 | Dead excluded; verification never filtered | COVERED OFFLINE | shared eligibility policy feeds normal source lists, global search, typed source-name suggestions and recommendation candidates; regressions prove confirmed-unavailable/parser-broken/fixing are excluded while not-checked, expired, protected and temporary states remain eligible |
+| 21 | Build/test APK and launch when device exists | COVERED ON EMULATOR AND DEVICE | 73 JVM tests pass; all 9 current instrumentation tests and explicit cold `MainActivity` launch/process checks passed on the Medium_Tablet API-35 emulator. The preceding seven-test suite and launch check also passed on a Samsung SM-X210 |
 
 ## External validation still requiring user/environment action
 
