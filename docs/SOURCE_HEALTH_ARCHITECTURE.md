@@ -113,3 +113,5 @@ Current JVM tests cover meaningful success, challenge, login, rate limiting, dev
 M3 deterministic tests cover exception classification, bounded concurrency, same-domain serialization and pause/resume using fake probers. Real websites are not part of the unit suite; live source checks remain separate integration evidence.
 
 M5 deterministic tests cover cooldown, the two-attempt ceiling, overlap rejection, meaningful validation, successful rollback and rollback-failure escalation. The migration instrumentation APK compiles, but schema migration still requires an attached emulator/device to execute.
+
+The upgrade-safety instrumentation now seeds a schema-27 source record, migrates through 27→28→29, validates the final schema, verifies every original source field and checks both additive tables. Backup instrumentation verifies that a generated ZIP contains every `BackupSection` and retains the existing old-backup restore fixture. These tests compile successfully but remain unexecuted because no emulator/device is attached; see `UPGRADE_AND_DATA_SAFETY.md` for the user procedure and rollback boundary.

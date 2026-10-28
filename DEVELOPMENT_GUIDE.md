@@ -140,6 +140,7 @@ The Source Auto-Fix & Health Manager is being implemented in milestones. Its ver
 - `docs/SOURCE_HEALTH_ARCHITECTURE.md`
 - `docs/SOURCE_AUDIT_RESULTS.md`
 - `docs/REPAIR_RECIPES.md`
+- `docs/UPGRADE_AND_DATA_SAFETY.md`
 
 Run the deterministic health tests with:
 

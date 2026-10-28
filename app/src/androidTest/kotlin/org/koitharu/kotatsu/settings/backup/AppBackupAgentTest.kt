@@ -17,11 +17,13 @@ import org.junit.runner.RunWith
 import org.koitharu.kotatsu.SampleData
 import org.koitharu.kotatsu.backups.data.BackupRepository
 import org.koitharu.kotatsu.backups.domain.AppBackupAgent
+import org.koitharu.kotatsu.backups.domain.BackupSection
 import org.koitharu.kotatsu.core.db.MangaDatabase
 import org.koitharu.kotatsu.core.db.entity.toMangaTags
 import org.koitharu.kotatsu.favourites.domain.FavouritesRepository
 import org.koitharu.kotatsu.history.data.HistoryRepository
 import java.io.File
+import java.util.zip.ZipInputStream
 import javax.inject.Inject
 
 @HiltAndroidTest
@@ -73,6 +75,19 @@ class AppBackupAgentTest {
 			context = InstrumentationRegistry.getInstrumentation().targetContext,
 			repository = backupRepository,
 		)
+		val archivedSections = backup.inputStream().use { fileInput ->
+			ZipInputStream(fileInput).use { zipInput ->
+				buildSet {
+					var entry = zipInput.nextEntry
+					while (entry != null) {
+						add(entry.name)
+						zipInput.closeEntry()
+						entry = zipInput.nextEntry
+					}
+				}
+			}
+		}
+		assertEquals(BackupSection.entries.mapTo(HashSet(), BackupSection::entryName), archivedSections)
 
 		database.clearAllTables()
 		assertTrue(favouritesRepository.getAllManga().isEmpty())
