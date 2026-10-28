@@ -32,6 +32,21 @@
 				android:textAppearance="?attr/textAppearanceBodyMedium"
 				tools:text="Working 4 · Verification 1 · Needs repair 2 · Temporary 0 · Hidden 0 · Unknown 3" />
 
+			<com.google.android.material.materialswitch.MaterialSwitch
+				android:id="@+id/switch_auto_fix"
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:layout_marginTop="@dimen/margin_small"
+				android:checked="true"
+				android:text="@string/source_health_auto_fix"
+				android:contentDescription="@string/source_health_auto_fix_summary" />
+
+			<TextView
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:text="@string/source_health_auto_fix_summary"
+				android:textAppearance="?attr/textAppearanceBodySmall" />
+
 			<LinearLayout
 				android:layout_width="match_parent"
 				android:layout_height="wrap_content"

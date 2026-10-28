@@ -86,7 +86,9 @@ No scheduler or always-running background service has been added. M3 does not it
 - **Check my sources** builds a maximum-100 list from library-linked, pinned, explicitly enabled, failing and recently used sources. It deliberately ignores the global **Enable all sources** preference so a personal check cannot silently become a bulk scan.
 - **Check** performs a single catalogue-plus-details probe for one source.
 - **Fix safely** appears only when the local registry has a recipe whose typed preconditions match the source.
-- tapping a source opens its normal Kotatsu list, preserving the existing human CAPTCHA/login resolution path.
+- **Auto-fix safe problems** is persisted and enabled by default. It runs only matching local registry recipes after a user-initiated check or scan, sequentially after batch probing, while retaining the recipe attempt cap, cooldown, validation and rollback rules.
+- **Verify / open** opens the normal Kotatsu list, preserving the existing human CAPTCHA/login resolution path.
+- **Details** shows the typed state, evidence and capped repair ledger; it also provides reversible per-source overrides and a share action that re-sanitizes every free-text field into a redacted diagnostic report.
 - **Scan all** is manual-only and requires a warning/confirmation that it will contact many independent websites. It uses the same bounded batch runner and provides progress, pause, resume and cancel controls.
 
 The dashboard does not scan on open, schedule background checks, auto-accept a domain move, or treat a CAPTCHA/login/rate limit as a dead site. No live scan was run while implementing or testing the UI.
@@ -112,7 +114,7 @@ Current JVM tests cover meaningful success, challenge, login, rate limiting, dev
 
 M3 deterministic tests cover exception classification, bounded concurrency, same-domain serialization and pause/resume using fake probers. A registry-sized test runs 1,256 mock sources through the same batch runner and verifies that concurrency never exceeds three; a separate cancellation test verifies that an in-flight scan stops before the remaining probes start. Real websites are not part of the unit suite; live source checks remain separate integration evidence.
 
-M5 deterministic tests cover cooldown, the two-attempt ceiling, overlap rejection, meaningful validation, successful rollback and rollback-failure escalation. The migration instrumentation APK compiles, but schema migration still requires an attached emulator/device to execute.
+M5 deterministic tests cover cooldown, the two-attempt ceiling, overlap rejection, meaningful validation, successful rollback and rollback-failure escalation. Redacted-report coverage injects credential-like values into both health evidence and repair history and verifies none survive export formatting. The migration instrumentation APK compiles, but schema migration still requires an attached emulator/device to execute.
 
 M7 deterministic integration fixtures instantiate the real `AQUAMANGA` Madara parser and `CYPHERSCANS` MangaReader parser from the local composite parser build. An in-memory HTTP interceptor serves versioned HTML fixtures for catalogue, details, chapters, tags and reader pages; unexpected requests fail the test, so this coverage cannot silently contact live sites.
 

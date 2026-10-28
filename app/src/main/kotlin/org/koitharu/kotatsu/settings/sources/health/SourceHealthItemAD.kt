@@ -11,9 +11,11 @@ fun sourceHealthItemAD(listener: SourceHealthItemListener) =
 	adapterDelegateViewBinding<SourceHealthItem, SourceHealthItem, ItemSourceHealthBinding>(
 		{ inflater, parent -> ItemSourceHealthBinding.inflate(inflater, parent, false) },
 	) {
-		binding.root.setOnClickListener { listener.onOpenSource(item) }
+		binding.root.setOnClickListener { listener.onShowDetails(item) }
 		binding.buttonCheck.setOnClickListener { listener.onCheckSource(item) }
 		binding.buttonRepair.setOnClickListener { listener.onRepairSource(item) }
+		binding.buttonDetails.setOnClickListener { listener.onShowDetails(item) }
+		binding.buttonOpen.setOnClickListener { listener.onOpenSource(item) }
 
 		bind {
 			val status = item.health.effectiveStatus
@@ -38,5 +40,17 @@ fun sourceHealthItemAD(listener: SourceHealthItemListener) =
 			binding.buttonCheck.isEnabled = !item.isBusy
 			binding.buttonRepair.isVisible = item.canRepair
 			binding.buttonRepair.isEnabled = !item.isBusy
+			binding.buttonDetails.isEnabled = !item.isBusy
+			binding.buttonOpen.isEnabled = !item.isBusy
+			binding.buttonOpen.setText(
+				if (
+					status == org.koitharu.kotatsu.sourcehealth.domain.SourceHealthStatus.NEEDS_VERIFICATION ||
+					status == org.koitharu.kotatsu.sourcehealth.domain.SourceHealthStatus.NEEDS_LOGIN
+				) {
+					R.string.source_health_verify_open
+				} else {
+					R.string.source_health_open_source
+				},
+			)
 		}
 	}

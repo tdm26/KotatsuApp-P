@@ -98,6 +98,28 @@
 			app:layout_constraintTop_toTopOf="@id/button_check"
 			tools:visibility="visible" />
 
+		<com.google.android.material.button.MaterialButton
+			android:id="@+id/button_details"
+			style="?materialButtonOutlinedStyle"
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="@dimen/margin_small"
+			android:text="@string/source_health_details"
+			app:layout_constraintBottom_toBottomOf="parent"
+			app:layout_constraintStart_toStartOf="parent"
+			app:layout_constraintTop_toBottomOf="@id/button_check" />
+
+		<com.google.android.material.button.MaterialButton
+			android:id="@+id/button_open"
+			style="?materialButtonOutlinedStyle"
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			android:layout_marginStart="@dimen/margin_small"
+			android:text="@string/source_health_open_source"
+			app:layout_constraintBottom_toBottomOf="@id/button_details"
+			app:layout_constraintStart_toEndOf="@id/button_details"
+			app:layout_constraintTop_toTopOf="@id/button_details" />
+
 	</androidx.constraintlayout.widget.ConstraintLayout>
 
 </com.google.android.material.card.MaterialCardView>

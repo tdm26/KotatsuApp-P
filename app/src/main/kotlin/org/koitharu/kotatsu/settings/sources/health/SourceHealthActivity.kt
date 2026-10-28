@@ -3,6 +3,7 @@ package org.koitharu.kotatsu.settings.sources.health
 import android.os.Bundle
 import android.view.View
 import androidx.activity.viewModels
+import androidx.core.app.ShareCompat
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
@@ -12,11 +13,13 @@ import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.exceptions.resolve.SnackbarErrorObserver
+import org.koitharu.kotatsu.core.model.getTitle
 import org.koitharu.kotatsu.core.nav.router
 import org.koitharu.kotatsu.core.ui.BaseActivity
 import org.koitharu.kotatsu.core.util.ext.observe
 import org.koitharu.kotatsu.core.util.ext.observeEvent
 import org.koitharu.kotatsu.databinding.ActivitySourceHealthBinding
+import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthStatus
 import org.koitharu.kotatsu.sourcehealth.probe.SourceScanState
 
 @AndroidEntryPoint
@@ -35,6 +38,10 @@ class SourceHealthActivity : BaseActivity<ActivitySourceHealthBinding>(), Source
 		viewBinding.buttonPause.setOnClickListener { viewModel.pauseScan() }
 		viewBinding.buttonResume.setOnClickListener { viewModel.resumeScan() }
 		viewBinding.buttonCancel.setOnClickListener { viewModel.cancelScan() }
+		viewBinding.switchAutoFix.isChecked = viewModel.autoFixEnabled.value
+		viewBinding.switchAutoFix.setOnCheckedChangeListener { _, isChecked ->
+			viewModel.setAutoFixEnabled(isChecked)
+		}
 
 		viewModel.items.observe(this, adapter)
 		viewModel.overview.observe(this, ::showOverview)
@@ -52,9 +59,15 @@ class SourceHealthActivity : BaseActivity<ActivitySourceHealthBinding>(), Source
 			}
 		}
 		viewModel.scanState.observe(this, ::showScanState)
+		viewModel.autoFixEnabled.observe(this) { enabled ->
+			if (viewBinding.switchAutoFix.isChecked != enabled) {
+				viewBinding.switchAutoFix.isChecked = enabled
+			}
+		}
 		viewModel.messages.observeEvent(this) {
 			Snackbar.make(viewBinding.recyclerView, it, Snackbar.LENGTH_LONG).show()
 		}
+		viewModel.details.observeEvent(this, ::showDetails)
 		viewModel.onError.observeEvent(this, SnackbarErrorObserver(viewBinding.recyclerView, null))
 	}
 
@@ -75,6 +88,10 @@ class SourceHealthActivity : BaseActivity<ActivitySourceHealthBinding>(), Source
 		router.openList(item.source, null, null)
 	}
 
+	override fun onShowDetails(item: SourceHealthItem) {
+		viewModel.showDetails(item)
+	}
+
 	override fun onRepairSource(item: SourceHealthItem) {
 		viewModel.repairSource(item.source)
 	}
@@ -89,6 +106,48 @@ class SourceHealthActivity : BaseActivity<ActivitySourceHealthBinding>(), Source
 			overview.hidden,
 			overview.unknown,
 		)
+	}
+
+	private fun showDetails(details: SourceHealthDetails) {
+		MaterialAlertDialogBuilder(this)
+			.setTitle(details.source.getTitle(this))
+			.setMessage(details.redactedReport)
+			.setNegativeButton(android.R.string.cancel, null)
+			.setNeutralButton(R.string.source_health_override) { _, _ -> showOverride(details) }
+			.setPositiveButton(R.string.source_health_share_report) { _, _ ->
+				ShareCompat.IntentBuilder(this)
+					.setType("text/plain")
+					.setText(details.redactedReport)
+					.setChooserTitle(R.string.source_health_share_report)
+					.startChooser()
+			}
+			.show()
+	}
+
+	private fun showOverride(details: SourceHealthDetails) {
+		val statuses = arrayOf<SourceHealthStatus?>(
+			null,
+			SourceHealthStatus.WORKING,
+			SourceHealthStatus.NEEDS_VERIFICATION,
+			SourceHealthStatus.UNKNOWN,
+			SourceHealthStatus.CONFIRMED_UNAVAILABLE,
+		)
+		val labels = arrayOf(
+			getString(R.string.source_health_override_automatic),
+			getString(R.string.source_health_override_working),
+			getString(R.string.source_health_override_verification),
+			getString(R.string.source_health_override_unknown),
+			getString(R.string.source_health_override_unavailable),
+		)
+		val selected = statuses.indexOf(details.health.userOverride).coerceAtLeast(0)
+		MaterialAlertDialogBuilder(this)
+			.setTitle(R.string.source_health_override)
+			.setSingleChoiceItems(labels, selected) { dialog, which ->
+				viewModel.setUserOverride(details.source, statuses[which])
+				dialog.dismiss()
+			}
+			.setNegativeButton(android.R.string.cancel, null)
+			.show()
 	}
 
 	private fun showScanState(state: SourceScanState?) {

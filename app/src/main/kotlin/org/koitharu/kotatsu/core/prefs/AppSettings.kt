@@ -340,6 +340,10 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		get() = prefs.getBoolean(KEY_SOURCES_ENABLED_ALL, false)
 		set(value) = prefs.edit { putBoolean(KEY_SOURCES_ENABLED_ALL, value) }
 
+	var isSourceHealthAutoFixEnabled: Boolean
+		get() = prefs.getBoolean(KEY_SOURCE_HEALTH_AUTO_FIX, true)
+		set(value) = prefs.edit { putBoolean(KEY_SOURCE_HEALTH_AUTO_FIX, value) }
+
 	val isPagesNumbersEnabled: Boolean
 		get() = prefs.getBoolean(KEY_PAGES_NUMBERS, false)
 
@@ -796,6 +800,7 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		const val KEY_SOURCES_ORDER = "sources_sort_order"
 		const val KEY_SOURCES_CATALOG = "sources_catalog"
 		const val KEY_SOURCE_HEALTH = "source_health"
+		const val KEY_SOURCE_HEALTH_AUTO_FIX = "source_health_auto_fix"
 		const val KEY_CF_BRIGHTNESS = "cf_brightness"
 		const val KEY_CF_CONTRAST = "cf_contrast"
 		const val KEY_CF_INVERTED = "cf_inverted"

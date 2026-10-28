@@ -9,17 +9,20 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import org.koitharu.kotatsu.R
+import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.ui.BaseViewModel
 import org.koitharu.kotatsu.core.util.ext.MutableEventFlow
 import org.koitharu.kotatsu.core.util.ext.call
 import org.koitharu.kotatsu.explore.data.MangaSourcesRepository
 import org.koitharu.kotatsu.parsers.model.MangaParserSource
 import org.koitharu.kotatsu.sourcehealth.data.SourceHealthRepository
+import org.koitharu.kotatsu.sourcehealth.data.SourceRepairRepository
 import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthRecord
 import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthStatus
 import org.koitharu.kotatsu.sourcehealth.probe.SourceProbeBatchRunner
@@ -42,6 +45,9 @@ class SourceHealthViewModel @Inject constructor(
 	private val batchRunner: SourceProbeBatchRunner,
 	private val repairRegistry: SourceRepairRegistry,
 	private val repairEngine: SourceRepairEngine,
+	private val repairRepository: SourceRepairRepository,
+	private val reportFormatter: SourceHealthReportFormatter,
+	private val settings: AppSettings,
 ) : BaseViewModel() {
 
 	private val knownSourceIds = MutableStateFlow<Set<String>>(emptySet())
@@ -51,7 +57,9 @@ class SourceHealthViewModel @Inject constructor(
 
 	val scanProgress = MutableStateFlow<SourceScanProgress?>(null)
 	val scanState = MutableStateFlow<SourceScanState?>(null)
+	val autoFixEnabled = MutableStateFlow(settings.isSourceHealthAutoFixEnabled)
 	val messages = MutableEventFlow<Int>()
+	val details = MutableEventFlow<SourceHealthDetails>()
 
 	val items: StateFlow<List<SourceHealthItem>> = combine(
 		healthRepository.observeAll(),
@@ -117,12 +125,23 @@ class SourceHealthViewModel @Inject constructor(
 		busySourceIds.update { it + source.name }
 		launchJob(Dispatchers.IO) {
 			try {
-				probeRunner.probe(source.name, SourceProbeDepth.CATALOG_AND_DETAILS)
-				messages.call(R.string.source_health_check_complete)
+				val health = probeRunner.probe(source.name, SourceProbeDepth.CATALOG_AND_DETAILS)
+				messages.call(
+					if (maybeAutoRepair(health)) {
+						R.string.source_health_check_auto_fix_complete
+					} else {
+						R.string.source_health_check_complete
+					},
+				)
 			} finally {
 				busySourceIds.update { it - source.name }
 			}
 		}
+	}
+
+	fun setAutoFixEnabled(enabled: Boolean) {
+		settings.isSourceHealthAutoFixEnabled = enabled
+		autoFixEnabled.value = enabled
 	}
 
 	fun repairSource(source: MangaParserSource) {
@@ -144,6 +163,28 @@ class SourceHealthViewModel @Inject constructor(
 		}
 	}
 
+	fun showDetails(item: SourceHealthItem) {
+		launchJob(Dispatchers.IO) {
+			val health = healthRepository.get(item.source.name) ?: item.health
+			val history = repairRepository.observeHistory(item.source.name).first()
+			details.call(
+				SourceHealthDetails(
+					source = item.source,
+					health = health,
+					history = history,
+					redactedReport = reportFormatter.format(health, history),
+				),
+			)
+		}
+	}
+
+	fun setUserOverride(source: MangaParserSource, status: SourceHealthStatus?) {
+		launchJob(Dispatchers.IO) {
+			healthRepository.setUserOverride(source.name, status, System.currentTimeMillis())
+			messages.call(R.string.source_health_override_updated)
+		}
+	}
+
 	fun pauseScan() {
 		scanController?.pause()
 		scanState.value = SourceScanState.PAUSED
@@ -156,6 +197,7 @@ class SourceHealthViewModel @Inject constructor(
 
 	fun cancelScan() {
 		scanController?.cancel()
+		scanJob?.cancel(CancellationException("Source scan cancelled"))
 		scanState.value = SourceScanState.CANCELLED
 	}
 
@@ -172,11 +214,32 @@ class SourceHealthViewModel @Inject constructor(
 		scanState.value = SourceScanState.RUNNING
 		scanProgress.value = SourceScanProgress(0, ids.size, null, null, emptyMap())
 		scanJob = viewModelScope.launch(Dispatchers.IO) {
+			val autoFixCandidates = LinkedHashMap<String, SourceHealthRecord>()
 			try {
 				batchRunner.scan(ids, SourceProbeDepth.CATALOG_AND_DETAILS, controller).collect {
 					scanProgress.value = it
+					it.lastRecord?.let { record ->
+						if (autoFixEnabled.value && hasCompatibleRepair(record)) {
+							autoFixCandidates[record.sourceId] = record
+						}
+					}
 				}
-				messages.call(R.string.source_health_scan_complete)
+				val attemptedRepair = if (autoFixEnabled.value) {
+					var attemptedRepair = false
+					for (record in autoFixCandidates.values) {
+						attemptedRepair = maybeAutoRepair(record) || attemptedRepair
+					}
+					attemptedRepair
+				} else {
+					false
+				}
+				messages.call(
+					if (attemptedRepair) {
+						R.string.source_health_scan_auto_fix_complete
+					} else {
+						R.string.source_health_scan_complete
+					},
+				)
 			} catch (_: CancellationException) {
 				messages.call(R.string.canceled)
 			} finally {
@@ -185,5 +248,14 @@ class SourceHealthViewModel @Inject constructor(
 				scanJob = null
 			}
 		}
+	}
+
+	private fun hasCompatibleRepair(health: SourceHealthRecord): Boolean =
+		repairRegistry.matching(SourceRepairContext(health, System.currentTimeMillis())).isNotEmpty()
+
+	private suspend fun maybeAutoRepair(health: SourceHealthRecord): Boolean {
+		if (!autoFixEnabled.value || !hasCompatibleRepair(health)) return false
+		repairEngine.repair(health.sourceId)
+		return true
 	}
 }
