@@ -154,7 +154,17 @@ Room migration validation is in `MangaDatabaseTest`, which is an Android instrum
 
 The in-app dashboard is available at **Settings → Sources → Source health**. Opening it is read-only. **Check my sources** probes at most 100 library-linked, pinned, explicitly enabled, failing, or recently used sources. **Scan all** is a separate, confirmed action; it is never started by a build, app launch, or dashboard open. Use pause/cancel during a long run, and do not treat challenge/login/rate-limit results as parser defects.
 
-At recovery time the parser tree contains 374 files annotated `@Broken`; 16 explicitly say the site is still alive but changed template. This is too broad to repair safely as one bulk URL replacement. Work source-by-source, starting with the sites actually needed.
+At recovery time the parser tree contains 374 sources annotated `@Broken`; 17 explicitly describe a changed template/structure. This is too broad to repair safely as one bulk URL replacement. Work source-by-source, starting with the sites actually needed.
+
+The current full static inventory is `docs/SOURCE_STATIC_AUDIT.csv`. Rebuild it without making network requests from the app checkout with:
+
+```powershell
+.\scripts\audit-kotatsu-sources.ps1 `
+    -ParserRoot 'C:\Users\TDM\KotatsuParsers' `
+    -OutputCsv '.\docs\SOURCE_STATIC_AUDIT.csv'
+```
+
+The script refuses an incomplete result, rejects duplicate IDs, and validates IDs/broken flags against the generated parser enum when the parser project has been built. Missing literal-domain values are expected for sources that inherit domains from shared parser families.
 
 ## User data and storage
 

@@ -13,7 +13,8 @@ The system must never infer that a source is permanently unavailable from one re
 - M3 — typed probe classification and bounded manual batch runner: implemented. Existing browser verification is preserved; explicit health-UI session coordination is pending.
 - M4 — shared catalog/search eligibility integration and Source Catalog hidden-status control: implemented; dedicated health dashboard remains pending.
 - M5 — local versioned repair registry, bounded attempt ledger, parser validation and rollback framework: implemented. Its first executable recipe is a non-mutating transient retry; risky domain/cache/session recipes remain intentionally absent.
-- M6-M7 — full static audit, consented live audits and additional shared parser fixes: pending.
+- M6 — full 1,256-source static audit: complete. Consented live audits remain pending and were not inferred from implementation work.
+- M7 — additional shared parser fixes and representative regression fixtures: pending.
 - M8 — Source Health dashboard, manual scan controls and Settings integration: implemented; on-device UI and migration verification remain pending.
 
 ## Data ownership

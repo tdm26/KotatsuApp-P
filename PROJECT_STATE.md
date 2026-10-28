@@ -77,11 +77,12 @@ After the ManhuaTop repair, `clean testDebugUnitTest assembleDebug` passed again
 - M5 full unit regression passed: 50 tests, 0 failures, 0 errors, 1 skipped. Both debug APKs compiled. The debug APK SHA-256 is `66279910F27673C9A8D1BEBBCFD1C46A51903F3157ED4B42E30F3111507ED3D0`; the instrumentation APK SHA-256 is `8ECB54FFDDF28EC64DCB7FFF34B59D6E66BBE2C8504AE1041D34E0B4D2524F33`.
 - M8 UI foundation is implemented on the current checkpoint: Settings entry, typed overview/list, per-source Check/Fix, bounded **Check my sources**, explicitly confirmed **Scan all**, progress, pause/resume/cancel, and normal source opening for existing human verification flows.
 - UI milestone full unit regression passed: 50 tests, 0 failures, 0 errors, 1 skipped. Both debug APKs compiled. The debug APK SHA-256 is `C2C49C17FF5A54BB5827FF9E9D18412B3EABC878EFF2259D190DE3BC963ACB8A`; the instrumentation APK SHA-256 is `CBFEE0E2801631B98B4F0B269E2A2D0F1FC22DE41401C4799254128354D7D50C`.
-- M6-M7 audit and additional shared parser fixes remain pending. No broad live source scan has been performed.
+- M6 offline static audit is complete for all 1,256 generated source IDs. It matches the generated enum exactly: 374 static-broken, 882 not statically broken, no missing/extra/duplicate IDs and no broken-flag mismatches. The versioned inventory is `docs/SOURCE_STATIC_AUDIT.csv` and its generator is `scripts/audit-kotatsu-sources.ps1`.
+- M6 live audit and M7 additional shared parser fixes remain pending. No broad live source scan has been authorized or performed.
 - Architecture, audit truth table and repair constraints are documented under `docs/`.
 
 ## Next safe phase
 
-1. Run the full static parser audit and record every source as checked or untested without making network requests.
+1. Add representative offline fixtures for the dominant Madara and MangaReader families.
 2. With explicit authorization, use the dashboard's paced scan controls for a live audit and prioritize shared parser defects.
 3. Install a milestone debug APK on an emulator/device for migration, dashboard and ManhuaTop verification.
