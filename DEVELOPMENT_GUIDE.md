@@ -200,8 +200,8 @@ Do not edit a production application's private database or storage directly. Use
 - Existing resource-format, manifest, Room, and Kotlin deprecation warnings should be handled incrementally with regression tests, not through a bulk modernization.
 - A Samsung SM-X210 ran the final seven-test instrumentation suite successfully, including schema-27→29 source-data migration, generated backup/restore and old-backup compatibility. An explicit `MainActivity` launch/process check also passed. Reader, download, Source Health UI and ManhuaTop behavior still require manual device testing.
 
-The later Auto Fix data-preservation fixture is `MigrateUseCaseTest`. It validates favorite categories, reading position and page bookmarks against the real Room database, including retaining an unmappable bookmark on the original manga. The fixture compiles; rerun `connectedDebugAndroidTest` when the SM-X210 is attached to complete its first execution.
+The later Auto Fix data-preservation fixture is `MigrateUseCaseTest`. It validates favorite categories, reading position and page bookmarks against the real Room database, including retaining an unmappable bookmark on the original manga.
 
-`MangaSourcesRepositoryTest` similarly validates confirmed-shutdown hiding and meaningful-success recovery against real Room repositories without changing source settings or user library records. It compiles and awaits the same device run.
+`MangaSourcesRepositoryTest` similarly validates confirmed-shutdown hiding and meaningful-success recovery against real Room repositories without changing source settings or user library records. Both fixtures passed as part of the complete nine-test suite on the Medium_Tablet API-35 emulator. The exact current debug APK also cold-launched successfully and remained active until deliberately stopped.
 
 The current complete JVM regression is 69 tests with 0 failures, 0 errors and 1 intentional skip across 17 suites. Both debug APKs compile. Discovery-filter fixtures cover independent NSFW, locale, local-manga and external-plugin behavior.
