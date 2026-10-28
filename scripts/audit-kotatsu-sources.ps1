@@ -124,7 +124,12 @@ $outputDirectory = Split-Path -Parent $OutputCsv
 if ($outputDirectory) {
 	New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
 }
-$rows | Export-Csv -LiteralPath $OutputCsv -NoTypeInformation -Encoding utf8
+$csv = ($rows | ConvertTo-Csv -NoTypeInformation) -join "`n"
+[System.IO.File]::WriteAllText(
+	[System.IO.Path]::GetFullPath($OutputCsv),
+	$csv + "`n",
+	[System.Text.UTF8Encoding]::new($false)
+)
 
 $brokenRows = @($rows | Where-Object static_status -eq 'STATIC_BROKEN')
 [pscustomobject]@{
