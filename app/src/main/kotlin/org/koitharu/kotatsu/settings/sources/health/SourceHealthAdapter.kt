@@ -14,6 +14,8 @@ interface SourceHealthItemListener {
 
 	fun onOpenSource(item: SourceHealthItem)
 
+	fun onSourceSettings(item: SourceHealthItem)
+
 	fun onShowDetails(item: SourceHealthItem)
 
 	fun onCheckSource(item: SourceHealthItem)

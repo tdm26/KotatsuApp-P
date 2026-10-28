@@ -248,7 +248,15 @@ class SuggestionsWorker @AssistedInject constructor(
 
 	private suspend fun getSources(): List<MangaSource> {
 		if (appSettings.isSuggestionsIncludeDisabledSources) {
-			val result = sourcesRepository.allMangaSources.toMutableList<MangaSource>()
+			val result = sourcesRepository.queryParserSources(
+				isDisabledOnly = false,
+				isNewOnly = false,
+				excludeBroken = true,
+				types = emptySet(),
+				query = null,
+				locale = null,
+				sortOrder = null,
+			).toMutableList<MangaSource>()
 			result.addAll(sourcesRepository.getExternalSources())
 			result.shuffle()
 			result.sortWith(compareBy(nullsLast(LocaleComparator())) { it.getLocale() })

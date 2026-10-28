@@ -101,6 +101,10 @@ class SourceHealthActivity : BaseActivity<ActivitySourceHealthBinding>(), Source
 		router.openList(item.source, null, null)
 	}
 
+	override fun onSourceSettings(item: SourceHealthItem) {
+		router.openSourceSettings(item.source)
+	}
+
 	override fun onPause() {
 		verificationSession.onHostPaused()
 		super.onPause()

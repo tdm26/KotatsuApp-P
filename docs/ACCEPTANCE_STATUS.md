@@ -25,7 +25,7 @@ This matrix separates deterministic offline coverage from checks that require an
 | 17 | Room upgrade preserves old data | COMPILED / DEVICE PENDING | schema-27→28→29 preservation instrumentation test and old backup restore test compile but have not run |
 | 18 | 1000+ scan is bounded, pausable and cancellable | COVERED OFFLINE | 1,256 fake-source stress test, three-request ceiling and cancellation/pause coverage |
 | 19 | No secrets leak | COVERED OFFLINE | persistence sanitizer and exported-report tests inject token/cookie/password-like values |
-| 20 | Dead excluded; verification never filtered | COVERED OFFLINE | shared eligibility-policy regression tests |
+| 20 | Dead excluded; verification never filtered | COVERED OFFLINE | shared eligibility policy now feeds normal source lists, typed source-name suggestions and disabled-source recommendations; policy regression tests cover protected/unavailable states |
 | 21 | Build/test APK and launch when device exists | PARTIAL | clean unit/build regression passes and both APKs compile; no ADB device/emulator was attached for launch |
 
 ## External validation still requiring user/environment action

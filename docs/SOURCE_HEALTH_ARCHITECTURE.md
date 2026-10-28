@@ -51,7 +51,7 @@ An empty search is inconclusive: it never increments source failures and cannot 
 - allow a verified dynamic `WORKING` result to restore a source carrying stale static broken metadata;
 - preserve a management/debug override that shows every source.
 
-The policy is applied in `MangaSourcesRepository`, the shared provider used by Explore, global search, continued disabled-source search, suggestions and source recommendations. Confirmed-unavailable, parser-broken and fixing sources are skipped by default. Verification, login, rate-limit, temporary and regional states remain eligible. Static broken metadata can only be overridden by a meaningful dynamic `WORKING` result or explicit working override; an inconclusive timeout/challenge cannot restore it.
+The policy is applied in `MangaSourcesRepository`, the shared provider used by Explore, global search, continued disabled-source search, typed source-name suggestions and source recommendations (including the **include disabled sources** recommendation mode). Confirmed-unavailable, parser-broken and fixing sources are skipped by default. Verification, login, rate-limit, temporary and regional states remain eligible. Static broken metadata can only be overridden by a meaningful dynamic `WORKING` result or explicit working override; an inconclusive timeout/challenge cannot restore it. External plugin sources remain separate and eligible.
 
 Source Catalog defaults to the same safe hidden policy and provides a **Show hidden sources** chip. When shown, each source includes its typed status reason. The Manage Sources list and backup saved-filter export deliberately request all enabled sources, including unavailable ones, so hiding never erases management access or backup coverage.
 
@@ -88,6 +88,7 @@ No scheduler or always-running background service has been added. M3 does not it
 - **Fix safely** appears only when the local registry has a recipe whose typed preconditions match the source.
 - **Auto-fix safe problems** is persisted and enabled by default. It runs only matching local registry recipes after a user-initiated check or scan, sequentially after batch probing, while retaining the recipe attempt cap, cooldown, validation and rollback rules.
 - **Verify / open** opens the normal Kotatsu list, preserving the existing human CAPTCHA/login resolution path. A one-shot `VerificationSessionCoordinator` rechecks the actual catalogue/details parser once when the user returns. If verification is still required, it records that status without opening another browser or creating a prompt loop.
+- **Settings** opens that source's existing Kotatsu settings directly. A user can update its domain override there when a site has genuinely moved, then return and use **Check** for catalogue/details validation. This does not pretend a domain-only edit can repair a changed parser.
 - **Details** shows the typed state, evidence and capped repair ledger; it also provides reversible per-source overrides and a share action that re-sanitizes every free-text field into a redacted diagnostic report.
 - **Scan all** is manual-only and requires a warning/confirmation that it will contact many independent websites. It uses the same bounded batch runner and provides progress, pause, resume and cancel controls.
 

@@ -16,6 +16,7 @@ fun sourceHealthItemAD(listener: SourceHealthItemListener) =
 		binding.buttonRepair.setOnClickListener { listener.onRepairSource(item) }
 		binding.buttonDetails.setOnClickListener { listener.onShowDetails(item) }
 		binding.buttonOpen.setOnClickListener { listener.onOpenSource(item) }
+		binding.buttonSettings.setOnClickListener { listener.onSourceSettings(item) }
 
 		bind {
 			val status = item.health.effectiveStatus
@@ -42,6 +43,7 @@ fun sourceHealthItemAD(listener: SourceHealthItemListener) =
 			binding.buttonRepair.isEnabled = !item.isBusy
 			binding.buttonDetails.isEnabled = !item.isBusy
 			binding.buttonOpen.isEnabled = !item.isBusy
+			binding.buttonSettings.isEnabled = !item.isBusy
 			binding.buttonOpen.setText(
 				if (
 					status == org.koitharu.kotatsu.sourcehealth.domain.SourceHealthStatus.NEEDS_VERIFICATION ||

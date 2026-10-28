@@ -158,6 +158,8 @@ The in-app dashboard is available at **Settings → Sources → Source health**.
 
 For a source marked **Verification required** or **Login required**, use **Verify / open** and complete only the site's normal human flow. When you return to Source Health, the app makes one catalogue/details recheck. It does not auto-open the browser again if the challenge remains.
 
+For a future domain move, open the source's **Settings** action from its Source Health card, change only the domain value, return, and press **Check**. A working home page is not enough: keep the override only when catalogue and representative details succeed. If the structure/API changed, restore the old/default domain and make a tested parser update instead.
+
 At recovery time the parser tree contains 374 sources annotated `@Broken`; 17 explicitly describe a changed template/structure. This is too broad to repair safely as one bulk URL replacement. Work source-by-source, starting with the sites actually needed.
 
 The current full static inventory is `docs/SOURCE_STATIC_AUDIT.csv`. Rebuild it without making network requests from the app checkout with:
