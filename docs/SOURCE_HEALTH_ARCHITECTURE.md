@@ -90,6 +90,7 @@ No scheduler or always-running background service has been added. M3 does not it
 
 - The category row is interactive, not a static summary. **All**, **Working**, **Verification**, **Needs parser repair**, **Temporary**, **Hidden**, and **Not checked** retain full-list counts while filtering the cards with one shared status mapping. Health repository updates re-run the active filter, so a successful catalogue/details validation moves a card from **Needs parser repair** to **Working** immediately.
 - A parser-catalog `isBroken` flag is displayed as **Needs parser repair** even before this device has probed the source. Its evidence explicitly says it came from the parser catalog and asks the user to run **Check**. A browser-loadable home page is not sufficient to clear that state; catalogue and details parsing must return meaningful data.
+- **Save or copy problem sites** snapshots all persisted or catalog-marked problem states into a redacted Markdown maintenance package. It groups parser-code candidates separately from verification/login, temporary/network, pending-recheck and confirmed-unavailable states; records stable source IDs, recorded domains, typed failures and sanitized evidence; embeds a Codex-ready repair request; and labels website-derived fields as untrusted data. The dialog can save a timestamped `.md` file for later attachment or copy the same request to the clipboard. Unknown/stale and working sources are omitted.
 
 - **Check my sources** builds a maximum-100 list from library-linked, pinned, explicitly enabled, failing and recently used sources. It deliberately ignores the global **Enable all sources** preference so a personal check cannot silently become a bulk scan.
 - **Check** performs a single catalogue-plus-details probe for one source.
@@ -105,6 +106,8 @@ The dashboard does not scan on open, schedule background checks, auto-accept a d
 ## What can auto-fix
 
 Only versioned, whitelisted, reversible operations may run on-device: targeted cache invalidation, paced retry, reviewed domain/canonical URL mapping, source-scoped session guidance/cleanup with consent, and verified constrained configuration changes. Kotlin parser, protocol, selector or anti-bot integration changes cannot be rewritten by the installed APK.
+
+The maintenance-package exporter is the bridge for those code-dependent cases. It does not download or execute code and does not claim to repair a parser. A developer or Codex must inspect the real parser repository, reproduce the failure, add deterministic regression coverage, change the parser source, validate meaningful catalogue/details data and ship a rebuilt APK.
 
 `SourceRepairEngine` only selects recipes from the local `SourceRepairRegistry`. Each recipe declares a stable ID/version, typed failure signature, exact operations, maximum attempts (hard-capped at two), cooldown, parser-level validation, revert action and regression test ID. Starting a repair records `FIXING` transactionally. Success requires a fresh raw `WORKING` result from catalogue-plus-details validation; user overrides do not count. Failure runs rollback and restores the prior health state. A failed rollback or stale interrupted repair becomes `RECHECK_PENDING` so it cannot be reported as fixed.
 

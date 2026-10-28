@@ -540,6 +540,16 @@
     <string name="source_health_open_source">Open source</string>
     <string name="source_health_verify_open">Verify / open</string>
     <string name="source_health_share_report">Share redacted report</string>
+    <string name="source_health_export_problem_sites">Save or copy problem sites</string>
+    <string name="source_health_problem_report_title">Problem-sites repair package</string>
+    <string name="source_health_problem_report_summary">This redacted report contains %1$d problem sources, including %2$d parser-code candidates. Save the Markdown file to attach to Codex later, or copy the Codex-ready request now.</string>
+    <string name="source_health_save_markdown">Save Markdown</string>
+    <string name="source_health_copy_for_codex">Copy for Codex</string>
+    <string name="source_health_problem_report_clipboard_label">Kotatsu problem-sites repair package</string>
+    <string name="source_health_problem_report_copied">Codex repair request copied</string>
+    <string name="source_health_problem_report_saved">Problem-sites report saved</string>
+    <string name="source_health_problem_report_save_failed">Could not save the problem-sites report</string>
+    <string name="source_health_no_problem_sites">No checked or catalog-marked problem sources are available to export</string>
     <string name="source_health_override">Manual override</string>
     <string name="source_health_override_automatic">Automatic (recommended)</string>
     <string name="source_health_override_working">Keep visible as working</string>

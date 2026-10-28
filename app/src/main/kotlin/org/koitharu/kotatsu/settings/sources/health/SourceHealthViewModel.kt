@@ -57,7 +57,9 @@ class SourceHealthViewModel @Inject constructor(
 	private val knownSourceIds = MutableStateFlow<Set<String>>(emptySet())
 	private val busySourceIds = MutableStateFlow<Set<String>>(emptySet())
 	private val selectedFilterMutable = MutableStateFlow<SourceHealthFilter?>(null)
+	private val latestProblemReportMutable = MutableStateFlow<SourceProblemReport?>(null)
 	val selectedFilter: StateFlow<SourceHealthFilter?> = selectedFilterMutable
+	val latestProblemReport: StateFlow<SourceProblemReport?> = latestProblemReportMutable
 	private val operationState = SourceHealthOperationState()
 	private var scanJob: Job? = null
 	private var scanController: SourceScanController? = null
@@ -67,6 +69,7 @@ class SourceHealthViewModel @Inject constructor(
 	val autoFixEnabled = MutableStateFlow(settings.isSourceHealthAutoFixEnabled)
 	val messages = MutableEventFlow<Int>()
 	val details = MutableEventFlow<SourceHealthDetails>()
+	val problemReports = MutableEventFlow<SourceProblemReport>()
 
 	private val allItems: StateFlow<List<SourceHealthItem>> = combine(
 		healthRepository.observeAll(),
@@ -158,6 +161,21 @@ class SourceHealthViewModel @Inject constructor(
 
 	fun setFilter(filter: SourceHealthFilter?) {
 		selectedFilterMutable.value = filter
+	}
+
+	fun createProblemReport() {
+		launchJob(Dispatchers.Default) {
+			val report = reportFormatter.formatProblemSites(
+				items = allItems.first { it.isNotEmpty() },
+				generatedAt = System.currentTimeMillis(),
+			)
+			if (report == null) {
+				messages.call(R.string.source_health_no_problem_sites)
+			} else {
+				latestProblemReportMutable.value = report
+				problemReports.call(report)
+			}
+		}
 	}
 
 	fun repairSource(source: MangaParserSource) {

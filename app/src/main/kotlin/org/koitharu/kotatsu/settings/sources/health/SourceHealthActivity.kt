@@ -1,34 +1,48 @@
 package org.koitharu.kotatsu.settings.sources.health
 
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import androidx.activity.viewModels
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ShareCompat
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
+import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.exceptions.resolve.SnackbarErrorObserver
 import org.koitharu.kotatsu.core.model.getTitle
 import org.koitharu.kotatsu.core.nav.router
 import org.koitharu.kotatsu.core.ui.BaseActivity
+import org.koitharu.kotatsu.core.util.ext.copyToClipboard
 import org.koitharu.kotatsu.core.util.ext.observe
 import org.koitharu.kotatsu.core.util.ext.observeEvent
+import org.koitharu.kotatsu.core.util.ext.tryLaunch
 import org.koitharu.kotatsu.databinding.ActivitySourceHealthBinding
 import org.koitharu.kotatsu.parsers.model.MangaParserSource
 import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthStatus
 import org.koitharu.kotatsu.sourcehealth.probe.SourceScanState
 import org.koitharu.kotatsu.sourcehealth.verification.VerificationSessionCoordinator
+import java.io.OutputStreamWriter
 
 @AndroidEntryPoint
 class SourceHealthActivity : BaseActivity<ActivitySourceHealthBinding>(), SourceHealthItemListener {
 
 	private val viewModel by viewModels<SourceHealthViewModel>()
 	private lateinit var verificationSession: VerificationSessionCoordinator
+	private val saveProblemReportCall = registerForActivityResult(
+		ActivityResultContracts.CreateDocument("text/markdown"),
+	) { uri ->
+		if (uri != null) saveProblemReport(uri)
+	}
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
@@ -42,6 +56,7 @@ class SourceHealthActivity : BaseActivity<ActivitySourceHealthBinding>(), Source
 		viewBinding.recyclerView.adapter = adapter
 		viewBinding.buttonCheckMine.setOnClickListener { viewModel.checkMySources() }
 		viewBinding.buttonScanAll.setOnClickListener { confirmScanAll() }
+		viewBinding.buttonExportProblems.setOnClickListener { viewModel.createProblemReport() }
 		viewBinding.buttonPause.setOnClickListener { viewModel.pauseScan() }
 		viewBinding.buttonResume.setOnClickListener { viewModel.resumeScan() }
 		viewBinding.buttonCancel.setOnClickListener { viewModel.cancelScan() }
@@ -59,6 +74,7 @@ class SourceHealthActivity : BaseActivity<ActivitySourceHealthBinding>(), Source
 		viewModel.operationProgress.observe(this) { progress ->
 			viewBinding.progressScan.isVisible = progress != null
 			viewBinding.textViewProgress.isVisible = progress != null
+			viewBinding.buttonExportProblems.isEnabled = progress == null
 			if (progress != null) {
 				viewBinding.progressScan.max = progress.total.coerceAtLeast(1)
 				viewBinding.progressScan.setProgressCompat(progress.completed, true)
@@ -88,6 +104,7 @@ class SourceHealthActivity : BaseActivity<ActivitySourceHealthBinding>(), Source
 			Snackbar.make(viewBinding.recyclerView, it, Snackbar.LENGTH_LONG).show()
 		}
 		viewModel.details.observeEvent(this, ::showDetails)
+		viewModel.problemReports.observeEvent(this, ::showProblemReportOptions)
 		viewModel.onError.observeEvent(this, SnackbarErrorObserver(viewBinding.recyclerView, null))
 	}
 
@@ -201,6 +218,61 @@ class SourceHealthActivity : BaseActivity<ActivitySourceHealthBinding>(), Source
 					.startChooser()
 			}
 			.show()
+	}
+
+	private fun showProblemReportOptions(report: SourceProblemReport) {
+		MaterialAlertDialogBuilder(this)
+			.setTitle(R.string.source_health_problem_report_title)
+			.setMessage(
+				getString(
+					R.string.source_health_problem_report_summary,
+					report.problemCount,
+					report.parserCodeCandidateCount,
+				),
+			)
+			.setNegativeButton(android.R.string.cancel, null)
+			.setNeutralButton(R.string.source_health_copy_for_codex) { _, _ ->
+				copyToClipboard(getString(R.string.source_health_problem_report_clipboard_label), report.content)
+				Snackbar.make(
+					viewBinding.recyclerView,
+					R.string.source_health_problem_report_copied,
+					Snackbar.LENGTH_LONG,
+				).show()
+			}
+			.setPositiveButton(R.string.source_health_save_markdown) { _, _ ->
+				if (!saveProblemReportCall.tryLaunch(report.fileName)) {
+					Snackbar.make(
+						viewBinding.recyclerView,
+						R.string.operation_not_supported,
+						Snackbar.LENGTH_LONG,
+					).show()
+				}
+			}
+			.show()
+	}
+
+	private fun saveProblemReport(uri: Uri) {
+		val report = viewModel.latestProblemReport.value ?: return
+		lifecycleScope.launch {
+			val result = withContext(Dispatchers.IO) {
+				runCatching {
+					val stream = contentResolver.openOutputStream(uri, "wt")
+						?: error("Cannot open the selected document")
+					OutputStreamWriter(stream, Charsets.UTF_8).use { writer ->
+						writer.write(report.content)
+					}
+				}
+			}
+			Snackbar.make(
+				viewBinding.recyclerView,
+				if (result.isSuccess) {
+					R.string.source_health_problem_report_saved
+				} else {
+					R.string.source_health_problem_report_save_failed
+				},
+				Snackbar.LENGTH_LONG,
+			).show()
+		}
 	}
 
 	private fun showOverride(details: SourceHealthDetails) {

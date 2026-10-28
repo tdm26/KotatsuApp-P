@@ -115,6 +115,15 @@
 				android:text="@string/source_health_auto_fix_summary"
 				android:textAppearance="?attr/textAppearanceBodySmall" />
 
+			<com.google.android.material.button.MaterialButton
+				android:id="@+id/button_export_problems"
+				style="?materialButtonOutlinedStyle"
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:layout_marginTop="@dimen/margin_small"
+				android:text="@string/source_health_export_problem_sites"
+				app:icon="@drawable/ic_save" />
+
 			<LinearLayout
 				android:layout_width="match_parent"
 				android:layout_height="wrap_content"

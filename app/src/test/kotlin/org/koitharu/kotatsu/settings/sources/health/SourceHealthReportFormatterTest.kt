@@ -1,11 +1,17 @@
 package org.koitharu.kotatsu.settings.sources.health
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.koitharu.kotatsu.parsers.model.MangaParserSource
 import org.koitharu.kotatsu.sourcehealth.data.SourceDiagnosticSanitizer
+import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthConfidence
+import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthErrorCategory
 import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthRecord
 import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthStatus
+import org.koitharu.kotatsu.sourcehealth.domain.SourceOperation
 import org.koitharu.kotatsu.sourcehealth.repair.SourceRepairAttemptOutcome
 import org.koitharu.kotatsu.sourcehealth.repair.SourceRepairHistory
 
@@ -48,5 +54,59 @@ class SourceHealthReportFormatterTest {
 		assertFalse(report.contains("evidence-secret"))
 		assertFalse(report.contains("repair-secret"))
 		assertFalse(report.contains("rollback-secret"))
+	}
+
+	@Test
+	fun `problem report is redacted categorized and ready for Codex`() {
+		val source = MangaParserSource.entries.first()
+		val report = formatter.formatProblemSites(
+			items = listOf(
+				SourceHealthItem(
+					source = source,
+					health = SourceHealthRecord(
+						sourceId = source.name,
+						status = SourceHealthStatus.PARSER_BROKEN,
+						configuredDomain = "example.org token=domain-secret",
+						errorCategory = SourceHealthErrorCategory.PARSER_CHANGED,
+						operation = SourceOperation.CATALOG,
+						rootCause = "Authorization: Bearer root-secret",
+						evidenceSummary = "session=evidence-secret",
+						confidence = SourceHealthConfidence.HIGH,
+						checkedAt = 123,
+					),
+					canRepair = false,
+					isBusy = false,
+				),
+			),
+			generatedAt = 0,
+		)
+
+		requireNotNull(report)
+		assertEquals(1, report.problemCount)
+		assertEquals(1, report.parserCodeCandidateCount)
+		assertTrue(report.fileName.endsWith(".md"))
+		assertTrue(report.content.contains("## Codex repair request"))
+		assertTrue(report.content.contains("## Parser-code candidates (1)"))
+		assertTrue(report.content.contains(source.name))
+		assertTrue(report.content.contains("cannot rewrite compiled Kotlin parser code"))
+		assertTrue(report.content.contains("[REDACTED]"))
+		assertFalse(report.content.contains("domain-secret"))
+		assertFalse(report.content.contains("root-secret"))
+		assertFalse(report.content.contains("evidence-secret"))
+	}
+
+	@Test
+	fun `working and unverified sources do not create a problem report`() {
+		val source = MangaParserSource.entries.first()
+		val items = listOf(SourceHealthStatus.WORKING, SourceHealthStatus.UNKNOWN, SourceHealthStatus.STALE).map {
+			SourceHealthItem(
+				source = source,
+				health = SourceHealthRecord(sourceId = source.name, status = it),
+				canRepair = false,
+				isBusy = false,
+			)
+		}
+
+		assertNull(formatter.formatProblemSites(items, generatedAt = 0))
 	}
 }
