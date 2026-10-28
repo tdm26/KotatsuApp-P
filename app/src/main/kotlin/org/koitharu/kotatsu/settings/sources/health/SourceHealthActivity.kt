@@ -1,0 +1,111 @@
+package org.koitharu.kotatsu.settings.sources.health
+
+import android.os.Bundle
+import android.view.View
+import androidx.activity.viewModels
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
+import dagger.hilt.android.AndroidEntryPoint
+import org.koitharu.kotatsu.R
+import org.koitharu.kotatsu.core.exceptions.resolve.SnackbarErrorObserver
+import org.koitharu.kotatsu.core.nav.router
+import org.koitharu.kotatsu.core.ui.BaseActivity
+import org.koitharu.kotatsu.core.util.ext.observe
+import org.koitharu.kotatsu.core.util.ext.observeEvent
+import org.koitharu.kotatsu.databinding.ActivitySourceHealthBinding
+import org.koitharu.kotatsu.sourcehealth.probe.SourceScanState
+
+@AndroidEntryPoint
+class SourceHealthActivity : BaseActivity<ActivitySourceHealthBinding>(), SourceHealthItemListener {
+
+	private val viewModel by viewModels<SourceHealthViewModel>()
+
+	override fun onCreate(savedInstanceState: Bundle?) {
+		super.onCreate(savedInstanceState)
+		setContentView(ActivitySourceHealthBinding.inflate(layoutInflater))
+		setDisplayHomeAsUp(isEnabled = true, showUpAsClose = false)
+		val adapter = SourceHealthAdapter(this)
+		viewBinding.recyclerView.adapter = adapter
+		viewBinding.buttonCheckMine.setOnClickListener { viewModel.checkMySources() }
+		viewBinding.buttonScanAll.setOnClickListener { confirmScanAll() }
+		viewBinding.buttonPause.setOnClickListener { viewModel.pauseScan() }
+		viewBinding.buttonResume.setOnClickListener { viewModel.resumeScan() }
+		viewBinding.buttonCancel.setOnClickListener { viewModel.cancelScan() }
+
+		viewModel.items.observe(this, adapter)
+		viewModel.overview.observe(this, ::showOverview)
+		viewModel.scanProgress.observe(this) { progress ->
+			viewBinding.progressScan.isVisible = progress != null
+			viewBinding.textViewProgress.isVisible = progress != null
+			if (progress != null) {
+				viewBinding.progressScan.max = progress.total.coerceAtLeast(1)
+				viewBinding.progressScan.setProgressCompat(progress.checked, true)
+				viewBinding.textViewProgress.text = getString(
+					R.string.source_health_scan_progress,
+					progress.checked,
+					progress.total,
+				)
+			}
+		}
+		viewModel.scanState.observe(this, ::showScanState)
+		viewModel.messages.observeEvent(this) {
+			Snackbar.make(viewBinding.recyclerView, it, Snackbar.LENGTH_LONG).show()
+		}
+		viewModel.onError.observeEvent(this, SnackbarErrorObserver(viewBinding.recyclerView, null))
+	}
+
+	override fun onApplyWindowInsets(v: View, insets: WindowInsetsCompat): WindowInsetsCompat {
+		val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+		viewBinding.recyclerView.updatePadding(left = bars.left, right = bars.right, bottom = bars.bottom)
+		viewBinding.appbar.updatePadding(left = bars.left, right = bars.right, top = bars.top)
+		return WindowInsetsCompat.Builder(insets)
+			.setInsets(WindowInsetsCompat.Type.systemBars(), Insets.NONE)
+			.build()
+	}
+
+	override fun onCheckSource(item: SourceHealthItem) {
+		viewModel.checkSource(item.source)
+	}
+
+	override fun onOpenSource(item: SourceHealthItem) {
+		router.openList(item.source, null, null)
+	}
+
+	override fun onRepairSource(item: SourceHealthItem) {
+		viewModel.repairSource(item.source)
+	}
+
+	private fun showOverview(overview: SourceHealthOverview) {
+		viewBinding.textViewOverview.text = getString(
+			R.string.source_health_overview_format,
+			overview.working,
+			overview.verification,
+			overview.needsRepair,
+			overview.temporary,
+			overview.hidden,
+			overview.unknown,
+		)
+	}
+
+	private fun showScanState(state: SourceScanState?) {
+		val isScanning = state != null
+		viewBinding.layoutScanControls.isVisible = isScanning
+		viewBinding.buttonPause.isVisible = state == SourceScanState.RUNNING
+		viewBinding.buttonResume.isVisible = state == SourceScanState.PAUSED
+		viewBinding.buttonCheckMine.isEnabled = !isScanning
+		viewBinding.buttonScanAll.isEnabled = !isScanning
+	}
+
+	private fun confirmScanAll() {
+		MaterialAlertDialogBuilder(this)
+			.setTitle(R.string.source_health_scan_all)
+			.setMessage(R.string.source_health_scan_all_confirm)
+			.setNegativeButton(android.R.string.cancel, null)
+			.setPositiveButton(R.string.source_health_scan_all) { _, _ -> viewModel.scanAll() }
+			.show()
+	}
+}

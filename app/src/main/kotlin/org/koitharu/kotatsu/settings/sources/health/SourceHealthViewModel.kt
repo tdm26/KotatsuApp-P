@@ -1,0 +1,189 @@
+package org.koitharu.kotatsu.settings.sources.health
+
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
+import org.koitharu.kotatsu.R
+import org.koitharu.kotatsu.core.ui.BaseViewModel
+import org.koitharu.kotatsu.core.util.ext.MutableEventFlow
+import org.koitharu.kotatsu.core.util.ext.call
+import org.koitharu.kotatsu.explore.data.MangaSourcesRepository
+import org.koitharu.kotatsu.parsers.model.MangaParserSource
+import org.koitharu.kotatsu.sourcehealth.data.SourceHealthRepository
+import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthRecord
+import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthStatus
+import org.koitharu.kotatsu.sourcehealth.probe.SourceProbeBatchRunner
+import org.koitharu.kotatsu.sourcehealth.probe.SourceProbeDepth
+import org.koitharu.kotatsu.sourcehealth.probe.SourceProbeRunner
+import org.koitharu.kotatsu.sourcehealth.probe.SourceScanController
+import org.koitharu.kotatsu.sourcehealth.probe.SourceScanProgress
+import org.koitharu.kotatsu.sourcehealth.probe.SourceScanState
+import org.koitharu.kotatsu.sourcehealth.repair.SourceRepairContext
+import org.koitharu.kotatsu.sourcehealth.repair.SourceRepairEngine
+import org.koitharu.kotatsu.sourcehealth.repair.SourceRepairRegistry
+import org.koitharu.kotatsu.sourcehealth.repair.SourceRepairResult
+import javax.inject.Inject
+
+@HiltViewModel
+class SourceHealthViewModel @Inject constructor(
+	private val sourcesRepository: MangaSourcesRepository,
+	private val healthRepository: SourceHealthRepository,
+	private val probeRunner: SourceProbeRunner,
+	private val batchRunner: SourceProbeBatchRunner,
+	private val repairRegistry: SourceRepairRegistry,
+	private val repairEngine: SourceRepairEngine,
+) : BaseViewModel() {
+
+	private val knownSourceIds = MutableStateFlow<Set<String>>(emptySet())
+	private val busySourceIds = MutableStateFlow<Set<String>>(emptySet())
+	private var scanJob: Job? = null
+	private var scanController: SourceScanController? = null
+
+	val scanProgress = MutableStateFlow<SourceScanProgress?>(null)
+	val scanState = MutableStateFlow<SourceScanState?>(null)
+	val messages = MutableEventFlow<Int>()
+
+	val items: StateFlow<List<SourceHealthItem>> = combine(
+		healthRepository.observeAll(),
+		knownSourceIds,
+		busySourceIds,
+		scanState,
+	) { records, known, busy, scan ->
+		val recordsById = records.associateBy(SourceHealthRecord::sourceId)
+		(known + recordsById.keys).mapNotNull { sourceId ->
+			val source = MangaParserSource.entries.find { it.name == sourceId } ?: return@mapNotNull null
+			val record = recordsById[sourceId] ?: SourceHealthRecord(
+				sourceId = sourceId,
+				status = if (source.isBroken) SourceHealthStatus.PARSER_BROKEN else SourceHealthStatus.UNKNOWN,
+			)
+			SourceHealthItem(
+				source = source,
+				health = record,
+				canRepair = repairRegistry.matching(SourceRepairContext(record, System.currentTimeMillis())).isNotEmpty(),
+				isBusy = sourceId in busy || scan != null,
+			)
+		}.sortedWith(compareBy<SourceHealthItem>({ it.health.effectiveStatus.sortPriority() }, { it.source.name }))
+	}.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
+
+	val overview: StateFlow<SourceHealthOverview> = items.combine(scanProgress) { items, _ ->
+		val statuses = items.map { it.health.effectiveStatus }
+		SourceHealthOverview(
+			working = statuses.count { it == SourceHealthStatus.WORKING },
+			verification = statuses.count {
+				it == SourceHealthStatus.NEEDS_VERIFICATION || it == SourceHealthStatus.NEEDS_LOGIN
+			},
+			needsRepair = statuses.count {
+				it == SourceHealthStatus.PARSER_BROKEN || it == SourceHealthStatus.FIXING ||
+					it == SourceHealthStatus.RECHECK_PENDING
+			},
+			temporary = statuses.count {
+				it == SourceHealthStatus.RATE_LIMITED || it == SourceHealthStatus.TEMPORARY_FAILURE ||
+					it == SourceHealthStatus.REGION_OR_NETWORK_RESTRICTED
+			},
+			hidden = statuses.count { it == SourceHealthStatus.CONFIRMED_UNAVAILABLE },
+			unknown = statuses.count { it == SourceHealthStatus.UNKNOWN || it == SourceHealthStatus.STALE },
+		)
+	}.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, SourceHealthOverview(0, 0, 0, 0, 0, 0))
+
+	init {
+		launchJob(Dispatchers.IO) {
+			knownSourceIds.value = sourcesRepository.getHealthCheckSources().mapTo(LinkedHashSet(), MangaParserSource::name)
+		}
+	}
+
+	fun checkMySources() {
+		launchJob(Dispatchers.IO) {
+			startScan(sourcesRepository.getHealthCheckSources())
+		}
+	}
+
+	fun scanAll() {
+		startScan(sourcesRepository.allMangaSources)
+	}
+
+	fun checkSource(source: MangaParserSource) {
+		if (scanJob?.isActive == true || source.name in busySourceIds.value) return
+		knownSourceIds.update { it + source.name }
+		busySourceIds.update { it + source.name }
+		launchJob(Dispatchers.IO) {
+			try {
+				probeRunner.probe(source.name, SourceProbeDepth.CATALOG_AND_DETAILS)
+				messages.call(R.string.source_health_check_complete)
+			} finally {
+				busySourceIds.update { it - source.name }
+			}
+		}
+	}
+
+	fun repairSource(source: MangaParserSource) {
+		if (scanJob?.isActive == true || source.name in busySourceIds.value) return
+		busySourceIds.update { it + source.name }
+		launchJob(Dispatchers.IO) {
+			try {
+				messages.call(
+					when (repairEngine.repair(source.name)) {
+						is SourceRepairResult.Fixed -> R.string.source_health_repair_fixed
+						is SourceRepairResult.NotFixed -> R.string.source_health_repair_not_fixed
+						is SourceRepairResult.Failed -> R.string.source_health_repair_failed
+						is SourceRepairResult.Rejected -> R.string.source_health_repair_unavailable
+					},
+				)
+			} finally {
+				busySourceIds.update { it - source.name }
+			}
+		}
+	}
+
+	fun pauseScan() {
+		scanController?.pause()
+		scanState.value = SourceScanState.PAUSED
+	}
+
+	fun resumeScan() {
+		scanController?.resume()
+		scanState.value = SourceScanState.RUNNING
+	}
+
+	fun cancelScan() {
+		scanController?.cancel()
+		scanState.value = SourceScanState.CANCELLED
+	}
+
+	private fun startScan(sources: Collection<MangaParserSource>) {
+		if (scanJob?.isActive == true) return
+		val ids = sources.map(MangaParserSource::name).distinct()
+		if (ids.isEmpty()) {
+			messages.call(R.string.source_health_nothing_to_check)
+			return
+		}
+		knownSourceIds.update { it + ids }
+		val controller = SourceScanController()
+		scanController = controller
+		scanState.value = SourceScanState.RUNNING
+		scanProgress.value = SourceScanProgress(0, ids.size, null, null, emptyMap())
+		scanJob = viewModelScope.launch(Dispatchers.IO) {
+			try {
+				batchRunner.scan(ids, SourceProbeDepth.CATALOG_AND_DETAILS, controller).collect {
+					scanProgress.value = it
+				}
+				messages.call(R.string.source_health_scan_complete)
+			} catch (_: CancellationException) {
+				messages.call(R.string.canceled)
+			} finally {
+				scanController = null
+				scanState.value = null
+				scanJob = null
+			}
+		}
+	}
+}

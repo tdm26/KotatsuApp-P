@@ -40,6 +40,7 @@ import org.koitharu.kotatsu.sourcehealth.data.SourceDiagnosticSanitizer
 import org.koitharu.kotatsu.sourcehealth.domain.SourceEligibilityPolicy
 import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthEvaluator
 import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthRecord
+import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthStatus
 import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthTtlPolicy
 import java.util.Collections
 import java.util.EnumSet
@@ -109,6 +110,27 @@ class MangaSourcesRepository @Inject constructor(
 		assimilateNewSources()
 		val health = healthRepository.getAll().associateBy(SourceHealthRecord::sourceId)
 		return dao.findLastUsed(limit).toSources(settings.isNsfwContentDisabled, null).filterEligible(health)
+	}
+
+	/**
+	 * Returns a bounded, user-relevant set for the manual "Check my sources" action.
+	 * This deliberately ignores the global "enable all" switch so it cannot turn a personal check into a bulk scan.
+	 */
+	suspend fun getHealthCheckSources(limit: Int = 100): List<MangaParserSource> {
+		require(limit in 1..100) { "Invalid health-check limit: $limit" }
+		assimilateNewSources()
+		val names = LinkedHashSet<String>(limit)
+		db.getFavouritesDao().findPopularSources(limit).forEach(names::add)
+		dao.findAllPinned().mapTo(names) { it.source }
+		dao.findAllEnabledNames().forEach(names::add)
+		healthRepository.getAll()
+			.filter { it.effectiveStatus != SourceHealthStatus.WORKING }
+			.mapTo(names, SourceHealthRecord::sourceId)
+		dao.findLastUsed(limit).filter { it.lastUsedAt > 0 }.mapTo(names) { it.source }
+		return names.asSequence()
+			.mapNotNull { it.toMangaSourceOrNull() }
+			.take(limit)
+			.toList()
 	}
 
 	suspend fun getDisabledSources(): Set<MangaSource> {

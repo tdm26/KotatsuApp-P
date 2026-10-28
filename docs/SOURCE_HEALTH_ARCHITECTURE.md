@@ -13,7 +13,8 @@ The system must never infer that a source is permanently unavailable from one re
 - M3 — typed probe classification and bounded manual batch runner: implemented. Existing browser verification is preserved; explicit health-UI session coordination is pending.
 - M4 — shared catalog/search eligibility integration and Source Catalog hidden-status control: implemented; dedicated health dashboard remains pending.
 - M5 — local versioned repair registry, bounded attempt ledger, parser validation and rollback framework: implemented. Its first executable recipe is a non-mutating transient retry; risky domain/cache/session recipes remain intentionally absent.
-- M6-M8 — full static audit, consented live audits, shared parser fixes, UI and on-device verification: pending.
+- M6-M7 — full static audit, consented live audits and additional shared parser fixes: pending.
+- M8 — Source Health dashboard, manual scan controls and Settings integration: implemented; on-device UI and migration verification remain pending.
 
 ## Data ownership
 
@@ -76,6 +77,18 @@ The classifier keeps Cloudflare/CAPTCHA, login, rate limit, offline, DNS/timeout
 - an upper input guard of 2,000 source IDs.
 
 No scheduler or always-running background service has been added. M3 does not itself scan any live source; a caller must explicitly supply the source IDs and collect the flow.
+
+## User interface and consent
+
+**Settings → Sources → Source health** opens a dedicated dashboard. It groups typed outcomes, lists user-relevant and previously checked sources, shows sanitized evidence and exposes these actions:
+
+- **Check my sources** builds a maximum-100 list from library-linked, pinned, explicitly enabled, failing and recently used sources. It deliberately ignores the global **Enable all sources** preference so a personal check cannot silently become a bulk scan.
+- **Check** performs a single catalogue-plus-details probe for one source.
+- **Fix safely** appears only when the local registry has a recipe whose typed preconditions match the source.
+- tapping a source opens its normal Kotatsu list, preserving the existing human CAPTCHA/login resolution path.
+- **Scan all** is manual-only and requires a warning/confirmation that it will contact many independent websites. It uses the same bounded batch runner and provides progress, pause, resume and cancel controls.
+
+The dashboard does not scan on open, schedule background checks, auto-accept a domain move, or treat a CAPTCHA/login/rate limit as a dead site. No live scan was run while implementing or testing the UI.
 
 ## What can auto-fix
 

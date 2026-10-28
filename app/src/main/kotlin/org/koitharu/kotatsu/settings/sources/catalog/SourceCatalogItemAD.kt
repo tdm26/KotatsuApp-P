@@ -1,6 +1,5 @@
 package org.koitharu.kotatsu.settings.sources.catalog
 
-import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePaddingRelative
@@ -17,6 +16,7 @@ import org.koitharu.kotatsu.databinding.ItemEmptyHintBinding
 import org.koitharu.kotatsu.databinding.ItemSourceCatalogBinding
 import org.koitharu.kotatsu.list.ui.model.ListModel
 import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthStatus
+import org.koitharu.kotatsu.settings.sources.health.titleResId
 import androidx.appcompat.R as appcompatR
 
 fun sourceCatalogItemSourceAD(
@@ -60,22 +60,6 @@ fun sourceCatalogItemSourceAD(
 		FaviconDrawable(context, R.style.FaviconDrawable_Small, item.source.name)
 		binding.imageViewIcon.setImageAsync(item.source)
 	}
-}
-
-@StringRes
-private fun SourceHealthStatus.titleResId(): Int = when (this) {
-	SourceHealthStatus.WORKING -> R.string.source_health_working
-	SourceHealthStatus.NEEDS_VERIFICATION -> R.string.source_health_needs_verification
-	SourceHealthStatus.NEEDS_LOGIN -> R.string.source_health_needs_login
-	SourceHealthStatus.RATE_LIMITED -> R.string.source_health_rate_limited
-	SourceHealthStatus.TEMPORARY_FAILURE -> R.string.source_health_temporary_failure
-	SourceHealthStatus.REGION_OR_NETWORK_RESTRICTED -> R.string.source_health_region_restricted
-	SourceHealthStatus.PARSER_BROKEN -> R.string.source_health_needs_repair
-	SourceHealthStatus.FIXING -> R.string.source_health_fixing
-	SourceHealthStatus.RECHECK_PENDING -> R.string.source_health_recheck_pending
-	SourceHealthStatus.CONFIRMED_UNAVAILABLE -> R.string.source_health_confirmed_unavailable
-	SourceHealthStatus.UNKNOWN -> R.string.source_health_unknown
-	SourceHealthStatus.STALE -> R.string.source_health_stale
 }
 
 fun sourceCatalogItemHintAD() = adapterDelegateViewBinding<SourceCatalogItem.Hint, ListModel, ItemEmptyHintBinding>(

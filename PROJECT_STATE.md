@@ -75,11 +75,13 @@ After the ManhuaTop repair, `clean testDebugUnitTest assembleDebug` passed again
 - M4 full unit regression passed: 44 tests, 0 failures, 0 errors, 1 skipped. The debug APK rebuilt successfully with SHA-256 `63816CE0E8A30BA088A41F2F565F646496858D27D46E7F5FB1F6FF1631C06AC5`.
 - M5 is implemented on the current checkpoint: additive migration 28→29 and capped repair ledger, local versioned recipe registry, two-attempt/cooldown/overlap policy, parser-level validation, rollback, interrupted-attempt recovery and the conservative `transient-bounded-retry@1` recipe. No configuration-mutating repair recipe is enabled.
 - M5 full unit regression passed: 50 tests, 0 failures, 0 errors, 1 skipped. Both debug APKs compiled. The debug APK SHA-256 is `66279910F27673C9A8D1BEBBCFD1C46A51903F3157ED4B42E30F3111507ED3D0`; the instrumentation APK SHA-256 is `8ECB54FFDDF28EC64DCB7FFF34B59D6E66BBE2C8504AE1041D34E0B4D2524F33`.
-- M6-M8 are not yet implemented. No broad live source scan has been performed.
+- M8 UI foundation is implemented on the current checkpoint: Settings entry, typed overview/list, per-source Check/Fix, bounded **Check my sources**, explicitly confirmed **Scan all**, progress, pause/resume/cancel, and normal source opening for existing human verification flows.
+- UI milestone full unit regression passed: 50 tests, 0 failures, 0 errors, 1 skipped. Both debug APKs compiled. The debug APK SHA-256 is `C2C49C17FF5A54BB5827FF9E9D18412B3EABC878EFF2259D190DE3BC963ACB8A`; the instrumentation APK SHA-256 is `CBFEE0E2801631B98B4F0B269E2A2D0F1FC22DE41401C4799254128354D7D50C`.
+- M6-M7 audit and additional shared parser fixes remain pending. No broad live source scan has been performed.
 - Architecture, audit truth table and repair constraints are documented under `docs/`.
 
 ## Next safe phase
 
-1. Add the Source Health dashboard and manual Check My Sources orchestration.
-2. Add explicit-consent Scan All orchestration only after dashboard progress/pause/cancel controls are available.
-3. Install a milestone debug APK on an emulator/device for migration and ManhuaTop verification.
+1. Run the full static parser audit and record every source as checked or untested without making network requests.
+2. With explicit authorization, use the dashboard's paced scan controls for a live audit and prioritize shared parser defects.
+3. Install a milestone debug APK on an emulator/device for migration, dashboard and ManhuaTop verification.

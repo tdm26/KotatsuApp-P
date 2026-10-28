@@ -4,6 +4,8 @@ Last updated: 2026-10-28
 
 This file distinguishes verified results from hypotheses. No bulk live scan has been authorized or performed. Every source not listed as checked is `UNTESTED`.
 
+The dashboard and explicitly confirmed **Scan all** control are implemented, but this development session did not activate either against live sites. A scan control is not evidence that a site was checked.
+
 ## Summary
 
 | Scope | Count | Result |

@@ -152,11 +152,13 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 
 Room migration validation is in `MangaDatabaseTest`, which is an Android instrumentation test. Run it on an attached emulator/device before shipping a build that upgrades an existing database.
 
+The in-app dashboard is available at **Settings → Sources → Source health**. Opening it is read-only. **Check my sources** probes at most 100 library-linked, pinned, explicitly enabled, failing, or recently used sources. **Scan all** is a separate, confirmed action; it is never started by a build, app launch, or dashboard open. Use pause/cancel during a long run, and do not treat challenge/login/rate-limit results as parser defects.
+
 At recovery time the parser tree contains 374 files annotated `@Broken`; 16 explicitly say the site is still alive but changed template. This is too broad to repair safely as one bulk URL replacement. Work source-by-source, starting with the sites actually needed.
 
 ## User data and storage
 
-Favorites, history, bookmarks, source records, statistics, and related manga metadata are stored in the Room database named `kotatsu-db` (schema version 27). App settings and source-specific overrides use Android `SharedPreferences`.
+Favorites, history, bookmarks, source records, statistics, and related manga metadata are stored in the Room database named `kotatsu-db` (schema version 29 in this branch). Schema 28 adds source health and schema 29 adds the bounded repair-attempt ledger. App settings and source-specific overrides use Android `SharedPreferences`.
 
 Downloaded/local manga is managed by `LocalStorageManager`. The default managed folder is named `manga` under the app's internal or external app-specific files directory. Users can also configure additional manga directories. The exact device path therefore depends on the device and the selected storage setting.
 
