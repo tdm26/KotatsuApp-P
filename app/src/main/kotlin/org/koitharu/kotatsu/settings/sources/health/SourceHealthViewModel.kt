@@ -56,6 +56,8 @@ class SourceHealthViewModel @Inject constructor(
 
 	private val knownSourceIds = MutableStateFlow<Set<String>>(emptySet())
 	private val busySourceIds = MutableStateFlow<Set<String>>(emptySet())
+	private val selectedFilterMutable = MutableStateFlow<SourceHealthFilter?>(null)
+	val selectedFilter: StateFlow<SourceHealthFilter?> = selectedFilterMutable
 	private val operationState = SourceHealthOperationState()
 	private var scanJob: Job? = null
 	private var scanController: SourceScanController? = null
@@ -66,7 +68,7 @@ class SourceHealthViewModel @Inject constructor(
 	val messages = MutableEventFlow<Int>()
 	val details = MutableEventFlow<SourceHealthDetails>()
 
-	val items: StateFlow<List<SourceHealthItem>> = combine(
+	private val allItems: StateFlow<List<SourceHealthItem>> = combine(
 		healthRepository.observeAll(),
 		knownSourceIds,
 		busySourceIds,
@@ -88,23 +90,23 @@ class SourceHealthViewModel @Inject constructor(
 		}.sortedWith(compareBy<SourceHealthItem>({ it.health.effectiveStatus.sortPriority() }, { it.source.name }))
 	}.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
 
-	val overview: StateFlow<SourceHealthOverview> = items.combine(operationProgress) { items, _ ->
+	val items: StateFlow<List<SourceHealthItem>> = combine(allItems, selectedFilterMutable) { items, filter ->
+		if (filter == null) {
+			items
+		} else {
+			items.filter { filter.matches(it.health.effectiveStatus) }
+		}
+	}.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
+
+	val overview: StateFlow<SourceHealthOverview> = allItems.combine(operationProgress) { items, _ ->
 		val statuses = items.map { it.health.effectiveStatus }
 		SourceHealthOverview(
-			working = statuses.count { it == SourceHealthStatus.WORKING },
-			verification = statuses.count {
-				it == SourceHealthStatus.NEEDS_VERIFICATION || it == SourceHealthStatus.NEEDS_LOGIN
-			},
-			needsRepair = statuses.count {
-				it == SourceHealthStatus.PARSER_BROKEN || it == SourceHealthStatus.FIXING ||
-					it == SourceHealthStatus.RECHECK_PENDING
-			},
-			temporary = statuses.count {
-				it == SourceHealthStatus.RATE_LIMITED || it == SourceHealthStatus.TEMPORARY_FAILURE ||
-					it == SourceHealthStatus.REGION_OR_NETWORK_RESTRICTED
-			},
-			hidden = statuses.count { it == SourceHealthStatus.CONFIRMED_UNAVAILABLE },
-			unknown = statuses.count { it == SourceHealthStatus.UNKNOWN || it == SourceHealthStatus.STALE },
+			working = statuses.count(SourceHealthFilter.WORKING::matches),
+			verification = statuses.count(SourceHealthFilter.VERIFICATION::matches),
+			needsRepair = statuses.count(SourceHealthFilter.NEEDS_REPAIR::matches),
+			temporary = statuses.count(SourceHealthFilter.TEMPORARY::matches),
+			hidden = statuses.count(SourceHealthFilter.HIDDEN::matches),
+			unknown = statuses.count(SourceHealthFilter.NOT_CHECKED::matches),
 		)
 	}.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, SourceHealthOverview(0, 0, 0, 0, 0, 0))
 
@@ -152,6 +154,10 @@ class SourceHealthViewModel @Inject constructor(
 	fun setAutoFixEnabled(enabled: Boolean) {
 		settings.isSourceHealthAutoFixEnabled = enabled
 		autoFixEnabled.value = enabled
+	}
+
+	fun setFilter(filter: SourceHealthFilter?) {
+		selectedFilterMutable.value = filter
 	}
 
 	fun repairSource(source: MangaParserSource) {

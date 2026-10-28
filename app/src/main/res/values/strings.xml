@@ -548,6 +548,7 @@
     <string name="source_health_override_unavailable">Hide as confirmed unavailable</string>
     <string name="source_health_override_updated">Source health override updated</string>
     <string name="source_health_not_checked">Not checked yet</string>
+    <string name="source_health_static_broken_evidence">Marked broken in the parser catalog; tap Check to test the current site and parser</string>
     <string name="source_health_check_complete">Source check complete</string>
     <string name="source_health_scan_complete">Source scan complete</string>
     <string name="source_health_nothing_to_check">No personal sources need checking yet</string>
@@ -557,7 +558,11 @@
     <string name="source_health_repair_unavailable">No compatible safe repair is available for this result</string>
     <string name="source_health_scan_progress">%1$d of %2$d checked</string>
     <string name="source_health_auto_fix_progress">Safe auto-fix %1$d of %2$d · %3$s</string>
-    <string name="source_health_overview_format">Working %1$d · Verification %2$d · Needs repair %3$d · Temporary issues %4$d · Hidden %5$d · Not checked %6$d</string>
+    <string name="source_health_filter_count">%1$s %2$d</string>
+    <string name="source_health_filter_all">All</string>
+    <string name="source_health_filter_verification">Verification</string>
+    <string name="source_health_filter_temporary">Temporary</string>
+    <string name="source_health_filter_hidden">Hidden</string>
     <string name="source_health_working">Working</string>
     <string name="source_health_needs_verification">Verification required</string>
     <string name="source_health_needs_login">Login required</string>

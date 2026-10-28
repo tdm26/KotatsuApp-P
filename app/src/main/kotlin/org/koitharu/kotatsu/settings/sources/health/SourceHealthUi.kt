@@ -12,6 +12,27 @@ enum class SourceHealthOperationPhase {
 	AUTO_FIXING,
 }
 
+enum class SourceHealthFilter {
+	WORKING,
+	VERIFICATION,
+	NEEDS_REPAIR,
+	TEMPORARY,
+	HIDDEN,
+	NOT_CHECKED,
+	;
+
+	fun matches(status: SourceHealthStatus): Boolean = when (this) {
+		WORKING -> status == SourceHealthStatus.WORKING
+		VERIFICATION -> status == SourceHealthStatus.NEEDS_VERIFICATION || status == SourceHealthStatus.NEEDS_LOGIN
+		NEEDS_REPAIR -> status == SourceHealthStatus.PARSER_BROKEN || status == SourceHealthStatus.FIXING ||
+			status == SourceHealthStatus.RECHECK_PENDING
+		TEMPORARY -> status == SourceHealthStatus.RATE_LIMITED || status == SourceHealthStatus.TEMPORARY_FAILURE ||
+			status == SourceHealthStatus.REGION_OR_NETWORK_RESTRICTED
+		HIDDEN -> status == SourceHealthStatus.CONFIRMED_UNAVAILABLE
+		NOT_CHECKED -> status == SourceHealthStatus.UNKNOWN || status == SourceHealthStatus.STALE
+	}
+}
+
 data class SourceHealthOperationProgress(
 	val phase: SourceHealthOperationPhase,
 	val completed: Int,

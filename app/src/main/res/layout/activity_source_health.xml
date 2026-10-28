@@ -25,12 +25,80 @@
 			android:paddingHorizontal="@dimen/margin_normal"
 			android:paddingBottom="@dimen/margin_normal">
 
-			<TextView
-				android:id="@+id/textView_overview"
+			<HorizontalScrollView
 				android:layout_width="match_parent"
 				android:layout_height="wrap_content"
-				android:textAppearance="?attr/textAppearanceBodyMedium"
-				tools:text="Working 4 · Verification 1 · Needs repair 2 · Temporary 0 · Hidden 0 · Unknown 3" />
+				android:clipToPadding="false"
+				android:scrollbars="none">
+
+				<com.google.android.material.chip.ChipGroup
+					android:id="@+id/chipGroup_health"
+					android:layout_width="wrap_content"
+					android:layout_height="wrap_content"
+					app:selectionRequired="true"
+					app:singleLine="true"
+					app:singleSelection="true">
+
+					<com.google.android.material.chip.Chip
+						android:id="@+id/chip_filter_all"
+						style="@style/Widget.Kotatsu.Chip.Filter"
+						android:layout_width="wrap_content"
+						android:layout_height="wrap_content"
+						android:checkable="true"
+						android:checked="true"
+						tools:text="All 1256" />
+
+					<com.google.android.material.chip.Chip
+						android:id="@+id/chip_filter_working"
+						style="@style/Widget.Kotatsu.Chip.Filter"
+						android:layout_width="wrap_content"
+						android:layout_height="wrap_content"
+						android:checkable="true"
+						tools:text="Working 320" />
+
+					<com.google.android.material.chip.Chip
+						android:id="@+id/chip_filter_verification"
+						style="@style/Widget.Kotatsu.Chip.Filter"
+						android:layout_width="wrap_content"
+						android:layout_height="wrap_content"
+						android:checkable="true"
+						tools:text="Verification 12" />
+
+					<com.google.android.material.chip.Chip
+						android:id="@+id/chip_filter_needs_repair"
+						style="@style/Widget.Kotatsu.Chip.Filter"
+						android:layout_width="wrap_content"
+						android:layout_height="wrap_content"
+						android:checkable="true"
+						tools:text="Needs parser repair 40" />
+
+					<com.google.android.material.chip.Chip
+						android:id="@+id/chip_filter_temporary"
+						style="@style/Widget.Kotatsu.Chip.Filter"
+						android:layout_width="wrap_content"
+						android:layout_height="wrap_content"
+						android:checkable="true"
+						tools:text="Temporary 80" />
+
+					<com.google.android.material.chip.Chip
+						android:id="@+id/chip_filter_hidden"
+						style="@style/Widget.Kotatsu.Chip.Filter"
+						android:layout_width="wrap_content"
+						android:layout_height="wrap_content"
+						android:checkable="true"
+						tools:text="Hidden 25" />
+
+					<com.google.android.material.chip.Chip
+						android:id="@+id/chip_filter_not_checked"
+						style="@style/Widget.Kotatsu.Chip.Filter"
+						android:layout_width="wrap_content"
+						android:layout_height="wrap_content"
+						android:checkable="true"
+						tools:text="Not checked 779" />
+
+				</com.google.android.material.chip.ChipGroup>
+
+			</HorizontalScrollView>
 
 			<com.google.android.material.materialswitch.MaterialSwitch
 				android:id="@+id/switch_auto_fix"

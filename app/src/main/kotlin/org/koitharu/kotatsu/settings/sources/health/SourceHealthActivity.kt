@@ -49,9 +49,13 @@ class SourceHealthActivity : BaseActivity<ActivitySourceHealthBinding>(), Source
 		viewBinding.switchAutoFix.setOnCheckedChangeListener { _, isChecked ->
 			viewModel.setAutoFixEnabled(isChecked)
 		}
+		viewBinding.chipGroupHealth.setOnCheckedStateChangeListener { _, checkedIds ->
+			viewModel.setFilter(checkedIds.singleOrNull().toHealthFilter())
+		}
 
 		viewModel.items.observe(this, adapter)
 		viewModel.overview.observe(this, ::showOverview)
+		viewModel.selectedFilter.observe(this, ::showSelectedFilter)
 		viewModel.operationProgress.observe(this) { progress ->
 			viewBinding.progressScan.isVisible = progress != null
 			viewBinding.textViewProgress.isVisible = progress != null
@@ -143,15 +147,44 @@ class SourceHealthActivity : BaseActivity<ActivitySourceHealthBinding>(), Source
 	}
 
 	private fun showOverview(overview: SourceHealthOverview) {
-		viewBinding.textViewOverview.text = getString(
-			R.string.source_health_overview_format,
-			overview.working,
-			overview.verification,
-			overview.needsRepair,
-			overview.temporary,
-			overview.hidden,
-			overview.unknown,
-		)
+		viewBinding.chipFilterAll.text = filterTitle(R.string.source_health_filter_all, overview.total)
+		viewBinding.chipFilterWorking.text = filterTitle(R.string.source_health_working, overview.working)
+		viewBinding.chipFilterVerification.text =
+			filterTitle(R.string.source_health_filter_verification, overview.verification)
+		viewBinding.chipFilterNeedsRepair.text =
+			filterTitle(R.string.source_health_needs_repair, overview.needsRepair)
+		viewBinding.chipFilterTemporary.text =
+			filterTitle(R.string.source_health_filter_temporary, overview.temporary)
+		viewBinding.chipFilterHidden.text = filterTitle(R.string.source_health_filter_hidden, overview.hidden)
+		viewBinding.chipFilterNotChecked.text = filterTitle(R.string.source_health_unknown, overview.unknown)
+	}
+
+	private fun filterTitle(labelRes: Int, count: Int): String =
+		getString(R.string.source_health_filter_count, getString(labelRes), count)
+
+	private fun showSelectedFilter(filter: SourceHealthFilter?) {
+		val chipId = when (filter) {
+			null -> R.id.chip_filter_all
+			SourceHealthFilter.WORKING -> R.id.chip_filter_working
+			SourceHealthFilter.VERIFICATION -> R.id.chip_filter_verification
+			SourceHealthFilter.NEEDS_REPAIR -> R.id.chip_filter_needs_repair
+			SourceHealthFilter.TEMPORARY -> R.id.chip_filter_temporary
+			SourceHealthFilter.HIDDEN -> R.id.chip_filter_hidden
+			SourceHealthFilter.NOT_CHECKED -> R.id.chip_filter_not_checked
+		}
+		if (viewBinding.chipGroupHealth.checkedChipId != chipId) {
+			viewBinding.chipGroupHealth.check(chipId)
+		}
+	}
+
+	private fun Int?.toHealthFilter(): SourceHealthFilter? = when (this) {
+		R.id.chip_filter_working -> SourceHealthFilter.WORKING
+		R.id.chip_filter_verification -> SourceHealthFilter.VERIFICATION
+		R.id.chip_filter_needs_repair -> SourceHealthFilter.NEEDS_REPAIR
+		R.id.chip_filter_temporary -> SourceHealthFilter.TEMPORARY
+		R.id.chip_filter_hidden -> SourceHealthFilter.HIDDEN
+		R.id.chip_filter_not_checked -> SourceHealthFilter.NOT_CHECKED
+		else -> null
 	}
 
 	private fun showDetails(details: SourceHealthDetails) {

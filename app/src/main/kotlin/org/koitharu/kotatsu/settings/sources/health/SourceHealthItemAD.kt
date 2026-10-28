@@ -24,6 +24,9 @@ fun sourceHealthItemAD(listener: SourceHealthItemListener) =
 			binding.textViewStatus.setText(status.titleResId())
 			binding.textViewEvidence.text = buildString {
 				item.health.evidenceSummary?.takeIf(String::isNotBlank)?.let(::append)
+				if (isEmpty() && item.source.isBroken && item.health.checkedAt == 0L) {
+					append(context.getString(R.string.source_health_static_broken_evidence))
+				}
 				if (item.health.checkedAt > 0) {
 					if (isNotEmpty()) append(" · ")
 					append(
