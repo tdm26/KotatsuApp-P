@@ -22,14 +22,14 @@ This matrix separates deterministic offline coverage from checks that require an
 | 14 | Shared parser fix does not regress sibling sources | COVERED OFFLINE FOUNDATION | real Madara and MangaReader family fixtures cover catalogue/details/chapters/tags/pages; future shared fixes must add affected negative fixtures |
 | 15 | Failed repair rolls back and stops looping | COVERED OFFLINE | repair engine, cooldown, two-attempt limit and rollback tests |
 | 16 | Existing manga Auto Fix preserves progress/data | PARTIAL | existing `MigrateUseCase` remains separate and unchanged; full user-flow test needs a device/data fixture |
-| 17 | Room upgrade preserves old data | PARTIAL ON DEVICE | schema-27→28→29 source-data preservation and the old-backup restore fixture passed on a Samsung SM-X210; the corrected full backup/restore suite needs one final rerun after the tablet disconnected |
+| 17 | Room upgrade preserves old data | COVERED ON DEVICE | schema-27→28→29 source-data preservation, generated backup/restore and old-backup compatibility passed on a Samsung SM-X210 |
 | 18 | 1000+ scan is bounded, pausable and cancellable | COVERED OFFLINE | 1,256 fake-source stress test, three-request ceiling and cancellation/pause coverage |
 | 19 | No secrets leak | COVERED OFFLINE | persistence sanitizer and exported-report tests inject token/cookie/password-like values |
 | 20 | Dead excluded; verification never filtered | COVERED OFFLINE | shared eligibility policy now feeds normal source lists, typed source-name suggestions and disabled-source recommendations; policy regression tests cover protected/unavailable states |
-| 21 | Build/test APK and launch when device exists | PARTIAL | 62 JVM tests pass and both APKs compile; partial instrumentation ran on a Samsung SM-X210, but final corrected instrumentation and an explicit launch check remain pending after disconnect |
+| 21 | Build/test APK and launch when device exists | COVERED ON DEVICE | 62 JVM tests, all 7 instrumentation tests and explicit `MainActivity` launch/process checks passed on a Samsung SM-X210; both APKs compile |
 
 ## External validation still requiring user/environment action
 
-- Reconnect the Samsung SM-X210 and rerun the corrected instrumentation suite plus an explicit debug-app launch check; then manually verify Source Health UI, browser verification, reader and downloads.
+- Manually verify Source Health UI, browser verification, reader, downloads and the repaired ManhuaTop source on the Samsung SM-X210.
 - With explicit authorization, run small paced live-source batches. No bulk live scan has been performed.
 - Add a domain/canonicalization recipe only after an authentic mapping, transactional operation, rollback and deterministic source fixture exist.

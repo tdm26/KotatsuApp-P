@@ -20,6 +20,7 @@ import org.junit.runner.RunWith
 import org.koitharu.kotatsu.SampleData
 import org.koitharu.kotatsu.awaitForIdle
 import org.koitharu.kotatsu.core.db.MangaDatabase
+import org.koitharu.kotatsu.core.db.TABLE_HISTORY
 import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.history.data.HistoryRepository
 import javax.inject.Inject
@@ -57,6 +58,7 @@ class AppShortcutManagerTest {
 			return@runTest
 		}
 		database.invalidationTracker.addObserver(appShortcutManager)
+		appShortcutManager.onInvalidated(setOf(TABLE_HISTORY))
 		awaitUpdate()
 		assertTrue(getShortcuts().isEmpty())
 		historyRepository.addOrUpdate(
@@ -67,6 +69,7 @@ class AppShortcutManagerTest {
 			percent = 0.3f,
 			force = false,
 		)
+		appShortcutManager.onInvalidated(setOf(TABLE_HISTORY))
 		awaitUpdate()
 
 		val shortcuts = getShortcuts()
