@@ -158,6 +158,8 @@ The in-app dashboard is available at **Settings → Sources → Source health**.
 
 **Scan all** requires an unmetered connection, Data Saver and Battery Saver off, and either at least 20 percent battery or a charger. Those constraints are checked again before each probe so losing Wi-Fi or entering power-saving mode stops queued work. The smaller **Check my sources** path remains available on metered/low-power devices but still refuses offline or Data Saver-restricted execution.
 
+If compatible temporary failures remain after probing, the dashboard changes its label to **Safe auto-fix X of Y** and names the source being retried. This is a bounded catalogue/details retry, not an automatic parser-code or domain rewrite. At most 20 sources are retried per scan; the remaining results stay visible for manual review. Cancel remains available, and every terminal path clears the operation indicator.
+
 For a source marked **Verification required** or **Login required**, use **Verify / open** and complete only the site's normal human flow. When you return to Source Health, the app makes one catalogue/details recheck. It does not auto-open the browser again if the challenge remains.
 
 For a future domain move, open the source's **Settings** action from its Source Health card, change only the domain value, return, and press **Check**. A working home page is not enough: keep the override only when catalogue and representative details succeed. If the structure/API changed, restore the old/default domain and make a tested parser update instead.
@@ -204,4 +206,4 @@ The later Auto Fix data-preservation fixture is `MigrateUseCaseTest`. It validat
 
 `MangaSourcesRepositoryTest` similarly validates confirmed-shutdown hiding and meaningful-success recovery against real Room repositories without changing source settings or user library records. Both fixtures passed as part of the complete nine-test suite on the Medium_Tablet API-35 emulator. The exact current debug APK also cold-launched successfully and remained active until deliberately stopped.
 
-The current complete JVM regression is 69 tests with 0 failures, 0 errors and 1 intentional skip across 17 suites. Both debug APKs compile. Discovery-filter fixtures cover independent NSFW, locale, local-manga and external-plugin behavior.
+The current complete JVM regression is 72 tests with 0 failures, 0 errors and 1 intentional skip across 18 suites. Both debug APKs compile, all 9 instrumentation tests pass on the Medium_Tablet API-35 emulator, and the current debug APK cold-launches successfully. Discovery-filter fixtures cover independent NSFW, locale, local-manga and external-plugin behavior; operation-state fixtures cover scan completion cleanup, visible post-scan auto-fix and its 20-attempt safety cap.

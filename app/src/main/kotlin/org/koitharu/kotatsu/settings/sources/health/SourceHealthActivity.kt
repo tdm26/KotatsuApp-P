@@ -52,18 +52,27 @@ class SourceHealthActivity : BaseActivity<ActivitySourceHealthBinding>(), Source
 
 		viewModel.items.observe(this, adapter)
 		viewModel.overview.observe(this, ::showOverview)
-		viewModel.scanProgress.observe(this) { progress ->
+		viewModel.operationProgress.observe(this) { progress ->
 			viewBinding.progressScan.isVisible = progress != null
 			viewBinding.textViewProgress.isVisible = progress != null
 			if (progress != null) {
 				viewBinding.progressScan.max = progress.total.coerceAtLeast(1)
-				viewBinding.progressScan.setProgressCompat(progress.checked, true)
-				viewBinding.textViewProgress.text = getString(
-					R.string.source_health_scan_progress,
-					progress.checked,
-					progress.total,
-				)
+				viewBinding.progressScan.setProgressCompat(progress.completed, true)
+				viewBinding.textViewProgress.text = when (progress.phase) {
+					SourceHealthOperationPhase.SCANNING -> getString(
+						R.string.source_health_scan_progress,
+						progress.completed,
+						progress.total,
+					)
+					SourceHealthOperationPhase.AUTO_FIXING -> getString(
+						R.string.source_health_auto_fix_progress,
+						progress.completed,
+						progress.total,
+						progress.currentSourceId?.toSourceTitle().orEmpty(),
+					)
+				}
 			}
+			showScanState(viewModel.scanState.value)
 		}
 		viewModel.scanState.observe(this, ::showScanState)
 		viewModel.autoFixEnabled.observe(this) { enabled ->
@@ -189,12 +198,16 @@ class SourceHealthActivity : BaseActivity<ActivitySourceHealthBinding>(), Source
 
 	private fun showScanState(state: SourceScanState?) {
 		val isScanning = state != null
+		val isProbePhase = viewModel.operationProgress.value?.phase != SourceHealthOperationPhase.AUTO_FIXING
 		viewBinding.layoutScanControls.isVisible = isScanning
-		viewBinding.buttonPause.isVisible = state == SourceScanState.RUNNING
-		viewBinding.buttonResume.isVisible = state == SourceScanState.PAUSED
+		viewBinding.buttonPause.isVisible = isProbePhase && state == SourceScanState.RUNNING
+		viewBinding.buttonResume.isVisible = isProbePhase && state == SourceScanState.PAUSED
 		viewBinding.buttonCheckMine.isEnabled = !isScanning
 		viewBinding.buttonScanAll.isEnabled = !isScanning
 	}
+
+	private fun String.toSourceTitle(): String =
+		MangaParserSource.entries.find { it.name == this }?.getTitle(this@SourceHealthActivity) ?: this
 
 	private fun confirmScanAll() {
 		MaterialAlertDialogBuilder(this)

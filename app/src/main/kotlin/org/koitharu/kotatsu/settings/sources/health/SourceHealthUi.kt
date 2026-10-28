@@ -1,8 +1,53 @@
 package org.koitharu.kotatsu.settings.sources.health
 
 import androidx.annotation.StringRes
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthStatus
+
+enum class SourceHealthOperationPhase {
+	SCANNING,
+	AUTO_FIXING,
+}
+
+data class SourceHealthOperationProgress(
+	val phase: SourceHealthOperationPhase,
+	val completed: Int,
+	val total: Int,
+	val currentSourceId: String?,
+)
+
+internal class SourceHealthOperationState {
+
+	private val mutableProgress = MutableStateFlow<SourceHealthOperationProgress?>(null)
+	val progress: StateFlow<SourceHealthOperationProgress?> = mutableProgress.asStateFlow()
+
+	fun update(progress: SourceHealthOperationProgress) {
+		mutableProgress.value = progress
+	}
+
+	fun clear() {
+		mutableProgress.value = null
+	}
+}
+
+internal data class SourceAutoFixPlan<T>(
+	val attempts: List<T>,
+	val deferredCount: Int,
+)
+
+internal fun <T> planAutoFix(candidates: Collection<T>, enabled: Boolean): SourceAutoFixPlan<T> {
+	if (!enabled) return SourceAutoFixPlan(emptyList(), 0)
+	val attempts = candidates.take(MAX_AUTO_FIX_ATTEMPTS_PER_SCAN)
+	return SourceAutoFixPlan(
+		attempts = attempts,
+		deferredCount = candidates.size - attempts.size,
+	)
+}
+
+internal const val MAX_AUTO_FIX_ATTEMPTS_PER_SCAN = 20
 
 @StringRes
 fun SourceHealthStatus.titleResId(): Int = when (this) {

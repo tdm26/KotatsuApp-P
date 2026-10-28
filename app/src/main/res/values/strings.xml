@@ -526,6 +526,7 @@
     <string name="source_health_auto_fix_summary">After a manual check, apply only versioned, reversible recipes with validation and rollback</string>
     <string name="source_health_check_auto_fix_complete">Source check and safe auto-fix pass complete</string>
     <string name="source_health_scan_auto_fix_complete">Source scan and safe auto-fix pass complete</string>
+    <string name="source_health_scan_auto_fix_limit_complete">Source scan complete. Safe auto-fix stopped at its per-scan safety limit; review the remaining results</string>
     <string name="source_health_scan_all">Scan all</string>
     <string name="source_health_scan_all_confirm">This checks every built-in source in small, rate-limited batches. It can take a long time and sends real requests to many independent websites. Continue only when you intentionally want a complete scan.</string>
     <string name="source_health_scan_blocked_data_saver">Scan stopped because Android Data Saver is restricting background network access</string>
@@ -555,6 +556,7 @@
     <string name="source_health_repair_failed">Repair failed safely; review the source status</string>
     <string name="source_health_repair_unavailable">No compatible safe repair is available for this result</string>
     <string name="source_health_scan_progress">%1$d of %2$d checked</string>
+    <string name="source_health_auto_fix_progress">Safe auto-fix %1$d of %2$d · %3$s</string>
     <string name="source_health_overview_format">Working %1$d · Verification %2$d · Needs repair %3$d · Temporary %4$d · Hidden %5$d · Unknown %6$d</string>
     <string name="source_health_working">Working</string>
     <string name="source_health_needs_verification">Verification required</string>

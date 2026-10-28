@@ -33,7 +33,6 @@ import org.koitharu.kotatsu.sourcehealth.probe.SourceScanSafetyException
 import org.koitharu.kotatsu.sourcehealth.probe.SourceScanSafetyIssue
 import org.koitharu.kotatsu.sourcehealth.probe.SourceScanSafetyPolicy
 import org.koitharu.kotatsu.sourcehealth.probe.SourceScanController
-import org.koitharu.kotatsu.sourcehealth.probe.SourceScanProgress
 import org.koitharu.kotatsu.sourcehealth.probe.SourceScanState
 import org.koitharu.kotatsu.sourcehealth.repair.SourceRepairContext
 import org.koitharu.kotatsu.sourcehealth.repair.SourceRepairEngine
@@ -57,10 +56,11 @@ class SourceHealthViewModel @Inject constructor(
 
 	private val knownSourceIds = MutableStateFlow<Set<String>>(emptySet())
 	private val busySourceIds = MutableStateFlow<Set<String>>(emptySet())
+	private val operationState = SourceHealthOperationState()
 	private var scanJob: Job? = null
 	private var scanController: SourceScanController? = null
 
-	val scanProgress = MutableStateFlow<SourceScanProgress?>(null)
+	val operationProgress: StateFlow<SourceHealthOperationProgress?> = operationState.progress
 	val scanState = MutableStateFlow<SourceScanState?>(null)
 	val autoFixEnabled = MutableStateFlow(settings.isSourceHealthAutoFixEnabled)
 	val messages = MutableEventFlow<Int>()
@@ -88,7 +88,7 @@ class SourceHealthViewModel @Inject constructor(
 		}.sortedWith(compareBy<SourceHealthItem>({ it.health.effectiveStatus.sortPriority() }, { it.source.name }))
 	}.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
 
-	val overview: StateFlow<SourceHealthOverview> = items.combine(scanProgress) { items, _ ->
+	val overview: StateFlow<SourceHealthOverview> = items.combine(operationProgress) { items, _ ->
 		val statuses = items.map { it.health.effectiveStatus }
 		SourceHealthOverview(
 			working = statuses.count { it == SourceHealthStatus.WORKING },
@@ -222,29 +222,43 @@ class SourceHealthViewModel @Inject constructor(
 		val controller = SourceScanController()
 		scanController = controller
 		scanState.value = SourceScanState.RUNNING
-		scanProgress.value = SourceScanProgress(0, ids.size, null, null, emptyMap())
+		operationState.update(SourceHealthOperationProgress(
+			phase = SourceHealthOperationPhase.SCANNING,
+			completed = 0,
+			total = ids.size,
+			currentSourceId = null,
+		))
 		scanJob = viewModelScope.launch(Dispatchers.IO) {
 			val autoFixCandidates = LinkedHashMap<String, SourceHealthRecord>()
 			try {
 				batchRunner.scan(ids, SourceProbeDepth.CATALOG_AND_DETAILS, controller, kind).collect {
-					scanProgress.value = it
+					operationState.update(SourceHealthOperationProgress(
+						phase = SourceHealthOperationPhase.SCANNING,
+						completed = it.checked,
+						total = it.total,
+						currentSourceId = it.currentSourceId,
+					))
 					it.lastRecord?.let { record ->
 						if (autoFixEnabled.value && hasCompatibleRepair(record)) {
 							autoFixCandidates[record.sourceId] = record
 						}
 					}
 				}
-				val attemptedRepair = if (autoFixEnabled.value) {
-					var attemptedRepair = false
-					for (record in autoFixCandidates.values) {
-						attemptedRepair = maybeAutoRepair(record) || attemptedRepair
-					}
-					attemptedRepair
-				} else {
-					false
+				val autoFixPlan = planAutoFix(autoFixCandidates.values, autoFixEnabled.value)
+				var attemptedRepair = false
+				for ((index, record) in autoFixPlan.attempts.withIndex()) {
+					operationState.update(SourceHealthOperationProgress(
+						phase = SourceHealthOperationPhase.AUTO_FIXING,
+						completed = index + 1,
+						total = autoFixPlan.attempts.size,
+						currentSourceId = record.sourceId,
+					))
+					attemptedRepair = maybeAutoRepair(record) || attemptedRepair
 				}
 				messages.call(
-					if (attemptedRepair) {
+					if (autoFixPlan.deferredCount > 0) {
+						R.string.source_health_scan_auto_fix_limit_complete
+					} else if (attemptedRepair) {
 						R.string.source_health_scan_auto_fix_complete
 					} else {
 						R.string.source_health_scan_complete
@@ -257,6 +271,7 @@ class SourceHealthViewModel @Inject constructor(
 			} finally {
 				scanController = null
 				scanState.value = null
+				operationState.clear()
 				scanJob = null
 			}
 		}
