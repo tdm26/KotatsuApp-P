@@ -167,16 +167,19 @@ class MangaSourcesRepository @Inject constructor(
 			entities.retainAll { it.addedIn == BuildConfig.VERSION_CODE }
 		}
 		val sources = entities.toSources(
-			skipNsfwSources = settings.isNsfwContentDisabled,
+			skipNsfwSources = false,
 			sortOrder = sortOrder,
 		).run {
 			mapNotNullTo(ArrayList(size)) { it.mangaSource as? MangaParserSource }
 		}
 		val health = healthRepository.getAll().associateBy(SourceHealthRecord::sourceId)
-		if (locale != null) {
-			sources.retainAll { it.locale == locale }
-		}
-		sources.removeAll { !eligibilityPolicy.isEligibleForNormalDiscovery(health[it.name], it.isBroken, !excludeBroken) }
+		sources.filterForDiscovery(
+			skipNsfwSources = settings.isNsfwContentDisabled,
+			locale = locale,
+			health = health,
+			includeUnavailable = !excludeBroken,
+			eligibilityPolicy = eligibilityPolicy,
+		)
 		if (types.isNotEmpty()) {
 			sources.retainAll { it.contentType in types }
 		}
@@ -461,12 +464,28 @@ class MangaSourcesRepository @Inject constructor(
 
 	private fun String.toMangaSourceOrNull(): MangaParserSource? = MangaParserSource.entries.find { it.name == this }
 
-	private fun MangaSource.isEligible(health: Map<String, SourceHealthRecord>): Boolean = when (this) {
-		is MangaParserSource -> eligibilityPolicy.isEligibleForNormalDiscovery(health[name], isBroken)
-		else -> true
-	}
+	private fun MangaSource.isEligible(health: Map<String, SourceHealthRecord>): Boolean =
+		eligibilityPolicy.isEligibleForNormalDiscovery(this, health[name])
 
 	private fun List<MangaSourceInfo>.filterEligible(
 		health: Map<String, SourceHealthRecord>,
 	): List<MangaSourceInfo> = filter { it.mangaSource.isEligible(health) }
+}
+
+internal fun MutableList<MangaParserSource>.filterForDiscovery(
+	skipNsfwSources: Boolean,
+	locale: String?,
+	health: Map<String, SourceHealthRecord>,
+	includeUnavailable: Boolean,
+	eligibilityPolicy: SourceEligibilityPolicy,
+) {
+	removeAll { source ->
+		(skipNsfwSources && source.isNsfw()) ||
+			(locale != null && source.locale != locale) ||
+			!eligibilityPolicy.isEligibleForNormalDiscovery(
+				source = source,
+				record = health[source.name],
+				includeUnavailable = includeUnavailable,
+			)
+	}
 }

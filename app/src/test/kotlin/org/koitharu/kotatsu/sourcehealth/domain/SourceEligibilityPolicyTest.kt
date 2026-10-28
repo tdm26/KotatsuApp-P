@@ -1,5 +1,7 @@
 package org.koitharu.kotatsu.sourcehealth.domain
 
+import org.koitharu.kotatsu.core.model.LocalMangaSource
+import org.koitharu.kotatsu.core.parser.external.ExternalMangaSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -67,6 +69,18 @@ class SourceEligibilityPolicyTest {
 				includeUnavailable = true,
 			),
 		)
+	}
+
+	@Test
+	fun `health metadata never blocks local or external plugin sources`() {
+		val unavailable = record(SourceHealthStatus.CONFIRMED_UNAVAILABLE)
+		val plugin = ExternalMangaSource(
+			packageName = "org.example.fixture",
+			authority = "org.example.fixture.provider",
+		)
+
+		assertTrue(policy.isEligibleForNormalDiscovery(LocalMangaSource, unavailable))
+		assertTrue(policy.isEligibleForNormalDiscovery(plugin, unavailable))
 	}
 
 	private fun record(status: SourceHealthStatus) = SourceHealthRecord(

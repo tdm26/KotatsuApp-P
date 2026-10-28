@@ -1,8 +1,19 @@
 package org.koitharu.kotatsu.sourcehealth.domain
 
+import org.koitharu.kotatsu.parsers.model.MangaParserSource
+import org.koitharu.kotatsu.parsers.model.MangaSource
 import javax.inject.Inject
 
 class SourceEligibilityPolicy @Inject constructor() {
+
+	fun isEligibleForNormalDiscovery(
+		source: MangaSource,
+		record: SourceHealthRecord?,
+		includeUnavailable: Boolean = false,
+	): Boolean = when (source) {
+		is MangaParserSource -> isEligibleForNormalDiscovery(record, source.isBroken, includeUnavailable)
+		else -> true
+	}
 
 	fun isEligibleForNormalDiscovery(
 		record: SourceHealthRecord?,

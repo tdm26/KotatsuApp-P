@@ -201,3 +201,5 @@ Do not edit a production application's private database or storage directly. Use
 - A Samsung SM-X210 ran the final seven-test instrumentation suite successfully, including schema-27→29 source-data migration, generated backup/restore and old-backup compatibility. An explicit `MainActivity` launch/process check also passed. Reader, download, Source Health UI and ManhuaTop behavior still require manual device testing.
 
 The later Auto Fix data-preservation fixture is `MigrateUseCaseTest`. It validates favorite categories, reading position and page bookmarks against the real Room database, including retaining an unmappable bookmark on the original manga. The fixture compiles; rerun `connectedDebugAndroidTest` when the SM-X210 is attached to complete its first execution.
+
+The current complete JVM regression is 69 tests with 0 failures, 0 errors and 1 intentional skip across 17 suites. Both debug APKs compile. Discovery-filter fixtures cover independent NSFW, locale, local-manga and external-plugin behavior.
