@@ -12,12 +12,12 @@ The system must never infer that a source is permanently unavailable from one re
 - M2 — persisted health state, evidence evaluator, eligibility policy and deterministic unit tests: implemented; Android migration validation still requires an emulator/device.
 - M3 — typed probe classification and bounded manual batch runner: implemented. Existing browser verification is preserved; explicit health-UI session coordination is pending.
 - M4 — shared catalog/search eligibility integration and Source Catalog hidden-status control: implemented; dedicated health dashboard remains pending.
-- M5 — repair registry/history and transactional safe recipes: pending.
+- M5 — local versioned repair registry, bounded attempt ledger, parser validation and rollback framework: implemented. Its first executable recipe is a non-mutating transient retry; risky domain/cache/session recipes remain intentionally absent.
 - M6-M8 — full static audit, consented live audits, shared parser fixes, UI and on-device verification: pending.
 
 ## Data ownership
 
-Health records live in the additive Room table `source_health`, introduced by migration 27→28. The existing `sources` table remains authoritative for enabled, pinned, ordering, last-used and Cloudflare notification state. No foreign key is used because health records may later cover external plugin sources that are not represented by the parser enum.
+Health records live in the additive Room table `source_health`, introduced by migration 27→28. Repair attempts live in the additive `source_repair_history` table introduced by migration 28→29. The existing `sources` table remains authoritative for enabled, pinned, ordering, last-used and Cloudflare notification state. No foreign key is used because health records may later cover external plugin sources that are not represented by the parser enum.
 
 The record stores:
 
@@ -81,6 +81,10 @@ No scheduler or always-running background service has been added. M3 does not it
 
 Only versioned, whitelisted, reversible operations may run on-device: targeted cache invalidation, paced retry, reviewed domain/canonical URL mapping, source-scoped session guidance/cleanup with consent, and verified constrained configuration changes. Kotlin parser, protocol, selector or anti-bot integration changes cannot be rewritten by the installed APK.
 
+`SourceRepairEngine` only selects recipes from the local `SourceRepairRegistry`. Each recipe declares a stable ID/version, typed failure signature, exact operations, maximum attempts (hard-capped at two), cooldown, parser-level validation, revert action and regression test ID. Starting a repair records `FIXING` transactionally. Success requires a fresh raw `WORKING` result from catalogue-plus-details validation; user overrides do not count. Failure runs rollback and restores the prior health state. A failed rollback or stale interrupted repair becomes `RECHECK_PENDING` so it cannot be reported as fixed.
+
+The ledger retains at most 20 sanitized attempts per source and prevents overlapping attempts, immediate repeats and reapplication after two attempts for the same recipe version. The only registered recipe, `transient-bounded-retry@1`, performs no persistent mutation and honors retry-after before making one normal parser probe. Domain changes, cache deletion, session clearing and parser-code changes are not currently executable recipes.
+
 ## Existing systems preserved
 
 - `CaptchaHandler`, `CloudFlareInterceptor` and WebView verification remain the human-verification path.
@@ -90,6 +94,8 @@ Only versioned, whitelisted, reversible operations may run on-device: targeted c
 
 ## Test strategy
 
-Current JVM tests cover meaningful success, challenge, login, rate limiting, device offline, parser changes, legitimate empty results, permanent-unavailability proof, recovery, user overrides, source eligibility and diagnostic redaction. The existing `MangaDatabaseTest` automatically includes migration 27→28, but it is an instrumentation test and must be run on an emulator/device.
+Current JVM tests cover meaningful success, challenge, login, rate limiting, device offline, parser changes, legitimate empty results, permanent-unavailability proof, recovery, user overrides, source eligibility and diagnostic redaction. The existing `MangaDatabaseTest` automatically includes migrations 27→28 and 28→29, but it is an instrumentation test and must be run on an emulator/device.
 
 M3 deterministic tests cover exception classification, bounded concurrency, same-domain serialization and pause/resume using fake probers. Real websites are not part of the unit suite; live source checks remain separate integration evidence.
+
+M5 deterministic tests cover cooldown, the two-attempt ceiling, overlap rejection, meaningful validation, successful rollback and rollback-failure escalation. The migration instrumentation APK compiles, but schema migration still requires an attached emulator/device to execute.

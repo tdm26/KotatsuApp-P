@@ -91,8 +91,8 @@ internal fun SourceHealthRecord.toEntity() = SourceHealthEntity(
 	expiresAt = expiresAt,
 )
 
-private inline fun <reified T : Enum<T>> enumValueOrNull(value: String): T? =
+internal inline fun <reified T : Enum<T>> enumValueOrNull(value: String): T? =
 	enumValues<T>().firstOrNull { it.name == value }
 
-private inline fun <reified T : Enum<T>> enumValueOrDefault(value: String, default: T): T =
+internal inline fun <reified T : Enum<T>> enumValueOrDefault(value: String, default: T): T =
 	enumValueOrNull<T>(value) ?: default

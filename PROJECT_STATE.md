@@ -73,11 +73,13 @@ After the ManhuaTop repair, `clean testDebugUnitTest assembleDebug` passed again
 - M3 full unit regression passed: 42 tests, 0 failures, 0 errors, 1 skipped. The debug APK rebuilt successfully with SHA-256 `C2C694A12D0B77C714D196DC1D103D953815D84D18118E5C92D7FA657AC9DC4B`.
 - M4 is implemented on the current checkpoint: shared repository eligibility filtering for Explore/search/suggestions, static-broken safe assimilation, Source Catalog **Show hidden sources**, and typed status labels. Management and backups retain unavailable enabled sources.
 - M4 full unit regression passed: 44 tests, 0 failures, 0 errors, 1 skipped. The debug APK rebuilt successfully with SHA-256 `63816CE0E8A30BA088A41F2F565F646496858D27D46E7F5FB1F6FF1631C06AC5`.
-- M5-M8 are not yet implemented. No broad live source scan has been performed.
+- M5 is implemented on the current checkpoint: additive migration 28→29 and capped repair ledger, local versioned recipe registry, two-attempt/cooldown/overlap policy, parser-level validation, rollback, interrupted-attempt recovery and the conservative `transient-bounded-retry@1` recipe. No configuration-mutating repair recipe is enabled.
+- M5 full unit regression passed: 50 tests, 0 failures, 0 errors, 1 skipped. Both debug APKs compiled. The debug APK SHA-256 is `66279910F27673C9A8D1BEBBCFD1C46A51903F3157ED4B42E30F3111507ED3D0`; the instrumentation APK SHA-256 is `8ECB54FFDDF28EC64DCB7FFF34B59D6E66BBE2C8504AE1041D34E0B4D2524F33`.
+- M6-M8 are not yet implemented. No broad live source scan has been performed.
 - Architecture, audit truth table and repair constraints are documented under `docs/`.
 
 ## Next safe phase
 
-1. Implement M5's versioned repair registry, attempt ledger, validation and rollback framework.
-2. Add the Source Health dashboard and manual Check My Sources/Scan All orchestration.
+1. Add the Source Health dashboard and manual Check My Sources orchestration.
+2. Add explicit-consent Scan All orchestration only after dashboard progress/pause/cancel controls are available.
 3. Install a milestone debug APK on an emulator/device for migration and ManhuaTop verification.
