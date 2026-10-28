@@ -2,9 +2,38 @@ package org.koitharu.kotatsu.settings.sources.health
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.koitharu.kotatsu.sourcehealth.probe.SourceScanState
 
 class SourceHealthOperationStateTest {
+
+	@Test
+	fun `active scan state remains available when a screen reconnects`() {
+		val state = SourceHealthScanSessionState()
+		state.begin(listOf("SOURCE_A", "SOURCE_B"))
+		state.update(
+			SourceHealthOperationProgress(
+				phase = SourceHealthOperationPhase.SCANNING,
+				completed = 1,
+				total = 2,
+				currentSourceId = "SOURCE_B",
+			),
+		)
+
+		// A newly-created ViewModel reads these same hot state flows from the singleton session.
+		assertEquals(SourceScanState.RUNNING, state.scanState.value)
+		assertEquals(1, state.progress.value?.completed)
+		assertEquals("SOURCE_B", state.progress.value?.currentSourceId)
+		assertTrue(state.sourceIds.value.containsAll(listOf("SOURCE_A", "SOURCE_B")))
+
+		state.setScanState(SourceScanState.PAUSED)
+		assertEquals(SourceScanState.PAUSED, state.scanState.value)
+
+		state.clear()
+		assertNull(state.scanState.value)
+		assertNull(state.progress.value)
+	}
 
 	@Test
 	fun `completed scan transitions to visible auto fix phase then clears`() {

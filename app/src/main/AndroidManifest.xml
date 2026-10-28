@@ -313,6 +313,11 @@
 			android:foregroundServiceType="dataSync"
 			android:label="@string/fixing_manga" />
 		<service
+			android:name="org.koitharu.kotatsu.settings.sources.health.SourceHealthScanService"
+			android:exported="false"
+			android:foregroundServiceType="dataSync"
+			android:label="@string/source_health_scan_notification_title" />
+		<service
 			android:name="org.koitharu.kotatsu.local.ui.LocalIndexUpdateService"
 			android:label="@string/local_manga_processing" />
 		<service

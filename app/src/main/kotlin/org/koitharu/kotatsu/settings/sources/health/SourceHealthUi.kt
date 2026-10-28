@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthStatus
+import org.koitharu.kotatsu.sourcehealth.probe.SourceScanSafetyIssue
+import org.koitharu.kotatsu.sourcehealth.probe.SourceScanState
 
 enum class SourceHealthOperationPhase {
 	SCANNING,
@@ -54,6 +56,46 @@ internal class SourceHealthOperationState {
 	}
 }
 
+/** State shared by every Source Health screen instance during one process lifetime. */
+internal class SourceHealthScanSessionState {
+
+	private val operationState = SourceHealthOperationState()
+	private val mutableScanState = MutableStateFlow<SourceScanState?>(null)
+	private val mutableSourceIds = MutableStateFlow<Set<String>>(emptySet())
+
+	val progress: StateFlow<SourceHealthOperationProgress?> = operationState.progress
+	val scanState: StateFlow<SourceScanState?> = mutableScanState.asStateFlow()
+	val sourceIds: StateFlow<Set<String>> = mutableSourceIds.asStateFlow()
+
+	fun begin(sourceIds: Collection<String>) {
+		val ids = sourceIds.toSet()
+		mutableSourceIds.value = ids
+		mutableScanState.value = SourceScanState.RUNNING
+		operationState.update(
+			SourceHealthOperationProgress(
+				phase = SourceHealthOperationPhase.SCANNING,
+				completed = 0,
+				total = ids.size,
+				currentSourceId = null,
+			),
+		)
+	}
+
+	fun update(progress: SourceHealthOperationProgress) {
+		operationState.update(progress)
+	}
+
+	fun setScanState(state: SourceScanState) {
+		mutableScanState.value = state
+	}
+
+	fun clear() {
+		mutableScanState.value = null
+		mutableSourceIds.value = emptySet()
+		operationState.clear()
+	}
+}
+
 internal data class SourceAutoFixPlan<T>(
 	val attempts: List<T>,
 	val deferredCount: Int,
@@ -69,6 +111,24 @@ internal fun <T> planAutoFix(candidates: Collection<T>, enabled: Boolean): Sourc
 }
 
 internal const val MAX_AUTO_FIX_ATTEMPTS_PER_SCAN = 20
+
+@StringRes
+internal fun SourceScanSafetyIssue.messageResId(): Int = when (this) {
+	SourceScanSafetyIssue.OFFLINE -> R.string.source_health_scan_blocked_offline
+	SourceScanSafetyIssue.DATA_SAVER -> R.string.source_health_scan_blocked_data_saver
+	SourceScanSafetyIssue.METERED_NETWORK -> R.string.source_health_scan_blocked_metered
+	SourceScanSafetyIssue.POWER_SAVER -> R.string.source_health_scan_blocked_power_saver
+	SourceScanSafetyIssue.LOW_BATTERY -> R.string.source_health_scan_blocked_low_battery
+}
+
+@StringRes
+internal fun SourceHealthScanOutcome.messageResId(): Int = when (this) {
+	SourceHealthScanOutcome.Complete -> R.string.source_health_scan_complete
+	SourceHealthScanOutcome.AutoFixComplete -> R.string.source_health_scan_auto_fix_complete
+	SourceHealthScanOutcome.AutoFixLimitComplete -> R.string.source_health_scan_auto_fix_limit_complete
+	SourceHealthScanOutcome.Canceled -> R.string.source_health_scan_canceled
+	is SourceHealthScanOutcome.Blocked -> issue.messageResId()
+}
 
 @StringRes
 fun SourceHealthStatus.titleResId(): Int = when (this) {

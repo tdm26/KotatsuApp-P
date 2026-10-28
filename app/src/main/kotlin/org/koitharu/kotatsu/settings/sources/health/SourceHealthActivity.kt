@@ -103,9 +103,13 @@ class SourceHealthActivity : BaseActivity<ActivitySourceHealthBinding>(), Source
 		viewModel.messages.observeEvent(this) {
 			Snackbar.make(viewBinding.recyclerView, it, Snackbar.LENGTH_LONG).show()
 		}
+		viewModel.scanOutcomes.observeEvent(this) {
+			Snackbar.make(viewBinding.recyclerView, it.messageResId(), Snackbar.LENGTH_LONG).show()
+		}
 		viewModel.details.observeEvent(this, ::showDetails)
 		viewModel.problemReports.observeEvent(this, ::showProblemReportOptions)
 		viewModel.onError.observeEvent(this, SnackbarErrorObserver(viewBinding.recyclerView, null))
+		viewModel.scanErrors.observeEvent(this, SnackbarErrorObserver(viewBinding.recyclerView, null))
 	}
 
 	override fun onApplyWindowInsets(v: View, insets: WindowInsetsCompat): WindowInsetsCompat {

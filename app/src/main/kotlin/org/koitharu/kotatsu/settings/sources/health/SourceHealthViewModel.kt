@@ -2,9 +2,7 @@ package org.koitharu.kotatsu.settings.sources.health
 
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -12,7 +10,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.prefs.AppSettings
@@ -25,14 +22,9 @@ import org.koitharu.kotatsu.sourcehealth.data.SourceHealthRepository
 import org.koitharu.kotatsu.sourcehealth.data.SourceRepairRepository
 import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthRecord
 import org.koitharu.kotatsu.sourcehealth.domain.SourceHealthStatus
-import org.koitharu.kotatsu.sourcehealth.probe.SourceProbeBatchRunner
 import org.koitharu.kotatsu.sourcehealth.probe.SourceProbeDepth
 import org.koitharu.kotatsu.sourcehealth.probe.SourceProbeRunner
 import org.koitharu.kotatsu.sourcehealth.probe.SourceScanKind
-import org.koitharu.kotatsu.sourcehealth.probe.SourceScanSafetyException
-import org.koitharu.kotatsu.sourcehealth.probe.SourceScanSafetyIssue
-import org.koitharu.kotatsu.sourcehealth.probe.SourceScanSafetyPolicy
-import org.koitharu.kotatsu.sourcehealth.probe.SourceScanController
 import org.koitharu.kotatsu.sourcehealth.probe.SourceScanState
 import org.koitharu.kotatsu.sourcehealth.repair.SourceRepairContext
 import org.koitharu.kotatsu.sourcehealth.repair.SourceRepairEngine
@@ -45,8 +37,7 @@ class SourceHealthViewModel @Inject constructor(
 	private val sourcesRepository: MangaSourcesRepository,
 	private val healthRepository: SourceHealthRepository,
 	private val probeRunner: SourceProbeRunner,
-	private val batchRunner: SourceProbeBatchRunner,
-	private val scanSafetyPolicy: SourceScanSafetyPolicy,
+	private val scanSession: SourceHealthScanSession,
 	private val repairRegistry: SourceRepairRegistry,
 	private val repairEngine: SourceRepairEngine,
 	private val repairRepository: SourceRepairRepository,
@@ -60,12 +51,10 @@ class SourceHealthViewModel @Inject constructor(
 	private val latestProblemReportMutable = MutableStateFlow<SourceProblemReport?>(null)
 	val selectedFilter: StateFlow<SourceHealthFilter?> = selectedFilterMutable
 	val latestProblemReport: StateFlow<SourceProblemReport?> = latestProblemReportMutable
-	private val operationState = SourceHealthOperationState()
-	private var scanJob: Job? = null
-	private var scanController: SourceScanController? = null
-
-	val operationProgress: StateFlow<SourceHealthOperationProgress?> = operationState.progress
-	val scanState = MutableStateFlow<SourceScanState?>(null)
+	val operationProgress: StateFlow<SourceHealthOperationProgress?> = scanSession.progress
+	val scanState: StateFlow<SourceScanState?> = scanSession.scanState
+	val scanOutcomes = scanSession.outcomes
+	val scanErrors = scanSession.errors
 	val autoFixEnabled = MutableStateFlow(settings.isSourceHealthAutoFixEnabled)
 	val messages = MutableEventFlow<Int>()
 	val details = MutableEventFlow<SourceHealthDetails>()
@@ -76,9 +65,10 @@ class SourceHealthViewModel @Inject constructor(
 		knownSourceIds,
 		busySourceIds,
 		scanState,
-	) { records, known, busy, scan ->
+		scanSession.sourceIds,
+	) { records, known, busy, scan, activeScanSourceIds ->
 		val recordsById = records.associateBy(SourceHealthRecord::sourceId)
-		(known + recordsById.keys).mapNotNull { sourceId ->
+		(known + recordsById.keys + activeScanSourceIds).mapNotNull { sourceId ->
 			val source = MangaParserSource.entries.find { it.name == sourceId } ?: return@mapNotNull null
 			val record = recordsById[sourceId] ?: SourceHealthRecord(
 				sourceId = sourceId,
@@ -121,21 +111,26 @@ class SourceHealthViewModel @Inject constructor(
 
 	fun checkMySources() {
 		launchJob(Dispatchers.IO) {
-			startScan(sourcesRepository.getHealthCheckSources(), SourceScanKind.PRIORITIZED)
+			handleScanStart(
+				scanSession.start(
+					sourcesRepository.getHealthCheckSources().map(MangaParserSource::name),
+					SourceScanKind.PRIORITIZED,
+				),
+			)
 		}
 	}
 
 	fun scanAll() {
-		val issue = scanSafetyPolicy.currentIssue(SourceScanKind.EXHAUSTIVE)
-		if (issue != null) {
-			messages.call(issue.messageResId())
-			return
-		}
-		startScan(sourcesRepository.allMangaSources, SourceScanKind.EXHAUSTIVE)
+		handleScanStart(
+			scanSession.start(
+				sourcesRepository.allMangaSources.map(MangaParserSource::name),
+				SourceScanKind.EXHAUSTIVE,
+			),
+		)
 	}
 
 	fun checkSource(source: MangaParserSource) {
-		if (scanJob?.isActive == true || source.name in busySourceIds.value) return
+		if (scanState.value != null || source.name in busySourceIds.value) return
 		knownSourceIds.update { it + source.name }
 		busySourceIds.update { it + source.name }
 		launchJob(Dispatchers.IO) {
@@ -179,7 +174,7 @@ class SourceHealthViewModel @Inject constructor(
 	}
 
 	fun repairSource(source: MangaParserSource) {
-		if (scanJob?.isActive == true || source.name in busySourceIds.value) return
+		if (scanState.value != null || source.name in busySourceIds.value) return
 		busySourceIds.update { it + source.name }
 		launchJob(Dispatchers.IO) {
 			try {
@@ -220,84 +215,24 @@ class SourceHealthViewModel @Inject constructor(
 	}
 
 	fun pauseScan() {
-		scanController?.pause()
-		scanState.value = SourceScanState.PAUSED
+		scanSession.pause()
 	}
 
 	fun resumeScan() {
-		scanController?.resume()
-		scanState.value = SourceScanState.RUNNING
+		scanSession.resume()
 	}
 
 	fun cancelScan() {
-		scanController?.cancel()
-		scanJob?.cancel(CancellationException("Source scan cancelled"))
-		scanState.value = SourceScanState.CANCELLED
+		scanSession.cancel()
 	}
 
-	private fun startScan(sources: Collection<MangaParserSource>, kind: SourceScanKind) {
-		if (scanJob?.isActive == true) return
-		val ids = sources.map(MangaParserSource::name).distinct()
-		if (ids.isEmpty()) {
-			messages.call(R.string.source_health_nothing_to_check)
-			return
-		}
-		knownSourceIds.update { it + ids }
-		val controller = SourceScanController()
-		scanController = controller
-		scanState.value = SourceScanState.RUNNING
-		operationState.update(SourceHealthOperationProgress(
-			phase = SourceHealthOperationPhase.SCANNING,
-			completed = 0,
-			total = ids.size,
-			currentSourceId = null,
-		))
-		scanJob = viewModelScope.launch(Dispatchers.IO) {
-			val autoFixCandidates = LinkedHashMap<String, SourceHealthRecord>()
-			try {
-				batchRunner.scan(ids, SourceProbeDepth.CATALOG_AND_DETAILS, controller, kind).collect {
-					operationState.update(SourceHealthOperationProgress(
-						phase = SourceHealthOperationPhase.SCANNING,
-						completed = it.checked,
-						total = it.total,
-						currentSourceId = it.currentSourceId,
-					))
-					it.lastRecord?.let { record ->
-						if (autoFixEnabled.value && hasCompatibleRepair(record)) {
-							autoFixCandidates[record.sourceId] = record
-						}
-					}
-				}
-				val autoFixPlan = planAutoFix(autoFixCandidates.values, autoFixEnabled.value)
-				var attemptedRepair = false
-				for ((index, record) in autoFixPlan.attempts.withIndex()) {
-					operationState.update(SourceHealthOperationProgress(
-						phase = SourceHealthOperationPhase.AUTO_FIXING,
-						completed = index + 1,
-						total = autoFixPlan.attempts.size,
-						currentSourceId = record.sourceId,
-					))
-					attemptedRepair = maybeAutoRepair(record) || attemptedRepair
-				}
-				messages.call(
-					if (autoFixPlan.deferredCount > 0) {
-						R.string.source_health_scan_auto_fix_limit_complete
-					} else if (attemptedRepair) {
-						R.string.source_health_scan_auto_fix_complete
-					} else {
-						R.string.source_health_scan_complete
-					},
-				)
-			} catch (e: SourceScanSafetyException) {
-				messages.call(e.issue.messageResId())
-			} catch (_: CancellationException) {
-				messages.call(R.string.canceled)
-			} finally {
-				scanController = null
-				scanState.value = null
-				operationState.clear()
-				scanJob = null
-			}
+	private fun handleScanStart(result: SourceHealthScanStartResult) {
+		when (result) {
+			SourceHealthScanStartResult.Started,
+			SourceHealthScanStartResult.AlreadyRunning -> Unit
+			SourceHealthScanStartResult.Empty -> messages.call(R.string.source_health_nothing_to_check)
+			SourceHealthScanStartResult.Failed -> Unit // The session exposes the startup error through scanErrors.
+			is SourceHealthScanStartResult.Blocked -> messages.call(result.issue.messageResId())
 		}
 	}
 
@@ -310,11 +245,4 @@ class SourceHealthViewModel @Inject constructor(
 		return true
 	}
 
-	private fun SourceScanSafetyIssue.messageResId(): Int = when (this) {
-		SourceScanSafetyIssue.OFFLINE -> R.string.source_health_scan_blocked_offline
-		SourceScanSafetyIssue.DATA_SAVER -> R.string.source_health_scan_blocked_data_saver
-		SourceScanSafetyIssue.METERED_NETWORK -> R.string.source_health_scan_blocked_metered
-		SourceScanSafetyIssue.POWER_SAVER -> R.string.source_health_scan_blocked_power_saver
-		SourceScanSafetyIssue.LOW_BATTERY -> R.string.source_health_scan_blocked_low_battery
-	}
 }

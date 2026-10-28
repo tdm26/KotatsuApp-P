@@ -577,6 +577,12 @@
     <string name="source_health_repair_unavailable">No compatible safe repair is available for this result</string>
     <string name="source_health_scan_progress">%1$d of %2$d checked</string>
     <string name="source_health_auto_fix_progress">Safe auto-fix %1$d of %2$d · %3$s</string>
+    <string name="source_health_scan_notification_channel">Source health scans</string>
+    <string name="source_health_scan_notification_title">Checking manga sources</string>
+    <string name="source_health_scan_notification_preparing">Preparing source health scan…</string>
+    <string name="source_health_scan_notification_paused">Paused · %1$d of %2$d checked</string>
+    <string name="source_health_scan_notification_canceling">Canceling source health scan…</string>
+    <string name="source_health_scan_canceled">Source scan canceled</string>
     <string name="source_health_filter_count">%1$s %2$d</string>
     <string name="source_health_filter_all">All</string>
     <string name="source_health_filter_verification">Verification</string>
