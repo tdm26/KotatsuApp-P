@@ -80,11 +80,11 @@ After the ManhuaTop repair, `clean testDebugUnitTest assembleDebug` passed again
 - M6 offline static audit is complete for all 1,256 generated source IDs. It matches the generated enum exactly: 374 static-broken, 882 not statically broken, no missing/extra/duplicate IDs and no broken-flag mismatches. The versioned inventory is `docs/SOURCE_STATIC_AUDIT.csv` and its generator is `scripts/audit-kotatsu-sources.ps1`.
 - Upgrade/data-safety coverage now seeds a schema-27 source record and verifies it survives migrations 27→28→29 field-for-field, while backup instrumentation checks that every supported backup section is present. The instrumentation APK compiled successfully with SHA-256 `F15E24B9CF9F560E47885153372BE61F2AABA5B00EB0B918F65DE123B0A53E0D`; execution still requires an attached device. The user transfer/rollback procedure is documented in `docs/UPGRADE_AND_DATA_SAFETY.md`.
 - Batch-runner stress coverage now scans all 1,256 generated-source slots with fake probes while enforcing the three-request ceiling, and separately cancels an in-flight 100-source scan before queued probes start. The focused five-test batch-runner suite and full regression passed. Full result: 52 tests, 0 failures, 0 errors, 1 skipped; both debug APKs compiled. The debug APK SHA-256 remains `C2C49C17FF5A54BB5827FF9E9D18412B3EABC878EFF2259D190DE3BC963ACB8A`; the rebuilt instrumentation APK SHA-256 is `4737DF210CBCCDF3F68BE9523BC47D7D2E6867748194F9AF44F3D015F6E404EC`.
-- M6 live audit and M7 additional shared parser fixes remain pending. No broad live source scan has been authorized or performed.
+- M7 now has deterministic offline integration fixtures for the dominant Madara and MangaReader families. They instantiate the real local-composite `AQUAMANGA` and `CYPHERSCANS` parsers and cover catalogue, details, chapters, tags and reader pages through an in-memory responder that fails any unexpected request. The focused two-test suite and full regression passed without contacting live sites. Full result: 54 tests, 0 failures, 0 errors, 1 skipped; both debug APKs compiled. APK hashes are unchanged: debug `C2C49C17FF5A54BB5827FF9E9D18412B3EABC878EFF2259D190DE3BC963ACB8A`, instrumentation `4737DF210CBCCDF3F68BE9523BC47D7D2E6867748194F9AF44F3D015F6E404EC`.
+- M6 live audit and additional evidence-driven shared parser fixes remain pending. No broad live source scan has been authorized or performed.
 - Architecture, audit truth table and repair constraints are documented under `docs/`.
 
 ## Next safe phase
 
-1. Add representative offline fixtures for the dominant Madara and MangaReader families.
-2. With explicit authorization, use the dashboard's paced scan controls for a live audit and prioritize shared parser defects.
-3. Install a milestone debug APK on an emulator/device for migration, dashboard and ManhuaTop verification.
+1. With explicit authorization, use the dashboard's paced scan controls for a live audit and prioritize shared parser defects.
+2. Install a milestone debug APK on an emulator/device for migration, dashboard and ManhuaTop verification.

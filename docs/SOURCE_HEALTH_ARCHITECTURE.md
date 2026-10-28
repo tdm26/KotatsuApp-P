@@ -14,7 +14,7 @@ The system must never infer that a source is permanently unavailable from one re
 - M4 — shared catalog/search eligibility integration and Source Catalog hidden-status control: implemented; dedicated health dashboard remains pending.
 - M5 — local versioned repair registry, bounded attempt ledger, parser validation and rollback framework: implemented. Its first executable recipe is a non-mutating transient retry; risky domain/cache/session recipes remain intentionally absent.
 - M6 — full 1,256-source static audit: complete. Consented live audits remain pending and were not inferred from implementation work.
-- M7 — additional shared parser fixes and representative regression fixtures: pending.
+- M7 — representative offline Madara and MangaReader regression fixtures: implemented in the app integration suite. Additional shared parser fixes remain evidence-driven and pending a consented live audit.
 - M8 — Source Health dashboard, manual scan controls and Settings integration: implemented; on-device UI and migration verification remain pending.
 
 ## Data ownership
@@ -113,5 +113,7 @@ Current JVM tests cover meaningful success, challenge, login, rate limiting, dev
 M3 deterministic tests cover exception classification, bounded concurrency, same-domain serialization and pause/resume using fake probers. A registry-sized test runs 1,256 mock sources through the same batch runner and verifies that concurrency never exceeds three; a separate cancellation test verifies that an in-flight scan stops before the remaining probes start. Real websites are not part of the unit suite; live source checks remain separate integration evidence.
 
 M5 deterministic tests cover cooldown, the two-attempt ceiling, overlap rejection, meaningful validation, successful rollback and rollback-failure escalation. The migration instrumentation APK compiles, but schema migration still requires an attached emulator/device to execute.
+
+M7 deterministic integration fixtures instantiate the real `AQUAMANGA` Madara parser and `CYPHERSCANS` MangaReader parser from the local composite parser build. An in-memory HTTP interceptor serves versioned HTML fixtures for catalogue, details, chapters, tags and reader pages; unexpected requests fail the test, so this coverage cannot silently contact live sites.
 
 The upgrade-safety instrumentation now seeds a schema-27 source record, migrates through 27→28→29, validates the final schema, verifies every original source field and checks both additive tables. Backup instrumentation verifies that a generated ZIP contains every `BackupSection` and retains the existing old-backup restore fixture. These tests compile successfully but remain unexecuted because no emulator/device is attached; see `UPGRADE_AND_DATA_SAFETY.md` for the user procedure and rollback boundary.
