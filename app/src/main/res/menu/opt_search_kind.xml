@@ -7,7 +7,7 @@
 		android:id="@+id/action_search_kind"
 		android:icon="@drawable/ic_filter_menu"
 		android:orderInCategory="0"
-		android:title="@string/type"
+		android:title="@string/filter"
 		app:showAsAction="ifRoom">
 
 		<menu>
@@ -42,9 +42,19 @@
 					android:title="@string/pinned_sources_only" />
 
 				<item
-					android:id="@+id/action_filter_hide_empty"
+					android:id="@+id/action_filter_show_verification"
 					android:checkable="true"
-					android:title="@string/hide_empty_sources" />
+					android:title="@string/search_show_verification_sources" />
+
+				<item
+					android:id="@+id/action_filter_show_temporary_errors"
+					android:checkable="true"
+					android:title="@string/search_show_temporary_errors" />
+
+				<item
+					android:id="@+id/action_filter_show_other_errors"
+					android:checkable="true"
+					android:title="@string/search_show_other_errors" />
 
 			</group>
 		</menu>

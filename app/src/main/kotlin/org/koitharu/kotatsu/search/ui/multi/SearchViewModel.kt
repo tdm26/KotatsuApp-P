@@ -23,6 +23,7 @@ import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.model.LocalMangaSource
 import org.koitharu.kotatsu.core.model.UnknownMangaSource
 import org.koitharu.kotatsu.core.nav.AppRouter
+import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.prefs.ListMode
 import org.koitharu.kotatsu.core.ui.BaseViewModel
 import org.koitharu.kotatsu.core.util.ext.append
@@ -56,6 +57,7 @@ class SearchViewModel @Inject constructor(
 	private val sourcesRepository: MangaSourcesRepository,
 	private val historyRepository: HistoryRepository,
 	private val favouritesRepository: FavouritesRepository,
+	private val settings: AppSettings,
 ) : BaseViewModel() {
 
 	val query = savedStateHandle.get<String>(AppRouter.KEY_QUERY).orEmpty()
@@ -63,22 +65,26 @@ class SearchViewModel @Inject constructor(
 
 	private var includeDisabledSources = MutableStateFlow(false)
 	private var pinnedOnly = MutableStateFlow(false)
-	private var hideEmpty = MutableStateFlow(false)
+	internal val resultVisibility = MutableStateFlow(
+		SearchResultVisibility(
+			showVerificationRequired = settings.isSearchVerificationVisible,
+			showTemporaryErrors = settings.isSearchTemporaryErrorsVisible,
+			showOtherErrors = settings.isSearchOtherErrorsVisible,
+		),
+	)
 	private val results = MutableStateFlow<List<SearchResultsListModel>>(emptyList())
 
 	private var searchJob: Job? = null
+	internal val isPinnedOnly: Boolean
+		get() = pinnedOnly.value
 
 	val list: StateFlow<List<ListModel>> = combine(
 		results,
 		isLoading.dropWhile { !it },
 		includeDisabledSources,
-		hideEmpty,
-	) { list, loading, includeDisabled, hideEmptyVal ->
-		val filteredList = if (hideEmptyVal) {
-			list.filter { it.list.isNotEmpty() }
-		} else {
-			list
-		}
+		resultVisibility,
+	) { list, loading, includeDisabled, visibility ->
+		val filteredList = list.filter(visibility::isVisible)
 		when {
 			filteredList.isEmpty() -> listOf(
 				when {
@@ -87,13 +93,17 @@ class SearchViewModel @Inject constructor(
 						icon = R.drawable.ic_empty_common,
 						textPrimary = R.string.nothing_found,
 						textSecondary = R.string.text_search_holder_secondary,
-						actionStringRes = 0,
+						actionStringRes = if (includeDisabled || pinnedOnly.value) {
+							0
+						} else {
+							R.string.search_disabled_sources
+						},
 					)
 				},
 			)
 
 			loading -> filteredList + LoadingFooter()
-			includeDisabled -> filteredList
+			includeDisabled || pinnedOnly.value -> filteredList
 			else -> filteredList + ButtonFooter(R.string.search_disabled_sources)
 		}
 	}.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, listOf(LoadingState))
@@ -129,8 +139,19 @@ class SearchViewModel @Inject constructor(
 		}
 	}
 
-	fun setHideEmpty(value: Boolean) {
-		hideEmpty.value = value
+	fun setShowVerificationRequired(value: Boolean) {
+		settings.isSearchVerificationVisible = value
+		resultVisibility.value = resultVisibility.value.copy(showVerificationRequired = value)
+	}
+
+	fun setShowTemporaryErrors(value: Boolean) {
+		settings.isSearchTemporaryErrorsVisible = value
+		resultVisibility.value = resultVisibility.value.copy(showTemporaryErrors = value)
+	}
+
+	fun setShowOtherErrors(value: Boolean) {
+		settings.isSearchOtherErrorsVisible = value
+		resultVisibility.value = resultVisibility.value.copy(showOtherErrors = value)
 	}
 
 	fun continueSearch() {

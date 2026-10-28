@@ -117,6 +117,9 @@
     <string name="updates">Updates</string>
     <string name="text_feed_holder">New chapters of what you are reading are shown here</string>
     <string name="search_results">Search results</string>
+    <string name="search_show_verification_sources">Show captcha, login, and verification</string>
+    <string name="search_show_temporary_errors">Show temporary and network errors</string>
+    <string name="search_show_other_errors">Show access and parser errors</string>
     <string name="new_version_s">New version: %s</string>
     <string name="size_s">Size: %s</string>
     <string name="clear_updates_feed">Clear updates feed</string>

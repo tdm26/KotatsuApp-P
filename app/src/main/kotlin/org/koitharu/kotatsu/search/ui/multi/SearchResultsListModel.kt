@@ -18,6 +18,7 @@ data class SearchResultsListModel(
 	val list: List<MangaListModel>,
 	val error: Throwable?,
 ) : ListModel {
+	internal val category: SearchResultCategory = classifySearchResult(error)
 
 	fun getTitle(context: Context): String = if (titleResId != 0) {
 		context.getString(titleResId)

@@ -279,6 +279,18 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 			}
 		} ?: EnumSet.allOf(SearchSuggestionType::class.java)
 
+	var isSearchVerificationVisible: Boolean
+		get() = prefs.getBoolean(KEY_SEARCH_SHOW_VERIFICATION, false)
+		set(value) = prefs.edit { putBoolean(KEY_SEARCH_SHOW_VERIFICATION, value) }
+
+	var isSearchTemporaryErrorsVisible: Boolean
+		get() = prefs.getBoolean(KEY_SEARCH_SHOW_TEMPORARY_ERRORS, false)
+		set(value) = prefs.edit { putBoolean(KEY_SEARCH_SHOW_TEMPORARY_ERRORS, value) }
+
+	var isSearchOtherErrorsVisible: Boolean
+		get() = prefs.getBoolean(KEY_SEARCH_SHOW_OTHER_ERRORS, false)
+		set(value) = prefs.edit { putBoolean(KEY_SEARCH_SHOW_OTHER_ERRORS, value) }
+
 	var isBiometricProtectionEnabled: Boolean
 		get() = prefs.getBoolean(KEY_PROTECT_APP_BIOMETRIC, true)
 		set(value) = prefs.edit { putBoolean(KEY_PROTECT_APP_BIOMETRIC, value) }
@@ -824,6 +836,9 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		const val KEY_STATS_ENABLED = "stats_on"
 		const val KEY_FEED_HEADER = "feed_header"
 		const val KEY_SEARCH_SUGGESTION_TYPES = "search_suggest_types"
+		const val KEY_SEARCH_SHOW_VERIFICATION = "search_show_verification"
+		const val KEY_SEARCH_SHOW_TEMPORARY_ERRORS = "search_show_temporary_errors"
+		const val KEY_SEARCH_SHOW_OTHER_ERRORS = "search_show_other_errors"
 		const val KEY_SOURCES_VERSION = "sources_version"
 		const val KEY_SOURCES_ENABLED_ALL = "sources_enabled_all"
 		const val KEY_QUICK_FILTER = "quick_filter"

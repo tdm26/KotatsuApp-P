@@ -20,6 +20,11 @@ class SearchMenuProvider(
 
 	override fun onPrepareMenu(menu: Menu) {
 		super.onPrepareMenu(menu)
+		menu.findItem(R.id.action_filter_pinned_only)?.isChecked = viewModel.isPinnedOnly
+		val visibility = viewModel.resultVisibility.value
+		menu.findItem(R.id.action_filter_show_verification)?.isChecked = visibility.showVerificationRequired
+		menu.findItem(R.id.action_filter_show_temporary_errors)?.isChecked = visibility.showTemporaryErrors
+		menu.findItem(R.id.action_filter_show_other_errors)?.isChecked = visibility.showOtherErrors
 		menu.findItem(
 			when (viewModel.kind) {
 				SearchKind.SIMPLE -> R.id.action_kind_simple
@@ -38,9 +43,21 @@ class SearchMenuProvider(
 				return true
 			}
 
-			R.id.action_filter_hide_empty -> {
+			R.id.action_filter_show_verification -> {
 				menuItem.isChecked = !menuItem.isChecked
-				viewModel.setHideEmpty(menuItem.isChecked)
+				viewModel.setShowVerificationRequired(menuItem.isChecked)
+				return true
+			}
+
+			R.id.action_filter_show_temporary_errors -> {
+				menuItem.isChecked = !menuItem.isChecked
+				viewModel.setShowTemporaryErrors(menuItem.isChecked)
+				return true
+			}
+
+			R.id.action_filter_show_other_errors -> {
+				menuItem.isChecked = !menuItem.isChecked
+				viewModel.setShowOtherErrors(menuItem.isChecked)
 				return true
 			}
 		}
