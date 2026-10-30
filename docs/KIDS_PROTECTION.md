@@ -4,9 +4,9 @@
 
 The existing `no_nsfw` preference is the master kids-protection state. Enabling it now requires creation of a 4–8 digit PIN. Turning it off always requires that PIN.
 
-With protection enabled, adult manga are removed from normal app surfaces without deleting or modifying the user's library data. This includes Explore recommendations, search and suggestions, favorites, history, updates, related/alternative manga, bookmarks, downloads, statistics, home-screen widgets and tracker notifications. Details and Reader independently enforce the same policy, including when opened from a deep link, shortcut, stale screen or Android widget.
+With protection enabled, adult manga are removed from normal app surfaces by default without deleting or modifying the user's library data. This includes Explore recommendations, search and suggestions, favorites, history, updates, related/alternative manga, bookmarks, downloads, statistics, home-screen widgets and tracker notifications. Details and Reader independently enforce the same policy, including when opened from a deep link, shortcut, stale screen or Android widget.
 
-Feed defaults to the same hidden behavior. A separately PIN-authorized option may keep adult Feed entries visible. In that mode the real cover is never requested; a lock image is shown instead, and the manga still cannot be opened.
+A separately PIN-authorized **Show censored adult cards everywhere** option may keep adult manga entries visible throughout the app. Generic lists, Explore recommendations, search suggestions, alternatives, Feed, downloads, bookmark thumbnails and home-screen widgets replace adult cover/page images with a local lock image and do not request the real image. Details, Reader, previews, page picking, bookmark export and alternative migration remain blocked for those entries. Notifications continue to suppress adult titles and covers because they appear outside the protected in-app card context.
 
 ## Detection
 
@@ -29,7 +29,7 @@ No text classifier can infer every unlabelled or deliberately misleading title. 
 
 The PIN is stored as a salted, versioned PBKDF2-HMAC-SHA1 hash (120,000 iterations), never as plaintext. Verification uses a constant-time hash comparison and a delay after a wrong PIN. PIN entry screens use `FLAG_SECURE` and do not place the confirmation PIN in saved instance state.
 
-Kids-protection state, PIN hash and censored-Feed choice are deliberately excluded from both backup export and restore. This prevents an old backup from disabling the lock or replacing its PIN. Clearing app data or uninstalling the app still removes the PIN, as it removes all local app data; users should create a normal data backup before doing either.
+Kids-protection state, PIN hash and censored-card choice are deliberately excluded from both backup export and restore. This prevents an old backup from disabling the lock or replacing its PIN. Clearing app data or uninstalling the app still removes the PIN, as it removes all local app data; users should create a normal data backup before doing either.
 
 There is currently no forgotten-PIN reset inside the app because that would provide a bypass. The PIN is retained when protection is temporarily turned off.
 

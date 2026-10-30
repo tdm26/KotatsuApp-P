@@ -43,12 +43,15 @@ class StatsViewModel @Inject constructor(
 				period,
 				selectedCategories,
 				settings.observeAsFlow(AppSettings.KEY_DISABLE_NSFW) { isNsfwContentDisabled },
-			) { selectedPeriod, categories, protectionEnabled ->
-				Triple(selectedPeriod, categories, protectionEnabled)
+				settings.observeAsFlow(AppSettings.KEY_CHILD_PROTECTION_CENSORED_CARDS) {
+					isChildProtectionCensoredCardsEnabled
+				},
+			) { selectedPeriod, categories, _, _ ->
+				Pair(selectedPeriod, categories)
 			}.collectLatest { p ->
 				readingStats.value = withLoading {
 					repository.getReadingStats(p.first, p.second).filterNot {
-						p.third && it.manga?.let { manga -> childProtectionEvaluator.isBlocked(manga) } == true
+						it.manga?.let { manga -> !childProtectionEvaluator.isCardVisible(manga) } == true
 					}
 				}
 			}

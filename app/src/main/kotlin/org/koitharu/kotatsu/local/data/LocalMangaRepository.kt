@@ -80,9 +80,11 @@ class LocalMangaRepository @Inject constructor(
 
 	override suspend fun getFilterOptions() = MangaListFilterOptions(
 		availableTags = localMangaIndex.getAvailableTags(
-			skipNsfw = settings.isNsfwContentDisabled,
+			skipNsfw = settings.isNsfwContentDisabled && !settings.isChildProtectionCensoredCardsEnabled,
 		).mapToSet { MangaTag(title = it, key = it, source = source) },
-		availableContentRating = if (!settings.isNsfwContentDisabled) {
+		availableContentRating = if (
+			!settings.isNsfwContentDisabled || settings.isChildProtectionCensoredCardsEnabled
+		) {
 			EnumSet.of(ContentRating.SAFE, ContentRating.ADULT)
 		} else {
 			emptySet()
@@ -94,7 +96,7 @@ class LocalMangaRepository @Inject constructor(
 			return emptyList()
 		}
 		val list = getRawList()
-		if (settings.isNsfwContentDisabled) {
+		if (settings.isNsfwContentDisabled && !settings.isChildProtectionCensoredCardsEnabled) {
 			list.removeAll { it.manga.isNsfw() }
 		}
 		if (filter != null) {

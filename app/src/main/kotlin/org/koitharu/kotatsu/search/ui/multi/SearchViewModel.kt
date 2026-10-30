@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -110,6 +113,13 @@ class SearchViewModel @Inject constructor(
 
 	init {
 		doSearch()
+		settings.observeChanges()
+			.filter { key ->
+				key == AppSettings.KEY_DISABLE_NSFW ||
+					key == AppSettings.KEY_CHILD_PROTECTION_CENSORED_CARDS
+			}
+			.onEach { retry() }
+			.launchIn(viewModelScope)
 	}
 
 	fun getItems(ids: LongSet): Set<Manga> {

@@ -79,7 +79,11 @@ fun downloadItemAD(
 
 	bind { payloads ->
 		binding.textViewTitle.text = item.manga?.title ?: getString(R.string.unknown)
-		binding.imageViewCover.setImageAsync(item.manga?.coverUrl, item.manga)
+		binding.imageViewCover.setMangaCoverAsync(
+			item.manga?.coverUrl,
+			item.manga,
+			item.isChildProtected,
+		)
 		if (chaptersJob == null || payloads.isEmpty()) {
 			chaptersJob?.cancel()
 			chaptersJob = lifecycleOwner.lifecycleScope.launch(start = CoroutineStart.UNDISPATCHED) {

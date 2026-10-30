@@ -192,7 +192,7 @@ class SuggestionsWorker @AssistedInject constructor(
 		val semaphore = Semaphore(MAX_PARALLELISM)
 		val producer = channelFlow {
 			for (it in sources) {
-				if (it.isNsfw() && (appSettings.isSuggestionsExcludeNsfw || appSettings.isNsfwContentDisabled)) {
+				if (it.isNsfw() && shouldExcludeAdultSuggestions()) {
 					continue
 				}
 				launch {
@@ -228,7 +228,7 @@ class SuggestionsWorker @AssistedInject constructor(
 					if (details.rating > 0 && details.rating < RATING_MIN) {
 						continue
 					}
-					if (details.isNsfw() && (appSettings.isSuggestionsExcludeNsfw || appSettings.isNsfwContentDisabled)) {
+					if (details.isNsfw() && shouldExcludeAdultSuggestions()) {
 						continue
 					}
 					if (details in tagsBlacklist) {
@@ -391,6 +391,10 @@ class SuggestionsWorker @AssistedInject constructor(
 		}
 		notificationManager.notify(TAG, id, builder.build())
 	}
+
+	private fun shouldExcludeAdultSuggestions(): Boolean =
+		appSettings.isSuggestionsExcludeNsfw ||
+			(appSettings.isNsfwContentDisabled && !appSettings.isChildProtectionCensoredCardsEnabled)
 
 	@FloatRange(from = 0.0, to = 1.0)
 	private fun computeRelevance(mangaTags: Set<MangaTag>, allTags: List<String>): Float {

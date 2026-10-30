@@ -129,9 +129,9 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 			if (value != null) putString(KEY_CHILD_PROTECTION_PIN, value) else remove(KEY_CHILD_PROTECTION_PIN)
 		}
 
-	var isChildProtectionCensoredFeedEnabled: Boolean
-		get() = prefs.getBoolean(KEY_CHILD_PROTECTION_CENSORED_FEED, false)
-		set(value) = prefs.edit { putBoolean(KEY_CHILD_PROTECTION_CENSORED_FEED, value) }
+	var isChildProtectionCensoredCardsEnabled: Boolean
+		get() = prefs.getBoolean(KEY_CHILD_PROTECTION_CENSORED_CARDS, false)
+		set(value) = prefs.edit { putBoolean(KEY_CHILD_PROTECTION_CENSORED_CARDS, value) }
 
 	var appLocales: LocaleListCompat
 		get() {
@@ -823,7 +823,8 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		const val KEY_LOCAL_MANGA_DIRS = "local_manga_dirs"
 		const val KEY_DISABLE_NSFW = "no_nsfw"
 		const val KEY_CHILD_PROTECTION_PIN = "child_protection_pin"
-		const val KEY_CHILD_PROTECTION_CENSORED_FEED = "child_protection_censored_feed"
+		// Keep the original persisted key so existing installations retain the user's choice.
+		const val KEY_CHILD_PROTECTION_CENSORED_CARDS = "child_protection_censored_feed"
 		const val KEY_RELATED_MANGA = "related_manga"
 		const val KEY_NAV_MAIN = "nav_main"
 		const val KEY_NAV_LABELS = "nav_labels"

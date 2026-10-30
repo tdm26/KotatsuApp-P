@@ -33,6 +33,7 @@ class RecentListFactory(
 ) : RemoteViewsService.RemoteViewsFactory {
 
 	private val dataSet = ArrayList<Manga>()
+	private val protectedIds = HashSet<Long>()
 	private val transformation = RoundedCornersTransformation(
 		context.resources.getDimension(R.dimen.appwidget_corner_radius_inner),
 	)
@@ -48,9 +49,14 @@ class RecentListFactory(
 	override fun getItemId(position: Int) = dataSet.getOrNull(position)?.id ?: 0L
 
 	override fun onDataSetChanged() {
+		protectedIds.clear()
 		val data = if (settings.appPassword.isNullOrEmpty()) {
 			runBlocking {
-				historyRepository.getList(0, 10).filter { childProtectionEvaluator.isVisible(it) }
+				historyRepository.getList(0, 10).filter { manga ->
+					if (!childProtectionEvaluator.isCardVisible(manga)) return@filter false
+					if (childProtectionEvaluator.isBlocked(manga)) protectedIds += manga.id
+					true
+				}
 			}
 		} else {
 			emptyList()
@@ -63,19 +69,23 @@ class RecentListFactory(
 	override fun getViewAt(position: Int): RemoteViews {
 		val views = RemoteViews(context.packageName, R.layout.item_recent)
 		val item = dataSet.getOrNull(position) ?: return views
-		runCatchingCancellable {
-			coilLazy.get().executeBlocking(
-				ImageRequest.Builder(context)
-					.data(item.coverUrl)
-					.size(coverSize)
-					.mangaExtra(item)
-					.transformations(transformation)
-					.build(),
-			).getDrawableOrThrow().toBitmap()
-		}.onSuccess { cover ->
-			views.setImageViewBitmap(R.id.imageView_cover, cover)
-		}.onFailure {
-			views.setImageViewResource(R.id.imageView_cover, R.drawable.ic_placeholder)
+		if (item.id in protectedIds) {
+			views.setImageViewResource(R.id.imageView_cover, R.drawable.ic_lock)
+		} else {
+			runCatchingCancellable {
+				coilLazy.get().executeBlocking(
+					ImageRequest.Builder(context)
+						.data(item.coverUrl)
+						.size(coverSize)
+						.mangaExtra(item)
+						.transformations(transformation)
+						.build(),
+				).getDrawableOrThrow().toBitmap()
+			}.onSuccess { cover ->
+				views.setImageViewBitmap(R.id.imageView_cover, cover)
+			}.onFailure {
+				views.setImageViewResource(R.id.imageView_cover, R.drawable.ic_placeholder)
+			}
 		}
 		val intent = Intent()
 		intent.putExtra(AppRouter.KEY_ID, item.id)

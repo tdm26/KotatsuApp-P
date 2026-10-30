@@ -99,6 +99,10 @@ fun alternativeAD(
 				.allowRgb565(true)
 				.enqueueWith(coil)
 		}
-		binding.imageViewCover.setImageAsync(item.manga.coverUrl, item.manga)
+		binding.imageViewCover.setMangaCoverAsync(
+			item.manga.coverUrl,
+			item.manga,
+			item.mangaModel.isChildProtected,
+		)
 	}
 }

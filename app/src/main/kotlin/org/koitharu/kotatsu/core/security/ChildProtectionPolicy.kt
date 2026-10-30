@@ -2,8 +2,11 @@ package org.koitharu.kotatsu.core.security
 
 object ChildProtectionPolicy {
 
-	fun shouldHideAdultFromFeed(isEnabled: Boolean, showCensoredAdultCards: Boolean): Boolean =
+	fun shouldHideAdultCards(isEnabled: Boolean, showCensoredAdultCards: Boolean): Boolean =
 		isEnabled && !showCensoredAdultCards
+
+	fun shouldShowCard(isEnabled: Boolean, isAdult: Boolean, showCensoredAdultCards: Boolean): Boolean =
+		!isEnabled || !isAdult || showCensoredAdultCards
 
 	fun shouldCensor(isEnabled: Boolean, isAdult: Boolean): Boolean =
 		isEnabled && isAdult

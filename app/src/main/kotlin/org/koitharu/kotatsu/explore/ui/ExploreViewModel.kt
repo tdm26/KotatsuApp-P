@@ -148,7 +148,10 @@ class ExploreViewModel @Inject constructor(
 		isRandomLoading,
 		isAllSourcesEnabled,
 		sourcesRepository.observeHasNewSourcesForBadge(),
-	) { content, suggestions, grid, randomLoading, allSourcesEnabled, newSources ->
+		settings.observeAsFlow(AppSettings.KEY_CHILD_PROTECTION_CENSORED_CARDS) {
+			isChildProtectionCensoredCardsEnabled
+		},
+	) { content, suggestions, grid, randomLoading, allSourcesEnabled, newSources, _ ->
 		buildList(content, suggestions, grid, randomLoading, allSourcesEnabled, newSources)
 	}.withErrorHandling()
 

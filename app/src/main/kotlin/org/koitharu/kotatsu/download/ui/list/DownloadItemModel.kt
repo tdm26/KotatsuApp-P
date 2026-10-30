@@ -32,6 +32,7 @@ data class DownloadItemModel(
 	val chaptersDownloaded: Int,
 	val isExpanded: Boolean,
 	val chapters: StateFlow<List<DownloadChapter>?>,
+	val isChildProtected: Boolean = false,
 ) : ListModel, Comparable<DownloadItemModel> {
 
 	val percent: Float
@@ -80,6 +81,7 @@ data class DownloadItemModel(
 		previousState !is DownloadItemModel -> super.getChangePayload(previousState)
 		workState != previousState.workState -> null
 		isExpanded != previousState.isExpanded -> ListModelDiffCallback.PAYLOAD_CHECKED_CHANGED
+		isChildProtected != previousState.isChildProtected -> null
 		else -> ListModelDiffCallback.PAYLOAD_ANYTHING_CHANGED
 	}
 }

@@ -7,10 +7,14 @@ import org.junit.Test
 class ChildProtectionPolicyTest {
 
 	@Test
-	fun `adult feed items are hidden by default while protection is enabled`() {
-		assertTrue(ChildProtectionPolicy.shouldHideAdultFromFeed(true, false))
-		assertFalse(ChildProtectionPolicy.shouldHideAdultFromFeed(true, true))
-		assertFalse(ChildProtectionPolicy.shouldHideAdultFromFeed(false, false))
+	fun `adult cards are hidden by default and may be shown censored everywhere`() {
+		assertTrue(ChildProtectionPolicy.shouldHideAdultCards(true, false))
+		assertFalse(ChildProtectionPolicy.shouldHideAdultCards(true, true))
+		assertFalse(ChildProtectionPolicy.shouldHideAdultCards(false, false))
+		assertFalse(ChildProtectionPolicy.shouldShowCard(true, true, false))
+		assertTrue(ChildProtectionPolicy.shouldShowCard(true, true, true))
+		assertTrue(ChildProtectionPolicy.shouldShowCard(true, false, false))
+		assertTrue(ChildProtectionPolicy.shouldShowCard(false, true, false))
 	}
 
 	@Test

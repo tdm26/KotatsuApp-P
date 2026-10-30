@@ -140,7 +140,7 @@ class FavouritesListViewModel @Inject constructor(
 	}
 
 	private suspend fun List<Manga>.mapList(mode: ListMode, filters: Set<ListFilterOption>): List<ListModel> {
-		val visibleManga = filter { manga -> mangaListMapper.isMangaVisible(manga) }
+		val visibleManga = filter { manga -> mangaListMapper.isMangaCardVisible(manga) }
 		if (visibleManga.isEmpty()) {
 			return if (filters.isEmpty()) {
 				listOf(getEmptyState(hasFilters = false))

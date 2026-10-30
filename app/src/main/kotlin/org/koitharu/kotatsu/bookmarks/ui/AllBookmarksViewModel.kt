@@ -41,8 +41,17 @@ class AllBookmarksViewModel @Inject constructor(
 	val content: StateFlow<List<ListModel>> = combine(
 		repository.observeBookmarks(),
 		settings.observeAsFlow(AppSettings.KEY_DISABLE_NSFW) { isNsfwContentDisabled },
-	) { bookmarks, protectionEnabled ->
-		if (protectionEnabled) bookmarks.filterKeys { childProtectionEvaluator.isVisible(it) } else bookmarks
+		settings.observeAsFlow(AppSettings.KEY_CHILD_PROTECTION_CENSORED_CARDS) {
+			isChildProtectionCensoredCardsEnabled
+		},
+	) { bookmarks, _, _ ->
+		buildMap {
+			for ((manga, items) in bookmarks) {
+				if (!childProtectionEvaluator.isCardVisible(manga)) continue
+				val isProtected = childProtectionEvaluator.isBlocked(manga)
+				put(manga, items.map { it.copy(isChildProtected = isProtected) })
+			}
+		}
 	}
 		.map { list ->
 			if (list.isEmpty()) {
@@ -71,13 +80,17 @@ class AllBookmarksViewModel @Inject constructor(
 	fun savePages(pageSaveHelper: PageSaveHelper, ids: Set<Long>) {
 		launchLoadingJob(Dispatchers.Default) {
 			val tasks = content.value.mapNotNull {
-				if (it !is Bookmark || it.pageId !in ids) return@mapNotNull null
+				if (it !is Bookmark || it.pageId !in ids || it.isChildProtected) return@mapNotNull null
 				PageSaveHelper.Task(
 					manga = it.manga,
 					chapterId = it.chapterId,
 					pageNumber = it.page + 1,
 					page = it.toMangaPage(),
 				)
+			}
+			if (tasks.isEmpty()) {
+				onActionDone.call(ReversibleAction(R.string.child_protection_blocked, null))
+				return@launchLoadingJob
 			}
 			val dest = pageSaveHelper.save(tasks)
 			val msg = if (dest.size == 1) R.string.page_saved else R.string.pages_saved

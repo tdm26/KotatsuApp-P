@@ -25,4 +25,14 @@ class ChildProtectionEvaluator @Inject constructor(
 		)
 
 	suspend fun isVisible(manga: Manga): Boolean = !isBlocked(manga)
+
+	suspend fun isCardVisible(manga: Manga): Boolean =
+		isCardVisible(manga, dataRepository.getOverride(manga.id))
+
+	fun isCardVisible(manga: Manga, override: MangaOverride?): Boolean =
+		ChildProtectionPolicy.shouldShowCard(
+			isEnabled = settings.isNsfwContentDisabled,
+			isAdult = manga.withOverride(override).isNsfw(),
+			showCensoredAdultCards = settings.isChildProtectionCensoredCardsEnabled,
+		)
 }

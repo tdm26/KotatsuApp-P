@@ -997,8 +997,8 @@
     <string name="available_pattern">%1$s available</string>
     <string name="child_protection_title">Kids protection</string>
     <string name="child_protection_summary">Hide adult sources and manga. A PIN is required to turn protection off.</string>
-    <string name="child_protection_show_censored">Show censored adult cards in Feed</string>
-    <string name="child_protection_show_censored_summary">Keep adult Feed entries visible with their covers replaced by a lock. They still cannot be opened.</string>
+    <string name="child_protection_show_censored">Show censored adult cards everywhere</string>
+    <string name="child_protection_show_censored_summary">Keep adult manga cards visible throughout the app with covers and page thumbnails replaced by a lock. They still cannot be opened.</string>
     <string name="child_protection_setup_subtitle">Create a PIN required to turn kids protection off</string>
     <string name="child_protection_enter_pin">Enter the kids protection PIN</string>
     <string name="child_protection_pin_hint">Use 4–8 digits</string>

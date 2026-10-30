@@ -99,8 +99,11 @@ class SearchV2Helper @AssistedInject constructor(
 			return
 		}
 		val checked = mapNotNull { seed ->
-			if (childProtectionEvaluator.isBlocked(seed)) {
+			if (!childProtectionEvaluator.isCardVisible(seed)) {
 				return@mapNotNull null
+			}
+			if (childProtectionEvaluator.isBlocked(seed)) {
+				return@mapNotNull seed
 			}
 			val candidate = if (seed.needsChildProtectionDetails()) {
 				runCatchingCancellable { repository.getDetails(seed) }.getOrNull()
@@ -109,7 +112,7 @@ class SearchV2Helper @AssistedInject constructor(
 				seed
 			}
 			candidate.takeIf {
-				it.hasChildProtectionEvidence() && childProtectionEvaluator.isVisible(it)
+				it.hasChildProtectionEvidence() && childProtectionEvaluator.isCardVisible(it)
 			}
 		}
 		clear()

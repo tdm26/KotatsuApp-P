@@ -35,6 +35,7 @@ class ShelfListFactory(
 ) : RemoteViewsService.RemoteViewsFactory {
 
 	private val dataSet = ArrayList<Manga>()
+	private val protectedIds = HashSet<Long>()
 	private val config = AppWidgetConfig(context, ShelfWidgetProvider::class.java, widgetId)
 	private val transformation = RoundedCornersTransformation(
 		context.resources.getDimension(R.dimen.appwidget_corner_radius_inner),
@@ -51,6 +52,7 @@ class ShelfListFactory(
 	override fun getItemId(position: Int) = dataSet.getOrNull(position)?.id ?: 0L
 
 	override fun onDataSetChanged() {
+		protectedIds.clear()
 		val data = if (settings.appPassword.isNullOrEmpty()) {
 			runBlocking {
 				val category = config.categoryId
@@ -63,7 +65,13 @@ class ShelfListFactory(
 		} else {
 			emptyList()
 		}
-		dataSet.replaceWith(runBlocking { data.filter { childProtectionEvaluator.isVisible(it) } })
+		dataSet.replaceWith(runBlocking {
+			data.filter { manga ->
+				if (!childProtectionEvaluator.isCardVisible(manga)) return@filter false
+				if (childProtectionEvaluator.isBlocked(manga)) protectedIds += manga.id
+				true
+			}
+		})
 	}
 
 	override fun hasStableIds() = true
@@ -72,19 +80,23 @@ class ShelfListFactory(
 		val views = RemoteViews(context.packageName, R.layout.item_shelf)
 		val item = dataSet.getOrNull(position) ?: return views
 		views.setTextViewText(R.id.textView_title, item.title)
-		runCatching {
-			coilLazy.get().executeBlocking(
-				ImageRequest.Builder(context)
-					.data(item.coverUrl)
-					.size(coverSize)
-					.mangaExtra(item)
-					.transformations(transformation, TrimTransformation())
-					.build(),
-			).getDrawableOrThrow().toBitmap()
-		}.onSuccess { cover ->
-			views.setImageViewBitmap(R.id.imageView_cover, cover)
-		}.onFailure {
-			views.setImageViewResource(R.id.imageView_cover, R.drawable.ic_placeholder)
+		if (item.id in protectedIds) {
+			views.setImageViewResource(R.id.imageView_cover, R.drawable.ic_lock)
+		} else {
+			runCatching {
+				coilLazy.get().executeBlocking(
+					ImageRequest.Builder(context)
+						.data(item.coverUrl)
+						.size(coverSize)
+						.mangaExtra(item)
+						.transformations(transformation, TrimTransformation())
+						.build(),
+				).getDrawableOrThrow().toBitmap()
+			}.onSuccess { cover ->
+				views.setImageViewBitmap(R.id.imageView_cover, cover)
+			}.onFailure {
+				views.setImageViewResource(R.id.imageView_cover, R.drawable.ic_placeholder)
+			}
 		}
 		val intent = Intent()
 		intent.putExtra(AppRouter.KEY_ID, item.id)

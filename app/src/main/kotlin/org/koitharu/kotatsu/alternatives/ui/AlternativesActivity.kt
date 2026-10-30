@@ -89,10 +89,15 @@ class AlternativesActivity : BaseActivity<ActivityAlternativesBinding>(),
 	}
 
 	override fun onItemClick(item: MangaAlternativeModel, view: View) {
+		val manga = item.mangaModel.toMangaWithOverride()
 		when (view.id) {
 			R.id.chip_source -> router.openSearch(item.manga.source, viewModel.manga.title)
-			R.id.button_migrate -> confirmMigration(item.manga)
-			else -> router.openDetails(item.manga)
+			R.id.button_migrate -> if (item.mangaModel.isChildProtected) {
+				Toast.makeText(this, R.string.child_protection_blocked, Toast.LENGTH_SHORT).show()
+			} else {
+				confirmMigration(manga)
+			}
+			else -> router.openDetails(manga)
 		}
 	}
 

@@ -14,7 +14,10 @@ class SuggestionsListQuickFilter @Inject constructor(
 		suggestionRepository.getTopTags(5).mapTo(this) {
 			ListFilterOption.Tag(it)
 		}
-		if (!settings.isNsfwContentDisabled && !settings.isSuggestionsExcludeNsfw) {
+		if (
+			(!settings.isNsfwContentDisabled || settings.isChildProtectionCensoredCardsEnabled) &&
+			!settings.isSuggestionsExcludeNsfw
+		) {
 			add(ListFilterOption.Macro.NSFW)
 			add(ListFilterOption.SFW)
 		}

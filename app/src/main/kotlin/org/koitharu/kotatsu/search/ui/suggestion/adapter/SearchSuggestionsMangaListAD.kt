@@ -11,7 +11,7 @@ import org.koitharu.kotatsu.core.ui.list.decor.SpacingItemDecoration
 import org.koitharu.kotatsu.core.util.RecyclerViewScrollCallback
 import org.koitharu.kotatsu.core.util.ext.setTooltipCompat
 import org.koitharu.kotatsu.databinding.ItemSearchSuggestionMangaGridBinding
-import org.koitharu.kotatsu.parsers.model.Manga
+import org.koitharu.kotatsu.list.ui.model.MangaGridModel
 import org.koitharu.kotatsu.search.ui.suggestion.SearchSuggestionListener
 import org.koitharu.kotatsu.search.ui.suggestion.model.SearchSuggestionItem
 
@@ -39,27 +39,28 @@ fun searchSuggestionMangaListAD(
 
 private fun searchSuggestionMangaGridAD(
 	listener: SearchSuggestionListener,
-) = adapterDelegateViewBinding<Manga, Manga, ItemSearchSuggestionMangaGridBinding>(
+) = adapterDelegateViewBinding<MangaGridModel, MangaGridModel, ItemSearchSuggestionMangaGridBinding>(
 	{ layoutInflater, parent -> ItemSearchSuggestionMangaGridBinding.inflate(layoutInflater, parent, false) },
 ) {
 	itemView.setOnClickListener {
-		listener.onMangaClick(item)
+		listener.onMangaClick(item.toMangaWithOverride())
 	}
 
 	bind {
 		itemView.setTooltipCompat(item.title)
-		binding.imageViewCover.setImageAsync(item.coverUrl, item.source)
+		binding.imageViewCover.setMangaCoverAsync(item.coverUrl, item.manga, item.isChildProtected)
 		binding.textViewTitle.text = item.title
 	}
 }
 
-private class SuggestionMangaDiffCallback : DiffUtil.ItemCallback<Manga>() {
+private class SuggestionMangaDiffCallback : DiffUtil.ItemCallback<MangaGridModel>() {
 
-	override fun areItemsTheSame(oldItem: Manga, newItem: Manga): Boolean {
+	override fun areItemsTheSame(oldItem: MangaGridModel, newItem: MangaGridModel): Boolean {
 		return oldItem.id == newItem.id
 	}
 
-	override fun areContentsTheSame(oldItem: Manga, newItem: Manga): Boolean {
-		return oldItem.title == newItem.title && oldItem.coverUrl == newItem.coverUrl
+	override fun areContentsTheSame(oldItem: MangaGridModel, newItem: MangaGridModel): Boolean {
+		return oldItem.title == newItem.title && oldItem.coverUrl == newItem.coverUrl &&
+			oldItem.isChildProtected == newItem.isChildProtected
 	}
 }

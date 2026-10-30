@@ -5,6 +5,7 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
+import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.appcompat.view.ActionMode
 import androidx.core.view.WindowInsetsCompat
@@ -117,16 +118,28 @@ class SearchActivity :
 	}
 
 	override fun onItemClick(item: MangaListModel, view: View) {
+		if (item.isChildProtected) {
+			Toast.makeText(view.context, R.string.child_protection_blocked, Toast.LENGTH_SHORT).show()
+			return
+		}
 		if (!selectionController.onItemClick(item.id)) {
 			router.openDetails(item.toMangaWithOverride())
 		}
 	}
 
 	override fun onItemLongClick(item: MangaListModel, view: View): Boolean {
+		if (item.isChildProtected) {
+			Toast.makeText(view.context, R.string.child_protection_blocked, Toast.LENGTH_SHORT).show()
+			return true
+		}
 		return selectionController.onItemLongClick(view, item.id)
 	}
 
 	override fun onItemContextClick(item: MangaListModel, view: View): Boolean {
+		if (item.isChildProtected) {
+			Toast.makeText(view.context, R.string.child_protection_blocked, Toast.LENGTH_SHORT).show()
+			return true
+		}
 		return selectionController.onItemContextClick(view, item.id)
 	}
 

@@ -70,7 +70,7 @@ class SourcesSettingsFragment : BasePreferenceFragment(R.string.remote_sources),
 			Preference.OnPreferenceChangeListener { _, newValue ->
 				onChildProtectionChange(newValue == true)
 			}
-		findPreference<TwoStatePreference>(AppSettings.KEY_CHILD_PROTECTION_CENSORED_FEED)
+		findPreference<TwoStatePreference>(AppSettings.KEY_CHILD_PROTECTION_CENSORED_CARDS)
 			?.onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
 				if (newValue == true) {
 					if (settings.childProtectionPin == null) {
@@ -81,7 +81,7 @@ class SourcesSettingsFragment : BasePreferenceFragment(R.string.remote_sources),
 						).show()
 						startActivity(ChildProtectionPinActivity.setupIntent(requireContext()))
 					} else {
-						startActivity(ChildProtectionPinActivity.showCensoredFeedIntent(requireContext()))
+						startActivity(ChildProtectionPinActivity.showCensoredCardsIntent(requireContext()))
 					}
 					false
 				} else {
@@ -128,7 +128,13 @@ class SourcesSettingsFragment : BasePreferenceFragment(R.string.remote_sources),
 		when (key) {
 			AppSettings.KEY_SOURCES_ENABLED_ALL -> updateEnableAllDependencies()
 			AppSettings.KEY_DISABLE_NSFW,
-			AppSettings.KEY_CHILD_PROTECTION_CENSORED_FEED -> syncChildProtectionPreferences()
+			AppSettings.KEY_CHILD_PROTECTION_CENSORED_CARDS -> {
+				syncChildProtectionPreferences()
+				ChildProtectionWidgetUpdater.refresh(
+					requireContext(),
+					protectionEnabled = settings.isNsfwContentDisabled,
+				)
+			}
 		}
 	}
 
@@ -139,8 +145,8 @@ class SourcesSettingsFragment : BasePreferenceFragment(R.string.remote_sources),
 	private fun syncChildProtectionPreferences() {
 		findPreference<TwoStatePreference>(AppSettings.KEY_DISABLE_NSFW)?.isChecked =
 			settings.isNsfwContentDisabled
-		findPreference<TwoStatePreference>(AppSettings.KEY_CHILD_PROTECTION_CENSORED_FEED)?.isChecked =
-			settings.isChildProtectionCensoredFeedEnabled
+		findPreference<TwoStatePreference>(AppSettings.KEY_CHILD_PROTECTION_CENSORED_CARDS)?.isChecked =
+			settings.isChildProtectionCensoredCardsEnabled
 	}
 
 	private fun onChildProtectionChange(enable: Boolean): Boolean {

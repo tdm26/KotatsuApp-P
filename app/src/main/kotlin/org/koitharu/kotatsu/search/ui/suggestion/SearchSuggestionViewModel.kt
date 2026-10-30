@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.plus
 import org.koitharu.kotatsu.core.prefs.AppSettings
+import org.koitharu.kotatsu.core.prefs.ListMode
 import org.koitharu.kotatsu.core.prefs.SearchSuggestionType
 import org.koitharu.kotatsu.core.prefs.observeAsFlow
 import org.koitharu.kotatsu.core.prefs.observeAsStateFlow
@@ -22,6 +23,8 @@ import org.koitharu.kotatsu.core.ui.BaseViewModel
 import org.koitharu.kotatsu.core.ui.widgets.ChipsView
 import org.koitharu.kotatsu.core.util.ext.printStackTraceDebug
 import org.koitharu.kotatsu.explore.data.MangaSourcesRepository
+import org.koitharu.kotatsu.list.domain.MangaListMapper
+import org.koitharu.kotatsu.list.ui.model.MangaGridModel
 import org.koitharu.kotatsu.parsers.model.MangaSource
 import org.koitharu.kotatsu.parsers.model.MangaTag
 import org.koitharu.kotatsu.parsers.util.mapToSet
@@ -44,10 +47,18 @@ class SearchSuggestionViewModel @Inject constructor(
 	private val repository: MangaSearchRepository,
 	private val settings: AppSettings,
 	private val sourcesRepository: MangaSourcesRepository,
+	private val mangaListMapper: MangaListMapper,
 ) : BaseViewModel() {
 
 	private val query = MutableStateFlow("")
 	private val invalidationTrigger = MutableStateFlow(0)
+	private val childProtectionCards = combine(
+		settings.observeAsFlow(AppSettings.KEY_DISABLE_NSFW) { isNsfwContentDisabled },
+		settings.observeAsFlow(AppSettings.KEY_CHILD_PROTECTION_CENSORED_CARDS) {
+			isChildProtectionCensoredCardsEnabled
+		},
+		::Pair,
+	)
 
 	val isIncognitoModeEnabled = settings.observeAsStateFlow(
 		scope = viewModelScope + Dispatchers.Default,
@@ -60,8 +71,9 @@ class SearchSuggestionViewModel @Inject constructor(
 		sourcesRepository.observeEnabledSources().map { it.mapToSet { x -> x.name } },
 		settings.observeAsFlow(AppSettings.KEY_SEARCH_SUGGESTION_TYPES) { searchSuggestionTypes },
 		invalidationTrigger,
+		childProtectionCards,
 	)
-	{ a, b, c, _ ->
+	{ a, b, c, _, _ ->
 		Triple(a, b, c)
 	}.mapLatest { (searchQuery, enabledSources, types) ->
 		buildSearchSuggestion(searchQuery, enabledSources, types)
@@ -184,10 +196,11 @@ class SearchSuggestionViewModel @Inject constructor(
 
 	private suspend fun getManga(searchQuery: String): List<SearchSuggestionItem> = runCatchingCancellable {
 		val manga = repository.getMangaSuggestion(searchQuery, MAX_MANGA_ITEMS, null)
-		if (manga.isEmpty()) {
+		val models = mangaListMapper.toListModelList(manga, ListMode.GRID).filterIsInstance<MangaGridModel>()
+		if (models.isEmpty()) {
 			emptyList()
 		} else {
-			listOf(SearchSuggestionItem.MangaList(manga))
+			listOf(SearchSuggestionItem.MangaList(models))
 		}
 	}.getOrElse { e ->
 		e.printStackTraceDebug()

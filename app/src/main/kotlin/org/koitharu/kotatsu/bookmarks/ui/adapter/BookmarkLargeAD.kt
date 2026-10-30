@@ -15,7 +15,11 @@ fun bookmarkLargeAD(
 	AdapterDelegateClickListenerAdapter(this, clickListener).attach(itemView)
 
 	bind {
-		binding.imageViewThumb.setImageAsync(item)
+		if (item.isChildProtected) {
+			binding.imageViewThumb.setMangaCoverAsync(null, item.manga, isChildProtected = true)
+		} else {
+			binding.imageViewThumb.setImageAsync(item)
+		}
 		binding.progressView.setProgress(item.percent, false)
 	}
 }

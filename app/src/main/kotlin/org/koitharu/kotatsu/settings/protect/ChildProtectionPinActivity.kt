@@ -138,7 +138,10 @@ class ChildProtectionPinActivity :
 						settings.isNsfwContentDisabled = false
 						ChildProtectionWidgetUpdater.refresh(this@ChildProtectionPinActivity, protectionEnabled = false)
 					}
-					ACTION_SHOW_CENSORED_FEED -> settings.isChildProtectionCensoredFeedEnabled = true
+					ACTION_SHOW_CENSORED_CARDS -> {
+						settings.isChildProtectionCensoredCardsEnabled = true
+						ChildProtectionWidgetUpdater.refresh(this@ChildProtectionPinActivity, protectionEnabled = true)
+					}
 				}
 				finishAfterTransition()
 			} else {
@@ -166,7 +169,7 @@ class ChildProtectionPinActivity :
 		private const val EXTRA_ACTION = "action"
 		private const val ACTION_SETUP = 0
 		private const val ACTION_DISABLE = 1
-		private const val ACTION_SHOW_CENSORED_FEED = 2
+		private const val ACTION_SHOW_CENSORED_CARDS = 2
 		private const val MAX_PIN_LENGTH = 8
 		private const val WRONG_PIN_DELAY_MS = 1_000L
 
@@ -174,7 +177,7 @@ class ChildProtectionPinActivity :
 
 		fun disableIntent(context: Context): Intent = setupIntent(context).putExtra(EXTRA_ACTION, ACTION_DISABLE)
 
-		fun showCensoredFeedIntent(context: Context): Intent =
-			setupIntent(context).putExtra(EXTRA_ACTION, ACTION_SHOW_CENSORED_FEED)
+		fun showCensoredCardsIntent(context: Context): Intent =
+			setupIntent(context).putExtra(EXTRA_ACTION, ACTION_SHOW_CENSORED_CARDS)
 	}
 }

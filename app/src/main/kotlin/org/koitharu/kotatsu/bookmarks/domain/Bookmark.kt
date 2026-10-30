@@ -16,6 +16,7 @@ data class Bookmark(
 	val imageUrl: String,
 	val createdAt: Instant,
 	val percent: Float,
+	val isChildProtected: Boolean = false,
 ) : ListModel {
 
 	override fun areItemsTheSame(other: ListModel): Boolean {

@@ -66,7 +66,7 @@ class MangaListMapper @Inject constructor(
 		val overrides = dataRepository.getOverrides()
 		manga.mapNotNullTo(destination) {
 			val override = overrides[it.id]
-			if (isMangaVisible(it, override)) {
+			if (isMangaCardVisible(it, override)) {
 				toListModelImpl(it, mode, options, override)
 			} else {
 				null
@@ -97,11 +97,11 @@ class MangaListMapper @Inject constructor(
 		)
 	}
 
-	suspend fun isMangaVisible(manga: Manga): Boolean =
-		childProtectionEvaluator.isVisible(manga)
+	suspend fun isMangaCardVisible(manga: Manga): Boolean =
+		childProtectionEvaluator.isCardVisible(manga)
 
-	private fun isMangaVisible(manga: Manga, override: MangaOverride?): Boolean =
-		!childProtectionEvaluator.isBlocked(manga, override)
+	private fun isMangaCardVisible(manga: Manga, override: MangaOverride?): Boolean =
+		childProtectionEvaluator.isCardVisible(manga, override)
 
 	private fun isMangaChildProtected(manga: Manga, override: MangaOverride?): Boolean =
 		childProtectionEvaluator.isBlocked(manga, override)

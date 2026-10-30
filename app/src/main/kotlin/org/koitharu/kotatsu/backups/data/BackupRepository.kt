@@ -317,5 +317,5 @@ internal fun Map<String, Any?>.withoutChildProtectionSettings(): Map<String, Any
 	filterKeys {
 		it != AppSettings.KEY_DISABLE_NSFW &&
 			it != AppSettings.KEY_CHILD_PROTECTION_PIN &&
-			it != AppSettings.KEY_CHILD_PROTECTION_CENSORED_FEED
+			it != AppSettings.KEY_CHILD_PROTECTION_CENSORED_CARDS
 	}

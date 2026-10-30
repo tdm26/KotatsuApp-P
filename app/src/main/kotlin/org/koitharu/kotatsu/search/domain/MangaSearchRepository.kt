@@ -43,7 +43,7 @@ class MangaSearchRepository @Inject constructor(
 	}.map {
 		it.toManga()
 	}.let {
-		it.filter { manga -> childProtectionEvaluator.isVisible(manga) }
+		it.filter { manga -> childProtectionEvaluator.isCardVisible(manga) }
 	}.sortedBy { x ->
 		x.title.levenshteinDistance(query)
 	}

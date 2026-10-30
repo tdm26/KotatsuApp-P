@@ -74,12 +74,16 @@ fun recommendationMangaItemAD(
 ) {
 
 	binding.root.setOnClickListener { v ->
-		itemClickListener.onItemClick(item.manga, v)
+		itemClickListener.onItemClick(item.toMangaWithOverride(), v)
 	}
 	bind {
 		binding.textViewTitle.text = item.manga.title
 		binding.textViewSubtitle.textAndVisible = item.subtitle
-		binding.imageViewCover.setImageAsync(item.manga.coverUrl, item.manga.source)
+		binding.imageViewCover.setMangaCoverAsync(
+			item.manga.coverUrl,
+			item.manga,
+			item.isChildProtected,
+		)
 	}
 }
 

@@ -71,8 +71,11 @@ class DownloadsViewModel @Inject constructor(
 		workScheduler.observeWorks(),
 		expanded,
 		settings.observeAsFlow(AppSettings.KEY_DISABLE_NSFW) { isNsfwContentDisabled },
-	) { list, exp, protectionEnabled ->
-		list.toDownloadsList(exp, protectionEnabled)
+		settings.observeAsFlow(AppSettings.KEY_CHILD_PROTECTION_CENSORED_CARDS) {
+			isChildProtectionCensoredCardsEnabled
+		},
+	) { list, exp, _, _ ->
+		list.toDownloadsList(exp)
 	}.withErrorHandling()
 		.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, null)
 
@@ -206,17 +209,15 @@ class DownloadsViewModel @Inject constructor(
 		}
 	}
 
-	private suspend fun List<WorkInfo>.toDownloadsList(
-		exp: Set<UUID>,
-		protectionEnabled: Boolean,
-	): List<DownloadItemModel> {
+	private suspend fun List<WorkInfo>.toDownloadsList(exp: Set<UUID>): List<DownloadItemModel> {
 		if (isEmpty()) {
 			return emptyList()
 		}
-		val list = mapNotNullTo(ArrayList(size)) {
-			it.toUiModel(it.id in exp)?.takeUnless { item ->
-				protectionEnabled && item.manga?.let { childProtectionEvaluator.isBlocked(it) } == true
-			}
+		val list = mapNotNullTo(ArrayList(size)) { work ->
+			val item = work.toUiModel(work.id in exp) ?: return@mapNotNullTo null
+			val manga = item.manga ?: return@mapNotNullTo item
+			if (!childProtectionEvaluator.isCardVisible(manga)) return@mapNotNullTo null
+			item.copy(isChildProtected = childProtectionEvaluator.isBlocked(manga))
 		}
 		list.sortByDescending { it.timestamp }
 		return list

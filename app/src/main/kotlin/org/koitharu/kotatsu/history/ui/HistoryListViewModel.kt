@@ -185,7 +185,7 @@ class HistoryListViewModel @Inject constructor(
 		var prevHeader: ListHeader? = null
 		var isEmpty = true
 		for ((manga, history) in list) {
-			if (!mangaListMapper.isMangaVisible(manga)) continue
+			if (!mangaListMapper.isMangaCardVisible(manga)) continue
 			isEmpty = false
 			if (grouped) {
 				val header = history.header(order)

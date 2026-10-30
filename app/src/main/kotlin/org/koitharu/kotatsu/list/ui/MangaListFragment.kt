@@ -7,6 +7,7 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.annotation.CallSuper
 import androidx.appcompat.view.ActionMode
 import androidx.collection.ArraySet
@@ -154,6 +155,10 @@ abstract class MangaListFragment :
 	}
 
 	override fun onItemClick(item: MangaListModel, view: View) {
+		if (item.isChildProtected) {
+			Toast.makeText(view.context, R.string.child_protection_blocked, Toast.LENGTH_SHORT).show()
+			return
+		}
 		if (selectionController?.onItemClick(item.id) != true) {
 			val manga = item.toMangaWithOverride()
 			if ((activity as? MangaListActivity)?.showPreview(manga) != true) {
@@ -163,10 +168,18 @@ abstract class MangaListFragment :
 	}
 
 	override fun onItemLongClick(item: MangaListModel, view: View): Boolean {
+		if (item.isChildProtected) {
+			Toast.makeText(view.context, R.string.child_protection_blocked, Toast.LENGTH_SHORT).show()
+			return true
+		}
 		return selectionController?.onItemLongClick(view, item.id) == true
 	}
 
 	override fun onItemContextClick(item: MangaListModel, view: View): Boolean {
+		if (item.isChildProtected) {
+			Toast.makeText(view.context, R.string.child_protection_blocked, Toast.LENGTH_SHORT).show()
+			return true
+		}
 		return selectionController?.onItemContextClick(view, item.id) == true
 	}
 

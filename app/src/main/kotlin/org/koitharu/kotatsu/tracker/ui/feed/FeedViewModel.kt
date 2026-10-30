@@ -77,11 +77,11 @@ class FeedViewModel @Inject constructor(
 			.flatMapLatest { repository.observeTrackingLog(it.first, it.second) },
 	) { header, filters, list ->
 		val result = ArrayList<ListModel>((list.size * 1.4).toInt().coerceAtLeast(3))
-		val visibleList = if (ChildProtectionPolicy.shouldHideAdultFromFeed(
+		val visibleList = if (ChildProtectionPolicy.shouldHideAdultCards(
 				settings.isNsfwContentDisabled,
-				settings.isChildProtectionCensoredFeedEnabled,
+				settings.isChildProtectionCensoredCardsEnabled,
 			)) {
-			list.filter { mangaListMapper.isMangaVisible(it.manga) }
+			list.filter { mangaListMapper.isMangaCardVisible(it.manga) }
 		} else {
 			list
 		}
@@ -162,11 +162,11 @@ class FeedViewModel @Inject constructor(
 			quickFilter.appliedOptions.combineWithSettings().flatMapLatest {
 				repository.observeUpdatedManga(10, it)
 			}.map { mangaList ->
-				val visibleManga = if (ChildProtectionPolicy.shouldHideAdultFromFeed(
+				val visibleManga = if (ChildProtectionPolicy.shouldHideAdultCards(
 						settings.isNsfwContentDisabled,
-						settings.isChildProtectionCensoredFeedEnabled,
+						settings.isChildProtectionCensoredCardsEnabled,
 					)) {
-					mangaList.filter { mangaListMapper.isMangaVisible(it.manga) }
+					mangaList.filter { mangaListMapper.isMangaCardVisible(it.manga) }
 				} else {
 					mangaList
 				}
@@ -186,13 +186,13 @@ class FeedViewModel @Inject constructor(
 	private fun Flow<Set<ListFilterOption>>.combineWithSettings(): Flow<Set<ListFilterOption>> {
 		val protectionSettings = combine(
 			settings.observeAsFlow(AppSettings.KEY_DISABLE_NSFW) { isNsfwContentDisabled },
-			settings.observeAsFlow(AppSettings.KEY_CHILD_PROTECTION_CENSORED_FEED) {
-				isChildProtectionCensoredFeedEnabled
+			settings.observeAsFlow(AppSettings.KEY_CHILD_PROTECTION_CENSORED_CARDS) {
+				isChildProtectionCensoredCardsEnabled
 			},
 			::Pair,
 		)
 		return combine(this, protectionSettings) { filters, protection ->
-			if (ChildProtectionPolicy.shouldHideAdultFromFeed(protection.first, protection.second)) {
+			if (ChildProtectionPolicy.shouldHideAdultCards(protection.first, protection.second)) {
 			filters + ListFilterOption.SFW
 			} else {
 				filters

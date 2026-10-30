@@ -18,6 +18,7 @@ import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.prefs.ListMode
 import org.koitharu.kotatsu.core.prefs.observeAsFlow
 import org.koitharu.kotatsu.core.prefs.observeAsStateFlow
+import org.koitharu.kotatsu.core.security.ChildProtectionPolicy
 import org.koitharu.kotatsu.core.ui.BaseViewModel
 import org.koitharu.kotatsu.core.ui.util.ReversibleAction
 import org.koitharu.kotatsu.core.util.ext.MutableEventFlow
@@ -50,16 +51,22 @@ abstract class MangaListViewModel(
 
 	abstract fun onRetry()
 
-	protected fun List<Manga>.skipNsfwIfNeeded() = if (settings.isNsfwContentDisabled) {
+	protected fun List<Manga>.skipNsfwIfNeeded() = if (
+		settings.isNsfwContentDisabled && !settings.isChildProtectionCensoredCardsEnabled
+	) {
 		filterNot { it.isNsfw() }
 	} else {
 		this
 	}
 
 	protected fun Flow<Set<ListFilterOption>>.combineWithSettings(): Flow<Set<ListFilterOption>> = combine(
+		this,
 		settings.observeAsFlow(AppSettings.KEY_DISABLE_NSFW) { isNsfwContentDisabled },
-	) { filters, skipNsfw ->
-		if (skipNsfw) {
+		settings.observeAsFlow(AppSettings.KEY_CHILD_PROTECTION_CENSORED_CARDS) {
+			isChildProtectionCensoredCardsEnabled
+		},
+	) { filters, protectionEnabled, showCensoredCards ->
+		if (ChildProtectionPolicy.shouldHideAdultCards(protectionEnabled, showCensoredCards)) {
 			filters + ListFilterOption.SFW
 		} else {
 			filters
@@ -78,6 +85,8 @@ abstract class MangaListViewModel(
 				|| key == AppSettings.KEY_TRACKER_ENABLED
 				|| key == AppSettings.KEY_QUICK_FILTER
 				|| key == AppSettings.KEY_MANGA_LIST_BADGES
+				|| key == AppSettings.KEY_DISABLE_NSFW
+				|| key == AppSettings.KEY_CHILD_PROTECTION_CENSORED_CARDS
 		}.onStart { emit("") },
 	) { mode, _, _ ->
 		mode

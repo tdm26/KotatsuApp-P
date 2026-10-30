@@ -1,6 +1,7 @@
 package org.koitharu.kotatsu.picker.ui.manga
 
 import android.view.View
+import android.widget.Toast
 import androidx.fragment.app.viewModels
 import dagger.hilt.android.AndroidEntryPoint
 import org.koitharu.kotatsu.R
@@ -18,6 +19,10 @@ class MangaPickerFragment : MangaListFragment() {
 	override fun onScrolledToEnd() = Unit
 
 	override fun onItemClick(item: MangaListModel, view: View) {
+		if (item.isChildProtected) {
+			Toast.makeText(view.context, R.string.child_protection_blocked, Toast.LENGTH_SHORT).show()
+			return
+		}
 		(activity as PageImagePickActivity).onMangaPicked(item.manga)
 	}
 
