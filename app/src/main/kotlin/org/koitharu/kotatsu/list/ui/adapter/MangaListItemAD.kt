@@ -23,7 +23,7 @@ fun mangaListItemAD(
 		itemView.setTooltipCompat(item.getSummary(context))
 		binding.textViewTitle.text = item.title
 		binding.textViewSubtitle.textAndVisible = item.subtitle
-		binding.imageViewCover.setImageAsync(item.coverUrl, item.manga)
+		binding.imageViewCover.setMangaCoverAsync(item.coverUrl, item.manga, item.isChildProtected)
 		binding.badge.number = item.counter
 		binding.badge.isVisible = item.counter > 0
 	}

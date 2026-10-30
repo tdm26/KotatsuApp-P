@@ -6,6 +6,7 @@ import coil3.ImageLoader
 import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import org.koitharu.kotatsu.core.prefs.AppSettings
+import org.koitharu.kotatsu.core.security.ChildProtectionEvaluator
 import org.koitharu.kotatsu.history.data.HistoryRepository
 import javax.inject.Inject
 
@@ -21,7 +22,16 @@ class RecentWidgetService : RemoteViewsService() {
 	@Inject
 	lateinit var coilLazy: Lazy<ImageLoader>
 
+	@Inject
+	lateinit var childProtectionEvaluator: ChildProtectionEvaluator
+
 	override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
-		return RecentListFactory(applicationContext, historyRepository, coilLazy, settings)
+		return RecentListFactory(
+			applicationContext,
+			historyRepository,
+			coilLazy,
+			settings,
+			childProtectionEvaluator,
+		)
 	}
 }

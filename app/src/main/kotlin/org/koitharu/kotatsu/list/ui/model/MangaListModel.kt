@@ -16,6 +16,7 @@ sealed class MangaListModel : ListModel {
 	abstract val override: MangaOverride?
 	abstract val manga: Manga
 	abstract val counter: Int
+	abstract val isChildProtected: Boolean
 
 	val id: Long
 		get() = manga.id
@@ -49,7 +50,8 @@ sealed class MangaListModel : ListModel {
 
 	override fun getChangePayload(previousState: ListModel): Any? = when {
 		previousState !is MangaListModel || previousState.manga != manga -> null
-		previousState.counter != counter -> PAYLOAD_ANYTHING_CHANGED
+		previousState.counter != counter || previousState.isChildProtected != isChildProtected ->
+			PAYLOAD_ANYTHING_CHANGED
 		else -> null
 	}
 }

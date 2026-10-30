@@ -22,7 +22,7 @@ fun feedItemAD(
 	}
 
 	bind {
-		binding.imageViewCover.setImageAsync(item.imageUrl, item.manga.source)
+		binding.imageViewCover.setMangaCoverAsync(item.imageUrl, item.manga, item.isChildProtected)
 		binding.textViewTitle.text = item.title
 		binding.textViewSummary.text = context.resources.getQuantityStringSafe(
 			R.plurals.new_chapters,

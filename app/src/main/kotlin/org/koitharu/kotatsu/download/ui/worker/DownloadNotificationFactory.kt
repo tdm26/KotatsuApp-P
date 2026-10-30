@@ -27,6 +27,8 @@ import org.koitharu.kotatsu.core.LocalizedAppContext
 import org.koitharu.kotatsu.core.model.LocalMangaSource
 import org.koitharu.kotatsu.core.model.isNsfw
 import org.koitharu.kotatsu.core.nav.AppRouter
+import org.koitharu.kotatsu.core.prefs.AppSettings
+import org.koitharu.kotatsu.core.security.ChildProtectionEvaluator
 import org.koitharu.kotatsu.core.util.ext.getDrawableOrThrow
 import org.koitharu.kotatsu.core.util.ext.getNotificationIconSize
 import org.koitharu.kotatsu.core.util.ext.isReportable
@@ -48,6 +50,8 @@ class DownloadNotificationFactory @AssistedInject constructor(
 	@LocalizedAppContext private val context: Context,
 	private val workManager: WorkManager,
 	private val coil: ImageLoader,
+	private val settings: AppSettings,
+	private val childProtectionEvaluator: ChildProtectionEvaluator,
 	@Assisted private val uuid: UUID,
 	@Assisted val isSilent: Boolean,
 ) {
@@ -120,9 +124,13 @@ class DownloadNotificationFactory @AssistedInject constructor(
 	}
 
 	suspend fun create(state: DownloadState?): Notification = mutex.withLock {
+		val isChildProtected = state?.manga?.let { childProtectionEvaluator.isBlocked(it) } == true
 		if (state == null) {
 			builder.setContentTitle(context.getString(R.string.manga_downloading_))
 			builder.setContentText(context.getString(R.string.preparing_))
+		} else if (isChildProtected) {
+			builder.setContentTitle(context.getString(R.string.manga_downloading_))
+			builder.setContentText(context.getString(R.string.child_protection_title))
 		} else {
 			builder.setContentTitle(state.manga.title)
 			builder.setContentText(context.getString(R.string.manga_downloading_))
@@ -131,7 +139,7 @@ class DownloadNotificationFactory @AssistedInject constructor(
 		builder.setSmallIcon(android.R.drawable.stat_sys_download)
 		builder.setContentIntent(queueIntent)
 		builder.setStyle(null)
-		builder.setLargeIcon(if (state != null) getCover(state.manga)?.toBitmap() else null)
+		builder.setLargeIcon(if (state != null && !isChildProtected) getCover(state.manga)?.toBitmap() else null)
 		builder.clearActions()
 		builder.setSubText(null)
 		builder.setShowWhen(false)

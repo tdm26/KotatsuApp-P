@@ -216,13 +216,14 @@ class SearchViewModel @Inject constructor(
 					manga = result.manga,
 					mode = ListMode.GRID,
 				)
+				if (list.isEmpty()) return@fold null
 				SearchResultsListModel(
 					titleResId = 0,
 					source = source,
 					list = list,
 					error = null,
-					listFilter = result.listFilter,
-					sortOrder = result.sortOrder,
+					listFilter = result?.listFilter,
+					sortOrder = result?.sortOrder,
 				)
 			}
 		},
@@ -240,11 +241,12 @@ class SearchViewModel @Inject constructor(
 		historyRepository.search(query, kind, Int.MAX_VALUE)
 	}.fold(
 		onSuccess = { result ->
-			if (result.isNotEmpty()) {
+			val list = mangaListMapper.toListModelList(manga = result, mode = ListMode.GRID)
+			if (list.isNotEmpty()) {
 				SearchResultsListModel(
 					titleResId = R.string.history,
 					source = UnknownMangaSource,
-					list = mangaListMapper.toListModelList(manga = result, mode = ListMode.GRID),
+					list = list,
 					error = null,
 					listFilter = null,
 					sortOrder = null,
@@ -269,15 +271,16 @@ class SearchViewModel @Inject constructor(
 		favouritesRepository.search(query, kind, Int.MAX_VALUE)
 	}.fold(
 		onSuccess = { result ->
-			if (result.isNotEmpty()) {
+			val list = mangaListMapper.toListModelList(
+				manga = result,
+				mode = ListMode.GRID,
+				flags = MangaListMapper.NO_FAVORITE,
+			)
+			if (list.isNotEmpty()) {
 				SearchResultsListModel(
 					titleResId = R.string.favourites,
 					source = UnknownMangaSource,
-					list = mangaListMapper.toListModelList(
-						manga = result,
-						mode = ListMode.GRID,
-						flags = MangaListMapper.NO_FAVORITE,
-					),
+					list = list,
 					error = null,
 					listFilter = null,
 					sortOrder = null,
@@ -302,18 +305,19 @@ class SearchViewModel @Inject constructor(
 		searchHelperFactory.create(LocalMangaSource).invoke(query, kind)
 	}.fold(
 		onSuccess = { result ->
-			if (!result?.manga.isNullOrEmpty()) {
+			val list = mangaListMapper.toListModelList(
+				manga = result?.manga.orEmpty(),
+				mode = ListMode.GRID,
+				flags = MangaListMapper.NO_SAVED,
+			)
+			if (list.isNotEmpty()) {
 				SearchResultsListModel(
 					titleResId = 0,
 					source = LocalMangaSource,
-					list = mangaListMapper.toListModelList(
-						manga = result.manga,
-						mode = ListMode.GRID,
-						flags = MangaListMapper.NO_SAVED,
-					),
+					list = list,
 					error = null,
-					listFilter = result.listFilter,
-					sortOrder = result.sortOrder,
+					listFilter = result?.listFilter,
+					sortOrder = result?.sortOrder,
 				)
 			} else {
 				null

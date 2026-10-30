@@ -3,6 +3,7 @@ package org.koitharu.kotatsu.settings.sources
 import android.content.SharedPreferences
 import android.os.Bundle
 import android.view.View
+import android.widget.Toast
 import androidx.fragment.app.viewModels
 import androidx.preference.ListPreference
 import androidx.preference.Preference
@@ -12,12 +13,14 @@ import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.nav.router
 import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.prefs.TriStateOption
+import org.koitharu.kotatsu.core.security.ChildProtectionWidgetUpdater
 import org.koitharu.kotatsu.core.ui.BasePreferenceFragment
 import org.koitharu.kotatsu.core.util.ext.getQuantityStringSafe
 import org.koitharu.kotatsu.core.util.ext.observe
 import org.koitharu.kotatsu.core.util.ext.setDefaultValueCompat
 import org.koitharu.kotatsu.explore.data.SourcesSortOrder
 import org.koitharu.kotatsu.parsers.util.names
+import org.koitharu.kotatsu.settings.protect.ChildProtectionPinActivity
 
 @AndroidEntryPoint
 class SourcesSettingsFragment : BasePreferenceFragment(R.string.remote_sources),
@@ -63,6 +66,28 @@ class SourcesSettingsFragment : BasePreferenceFragment(R.string.remote_sources),
 				pref.isChecked = it
 			}
 		}
+		findPreference<TwoStatePreference>(AppSettings.KEY_DISABLE_NSFW)?.onPreferenceChangeListener =
+			Preference.OnPreferenceChangeListener { _, newValue ->
+				onChildProtectionChange(newValue == true)
+			}
+		findPreference<TwoStatePreference>(AppSettings.KEY_CHILD_PROTECTION_CENSORED_FEED)
+			?.onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
+				if (newValue == true) {
+					if (settings.childProtectionPin == null) {
+						Toast.makeText(
+							requireContext(),
+							R.string.child_protection_create_pin_first,
+							Toast.LENGTH_SHORT,
+						).show()
+						startActivity(ChildProtectionPinActivity.setupIntent(requireContext()))
+					} else {
+						startActivity(ChildProtectionPinActivity.showCensoredFeedIntent(requireContext()))
+					}
+					false
+				} else {
+					true
+				}
+			}
 		updateEnableAllDependencies()
 		settings.subscribe(this)
 	}
@@ -99,5 +124,25 @@ class SourcesSettingsFragment : BasePreferenceFragment(R.string.remote_sources),
 
 	private fun updateEnableAllDependencies() {
 		findPreference<Preference>(AppSettings.KEY_SOURCES_CATALOG)?.isEnabled = !settings.isAllSourcesEnabled
+	}
+
+	private fun onChildProtectionChange(enable: Boolean): Boolean {
+		if (enable) {
+			return if (settings.childProtectionPin == null) {
+				startActivity(ChildProtectionPinActivity.setupIntent(requireContext()))
+				false
+			} else {
+				settings.isNsfwContentDisabled = true
+				ChildProtectionWidgetUpdater.refresh(requireContext(), protectionEnabled = true)
+				false
+			}
+		}
+		if (settings.childProtectionPin == null) {
+			Toast.makeText(requireContext(), R.string.child_protection_create_pin_first, Toast.LENGTH_SHORT).show()
+			startActivity(ChildProtectionPinActivity.setupIntent(requireContext()))
+		} else {
+			startActivity(ChildProtectionPinActivity.disableIntent(requireContext()))
+		}
+		return false
 	}
 }

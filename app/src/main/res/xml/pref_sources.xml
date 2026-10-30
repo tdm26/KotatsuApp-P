@@ -41,8 +41,15 @@
     <SwitchPreferenceCompat
         android:defaultValue="false"
         android:key="no_nsfw"
-        android:summary="@string/disable_nsfw_summary"
-        android:title="@string/disable_nsfw" />
+        android:summary="@string/child_protection_summary"
+        android:title="@string/child_protection_title" />
+
+    <SwitchPreferenceCompat
+        android:defaultValue="false"
+        android:dependency="no_nsfw"
+        android:key="child_protection_censored_feed"
+        android:summary="@string/child_protection_show_censored_summary"
+        android:title="@string/child_protection_show_censored" />
 
     <ListPreference
         android:entries="@array/incognito_nsfw_options"

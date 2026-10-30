@@ -7,6 +7,7 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.appcompat.widget.SearchView
 import androidx.core.view.MenuProvider
 import androidx.core.view.WindowInsetsCompat
@@ -20,6 +21,7 @@ import org.koitharu.kotatsu.core.nav.AppRouter
 import org.koitharu.kotatsu.core.nav.router
 import org.koitharu.kotatsu.core.os.AppShortcutManager
 import org.koitharu.kotatsu.core.prefs.AppSettings
+import org.koitharu.kotatsu.core.security.ChildProtectionWidgetUpdater
 import org.koitharu.kotatsu.core.ui.BaseFragment
 import org.koitharu.kotatsu.core.ui.util.RecyclerViewOwner
 import org.koitharu.kotatsu.core.ui.util.ReversibleActionObserver
@@ -36,6 +38,7 @@ import org.koitharu.kotatsu.core.util.ext.viewLifecycleScope
 import org.koitharu.kotatsu.databinding.FragmentSettingsSourcesBinding
 import org.koitharu.kotatsu.main.ui.owners.AppBarOwner
 import org.koitharu.kotatsu.settings.SettingsActivity
+import org.koitharu.kotatsu.settings.protect.ChildProtectionPinActivity
 import org.koitharu.kotatsu.settings.sources.SourceSettingsFragment
 import org.koitharu.kotatsu.settings.sources.adapter.SourceConfigAdapter
 import org.koitharu.kotatsu.settings.sources.adapter.SourceConfigListener
@@ -103,6 +106,7 @@ class SourcesManageFragment :
 	override fun onResume() {
 		super.onResume()
 		activity?.setTitle(R.string.manage_sources)
+		activity?.invalidateOptionsMenu()
 	}
 
 	override fun onDestroyView() {
@@ -168,7 +172,23 @@ class SourcesManageFragment :
 			}
 
 			R.id.action_no_nsfw -> {
-				settings.isNsfwContentDisabled = !menuItem.isChecked
+				if (menuItem.isChecked) {
+					if (settings.childProtectionPin == null) {
+						Toast.makeText(
+							requireContext(),
+							R.string.child_protection_create_pin_first,
+							Toast.LENGTH_SHORT,
+						).show()
+						startActivity(ChildProtectionPinActivity.setupIntent(requireContext()))
+					} else {
+						startActivity(ChildProtectionPinActivity.disableIntent(requireContext()))
+					}
+				} else if (settings.childProtectionPin == null) {
+					startActivity(ChildProtectionPinActivity.setupIntent(requireContext()))
+				} else {
+					settings.isNsfwContentDisabled = true
+					ChildProtectionWidgetUpdater.refresh(requireContext(), protectionEnabled = true)
+				}
 				true
 			}
 

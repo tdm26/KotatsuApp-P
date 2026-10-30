@@ -136,6 +136,20 @@ class CoverImageView @JvmOverloads constructor(
 			.build(),
 	)
 
+	fun setMangaCoverAsync(
+		coverUrl: String?,
+		manga: Manga?,
+		isChildProtected: Boolean,
+	) {
+		if (isChildProtected) {
+			contentDescription = context.getString(R.string.child_protection_censored_cover)
+			enqueueRequest(newRequestBuilder().data(R.drawable.ic_lock).build())
+		} else {
+			contentDescription = null
+			setImageAsync(coverUrl, manga)
+		}
+	}
+
 	fun setImageAsync(
 		coverUrl: String?,
 		source: MangaSource,

@@ -19,7 +19,7 @@
 	<item
 		android:id="@+id/action_no_nsfw"
 		android:checkable="true"
-		android:title="@string/disable_nsfw"
+		android:title="@string/child_protection_title"
 		app:showAsAction="never" />
 
 	<item

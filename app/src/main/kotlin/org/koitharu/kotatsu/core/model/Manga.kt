@@ -153,7 +153,83 @@ fun Manga.chaptersCount(): Int {
 	return max
 }
 
-fun Manga.isNsfw(): Boolean = contentRating == ContentRating.ADULT || source.isNsfw()
+fun Manga.isNsfw(): Boolean =
+	contentRating == ContentRating.ADULT ||
+		source.isNsfw() ||
+		tags.any { it.title.isAdultContentTag() } ||
+		title.hasAdultContentMarker() ||
+		altTitles.any(String::hasAdultContentMarker)
+
+internal fun String.isAdultContentTag(): Boolean {
+	val normalized = lowercase()
+		.replace(Regex("[^a-z0-9+]+"), " ")
+		.trim()
+	return normalized in ADULT_CONTENT_TAGS ||
+		normalized.startsWith("adult ") ||
+		normalized.endsWith(" adult") ||
+		Regex("(^| )18\\+?( |$)").containsMatchIn(normalized)
+}
+
+internal fun String.hasAdultContentMarker(): Boolean {
+	val normalized = lowercase()
+	return ADULT_TITLE_MARKERS.any(normalized::contains) ||
+		ADULT_TITLE_MARKER_REGEX.containsMatchIn(normalized)
+}
+
+private val ADULT_CONTENT_TAGS = setOf(
+	"18+",
+	"18 plus",
+	"adult",
+	"adult content",
+	"adults only",
+	"bdsm",
+	"bukkake",
+	"ecchi",
+	"erotic",
+	"erotica",
+	"explicit",
+	"explicit sex",
+	"futanari",
+	"gang rape",
+	"gangbang",
+	"hentai",
+	"incest",
+	"lolicon",
+	"mature",
+	"mature content",
+	"molestation",
+	"necrophilia",
+	"netorare",
+	"non consensual",
+	"nsfw",
+	"ntr",
+	"porn",
+	"pornhwa",
+	"pornographic",
+	"prostitution",
+	"r 18",
+	"r18",
+	"rape",
+	"sexual content",
+	"sexual violence",
+	"shotacon",
+	"smut",
+	"uncensored",
+)
+
+private val ADULT_TITLE_MARKERS = setOf(
+	"[18+]",
+	"(18+)",
+	"{18+}",
+	"[adult]",
+	"(adult)",
+	"[hentai]",
+	"(hentai)",
+)
+
+private val ADULT_TITLE_MARKER_REGEX = Regex(
+	"(^|[^a-z0-9])(?:18\\+|r[ -]?18|nsfw|adults? only|uncensored)(?=$|[^a-z0-9])",
+)
 
 fun MangaListFilter.getSummary() = buildSpannedString {
 	if (!query.isNullOrEmpty()) {

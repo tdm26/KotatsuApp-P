@@ -995,4 +995,15 @@
     <string name="download_default_directory">Default directory for downloading manga</string>
     <string name="private_app_directory_warning">This directory with all data will be deleted if you uninstall the application</string>
     <string name="available_pattern">%1$s available</string>
+    <string name="child_protection_title">Kids protection</string>
+    <string name="child_protection_summary">Hide adult sources and manga. A PIN is required to turn protection off.</string>
+    <string name="child_protection_show_censored">Show censored adult cards in Feed</string>
+    <string name="child_protection_show_censored_summary">Keep adult Feed entries visible with their covers replaced by a lock. They still cannot be opened.</string>
+    <string name="child_protection_setup_subtitle">Create a PIN required to turn kids protection off</string>
+    <string name="child_protection_enter_pin">Enter the kids protection PIN</string>
+    <string name="child_protection_pin_hint">Use 4–8 digits</string>
+    <string name="child_protection_repeat_pin">Enter the PIN again</string>
+    <string name="child_protection_censored_cover">Adult cover hidden by kids protection</string>
+    <string name="child_protection_blocked">Kids protection is on. Turn it off with the PIN to open this manga.</string>
+    <string name="child_protection_create_pin_first">Create a kids protection PIN before turning protection off</string>
 </resources>

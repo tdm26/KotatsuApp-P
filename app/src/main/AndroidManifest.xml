@@ -210,6 +210,9 @@
 			android:name="org.koitharu.kotatsu.settings.protect.ProtectSetupActivity"
 			android:windowSoftInputMode="adjustResize" />
 		<activity
+			android:name="org.koitharu.kotatsu.settings.protect.ChildProtectionPinActivity"
+			android:windowSoftInputMode="adjustResize" />
+		<activity
 			android:name="org.koitharu.kotatsu.download.ui.list.DownloadsActivity"
 			android:label="@string/downloads"
 			android:launchMode="singleTop" />

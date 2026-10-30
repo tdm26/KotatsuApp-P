@@ -1,6 +1,7 @@
 package org.koitharu.kotatsu.core.db.entity
 
 import org.koitharu.kotatsu.core.model.MangaSource
+import org.koitharu.kotatsu.core.model.isNsfw
 import org.koitharu.kotatsu.parsers.model.ContentRating
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.parsers.model.MangaChapter
@@ -73,7 +74,7 @@ fun Manga.toEntity() = MangaEntity(
 	coverUrl = coverUrl.orEmpty(),
 	altTitles = altTitles.joinToString(VALUES_DIVIDER.toString()).nullIfEmpty(),
 	rating = rating,
-	isNsfw = isNsfw,
+	isNsfw = isNsfw(),
 	contentRating = contentRating?.name,
 	state = state?.name,
 	title = title,

@@ -9,6 +9,7 @@ import androidx.collection.ScatterSet
 import dagger.Reusable
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.koitharu.kotatsu.R
+import org.koitharu.kotatsu.core.security.ChildProtectionEvaluator
 import org.koitharu.kotatsu.core.parser.MangaDataRepository
 import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.prefs.ListMode
@@ -37,6 +38,7 @@ class MangaListMapper @Inject constructor(
 	private val favouritesRepository: FavouritesRepository,
 	private val localMangaIndex: LocalMangaIndex,
 	private val dataRepository: MangaDataRepository,
+	private val childProtectionEvaluator: ChildProtectionEvaluator,
 ) {
 
 	private val dict by lazy { readTagsDict(context) }
@@ -62,8 +64,13 @@ class MangaListMapper @Inject constructor(
 	) {
 		val options = getOptions(flags)
 		val overrides = dataRepository.getOverrides()
-		manga.mapTo(destination) {
-			toListModelImpl(it, mode, options, overrides[it.id])
+		manga.mapNotNullTo(destination) {
+			val override = overrides[it.id]
+			if (isMangaVisible(it, override)) {
+				toListModelImpl(it, mode, options, override)
+			} else {
+				null
+			}
 		}
 	}
 
@@ -78,13 +85,26 @@ class MangaListMapper @Inject constructor(
 		override = dataRepository.getOverride(manga.id),
 	)
 
-	suspend fun toFeedItem(logItem: TrackingLogItem) = FeedItem(
-		id = logItem.id,
-		override = dataRepository.getOverride(logItem.manga.id),
-		count = logItem.chapters.size,
-		manga = logItem.manga,
-		isNew = logItem.isNew,
-	)
+	suspend fun toFeedItem(logItem: TrackingLogItem): FeedItem {
+		val override = dataRepository.getOverride(logItem.manga.id)
+		return FeedItem(
+			id = logItem.id,
+			override = override,
+			count = logItem.chapters.size,
+			manga = logItem.manga,
+			isNew = logItem.isNew,
+			isChildProtected = isMangaChildProtected(logItem.manga, override),
+		)
+	}
+
+	suspend fun isMangaVisible(manga: Manga): Boolean =
+		childProtectionEvaluator.isVisible(manga)
+
+	private fun isMangaVisible(manga: Manga, override: MangaOverride?): Boolean =
+		!childProtectionEvaluator.isBlocked(manga, override)
+
+	private fun isMangaChildProtected(manga: Manga, override: MangaOverride?): Boolean =
+		childProtectionEvaluator.isBlocked(manga, override)
 
 	fun mapTags(tags: Collection<MangaTag>) = tags.map {
 		ChipsView.ChipModel(
@@ -103,6 +123,7 @@ class MangaListMapper @Inject constructor(
 		override = override,
 		subtitle = manga.tags.joinToString(", ") { it.title },
 		counter = getCounter(manga.id, options),
+		isChildProtected = isMangaChildProtected(manga, override),
 	)
 
 	private suspend fun toDetailedListModel(
@@ -118,6 +139,7 @@ class MangaListMapper @Inject constructor(
 		isFavorite = isFavorite(manga.id, options),
 		isSaved = isSaved(manga.id, options),
 		tags = mapTags(manga.tags),
+		isChildProtected = isMangaChildProtected(manga, override),
 	)
 
 	private suspend fun toGridModel(
@@ -131,6 +153,7 @@ class MangaListMapper @Inject constructor(
 		progress = getProgress(manga.id, options),
 		isFavorite = isFavorite(manga.id, options),
 		isSaved = isSaved(manga.id, options),
+		isChildProtected = isMangaChildProtected(manga, override),
 	)
 
 	private suspend fun toListModelImpl(

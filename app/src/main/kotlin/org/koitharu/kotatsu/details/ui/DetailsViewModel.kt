@@ -25,6 +25,8 @@ import org.koitharu.kotatsu.core.nav.MangaIntent
 import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.prefs.ListMode
 import org.koitharu.kotatsu.core.prefs.TriStateOption
+import org.koitharu.kotatsu.core.prefs.observeAsFlow
+import org.koitharu.kotatsu.core.security.ChildProtectionEvaluator
 import org.koitharu.kotatsu.core.ui.util.ReversibleAction
 import org.koitharu.kotatsu.core.util.ext.call
 import org.koitharu.kotatsu.core.util.ext.computeSize
@@ -73,6 +75,7 @@ class DetailsViewModel @Inject constructor(
 	private val progressUpdateUseCase: ProgressUpdateUseCase,
 	private val readingTimeUseCase: ReadingTimeUseCase,
 	statsRepository: StatsRepository,
+	private val childProtectionEvaluator: ChildProtectionEvaluator,
 ) : ChaptersPagesViewModel(
 	settings = settings,
 	interactor = interactor,
@@ -86,6 +89,13 @@ class DetailsViewModel @Inject constructor(
 	private val intent = MangaIntent(savedStateHandle)
 	private var loadingJob: Job
 	val mangaId = intent.mangaId
+
+	val isChildProtected = combine(
+		manga,
+		settings.observeAsFlow(AppSettings.KEY_DISABLE_NSFW) { isNsfwContentDisabled },
+	) { currentManga, protectionEnabled ->
+		protectionEnabled && currentManga?.let { childProtectionEvaluator.isBlocked(it) } == true
+	}
 
 	init {
 		mangaDetails.value = intent.manga?.let { MangaDetails(it) }

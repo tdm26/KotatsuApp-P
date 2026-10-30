@@ -125,6 +125,7 @@ class AlternativesViewModel @Inject constructor(
 			val refCount = ref.chaptersCount()
 			alternativesUseCase.invoke(ref, throughDisabledSources)
 				.collect {
+					if (!mangaListMapper.isMangaVisible(it)) return@collect
 					val model = MangaAlternativeModel(
 						mangaModel = mangaListMapper.toListModel(it, ListMode.GRID) as MangaGridModel,
 						referenceChapters = refCount,

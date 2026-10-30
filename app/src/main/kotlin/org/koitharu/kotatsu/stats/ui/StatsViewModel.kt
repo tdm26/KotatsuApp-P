@@ -5,6 +5,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import org.koitharu.kotatsu.core.prefs.AppSettings
+import org.koitharu.kotatsu.core.prefs.observeAsFlow
+import org.koitharu.kotatsu.core.security.ChildProtectionEvaluator
 import kotlinx.coroutines.flow.take
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.model.FavouriteCategory
@@ -22,6 +25,8 @@ import javax.inject.Inject
 class StatsViewModel @Inject constructor(
 	private val repository: StatsRepository,
 	favouritesRepository: FavouritesRepository,
+	private val settings: AppSettings,
+	private val childProtectionEvaluator: ChildProtectionEvaluator,
 ) : BaseViewModel() {
 
 	val period = MutableStateFlow(StatsPeriod.WEEK)
@@ -34,13 +39,17 @@ class StatsViewModel @Inject constructor(
 
 	init {
 		launchJob(Dispatchers.Default) {
-			combine<StatsPeriod, Set<Long>, Pair<StatsPeriod, Set<Long>>>(
+			combine(
 				period,
 				selectedCategories,
-				::Pair,
-			).collectLatest { p ->
+				settings.observeAsFlow(AppSettings.KEY_DISABLE_NSFW) { isNsfwContentDisabled },
+			) { selectedPeriod, categories, protectionEnabled ->
+				Triple(selectedPeriod, categories, protectionEnabled)
+			}.collectLatest { p ->
 				readingStats.value = withLoading {
-					repository.getReadingStats(p.first, p.second)
+					repository.getReadingStats(p.first, p.second).filterNot {
+						p.third && it.manga?.let { manga -> childProtectionEvaluator.isBlocked(manga) } == true
+					}
 				}
 			}
 		}

@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
+import android.widget.Toast
 import androidx.annotation.CheckResult
 import androidx.annotation.UiContext
 import androidx.core.app.ShareCompat
@@ -38,6 +39,7 @@ import org.koitharu.kotatsu.core.model.appUrl
 import org.koitharu.kotatsu.core.model.getTitle
 import org.koitharu.kotatsu.core.model.isBroken
 import org.koitharu.kotatsu.core.model.isLocal
+import org.koitharu.kotatsu.core.model.isNsfw
 import org.koitharu.kotatsu.core.model.parcelable.ParcelableManga
 import org.koitharu.kotatsu.core.model.parcelable.ParcelableMangaListFilter
 import org.koitharu.kotatsu.core.model.parcelable.ParcelableMangaPage
@@ -143,6 +145,7 @@ class AppRouter private constructor(
     fun openSearch(source: MangaSource, query: String) = openList(source, MangaListFilter(query = query), null)
 
     fun openDetails(manga: Manga) {
+		if (blockProtectedManga(manga)) return
         startActivity(detailsIntent(contextOrNull() ?: return, manga))
     }
 
@@ -158,6 +161,7 @@ class AppRouter private constructor(
     }
 
     fun openReader(manga: Manga, anchor: View? = null) {
+		if (blockProtectedManga(manga)) return
         openReader(
             ReaderIntent.Builder(contextOrNull() ?: return)
                 .manga(manga)
@@ -168,11 +172,22 @@ class AppRouter private constructor(
 
     fun openReader(intent: ReaderIntent, anchor: View? = null) {
         val activityIntent = intent.intent
+		MangaIntent(activityIntent).manga?.let { if (blockProtectedManga(it)) return }
         if (settings.isReaderMultiTaskEnabled && activityIntent.data != null) {
             activityIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
         }
         startActivity(activityIntent, anchor?.let { view -> scaleUpActivityOptionsOf(view) })
     }
+
+	private fun blockProtectedManga(manga: Manga): Boolean {
+		if (!settings.isNsfwContentDisabled || !manga.isNsfw()) {
+			return false
+		}
+		contextOrNull()?.let {
+			Toast.makeText(it, R.string.child_protection_blocked, Toast.LENGTH_SHORT).show()
+		}
+		return true
+	}
 
     fun openAlternatives(manga: Manga) {
         startActivity(

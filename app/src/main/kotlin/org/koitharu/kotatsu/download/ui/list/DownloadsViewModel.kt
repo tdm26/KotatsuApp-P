@@ -24,6 +24,9 @@ import kotlinx.coroutines.sync.withLock
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.parser.MangaDataRepository
 import org.koitharu.kotatsu.core.parser.MangaRepository
+import org.koitharu.kotatsu.core.prefs.AppSettings
+import org.koitharu.kotatsu.core.prefs.observeAsFlow
+import org.koitharu.kotatsu.core.security.ChildProtectionEvaluator
 import org.koitharu.kotatsu.core.ui.BaseViewModel
 import org.koitharu.kotatsu.core.ui.model.DateTimeAgo
 import org.koitharu.kotatsu.core.ui.util.ReversibleAction
@@ -55,6 +58,8 @@ class DownloadsViewModel @Inject constructor(
 	private val mangaRepositoryFactory: MangaRepository.Factory,
 	@LocalStorageChanges private val localStorageChanges: MutableSharedFlow<LocalManga?>,
 	private val localMangaRepository: LocalMangaRepository,
+	private val settings: AppSettings,
+	private val childProtectionEvaluator: ChildProtectionEvaluator,
 ) : BaseViewModel() {
 
 	private val mangaCache = LongSparseArray<Manga>()
@@ -65,8 +70,9 @@ class DownloadsViewModel @Inject constructor(
 	private val works = combine(
 		workScheduler.observeWorks(),
 		expanded,
-	) { list, exp ->
-		list.toDownloadsList(exp)
+		settings.observeAsFlow(AppSettings.KEY_DISABLE_NSFW) { isNsfwContentDisabled },
+	) { list, exp, protectionEnabled ->
+		list.toDownloadsList(exp, protectionEnabled)
 	}.withErrorHandling()
 		.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, null)
 
@@ -200,11 +206,18 @@ class DownloadsViewModel @Inject constructor(
 		}
 	}
 
-	private suspend fun List<WorkInfo>.toDownloadsList(exp: Set<UUID>): List<DownloadItemModel> {
+	private suspend fun List<WorkInfo>.toDownloadsList(
+		exp: Set<UUID>,
+		protectionEnabled: Boolean,
+	): List<DownloadItemModel> {
 		if (isEmpty()) {
 			return emptyList()
 		}
-		val list = mapNotNullTo(ArrayList(size)) { it.toUiModel(it.id in exp) }
+		val list = mapNotNullTo(ArrayList(size)) {
+			it.toUiModel(it.id in exp)?.takeUnless { item ->
+				protectionEnabled && item.manga?.let { childProtectionEvaluator.isBlocked(it) } == true
+			}
+		}
 		list.sortByDescending { it.timestamp }
 		return list
 	}

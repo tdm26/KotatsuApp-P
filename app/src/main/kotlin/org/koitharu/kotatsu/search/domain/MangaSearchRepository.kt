@@ -14,7 +14,9 @@ import org.koitharu.kotatsu.core.db.entity.toEntity
 import org.koitharu.kotatsu.core.db.entity.toManga
 import org.koitharu.kotatsu.core.db.entity.toMangaTag
 import org.koitharu.kotatsu.core.db.entity.toMangaTagsList
+import org.koitharu.kotatsu.core.model.isAdultContentTag
 import org.koitharu.kotatsu.core.prefs.AppSettings
+import org.koitharu.kotatsu.core.security.ChildProtectionEvaluator
 import org.koitharu.kotatsu.explore.data.MangaSourcesRepository
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.parsers.model.MangaSource
@@ -31,16 +33,17 @@ class MangaSearchRepository @Inject constructor(
 	@ApplicationContext private val context: Context,
 	private val recentSuggestions: SearchRecentSuggestions,
 	private val settings: AppSettings,
+	private val childProtectionEvaluator: ChildProtectionEvaluator,
 ) {
 
 	suspend fun getMangaSuggestion(query: String, limit: Int, source: MangaSource?): List<Manga> = when {
 		query.isEmpty() -> db.getSuggestionDao().getTopManga(limit)
 		source != null -> db.getMangaDao().searchByTitle("%$query%", source.name, limit)
 		else -> db.getMangaDao().searchByTitle("%$query%", limit)
-	}.let {
-		if (settings.isNsfwContentDisabled) it.filterNot { x -> x.manga.isNsfw } else it
 	}.map {
 		it.toManga()
+	}.let {
+		it.filter { manga -> childProtectionEvaluator.isVisible(manga) }
 	}.sortedBy { x ->
 		x.title.levenshteinDistance(query)
 	}
@@ -49,6 +52,9 @@ class MangaSearchRepository @Inject constructor(
 		query: String,
 		limit: Int,
 	): List<String> = withContext(Dispatchers.IO) {
+		if (settings.isNsfwContentDisabled) {
+			return@withContext emptyList()
+		}
 		context.contentResolver.query(
 			MangaSuggestionsProvider.QUERY_URI,
 			arrayOf(SearchManager.SUGGEST_COLUMN_QUERY),
@@ -75,7 +81,7 @@ class MangaSearchRepository @Inject constructor(
 		query: String,
 		limit: Int,
 	): List<String> {
-		if (query.isEmpty()) {
+		if (query.isEmpty() || settings.isNsfwContentDisabled) {
 			return emptyList()
 		}
 		val titles = db.getSuggestionDao().getTitles("$query%")
@@ -103,7 +109,7 @@ class MangaSearchRepository @Inject constructor(
 			query.isNotEmpty() -> db.getTagsDao().findTags("%$query%", limit)
 			source != null -> db.getTagsDao().findPopularTags(source.name, limit)
 			else -> db.getTagsDao().findPopularTags(limit)
-		}.toMangaTagsList()
+		}.toMangaTagsList().filterSafeTags()
 	}
 
 	suspend fun getTagsSuggestion(tags: Set<MangaTag>): List<MangaTag> {
@@ -114,15 +120,15 @@ class MangaSearchRepository @Inject constructor(
 			db.getTagsDao().findRelatedTags(ids)
 		}.mapNotNull { x ->
 			if (x.id in ids) null else x.toMangaTag()
-		}
+		}.filterSafeTags()
 	}
 
 	suspend fun getRareTags(source: MangaSource, limit: Int): List<MangaTag> {
-		return db.getTagsDao().findRareTags(source.name, limit).toMangaTagsList()
+		return db.getTagsDao().findRareTags(source.name, limit).toMangaTagsList().filterSafeTags()
 	}
 
 	suspend fun getTopTags(source: MangaSource, limit: Int): List<MangaTag> {
-		return db.getTagsDao().findPopularTags(source.name, limit).toMangaTagsList()
+		return db.getTagsDao().findPopularTags(source.name, limit).toMangaTagsList().filterSafeTags()
 	}
 
 	suspend fun getSourcesSuggestion(limit: Int): List<MangaSource> = sourcesRepository.getTopSources(limit)
@@ -149,6 +155,12 @@ class MangaSearchRepository @Inject constructor(
 
 	fun saveSearchQuery(query: String) {
 		recentSuggestions.saveRecentQuery(query, null)
+	}
+
+	private fun List<MangaTag>.filterSafeTags(): List<MangaTag> = if (settings.isNsfwContentDisabled) {
+		filterNot { it.title.isAdultContentTag() }
+	} else {
+		this
 	}
 
 	suspend fun clearSearchHistory(): Unit = withContext(Dispatchers.IO) {

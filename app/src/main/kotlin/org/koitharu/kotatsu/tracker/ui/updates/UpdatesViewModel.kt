@@ -56,8 +56,9 @@ class UpdatesViewModel @Inject constructor(
 		settings.observeAsFlow(AppSettings.KEY_UPDATED_GROUPING) { isUpdatedGroupingEnabled },
 		observeListModeWithTriggers(),
 	) { mangaList, filters, grouping, mode ->
+		val visibleManga = mangaList.filter { mangaListMapper.isMangaVisible(it.manga) }
 		when {
-			mangaList.isEmpty() -> listOfNotNull(
+			visibleManga.isEmpty() -> listOfNotNull(
 				quickFilter.filterItem(filters),
 				EmptyState(
 					icon = R.drawable.ic_empty_history,
@@ -67,7 +68,7 @@ class UpdatesViewModel @Inject constructor(
 				),
 			)
 
-			else -> mangaList.toUi(mode, filters, grouping)
+			else -> visibleManga.toUi(mode, filters, grouping)
 		}
 	}.onStart {
 		loadingCounter.increment()
@@ -102,6 +103,7 @@ class UpdatesViewModel @Inject constructor(
 		quickFilter.filterItem(filters)?.let(result::add)
 		var prevHeader: DateTimeAgo? = null
 		for (item in this) {
+			if (!mangaListMapper.isMangaVisible(item.manga)) continue
 			if (grouped) {
 				val header = item.lastChapterDate?.let { calculateTimeAgo(it) }
 				if (header != prevHeader) {

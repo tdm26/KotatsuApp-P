@@ -17,6 +17,7 @@ import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.nav.AppRouter
 import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.prefs.AppWidgetConfig
+import org.koitharu.kotatsu.core.security.ChildProtectionEvaluator
 import org.koitharu.kotatsu.core.ui.image.TrimTransformation
 import org.koitharu.kotatsu.core.util.ext.getDrawableOrThrow
 import org.koitharu.kotatsu.core.util.ext.mangaExtra
@@ -29,6 +30,7 @@ class ShelfListFactory(
 	private val favouritesRepository: FavouritesRepository,
 	private val coilLazy: Lazy<ImageLoader>,
 	private val settings: AppSettings,
+	private val childProtectionEvaluator: ChildProtectionEvaluator,
 	widgetId: Int,
 ) : RemoteViewsService.RemoteViewsFactory {
 
@@ -61,7 +63,7 @@ class ShelfListFactory(
 		} else {
 			emptyList()
 		}
-		dataSet.replaceWith(data)
+		dataSet.replaceWith(runBlocking { data.filter { childProtectionEvaluator.isVisible(it) } })
 	}
 
 	override fun hasStableIds() = true

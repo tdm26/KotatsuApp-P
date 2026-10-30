@@ -140,16 +140,17 @@ class FavouritesListViewModel @Inject constructor(
 	}
 
 	private suspend fun List<Manga>.mapList(mode: ListMode, filters: Set<ListFilterOption>): List<ListModel> {
-		if (isEmpty()) {
+		val visibleManga = filter { manga -> mangaListMapper.isMangaVisible(manga) }
+		if (visibleManga.isEmpty()) {
 			return if (filters.isEmpty()) {
 				listOf(getEmptyState(hasFilters = false))
 			} else {
 				listOfNotNull(quickFilter.filterItem(filters), getEmptyState(hasFilters = true))
 			}
 		}
-		val result = ArrayList<ListModel>(size + 1)
+		val result = ArrayList<ListModel>(visibleManga.size + 1)
 		quickFilter.filterItem(filters)?.let(result::add)
-		mangaListMapper.toListModelList(result, this, mode, MangaListMapper.NO_FAVORITE)
+		mangaListMapper.toListModelList(result, visibleManga, mode, MangaListMapper.NO_FAVORITE)
 		return result
 	}
 

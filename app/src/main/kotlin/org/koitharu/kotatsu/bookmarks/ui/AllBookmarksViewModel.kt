@@ -6,12 +6,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.bookmarks.domain.Bookmark
 import org.koitharu.kotatsu.bookmarks.domain.BookmarksRepository
+import org.koitharu.kotatsu.core.prefs.AppSettings
+import org.koitharu.kotatsu.core.prefs.observeAsFlow
+import org.koitharu.kotatsu.core.security.ChildProtectionEvaluator
 import org.koitharu.kotatsu.core.ui.BaseViewModel
 import org.koitharu.kotatsu.core.ui.util.ReversibleAction
 import org.koitharu.kotatsu.core.util.ext.MutableEventFlow
@@ -28,11 +32,18 @@ import javax.inject.Inject
 @HiltViewModel
 class AllBookmarksViewModel @Inject constructor(
 	private val repository: BookmarksRepository,
+	private val settings: AppSettings,
+	private val childProtectionEvaluator: ChildProtectionEvaluator,
 ) : BaseViewModel() {
 
 	val onActionDone = MutableEventFlow<ReversibleAction>()
 
-	val content: StateFlow<List<ListModel>> = repository.observeBookmarks()
+	val content: StateFlow<List<ListModel>> = combine(
+		repository.observeBookmarks(),
+		settings.observeAsFlow(AppSettings.KEY_DISABLE_NSFW) { isNsfwContentDisabled },
+	) { bookmarks, protectionEnabled ->
+		if (protectionEnabled) bookmarks.filterKeys { childProtectionEvaluator.isVisible(it) } else bookmarks
+	}
 		.map { list ->
 			if (list.isEmpty()) {
 				listOf(

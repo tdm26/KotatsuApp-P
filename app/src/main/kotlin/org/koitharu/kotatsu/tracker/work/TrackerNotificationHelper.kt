@@ -20,6 +20,7 @@ import org.koitharu.kotatsu.core.model.getLocalizedTitle
 import org.koitharu.kotatsu.core.model.isNsfw
 import org.koitharu.kotatsu.core.nav.AppRouter
 import org.koitharu.kotatsu.core.prefs.AppSettings
+import org.koitharu.kotatsu.core.security.ChildProtectionEvaluator
 import org.koitharu.kotatsu.core.util.ext.checkNotificationPermission
 import org.koitharu.kotatsu.core.util.ext.getQuantityStringSafe
 import org.koitharu.kotatsu.core.util.ext.mangaSourceExtra
@@ -32,6 +33,7 @@ class TrackerNotificationHelper @Inject constructor(
 	@LocalizedAppContext private val applicationContext: Context,
 	private val settings: AppSettings,
 	private val coil: ImageLoader,
+	private val childProtectionEvaluator: ChildProtectionEvaluator,
 ) {
 
 	fun getAreNotificationsEnabled(): Boolean {
@@ -52,7 +54,7 @@ class TrackerNotificationHelper @Inject constructor(
 		if (newChapters.isEmpty() || !applicationContext.checkNotificationPermission(CHANNEL_ID)) {
 			return null
 		}
-		if (manga.isNsfw() && (settings.isTrackerNsfwDisabled || settings.isNsfwContentDisabled)) {
+		if (childProtectionEvaluator.isBlocked(manga) || (settings.isTrackerNsfwDisabled && manga.isNsfw())) {
 			return null
 		}
 		val id = manga.url.hashCode()

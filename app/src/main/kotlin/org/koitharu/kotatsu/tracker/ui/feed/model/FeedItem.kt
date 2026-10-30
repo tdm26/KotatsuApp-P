@@ -13,6 +13,7 @@ data class FeedItem(
 	val manga: Manga,
 	val count: Int,
 	val isNew: Boolean,
+	val isChildProtected: Boolean,
 ) : ListModel {
 
 	val imageUrl: String?

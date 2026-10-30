@@ -19,6 +19,8 @@ import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.prefs.ListMode
 import org.koitharu.kotatsu.core.prefs.observeAsFlow
 import org.koitharu.kotatsu.core.prefs.observeAsStateFlow
+import org.koitharu.kotatsu.core.security.ChildProtectionPolicy
+import org.koitharu.kotatsu.core.model.isNsfw
 import org.koitharu.kotatsu.core.ui.BaseViewModel
 import org.koitharu.kotatsu.core.ui.model.DateTimeAgo
 import org.koitharu.kotatsu.core.ui.util.ReversibleAction
@@ -75,11 +77,19 @@ class FeedViewModel @Inject constructor(
 			.flatMapLatest { repository.observeTrackingLog(it.first, it.second) },
 	) { header, filters, list ->
 		val result = ArrayList<ListModel>((list.size * 1.4).toInt().coerceAtLeast(3))
+		val visibleList = if (ChildProtectionPolicy.shouldHideAdultFromFeed(
+				settings.isNsfwContentDisabled,
+				settings.isChildProtectionCensoredFeedEnabled,
+			)) {
+			list.filter { mangaListMapper.isMangaVisible(it.manga) }
+		} else {
+			list
+		}
 		quickFilter.filterItem(filters)?.let(result::add)
 		if (header != null) {
 			result += header
 		}
-		if (list.isEmpty()) {
+		if (visibleList.isEmpty()) {
 			result += EmptyState(
 				icon = R.drawable.ic_empty_feed,
 				textPrimary = R.string.text_empty_holder_primary,
@@ -88,7 +98,7 @@ class FeedViewModel @Inject constructor(
 			)
 		} else {
 			isReady.set(true)
-			list.mapListTo(result)
+			visibleList.mapListTo(result)
 		}
 		result as List<ListModel>
 	}.catch { e ->
@@ -152,11 +162,19 @@ class FeedViewModel @Inject constructor(
 			quickFilter.appliedOptions.combineWithSettings().flatMapLatest {
 				repository.observeUpdatedManga(10, it)
 			}.map { mangaList ->
-				if (mangaList.isEmpty()) {
+				val visibleManga = if (ChildProtectionPolicy.shouldHideAdultFromFeed(
+						settings.isNsfwContentDisabled,
+						settings.isChildProtectionCensoredFeedEnabled,
+					)) {
+					mangaList.filter { mangaListMapper.isMangaVisible(it.manga) }
+				} else {
+					mangaList
+				}
+				if (visibleManga.isEmpty()) {
 					null
 				} else {
 					UpdatedMangaHeader(
-						mangaList.map { mangaListMapper.toListModel(it.manga, ListMode.GRID) },
+						visibleManga.map { mangaListMapper.toListModel(it.manga, ListMode.GRID) },
 					)
 				}
 			}
@@ -165,13 +183,20 @@ class FeedViewModel @Inject constructor(
 		}
 	}
 
-	private fun Flow<Set<ListFilterOption>>.combineWithSettings(): Flow<Set<ListFilterOption>> = combine(
-		settings.observeAsFlow(AppSettings.KEY_DISABLE_NSFW) { isNsfwContentDisabled },
-	) { filters, skipNsfw ->
-		if (skipNsfw) {
+	private fun Flow<Set<ListFilterOption>>.combineWithSettings(): Flow<Set<ListFilterOption>> {
+		val protectionSettings = combine(
+			settings.observeAsFlow(AppSettings.KEY_DISABLE_NSFW) { isNsfwContentDisabled },
+			settings.observeAsFlow(AppSettings.KEY_CHILD_PROTECTION_CENSORED_FEED) {
+				isChildProtectionCensoredFeedEnabled
+			},
+			::Pair,
+		)
+		return combine(this, protectionSettings) { filters, protection ->
+			if (ChildProtectionPolicy.shouldHideAdultFromFeed(protection.first, protection.second)) {
 			filters + ListFilterOption.SFW
-		} else {
-			filters
+			} else {
+				filters
+			}
 		}
 	}
 }

@@ -176,7 +176,7 @@ class BackupRepository @Inject constructor(
                     }
 
                     BackupSection.SETTINGS -> input.readMap().let {
-                        settings.upsertAll(it)
+						settings.upsertAll(it.withoutChildProtectionSettings())
                         CompositeResult.success()
                     }
 
@@ -276,7 +276,7 @@ class BackupRepository @Inject constructor(
     private fun InputStream.readString(): String = readBytes().decodeToString()
 
     private fun dumpSettings(): String {
-        val map = settings.getAllValues().toMutableMap()
+		val map = settings.getAllValues().withoutChildProtectionSettings().toMutableMap()
         map.remove(AppSettings.KEY_APP_PASSWORD)
         map.remove(AppSettings.KEY_PROXY_PASSWORD)
         map.remove(AppSettings.KEY_PROXY_LOGIN)
@@ -312,3 +312,10 @@ class BackupRepository @Inject constructor(
         }
     }
 }
+
+internal fun Map<String, Any?>.withoutChildProtectionSettings(): Map<String, Any?> =
+	filterKeys {
+		it != AppSettings.KEY_DISABLE_NSFW &&
+			it != AppSettings.KEY_CHILD_PROTECTION_PIN &&
+			it != AppSettings.KEY_CHILD_PROTECTION_CENSORED_FEED
+	}

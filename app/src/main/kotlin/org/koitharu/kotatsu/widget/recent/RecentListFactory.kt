@@ -16,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.nav.AppRouter
 import org.koitharu.kotatsu.core.prefs.AppSettings
+import org.koitharu.kotatsu.core.security.ChildProtectionEvaluator
 import org.koitharu.kotatsu.core.util.ext.getDrawableOrThrow
 import org.koitharu.kotatsu.core.util.ext.mangaExtra
 import org.koitharu.kotatsu.history.data.HistoryRepository
@@ -28,6 +29,7 @@ class RecentListFactory(
 	private val historyRepository: HistoryRepository,
 	private val coilLazy: Lazy<ImageLoader>,
 	private val settings: AppSettings,
+	private val childProtectionEvaluator: ChildProtectionEvaluator,
 ) : RemoteViewsService.RemoteViewsFactory {
 
 	private val dataSet = ArrayList<Manga>()
@@ -47,7 +49,9 @@ class RecentListFactory(
 
 	override fun onDataSetChanged() {
 		val data = if (settings.appPassword.isNullOrEmpty()) {
-			runBlocking { historyRepository.getList(0, 10) }
+			runBlocking {
+				historyRepository.getList(0, 10).filter { childProtectionEvaluator.isVisible(it) }
+			}
 		} else {
 			emptyList()
 		}

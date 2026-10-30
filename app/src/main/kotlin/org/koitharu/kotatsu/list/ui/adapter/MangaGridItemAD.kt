@@ -33,7 +33,7 @@ fun mangaGridItemAD(
 			if (item.isFavorite) addIcon(R.drawable.ic_heart_outline)
 			isVisible = iconsCount > 0
 		}
-		binding.imageViewCover.setImageAsync(item.coverUrl, item.manga)
+		binding.imageViewCover.setMangaCoverAsync(item.coverUrl, item.manga, item.isChildProtected)
 		binding.badge.number = item.counter
 		binding.badge.isVisible = item.counter > 0
 	}

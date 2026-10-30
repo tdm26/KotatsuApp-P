@@ -46,6 +46,7 @@ import org.koitharu.kotatsu.core.model.LocalMangaSource
 import org.koitharu.kotatsu.core.model.UnknownMangaSource
 import org.koitharu.kotatsu.core.model.getSummary
 import org.koitharu.kotatsu.core.model.getTitle
+import org.koitharu.kotatsu.core.model.isNsfw
 import org.koitharu.kotatsu.core.model.titleResId
 import org.koitharu.kotatsu.core.nav.ReaderIntent
 import org.koitharu.kotatsu.core.nav.router
@@ -172,6 +173,12 @@ class DetailsActivity :
 		}
 
 		val appRouter = router
+		viewModel.isChildProtected.observe(this) { isProtected ->
+			if (isProtected) {
+				Toast.makeText(this, R.string.child_protection_blocked, Toast.LENGTH_SHORT).show()
+				finishAfterTransition()
+			}
+		}
 		viewModel.mangaDetails.filterNotNull().observe(this, ::onMangaUpdated)
 		viewModel.coverUrl.observe(this, ::loadCover)
 		viewModel.onMangaRemoved.observeEvent(this, ::onMangaRemoved)
@@ -211,7 +218,7 @@ class DetailsActivity :
 		viewModel.getMangaOrNull()?.publicUrl?.toUriOrNull()?.let { outContent.webUri = it }
 	}
 
-	override fun isNsfwContent(): Flow<Boolean> = viewModel.manga.map { it?.contentRating == ContentRating.ADULT }
+	override fun isNsfwContent(): Flow<Boolean> = viewModel.manga.map { it?.isNsfw() == true }
 
 	override fun onClick(v: View) {
 		when (v.id) {

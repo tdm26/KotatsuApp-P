@@ -1,0 +1,40 @@
+# Kids protection
+
+## Behavior
+
+The existing `no_nsfw` preference is the master kids-protection state. Enabling it now requires creation of a 4–8 digit PIN. Turning it off always requires that PIN.
+
+With protection enabled, adult manga are removed from normal app surfaces without deleting or modifying the user's library data. This includes Explore recommendations, search and suggestions, favorites, history, updates, related/alternative manga, bookmarks, downloads, statistics, home-screen widgets and tracker notifications. Details and Reader independently enforce the same policy, including when opened from a deep link, shortcut, stale screen or Android widget.
+
+Feed defaults to the same hidden behavior. A separately PIN-authorized option may keep adult Feed entries visible. In that mode the real cover is never requested; a lock image is shown instead, and the manga still cannot be opened.
+
+## Detection
+
+The evaluator treats a manga as adult when any of these apply:
+
+- parser content rating is `ADULT`;
+- the source is marked NSFW;
+- a known explicit/adult tag is present;
+- the title contains an explicit marker such as `[18+]` or `(Adult)`;
+- the user's manga override marks the content rating as adult.
+
+The same expanded classification is persisted for newly updated database records, so existing SFW database filters and the runtime evaluator converge over time. The runtime evaluator remains the final authority and applies the user override before making a decision.
+
+No classifier can infer every unlabelled adult title safely. A parser that supplies no rating, source classification, tags or explicit title marker can still be misclassified until its parser metadata is fixed or the user marks the manga Adult through the existing override feature.
+
+## PIN security and recovery
+
+The PIN is stored as a salted, versioned PBKDF2-HMAC-SHA1 hash (120,000 iterations), never as plaintext. Verification uses a constant-time hash comparison and a delay after a wrong PIN. PIN entry screens use `FLAG_SECURE` and do not place the confirmation PIN in saved instance state.
+
+Kids-protection state, PIN hash and censored-Feed choice are deliberately excluded from both backup export and restore. This prevents an old backup from disabling the lock or replacing its PIN. Clearing app data or uninstalling the app still removes the PIN, as it removes all local app data; users should create a normal data backup before doing either.
+
+There is currently no forgotten-PIN reset inside the app because that would provide a bypass. The PIN is retained when protection is temporarily turned off.
+
+## Main implementation points
+
+- `core/security/ChildProtectionEvaluator.kt` — one override-aware policy boundary.
+- `core/security/ChildProtectionPin.kt` — PIN creation and verification.
+- `settings/protect/ChildProtectionPinActivity.kt` — setup and authorized changes.
+- `list/domain/MangaListMapper.kt` — list hiding and Feed censor metadata.
+- `core/nav/AppRouter.kt`, `DetailsActivity` and `ReaderActivity` — navigation backstops.
+- `backups/data/BackupRepository.kt` — protected-setting backup boundary.

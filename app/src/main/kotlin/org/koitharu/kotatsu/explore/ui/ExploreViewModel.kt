@@ -16,6 +16,7 @@ import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.model.MangaSourceInfo
 import org.koitharu.kotatsu.core.os.AppShortcutManager
 import org.koitharu.kotatsu.core.prefs.AppSettings
+import org.koitharu.kotatsu.core.prefs.ListMode
 import org.koitharu.kotatsu.core.prefs.observeAsFlow
 import org.koitharu.kotatsu.core.prefs.observeAsStateFlow
 import org.koitharu.kotatsu.core.ui.BaseViewModel
@@ -33,6 +34,7 @@ import org.koitharu.kotatsu.list.ui.model.ListHeader
 import org.koitharu.kotatsu.list.ui.model.ListModel
 import org.koitharu.kotatsu.list.ui.model.LoadingState
 import org.koitharu.kotatsu.list.ui.model.MangaCompactListModel
+import org.koitharu.kotatsu.list.domain.MangaListMapper
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.parsers.model.MangaSource
 import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
@@ -46,6 +48,7 @@ class ExploreViewModel @Inject constructor(
 	private val exploreRepository: ExploreRepository,
 	private val sourcesRepository: MangaSourcesRepository,
 	private val shortcutManager: AppShortcutManager,
+	private val mangaListMapper: MangaListMapper,
 ) : BaseViewModel() {
 
 	val isGrid = settings.observeAsStateFlow(
@@ -149,7 +152,7 @@ class ExploreViewModel @Inject constructor(
 		buildList(content, suggestions, grid, randomLoading, allSourcesEnabled, newSources)
 	}.withErrorHandling()
 
-	private fun buildList(
+	private suspend fun buildList(
 		sources: List<MangaSourceInfo>,
 		recommendation: List<Manga>,
 		isGrid: Boolean,
@@ -196,14 +199,8 @@ class ExploreViewModel @Inject constructor(
 		}
 	}
 
-	private fun List<Manga>.toRecommendationList() = map { manga ->
-		MangaCompactListModel(
-			manga = manga,
-			override = null,
-			subtitle = manga.tags.joinToString { it.title },
-			counter = 0,
-		)
-	}
+	private suspend fun List<Manga>.toRecommendationList() =
+		mangaListMapper.toListModelList(this, ListMode.LIST).filterIsInstance<MangaCompactListModel>()
 
 	companion object {
 

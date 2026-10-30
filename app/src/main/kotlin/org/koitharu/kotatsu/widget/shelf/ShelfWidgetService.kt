@@ -7,6 +7,7 @@ import coil3.ImageLoader
 import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import org.koitharu.kotatsu.core.prefs.AppSettings
+import org.koitharu.kotatsu.core.security.ChildProtectionEvaluator
 import org.koitharu.kotatsu.favourites.domain.FavouritesRepository
 import javax.inject.Inject
 
@@ -22,11 +23,21 @@ class ShelfWidgetService : RemoteViewsService() {
 	@Inject
 	lateinit var coilLazy: Lazy<ImageLoader>
 
+	@Inject
+	lateinit var childProtectionEvaluator: ChildProtectionEvaluator
+
 	override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
 		val widgetId = intent.getIntExtra(
 			AppWidgetManager.EXTRA_APPWIDGET_ID,
 			AppWidgetManager.INVALID_APPWIDGET_ID,
 		)
-		return ShelfListFactory(applicationContext, favouritesRepository, coilLazy, settings, widgetId)
+		return ShelfListFactory(
+			applicationContext,
+			favouritesRepository,
+			coilLazy,
+			settings,
+			childProtectionEvaluator,
+			widgetId,
+		)
 	}
 }
