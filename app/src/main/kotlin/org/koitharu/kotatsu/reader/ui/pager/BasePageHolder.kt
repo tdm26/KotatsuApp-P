@@ -117,7 +117,7 @@ abstract class BasePageHolder<B : ViewBinding>(
 		super.onResume()
 		ssiv.applyDownSampling(isForeground = true)
 		if (viewModel.state.value is PageState.Error && !viewModel.isLoading()) {
-			boundData?.let { viewModel.retry(it.toMangaPage(), isFromUser = false) }
+			boundData?.let { viewModel.retryAutomatically(it.toMangaPage()) }
 		}
 	}
 

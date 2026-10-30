@@ -39,12 +39,16 @@ class PageViewModel(
 	private val scope = loader.loaderScope + Dispatchers.Main.immediate
 	private var job: Job? = null
 	private var cachedBounds: Rect? = null
+	private var currentPage: MangaPage? = null
+	private val imageRetryLimiter = PageImageRetryLimiter()
 
 	val state = MutableStateFlow<PageState>(PageState.Empty)
 
 	fun isLoading() = job?.isActive == true
 
 	fun onBind(page: MangaPage) {
+		currentPage = page
+		imageRetryLimiter.bind(page.id)
 		val prevJob = job
 		job = scope.launch(Dispatchers.Default) {
 			prevJob?.cancelAndJoin()
@@ -68,6 +72,14 @@ class PageViewModel(
 		}
 	}
 
+	fun retryAutomatically(page: MangaPage): Boolean {
+		if (!imageRetryLimiter.tryAcquire(page.id)) {
+			return false
+		}
+		retry(page, isFromUser = false)
+		return true
+	}
+
 	fun showErrorDetails(url: String?) {
 		val e = (state.value as? PageState.Error)?.error ?: return
 		exceptionResolver.showErrorDetails(e, url)
@@ -76,6 +88,8 @@ class PageViewModel(
 	fun onRecycle() {
 		state.value = PageState.Empty
 		cachedBounds = null
+		currentPage = null
+		imageRetryLimiter.reset()
 		job?.cancel()
 	}
 
@@ -91,19 +105,13 @@ class PageViewModel(
 
 	override fun onImageLoadError(e: Throwable) {
 		e.printStackTraceDebug()
-
-		state.update { currentState ->
-			if (currentState is PageState.Loaded) {
-				val uri = (currentState.source as? ImageSource.Uri)?.uri
-				if (!currentState.isConverted && uri != null && e is IOException) {
-					tryConvert(uri, e)
-					PageState.Converting()
-				} else {
-					PageState.Error(e)
-				}
-			} else {
-				currentState
-			}
+		val currentState = state.value as? PageState.Loaded ?: return
+		val uri = (currentState.source as? ImageSource.Uri)?.uri
+		if (!currentState.isConverted && uri != null && e is IOException) {
+			state.value = PageState.Converting()
+			tryConvert(uri, e)
+		} else {
+			onFinalImageLoadFailure(e)
 		}
 	}
 
@@ -125,7 +133,19 @@ class PageViewModel(
 			} catch (e2: Throwable) {
 				e2.printStackTrace()
 				e.addSuppressed(e2)
-				state.value = PageState.Error(e)
+				onFinalImageLoadFailure(e)
+			}
+		}
+	}
+
+	private fun onFinalImageLoadFailure(error: Throwable) {
+		val failedPage = currentPage
+		scope.launch {
+			if (failedPage == null || currentPage?.id != failedPage.id) {
+				return@launch
+			}
+			if (!retryAutomatically(failedPage)) {
+				state.value = PageState.Error(error)
 			}
 		}
 	}
