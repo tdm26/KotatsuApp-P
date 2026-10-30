@@ -89,7 +89,15 @@ class SourcesSettingsFragment : BasePreferenceFragment(R.string.remote_sources),
 				}
 			}
 		updateEnableAllDependencies()
+		syncChildProtectionPreferences()
 		settings.subscribe(this)
+	}
+
+	override fun onResume() {
+		super.onResume()
+		// PIN actions deliberately reject the original switch click. Re-read the committed
+		// values when the PIN screen returns so the preference UI cannot retain that old state.
+		syncChildProtectionPreferences()
 	}
 
 	override fun onDestroyView() {
@@ -119,11 +127,20 @@ class SourcesSettingsFragment : BasePreferenceFragment(R.string.remote_sources),
 	override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
 		when (key) {
 			AppSettings.KEY_SOURCES_ENABLED_ALL -> updateEnableAllDependencies()
+			AppSettings.KEY_DISABLE_NSFW,
+			AppSettings.KEY_CHILD_PROTECTION_CENSORED_FEED -> syncChildProtectionPreferences()
 		}
 	}
 
 	private fun updateEnableAllDependencies() {
 		findPreference<Preference>(AppSettings.KEY_SOURCES_CATALOG)?.isEnabled = !settings.isAllSourcesEnabled
+	}
+
+	private fun syncChildProtectionPreferences() {
+		findPreference<TwoStatePreference>(AppSettings.KEY_DISABLE_NSFW)?.isChecked =
+			settings.isNsfwContentDisabled
+		findPreference<TwoStatePreference>(AppSettings.KEY_CHILD_PROTECTION_CENSORED_FEED)?.isChecked =
+			settings.isChildProtectionCensoredFeedEnabled
 	}
 
 	private fun onChildProtectionChange(enable: Boolean): Boolean {
@@ -134,6 +151,7 @@ class SourcesSettingsFragment : BasePreferenceFragment(R.string.remote_sources),
 			} else {
 				settings.isNsfwContentDisabled = true
 				ChildProtectionWidgetUpdater.refresh(requireContext(), protectionEnabled = true)
+				syncChildProtectionPreferences()
 				false
 			}
 		}
