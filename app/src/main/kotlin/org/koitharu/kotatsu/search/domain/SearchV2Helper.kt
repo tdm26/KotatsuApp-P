@@ -3,10 +3,13 @@ package org.koitharu.kotatsu.search.domain
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
+import org.koitharu.kotatsu.core.model.hasChildProtectionEvidence
 import org.koitharu.kotatsu.core.model.isNsfw
+import org.koitharu.kotatsu.core.model.needsChildProtectionDetails
 import org.koitharu.kotatsu.core.parser.MangaDataRepository
 import org.koitharu.kotatsu.core.parser.MangaRepository
 import org.koitharu.kotatsu.core.prefs.AppSettings
+import org.koitharu.kotatsu.core.security.ChildProtectionEvaluator
 import org.koitharu.kotatsu.core.util.ext.contains
 import org.koitharu.kotatsu.core.util.ext.printStackTraceDebug
 import org.koitharu.kotatsu.parsers.model.Manga
@@ -24,6 +27,7 @@ class SearchV2Helper @AssistedInject constructor(
 	private val mangaRepositoryFactory: MangaRepository.Factory,
 	private val dataRepository: MangaDataRepository,
 	private val settings: AppSettings,
+	private val childProtectionEvaluator: ChildProtectionEvaluator,
 ) {
 
 	suspend operator fun invoke(query: String, kind: SearchKind): SearchResults? {
@@ -39,6 +43,7 @@ class SearchV2Helper @AssistedInject constructor(
 		}
 		val result = list.toMutableList()
 		result.postFilter(query, kind)
+		result.applyChildProtection(repository)
 		result.sortByRelevance(query, kind)
 		return SearchResults(listFilter = listFilter, sortOrder = sortOrder, manga = result)
 	}
@@ -75,9 +80,6 @@ class SearchV2Helper @AssistedInject constructor(
 	}
 
 	private fun MutableList<Manga>.postFilter(query: String, kind: SearchKind) {
-		if (settings.isNsfwContentDisabled) {
-			removeAll { it.isNsfw() }
-		}
 		when (kind) {
 			SearchKind.TITLE -> retainAll { m ->
 				m.matches(query, MATCH_THRESHOLD_DEFAULT)
@@ -90,6 +92,28 @@ class SearchV2Helper @AssistedInject constructor(
 			SearchKind.SIMPLE, // no filtering expected
 			SearchKind.TAG -> Unit
 		}
+	}
+
+	private suspend fun MutableList<Manga>.applyChildProtection(repository: MangaRepository) {
+		if (!settings.isNsfwContentDisabled) {
+			return
+		}
+		val checked = mapNotNull { seed ->
+			if (childProtectionEvaluator.isBlocked(seed)) {
+				return@mapNotNull null
+			}
+			val candidate = if (seed.needsChildProtectionDetails()) {
+				runCatchingCancellable { repository.getDetails(seed) }.getOrNull()
+					?: return@mapNotNull null
+			} else {
+				seed
+			}
+			candidate.takeIf {
+				it.hasChildProtectionEvidence() && childProtectionEvaluator.isVisible(it)
+			}
+		}
+		clear()
+		addAll(checked)
 	}
 
 	private fun MutableList<Manga>.sortByRelevance(query: String, kind: SearchKind) {

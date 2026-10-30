@@ -16,11 +16,14 @@ The evaluator treats a manga as adult when any of these apply:
 - the source is marked NSFW;
 - a known explicit/adult tag is present;
 - the title contains an explicit marker such as `[18+]` or `(Adult)`;
+- the synopsis contains a strong adult-content marker in a supported language;
 - the user's manga override marks the content rating as adult.
 
 The same expanded classification is persisted for newly updated database records, so existing SFW database filters and the runtime evaluator converge over time. The runtime evaluator remains the final authority and applies the user override before making a decision.
 
-No classifier can infer every unlabelled adult title safely. A parser that supplies no rating, source classification, tags or explicit title marker can still be misclassified until its parser metadata is fixed or the user marks the manga Adult through the existing override feature.
+Global multi-source search uses a stricter fail-closed path while kids protection is enabled. If a remote result has neither a rating nor a synopsis, the app loads its details before displaying it. A result is hidden when details fail to load or still provide no rating or synopsis. This costs an extra cached details request for unclassified results, but prevents unknown search cards from being assumed safe.
+
+No text classifier can infer every unlabelled or deliberately misleading title. Strong markers are intentionally narrow to avoid hiding ordinary stories that merely mention becoming an adult, romance or pregnancy. A source can still evade detection when it incorrectly marks a title safe and provides no explicit adult language; the parser should then be corrected or the user should mark that manga Adult through the existing override feature.
 
 ## PIN security and recovery
 

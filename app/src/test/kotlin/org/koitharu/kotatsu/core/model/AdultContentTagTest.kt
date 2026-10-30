@@ -43,4 +43,13 @@ class AdultContentTagTest {
 		assertFalse("Eighteen Again".hasAdultContentMarker())
 		assertFalse("Uncensoredly honest".hasAdultContentMarker())
 	}
+
+	@Test
+	fun `recognizes explicit adult language in multilingual descriptions`() {
+		assertTrue("Se convierte en el juguete sexual de una princesa".hasAdultContentDescriptionMarker())
+		assertTrue("Contains explicit nudity and intercourse".hasAdultContentDescriptionMarker())
+		assertTrue("成人向けの性的な物語".hasAdultContentDescriptionMarker())
+		assertFalse("A romantic comedy about school friends".hasAdultContentDescriptionMarker())
+		assertFalse("The protagonist becomes an adult and starts a new job".hasAdultContentDescriptionMarker())
+	}
 }

@@ -158,7 +158,14 @@ fun Manga.isNsfw(): Boolean =
 		source.isNsfw() ||
 		tags.any { it.title.isAdultContentTag() } ||
 		title.hasAdultContentMarker() ||
-		altTitles.any(String::hasAdultContentMarker)
+		altTitles.any(String::hasAdultContentMarker) ||
+		description?.hasAdultContentDescriptionMarker() == true
+
+fun Manga.needsChildProtectionDetails(): Boolean =
+	contentRating == null && description.isNullOrBlank()
+
+fun Manga.hasChildProtectionEvidence(): Boolean =
+	source.isNsfw() || contentRating != null || !description.isNullOrBlank()
 
 internal fun String.isAdultContentTag(): Boolean {
 	val normalized = lowercase()
@@ -175,6 +182,9 @@ internal fun String.hasAdultContentMarker(): Boolean {
 	return ADULT_TITLE_MARKERS.any(normalized::contains) ||
 		ADULT_TITLE_MARKER_REGEX.containsMatchIn(normalized)
 }
+
+internal fun String.hasAdultContentDescriptionMarker(): Boolean =
+	ADULT_DESCRIPTION_MARKER_REGEX.containsMatchIn(lowercase())
 
 private val ADULT_CONTENT_TAGS = setOf(
 	"18+",
@@ -229,6 +239,21 @@ private val ADULT_TITLE_MARKERS = setOf(
 
 private val ADULT_TITLE_MARKER_REGEX = Regex(
 	"(^|[^a-z0-9])(?:18\\+|r[ -]?18|nsfw|adults? only|uncensored)(?=$|[^a-z0-9])",
+)
+
+private val ADULT_DESCRIPTION_MARKER_REGEX = Regex(
+	"(?:" +
+		"\\b(?:sex|sexual|sexy|erotic|erotica|hentai|porn|pornographic|pornography|bdsm|rape|incest|" +
+		"intercourse|nudity|nude|prostitute|prostitution|smut)\\b|" +
+		"\\b(?:sexo|sexual|er[oó]tico|er[oó]tica|pornograf[ií]a|violaci[oó]n|incesto|desnudez|prostituci[oó]n)\\b|" +
+		"\\b(?:sexuel|sexuelle|[eé]rotique|pornographie|viol|inceste|nudit[eé]|prostitution)\\b|" +
+		"\\b(?:sexuell|erotisch|pornograf|vergewaltig|inzest|prostitution)\\w*\\b|" +
+		"\\b(?:sessuale|erotico|erotica|pornografia|stupro|incesto|nudit[aà]|prostituzione)\\b|" +
+		"\\b(?:seksual|erotis|pornografi|pemerkosaan|inses|prostitusi)\\w*\\b|" +
+		"\\b(?:cinsel|erotik|pornografi|tecavuz|ensest|fuhus)\\w*\\b|" +
+		"(?:成人向け|性的|エロ|ポルノ|レイプ|近親相姦|성인물|성적인|에로|포르노|강간|근친|" +
+		"色情|性爱|性愛|强奸|強姦|乱伦|亂倫|tình dục|khiêu dâm|cưỡng hiếp|loạn luân)" +
+		")",
 )
 
 fun MangaListFilter.getSummary() = buildSpannedString {
