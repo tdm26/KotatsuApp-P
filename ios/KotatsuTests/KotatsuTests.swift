@@ -83,6 +83,10 @@ final class MangaDexRepositoryTests: XCTestCase {
 final class ReadingFlowTests: XCTestCase {
     func testSearchDetailsReaderDataFlow() async {
         let provider = StubRepository()
+        let progressStore = ReadingProgressStore(
+            defaults: UserDefaults(suiteName: "reading-flow-\(UUID().uuidString)")!,
+            key: "progress"
+        )
         let search = SearchViewModel(repository: provider)
         await search.search()
         XCTAssertEqual(search.results.first?.id, "manga-1")
@@ -91,9 +95,68 @@ final class ReadingFlowTests: XCTestCase {
         await details.load()
         XCTAssertEqual(details.details?.chapters.map(\.id), ["chapter-1"])
 
-        let reader = ReaderViewModel(chapter: details.details!.chapters[0], repository: provider)
+        let reader = ReaderViewModel(
+            manga: details.details!.manga,
+            chapter: details.details!.chapters[0],
+            repository: provider,
+            progressStore: progressStore
+        )
         await reader.load()
         XCTAssertEqual(reader.pages.map(\.index), [0, 1])
+    }
+}
+
+@MainActor
+final class ReadingProgressStoreTests: XCTestCase {
+    func testStableMangaIDRestoresLatestChapterAndPage() {
+        let defaults = UserDefaults(suiteName: "progress-\(UUID().uuidString)")!
+        let store = ReadingProgressStore(defaults: defaults, key: "progress")
+        let manga = Manga(id: "manga-1", title: "Stored Manga", description: "", coverURL: nil, contentRating: .safe)
+        let chapter = Chapter(id: "chapter-7", title: "Chapter 7", chapterNumber: "7", volumeNumber: nil, publishedAt: nil)
+
+        store.save(manga: manga, chapter: chapter, pageIndex: 4, pageCount: 9, now: Date(timeIntervalSince1970: 10))
+        let reloaded = ReadingProgressStore(defaults: defaults, key: "progress")
+
+        XCTAssertEqual(reloaded.progress(for: "manga-1")?.chapterID, "chapter-7")
+        XCTAssertEqual(reloaded.progress(for: "manga-1")?.pageIndex, 4)
+        XCTAssertNil(reloaded.progress(for: "missing"))
+    }
+
+    func testSavingAnotherChapterKeepsOneLatestEntryPerManga() {
+        let defaults = UserDefaults(suiteName: "progress-\(UUID().uuidString)")!
+        let store = ReadingProgressStore(defaults: defaults, key: "progress")
+        let manga = Manga(id: "manga-1", title: "Stored Manga", description: "", coverURL: nil, contentRating: .safe)
+        let first = Chapter(id: "chapter-1", title: "Chapter 1", chapterNumber: "1", volumeNumber: nil, publishedAt: nil)
+        let second = Chapter(id: "chapter-2", title: "Chapter 2", chapterNumber: "2", volumeNumber: nil, publishedAt: nil)
+
+        store.save(manga: manga, chapter: first, pageIndex: 1, pageCount: 3)
+        store.save(manga: manga, chapter: second, pageIndex: 2, pageCount: 3)
+
+        XCTAssertEqual(store.entries.count, 1)
+        XCTAssertEqual(store.entries.first?.chapterID, "chapter-2")
+    }
+}
+
+@MainActor
+final class ReaderProgressTests: XCTestCase {
+    func testReaderRestoresAndUpdatesPagePosition() async {
+        let defaults = UserDefaults(suiteName: "reader-progress-\(UUID().uuidString)")!
+        let store = ReadingProgressStore(defaults: defaults, key: "progress")
+        let provider = StubRepository()
+        let manga = Manga(id: "manga-1", title: "Flow Fixture", description: "", coverURL: nil, contentRating: .safe)
+        let chapter = Chapter(id: "chapter-1", title: "Chapter 1", chapterNumber: "1", volumeNumber: nil, publishedAt: nil)
+
+        let firstReader = ReaderViewModel(manga: manga, chapter: chapter, repository: provider, progressStore: store)
+        await firstReader.load()
+        firstReader.finishRestoringPosition()
+        firstReader.recordPage(1)
+
+        let reopenedReader = ReaderViewModel(manga: manga, chapter: chapter, repository: provider, progressStore: store)
+        await reopenedReader.load()
+
+        XCTAssertEqual(reopenedReader.restoredPageIndex, 1)
+        XCTAssertEqual(store.progress(for: manga.id)?.chapterID, chapter.id)
+        XCTAssertEqual(store.progress(for: manga.id)?.pageIndex, 1)
     }
 }
 

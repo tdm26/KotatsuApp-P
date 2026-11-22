@@ -135,3 +135,15 @@ The native SwiftUI iPhone target now lives under `ios/` and is integrated on thi
 - Tests: deterministic URLProtocol fixtures cover filtering, identity, chapter/page ordering and the search-to-reader view-model flow.
 
 The Android Kotlin/JVM parser library is not compiled for iOS, and the iPhone target does not claim support for the other Android sources. iOS persistence, downloads, offline mode, history, favorites, sync, tracking, notifications, reader settings and multi-source selection remain future work. See `docs/IOS_PORT_PLAN.md` for the integration verification record.
+
+## iPhone reading progress milestone
+
+Reading progress is now persisted locally in a versioned `UserDefaults` record under `kotatsu.reading-progress.v1`. Each entry uses the stable manga ID as its history key and stores the stable chapter ID, page index, page count, manga/chapter display metadata and update time.
+
+- The History tab lists the latest saved chapter per manga and supports deletion.
+- Manga details show a Continue reading section when the saved chapter is still present.
+- Opening a chapter restores its saved page through `ScrollViewReader`.
+- Scrolling records the visible page after restoration, with page indexes clamped to the current page count.
+- Tests cover persistence across store reloads, stable manga/chapter identity, latest-entry replacement and reader restoration.
+
+The store is iOS-local and intentionally does not change Android Room data or claim cross-platform backup compatibility yet.

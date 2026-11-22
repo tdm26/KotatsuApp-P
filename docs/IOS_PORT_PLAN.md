@@ -80,6 +80,38 @@ Result: passed.
 
 The four deterministic tests passed on the iPhone 15 simulator (iOS 17.5), and the app installed and launched as `com.kotatsu.reader`. The fixture suite does not scan live sites.
 
+## Milestone 2 delivered: reading history and position
+
+Reading progress is persisted locally in a versioned `UserDefaults` record under `kotatsu.reading-progress.v1`. The stable manga ID keys the latest history entry; each record stores the stable chapter ID, page index, page count, display metadata and update time.
+
+- Added a History tab with the latest chapter/page position per manga and deletion.
+- Added Continue reading to manga details when the saved chapter remains available.
+- Restored the saved page through `ScrollViewReader` when reopening a chapter.
+- Recorded page visibility after the initial restore, clamping indexes to the loaded page count.
+- Added deterministic tests for persistence across reloads, stable IDs, latest-entry replacement and reader restore/update behavior.
+- Kept progress iOS-local; Android Room data and cross-platform backup formats are unchanged.
+
+### Verification record
+
+The private branch was verified with Xcode 26.2 using:
+
+```sh
+xcodebuild -quiet -project ios/Kotatsu.xcodeproj -scheme Kotatsu \
+  -sdk iphonesimulator -configuration Debug \
+  -derivedDataPath /private/tmp/kotatsu-ios-progress-build build CODE_SIGNING_ALLOWED=NO
+
+xcodebuild -quiet -project ios/Kotatsu.xcodeproj -scheme Kotatsu \
+  -sdk iphonesimulator -configuration Debug \
+  -derivedDataPath /private/tmp/kotatsu-ios-progress-tests build-for-testing CODE_SIGNING_ALLOWED=NO
+
+xcodebuild -quiet -project ios/Kotatsu.xcodeproj -scheme Kotatsu \
+  -destination 'platform=iOS Simulator,id=C4E90A38-2CE9-4C77-AE98-D1BB6DA88583' \
+  -derivedDataPath /private/tmp/kotatsu-ios-progress-tests \
+  test-without-building CODE_SIGNING_ALLOWED=NO
+```
+
+The build and test-bundle build passed. The simulator run passed all 7 tests on iPhone 15, iOS 17.5. The built app was installed and launched as `com.kotatsu.reader` on the same simulator.
+
 ### Next iOS milestone
 
-Add local reading history/position persistence, image caching and a reader settings surface while keeping the provider interface independent for future native source adapters. Preserve the Android source-health, kids-protection and parser-repair work as the reference behavior during that expansion.
+Add image caching and reader settings while keeping the provider interface independent for future native source adapters. Preserve the Android source-health, kids-protection and parser-repair behavior as the reference during that expansion.
