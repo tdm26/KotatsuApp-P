@@ -42,3 +42,44 @@ The parser library is a separate major workstream. Before sharing it with iOS, i
 ## Immediate next step
 
 Start with a focused feature and data-contract design, then prototype the parser contract against a small representative parser set. Do not scaffold a decorative iOS shell as if it were a conversion. The first shippable slice should be chosen explicitly because parser reuse, feature parity and release target determine the implementation path.
+
+## Milestone 1 delivered on `personal-development`
+
+The first native SwiftUI reading slice is now integrated under `ios/`:
+
+- `ios/Kotatsu.xcodeproj` provides the iPhone app and test target with a minimum deployment target of iOS 17.0.
+- `MangaRepository` defines a source-neutral boundary for search, details and page loading.
+- `MangaDexRepository` uses MangaDex's public API and At-Home endpoint for real browse/search, manga details, English chapters and page URLs.
+- SwiftUI screens provide loading, empty, error and unavailable states across browse, details and the vertical reader.
+- Safe-only content policy is applied during search and rechecked during details loading.
+- MangaDex manga/chapter IDs and At-Home page order are preserved.
+- Fixture-driven tests cover unsafe-result filtering, stable identity, chapter/page order and the view-model search-to-reader flow.
+
+MangaDex is the only supported iPhone source in this milestone. The Android `kotatsu-parsers` Kotlin/JVM library remains Android-only; no claim is made that the Android source catalog works on iPhone.
+
+### Mac verification record
+
+The original iOS commit was built and tested on the Mac with Xcode 26.2. The exact commands and results from that verification were:
+
+```sh
+xcodebuild -quiet -project ios/Kotatsu.xcodeproj -scheme Kotatsu \
+  -sdk iphonesimulator -configuration Debug \
+  -derivedDataPath /private/tmp/kotatsu-ios-build build CODE_SIGNING_ALLOWED=NO
+```
+
+Result: passed.
+
+```sh
+xcodebuild -quiet -project ios/Kotatsu.xcodeproj -scheme Kotatsu \
+  -sdk iphonesimulator -configuration Debug \
+  -derivedDataPath /private/tmp/kotatsu-ios-tests \
+  build-for-testing CODE_SIGNING_ALLOWED=NO
+```
+
+Result: passed.
+
+The four deterministic tests passed on the iPhone 15 simulator (iOS 17.5), and the app installed and launched as `com.kotatsu.reader`. The fixture suite does not scan live sites.
+
+### Next iOS milestone
+
+Add local reading history/position persistence, image caching and a reader settings surface while keeping the provider interface independent for future native source adapters. Preserve the Android source-health, kids-protection and parser-repair work as the reference behavior during that expansion.

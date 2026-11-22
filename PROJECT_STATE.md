@@ -122,3 +122,16 @@ After the ManhuaTop repair, `clean testDebugUnitTest assembleDebug` passed again
 1. Re-scan the repaired sources on the Android device and use the four distinct problem filters to capture any remaining reproducible failures.
 2. Rewrite `MANHWA18COM` only after recording its current catalogue, detail, chapter and reader request structure; retry timeout and verification sources without treating access controls as parser defects.
 3. Verify dashboard, ManhuaTop, browser verification, reader and download behavior manually on the Samsung SM-X210.
+
+## iPhone milestone delivered
+
+The native SwiftUI iPhone target now lives under `ios/` and is integrated on this private Android branch without changing the customized Android implementation.
+
+- Minimum iOS version: 17.0.
+- Real source coverage: MangaDex only, through a Swift `MangaRepository` interface and `MangaDexRepository` adapter.
+- Flow: safe-content browse/search, manga details, English chapters and ordered vertical page reading.
+- Content safety: search and details request and enforce `safe` MangaDex ratings.
+- Identity/order: MangaDex manga and chapter string IDs remain stable; chapter and At-Home page order are preserved.
+- Tests: deterministic URLProtocol fixtures cover filtering, identity, chapter/page ordering and the search-to-reader view-model flow.
+
+The Android Kotlin/JVM parser library is not compiled for iOS, and the iPhone target does not claim support for the other Android sources. iOS persistence, downloads, offline mode, history, favorites, sync, tracking, notifications, reader settings and multi-source selection remain future work. See `docs/IOS_PORT_PLAN.md` for the integration verification record.
