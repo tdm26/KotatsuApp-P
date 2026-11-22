@@ -1,0 +1,44 @@
+# iPhone App Port Plan
+
+## Current state
+
+Kotatsu is currently a native Android application. Its UI, persistence, background work, file access, notifications, widgets, authentication and reader are built around Android APIs. There is no iOS target, shared Kotlin Multiplatform module, Swift package, or Xcode project in this checkout.
+
+The separate `KotatsuParsers` repository is a Kotlin/JVM library. Its current build uses `java-library`, OkHttp, Okio, Jsoup, `org.json`, AndroidX collection and a Kotlin Symbol Processing generator. It cannot be linked into an iPhone app as-is. The Android app also depends on the library's generated parser registry and Android-oriented configuration/network integration.
+
+The current workspace is on Windows. The user has a Mac running in VMware, which can provide Xcode for simulator/device builds and signing. The Mac VM is not directly exposed to this workspace, so iOS compilation and runtime validation must happen after the project is shared/opened in that VM unless a build bridge is configured.
+
+## Recommended architecture
+
+Use a native SwiftUI iPhone app with a Kotlin Multiplatform shared module introduced incrementally. Keep Android's existing Activities, Fragments, Room database, WorkManager jobs and reader intact while extracting stable platform-independent domain rules and data contracts behind interfaces. Implement iOS persistence, networking, file access, background behavior, navigation and UI with iOS APIs. Share only code that can compile and be tested for both targets; do not move Android framework types into shared code.
+
+The parser library is a separate major workstream. Before sharing it with iOS, inventory JVM-specific APIs and generated code, then choose between (a) porting parser transport/HTML/JSON abstractions to multiplatform-compatible dependencies and compiling the parser registry for iOS, or (b) implementing a separately maintained Swift parser layer. Keep parser behavior behind a platform-neutral contract so the app's library and reader do not depend on either implementation. Do not promise all 1,200+ sources on iOS until representative parsers and the registry have been proven on-device.
+
+## Phased delivery
+
+1. **Platform contract and product scope** — document iOS capabilities, data ownership, backup/sync compatibility, source and parser interface, minimum iOS version, and distribution target. The initial target is a staged reading MVP; confirm any release requirements that change that scope before implementing platform-specific behavior.
+2. **Shared core seam** — add common domain contracts and deterministic tests; preserve Android behavior through adapters. Avoid broad package moves until the boundaries are exercised.
+3. **iOS app foundation** — create the Xcode/SwiftUI target on a Mac, set app identity and signing, add navigation, theme, persistence, networking and secure settings foundations.
+4. **Vertical feature slice** — implement source/catalog discovery through search, manga details, chapter selection, image reading, history and favorites. Validate this flow on iPhone and retain Android regression coverage.
+5. **Offline and account features** — add downloads/import, backup interoperability, sync, tracking services, and platform-appropriate background/notification behavior. Reconcile backup schema and credentials before sharing user data.
+6. **Remaining product parity and release** — migrate advanced filters, categories, bookmarks, reader gestures/settings, source health, content protection, accessibility/localization and tablet layouts; then complete device, privacy and distribution review.
+
+## Existing behavior to preserve
+
+- Android remains a supported app and its current project/build remains the reference implementation during the port.
+- Stable manga, chapter, page, source and library identifiers should survive import/export between platforms.
+- Existing backup compatibility and data-protection rules must be preserved; iOS storage migration must not mutate Android data.
+- Source verification, rate limiting, cookies, user domain settings, child protection, and adult-content redaction need equivalent explicit behavior on iOS.
+- The reader should preserve the user's original page order, reading direction, gestures and progress semantics.
+
+## Validation gates
+
+- Run existing Android unit and instrumentation suites after every shared-core extraction.
+- Build shared code for Android and iOS targets in CI or on a Mac; test platform-neutral rules without network access.
+- Use deterministic parser fixtures for catalogue, search, details, chapters and page URLs, plus live-site checks as a separate opt-in activity.
+- Validate import/export round trips and protected settings across both platforms before advertising data interoperability.
+- Exercise the iPhone reader and offline library on real iOS devices; simulator-only checks do not validate all file, memory and background behavior.
+
+## Immediate next step
+
+Start with a focused feature and data-contract design, then prototype the parser contract against a small representative parser set. Do not scaffold a decorative iOS shell as if it were a conversion. The first shippable slice should be chosen explicitly because parser reuse, feature parity and release target determine the implementation path.

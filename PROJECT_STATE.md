@@ -14,6 +14,13 @@ Last updated: 2026-10-29
 - Debug package: `org.koitharu.kotatsu.debug`
 - Version: `9.4.1` (`versionCode` 1033)
 
+## iPhone port assessment
+
+- The repository is Android-native; it has no iOS target or shared Kotlin Multiplatform module. Core app surfaces use Android UI, Room, WorkManager, storage, notifications and reader APIs.
+- `C:\Users\TDM\KotatsuParsers` is Kotlin/JVM (`java-library`) and currently depends on OkHttp, Okio, Jsoup, `org.json`, AndroidX collection and KSP-generated code. It cannot currently be linked into an iPhone app.
+- The workspace runs on Windows; the user has a Mac in VMware for Xcode builds/signing. That VM is not currently exposed to this workspace, so iOS build and device validation must run there after syncing/opening the project.
+- Initial iPhone target: a staged native SwiftUI reading MVP. The parser strategy and iOS implementation remain pending; see [docs/IOS_PORT_PLAN.md](docs/IOS_PORT_PLAN.md) for architecture, phases and validation gates.
+
 The original source snapshot was correct, but it was missing `.git` history and had seven Android Studio upgrade edits. Full upstream Git history was restored. The seven edits were backed up and the active source was returned to the official baseline versions: AGP 8.13.0, Gradle 9.0.0, Kotlin 2.2.10, and KSP 2.2.10-2.0.2.
 
 ## Parser repository
