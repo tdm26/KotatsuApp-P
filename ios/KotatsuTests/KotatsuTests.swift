@@ -47,6 +47,14 @@ final class MangaDexRepositoryTests: XCTestCase {
         XCTAssertEqual(manga.first?.coverURL?.absoluteString, "https://uploads.mangadex.org/covers/safe-manga-1/cover.jpg.512.jpg")
     }
 
+    func testContentModesSelectAdultOrAllRatings() async throws {
+        let adult = try await makeRepository(policy: .adult).searchManga(query: "fixture")
+        XCTAssertEqual(adult.map(\.id), ["adult-manga-1"])
+
+        let all = try await makeRepository(policy: .all).searchManga(query: "fixture")
+        XCTAssertEqual(all.map(\.id), ["safe-manga-1", "adult-manga-1"])
+    }
+
     func testDetailsPreserveChapterIdentityAndOrder() async throws {
         let repository = makeRepository()
         let details = try await repository.mangaDetails(id: "safe-manga-1")
@@ -68,14 +76,27 @@ final class MangaDexRepositoryTests: XCTestCase {
         ])
     }
 
-    private func makeRepository() -> MangaDexRepository {
+    private func makeRepository(policy: ContentPolicy = .safeOnly) -> MangaDexRepository {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [FixtureURLProtocol.self]
         return MangaDexRepository(
             session: URLSession(configuration: configuration),
             baseURL: URL(string: "https://api.fixture.test")!,
-            policy: .safeOnly
+            policy: policy
         )
+    }
+}
+
+@MainActor
+final class ContentSettingsTests: XCTestCase {
+    func testContentModePersistsAndDefaultsToKidsFriendly() {
+        let defaults = UserDefaults(suiteName: "content-settings-\(UUID().uuidString)")!
+        let first = ContentSettingsStore(defaults: defaults, key: "mode")
+        XCTAssertEqual(first.mode, .safe)
+
+        first.mode = .all
+        let reloaded = ContentSettingsStore(defaults: defaults, key: "mode")
+        XCTAssertEqual(reloaded.mode, .all)
     }
 }
 

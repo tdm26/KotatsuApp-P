@@ -1,21 +1,25 @@
 import Foundation
 
-struct MangaDexRepository: MangaRepository {
+struct MangaDexRepository: MangaRepository, @unchecked Sendable {
     private let session: URLSession
     private let baseURL: URL
-    private let policy: ContentPolicy
+    private let policyOverride: ContentPolicy?
+    private let settingsDefaults: UserDefaults
 
     init(
         session: URLSession = .shared,
         baseURL: URL = URL(string: "https://api.mangadex.org")!,
-        policy: ContentPolicy = .safeOnly
+        policy: ContentPolicy? = nil,
+        settingsDefaults: UserDefaults = .standard
     ) {
         self.session = session
         self.baseURL = baseURL
-        self.policy = policy
+        self.policyOverride = policy
+        self.settingsDefaults = settingsDefaults
     }
 
     func searchManga(query: String) async throws -> [Manga] {
+        let policy = currentPolicy()
         var components = URLComponents(url: baseURL.appendingPathComponent("manga"), resolvingAgainstBaseURL: false)!
         components.queryItems = queryItems([
             ("limit", "20"),
@@ -23,14 +27,15 @@ struct MangaDexRepository: MangaRepository {
             ("order[followedCount]", "desc")
         ] + policy.allowedRatings.map { ("contentRating[]", $0.rawValue) } + (query.isEmpty ? [] : [("title", query)]))
         let response: APIResponse<APIEntity> = try await get(components.url!)
-        return response.data.compactMap(makeManga)
+        return response.data.compactMap { makeManga($0, policy: policy) }
     }
 
     func mangaDetails(id: String) async throws -> MangaDetails {
+        let policy = currentPolicy()
         var mangaComponents = URLComponents(url: baseURL.appendingPathComponent("manga/\(id)"), resolvingAgainstBaseURL: false)!
         mangaComponents.queryItems = [URLQueryItem(name: "includes[]", value: "cover_art")]
         let mangaResponse: APIObjectResponse<APIEntity> = try await get(mangaComponents.url!)
-        guard let manga = makeManga(mangaResponse.data) else {
+        guard let manga = makeManga(mangaResponse.data, policy: policy) else {
             throw RepositoryError.unavailable("This manga is no longer available.")
         }
 
@@ -78,7 +83,15 @@ struct MangaDexRepository: MangaRepository {
         values.map { URLQueryItem(name: $0.0, value: $0.1) }
     }
 
-    private func makeManga(_ entity: APIEntity) -> Manga? {
+    private func currentPolicy() -> ContentPolicy {
+        if let policyOverride {
+            return policyOverride
+        }
+        let mode = ContentFilterMode(rawValue: settingsDefaults.string(forKey: "kotatsu.content-filter.v1") ?? "") ?? .safe
+        return mode.policy
+    }
+
+    private func makeManga(_ entity: APIEntity, policy: ContentPolicy) -> Manga? {
         guard entity.type == "manga" else { return nil }
         let attributes = entity.attributes
         let rating = ContentRating(rawValue: attributes.contentRating ?? "") ?? .unknown

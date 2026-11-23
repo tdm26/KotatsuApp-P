@@ -115,3 +115,19 @@ The build and test-bundle build passed. The simulator run passed all 7 tests on 
 ### Next iOS milestone
 
 Add image caching and reader settings while keeping the provider interface independent for future native source adapters. Preserve the Android source-health, kids-protection and parser-repair behavior as the reference during that expansion.
+
+## Milestone 3: content visibility settings
+
+The iPhone app now has a persisted Settings tab with three explicit content modes:
+
+- **Kids friendly**: MangaDex titles labeled `safe` only; this remains the default.
+- **Adult**: MangaDex `suggestive`, `erotica` and `pornographic` ratings.
+- **Show all**: all known MangaDex ratings plus unclassified titles.
+
+Changing the setting refreshes Browse, and the repository applies the same policy to search results and direct manga-details requests. The selected mode is stored locally under `kotatsu.content-filter.v1`; it does not alter Android preferences or backup data. Fixture tests cover all three filtering outcomes and settings persistence.
+
+The Settings source section is intentionally truthful: MangaDex is the only native iPhone provider currently enabled. The Android catalog contains Kotlin/JVM parser implementations and cannot be loaded by SwiftUI. Each additional source needs a native provider implementing the existing `MangaRepository` browse, details, chapter and page contract before it can be enabled.
+
+### Verification record
+
+With Xcode 26.2, the iPhone simulator test bundle build passed after adding this milestone. The connected iPhone device build also remains signed through the Apple Development certificate and team profile after removing the app target's `CODE_SIGNING_ALLOWED = NO` setting. On this Mac, `xcodebuild test-without-building` currently stalls after destination discovery and the simulator shuts down before test execution; the existing seven-test suite had passed before this change, and the new fixture cases are compiled into the test bundle. A follow-up should rerun the suite after the simulator runtime is repaired or replaced.

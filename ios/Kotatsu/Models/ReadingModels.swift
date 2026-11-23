@@ -8,7 +8,17 @@ enum ContentRating: String, Codable, CaseIterable, Sendable {
     case unknown
 
     var isMature: Bool {
-        self == .erotica || self == .pornographic
+        self == .suggestive || self == .erotica || self == .pornographic
+    }
+
+    var displayName: String {
+        switch self {
+        case .safe: return "Safe"
+        case .suggestive: return "Suggestive"
+        case .erotica: return "Adult"
+        case .pornographic: return "Explicit"
+        case .unknown: return "Unclassified"
+        }
     }
 }
 
@@ -44,6 +54,60 @@ struct ContentPolicy: Sendable {
     let allowedRatings: [ContentRating]
 
     static let safeOnly = ContentPolicy(allowedRatings: [.safe])
+    static let adult = ContentPolicy(allowedRatings: [.suggestive, .erotica, .pornographic])
+    static let all = ContentPolicy(allowedRatings: ContentRating.allCases)
+}
+
+enum ContentFilterMode: String, CaseIterable, Identifiable, Sendable {
+    case safe
+    case adult
+    case all
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .safe: return "Kids friendly"
+        case .adult: return "Adult"
+        case .all: return "Show all"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .safe: return "Only MangaDex titles marked safe"
+        case .adult: return "Suggestive and adult-rated titles"
+        case .all: return "Safe, adult and unclassified titles"
+        }
+    }
+
+    var policy: ContentPolicy {
+        switch self {
+        case .safe: return .safeOnly
+        case .adult: return .adult
+        case .all: return .all
+        }
+    }
+}
+
+@MainActor
+final class ContentSettingsStore: ObservableObject {
+    static let shared = ContentSettingsStore()
+
+    @Published var mode: ContentFilterMode {
+        didSet {
+            defaults.set(mode.rawValue, forKey: key)
+        }
+    }
+
+    private let defaults: UserDefaults
+    private let key: String
+
+    init(defaults: UserDefaults = .standard, key: String = "kotatsu.content-filter.v1") {
+        self.defaults = defaults
+        self.key = key
+        self.mode = ContentFilterMode(rawValue: defaults.string(forKey: key) ?? "") ?? .safe
+    }
 }
 
 enum RepositoryError: LocalizedError, Equatable {

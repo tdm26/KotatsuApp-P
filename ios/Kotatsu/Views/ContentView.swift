@@ -3,13 +3,16 @@ import SwiftUI
 struct ContentView: View {
     let repository: MangaRepository
     @ObservedObject var progressStore: ReadingProgressStore
+    @ObservedObject var contentSettings: ContentSettingsStore
 
     var body: some View {
         TabView {
-            SearchView(repository: repository, progressStore: progressStore)
+            SearchView(repository: repository, progressStore: progressStore, contentSettings: contentSettings)
                 .tabItem { Label("Browse", systemImage: "books.vertical") }
             HistoryView(repository: repository, progressStore: progressStore)
                 .tabItem { Label("History", systemImage: "clock") }
+            SettingsView(contentSettings: contentSettings)
+                .tabItem { Label("Settings", systemImage: "gearshape") }
         }
         .tint(.indigo)
     }
@@ -18,12 +21,14 @@ struct ContentView: View {
 struct SearchView: View {
     let repository: MangaRepository
     @ObservedObject var progressStore: ReadingProgressStore
+    @ObservedObject var contentSettings: ContentSettingsStore
     @StateObject private var viewModel: SearchViewModel
     @State private var searchText = ""
 
-    init(repository: MangaRepository, progressStore: ReadingProgressStore) {
+    init(repository: MangaRepository, progressStore: ReadingProgressStore, contentSettings: ContentSettingsStore) {
         self.repository = repository
         self.progressStore = progressStore
+        self.contentSettings = contentSettings
         _viewModel = StateObject(wrappedValue: SearchViewModel(repository: repository))
     }
 
@@ -59,6 +64,10 @@ struct SearchView: View {
                 viewModel.updateQuery(searchText)
                 Task { await viewModel.search() }
             }
+            .onChange(of: contentSettings.mode) { _, _ in
+                guard viewModel.hasLoaded else { return }
+                Task { await viewModel.browse() }
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -73,6 +82,62 @@ struct SearchView: View {
             .navigationDestination(for: Manga.self) { manga in
                 MangaDetailsView(manga: manga, repository: repository, progressStore: progressStore)
             }
+        }
+    }
+}
+
+struct SettingsView: View {
+    @ObservedObject var contentSettings: ContentSettingsStore
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Content") {
+                    Picker("Show", selection: $contentSettings.mode) {
+                        ForEach(ContentFilterMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.inline)
+
+                    Text(contentSettings.mode.detail)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
+                Section("Sources") {
+                    Label {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("MangaDex")
+                            Text("Browse, search, chapters and reader")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    }
+
+                    Label {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Other Android sources")
+                            Text("Requires a native iPhone provider")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "ellipsis.circle")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Section {
+                    Text("The Android parser catalog is Kotlin/JVM code and cannot be loaded by this iPhone app. Sources are added only after a native provider supports the complete browse, details, chapter and page flow.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Settings")
         }
     }
 }
@@ -258,7 +323,7 @@ private struct MangaRow: View {
                 .frame(width: 60, height: 84)
             VStack(alignment: .leading, spacing: 4) {
                 Text(manga.title).font(.headline)
-                Text("MangaDex · Safe")
+                Text("MangaDex | \(manga.contentRating.displayName)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -297,7 +362,7 @@ private struct MangaHeader: View {
                 .frame(width: 112, height: 158)
             VStack(alignment: .leading, spacing: 8) {
                 Text(manga.title).font(.title3.bold())
-                Label("MangaDex · Safe content", systemImage: "checkmark.shield")
+                Label("MangaDex | \(manga.contentRating.displayName) content", systemImage: "checkmark.shield")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Text(manga.description)
@@ -349,9 +414,9 @@ private struct EmptySearchState: View {
         ContentUnavailableView {
             Label("Start reading", systemImage: "books.vertical")
         } description: {
-            Text("Search MangaDex or browse its latest safe manga.")
+            Text("Search MangaDex or browse its latest results.")
         } actions: {
-            Button("Browse safe manga") { Task { await browse() } }
+            Button("Browse manga") { Task { await browse() } }
                 .buttonStyle(.borderedProminent)
         }
     }

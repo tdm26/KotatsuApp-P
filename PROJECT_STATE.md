@@ -147,3 +147,12 @@ Reading progress is now persisted locally in a versioned `UserDefaults` record u
 - Tests cover persistence across store reloads, stable manga/chapter identity, latest-entry replacement and reader restoration.
 
 The store is iOS-local and intentionally does not change Android Room data or claim cross-platform backup compatibility yet.
+
+## iPhone content settings milestone
+
+- Added a native SwiftUI Settings tab with **Kids friendly**, **Adult**, and **Show all** modes.
+- Kids friendly is the default and permits only MangaDex `safe` ratings. Adult permits `suggestive`, `erotica` and `pornographic`; Show all also permits unclassified titles.
+- The selected mode persists in `kotatsu.content-filter.v1`, refreshes Browse, and is enforced for both search and direct details loads.
+- Added deterministic fixture coverage for adult-only and show-all results plus settings persistence.
+- The source boundary remains honest: MangaDex is the only native iPhone provider. Android's Kotlin/JVM parser catalog is not reusable by iOS without separate Swift providers for each source family.
+- The app target now uses automatic signing with the configured Apple Development team. Simulator/test builds can still override signing off; physical-device installs require the user's trusted development profile.
