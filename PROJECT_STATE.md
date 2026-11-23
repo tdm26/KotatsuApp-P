@@ -156,3 +156,12 @@ The store is iOS-local and intentionally does not change Android Room data or cl
 - Added deterministic fixture coverage for adult-only and show-all results plus settings persistence.
 - The source boundary remains honest: MangaDex is the only native iPhone provider. Android's Kotlin/JVM parser catalog is not reusable by iOS without separate Swift providers for each source family.
 - The app target now uses automatic signing with the configured Apple Development team. Simulator/test builds can still override signing off; physical-device installs require the user's trusted development profile.
+
+## iPhone MangaDex reader fix
+
+- Fixed the live MangaDex chapter flow by removing the unsupported `contentRating[]` query from `/manga/{id}/feed`. Content filtering remains enforced on manga search and direct manga validation.
+- Added `MangaSource` to the iOS provider boundary and expose MangaDex only after its search, details, English-chapter and page flow is implemented.
+- Page image failures now show a page-specific error and retry action. Production pages still come from MangaDex@Home URLs; no fixture images are used.
+- Live verification returned a real 25-page chapter manifest and a first page image with HTTP 200, `image/png`, and 1,142,940 bytes.
+- iOS verification: 9 simulator tests passed with 0 failures; the arm64 device build passed, installed and launched on the connected iPhone 14,3 running iOS 18.6.
+- Android source coverage remains unchanged and intact. The Android `kotatsu-parsers` dependency is Kotlin/JVM/Android-oriented and is not reused by iOS. The only complete iPhone source is MangaDex.

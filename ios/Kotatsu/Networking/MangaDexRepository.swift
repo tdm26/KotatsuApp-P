@@ -1,6 +1,12 @@
 import Foundation
 
 struct MangaDexRepository: MangaRepository, @unchecked Sendable {
+    static let source = MangaSource(
+        id: "mangadex",
+        name: "MangaDex",
+        coverage: "Browse, search, chapters and page reader"
+    )
+
     private let session: URLSession
     private let baseURL: URL
     private let policyOverride: ContentPolicy?
@@ -17,6 +23,8 @@ struct MangaDexRepository: MangaRepository, @unchecked Sendable {
         self.policyOverride = policy
         self.settingsDefaults = settingsDefaults
     }
+
+    var source: MangaSource { Self.source }
 
     func searchManga(query: String) async throws -> [Manga] {
         let policy = currentPolicy()
@@ -45,7 +53,7 @@ struct MangaDexRepository: MangaRepository, @unchecked Sendable {
             ("order[chapter]", "asc"),
             ("order[volume]", "asc"),
             ("translatedLanguage[]", "en")
-        ] + policy.allowedRatings.map { ("contentRating[]", $0.rawValue) })
+        ])
         let feedResponse: APIResponse<APIEntity> = try await get(feedComponents.url!)
         let chapters = feedResponse.data.map(makeChapter)
         return MangaDetails(manga: manga, chapters: chapters)

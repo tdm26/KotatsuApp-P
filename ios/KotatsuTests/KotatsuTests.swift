@@ -25,6 +25,11 @@ final class FixtureURLProtocol: URLProtocol {
     override func stopLoading() {}
 
     private static func fixture(for url: URL) -> Data? {
+        if url.path == "/manga/safe-manga-1/feed",
+           url.query?.contains("contentRating") == true {
+            return nil
+        }
+
         let name: String
         switch url.path {
         case "/manga": name = "search"
@@ -182,6 +187,8 @@ final class ReaderProgressTests: XCTestCase {
 }
 
 private struct StubRepository: MangaRepository {
+    let source = MangaSource(id: "fixture", name: "Fixture source", coverage: "Deterministic tests")
+
     func searchManga(query: String) async throws -> [Manga] {
         [Manga(id: "manga-1", title: "Flow Fixture", description: "", coverURL: nil, contentRating: .safe)]
     }

@@ -130,4 +130,28 @@ The Settings source section is intentionally truthful: MangaDex is the only nati
 
 ### Verification record
 
-With Xcode 26.2, the iPhone simulator test bundle build passed after adding this milestone. The connected iPhone device build also remains signed through the Apple Development certificate and team profile after removing the app target's `CODE_SIGNING_ALLOWED = NO` setting. On this Mac, `xcodebuild test-without-building` currently stalls after destination discovery and the simulator shuts down before test execution; the existing seven-test suite had passed before this change, and the new fixture cases are compiled into the test bundle. A follow-up should rerun the suite after the simulator runtime is repaired or replaced.
+With Xcode 26.2, the iPhone simulator test bundle build passed after adding this milestone. An initial simulator attempt stalled during destination startup, but rerunning with the iPhone 15 simulator booted and `-parallel-testing-enabled NO` completed the suite successfully; the updated result is recorded below. The connected iPhone device build remains signed through the Apple Development certificate and team profile after removing the app target's `CODE_SIGNING_ALLOWED = NO` setting.
+
+## Milestone 4: MangaDex chapter and page loading
+
+The reader failure was traced to the chapter-feed request. The iOS client was sending `contentRating[]` to `GET /manga/{id}/feed`. MangaDex applies content-rating filtering to the manga list request; the feed request uses feed parameters such as language and ordering. The unsupported filter caused a real manga's chapter feed to return no chapters, so the reader could never reach page loading.
+
+The provider now keeps the content policy on manga search and direct manga validation, removes the unsupported feed filter, and preserves the existing English chapter ordering. Page URLs remain constructed from the real MangaDex@Home response: `baseUrl/data/{chapter.hash}/{chapter.data filename}`. The reader now shows page loading progress, a visible decode/network failure message, and a retry action for individual page images.
+
+The source-neutral `MangaRepository` contract now also exposes a stable `MangaSource` descriptor. Only a provider with the complete search, details, chapters and page flow is listed as supported; the iPhone catalog currently contains MangaDex only.
+
+### Verification record
+
+The live API trace used a real MangaDex manga and chapter without scanning the catalog broadly:
+
+- The manga feed returned a real English chapter with stable ID `d5431b60-a7c2-49b5-ac5c-872d02ab05c8` and 25 ordered pages after removing `contentRating[]`.
+- `GET /at-home/server/{chapterId}` returned `baseUrl`, a chapter hash and ordered filenames.
+- The first constructed page URL returned HTTP 200 with `image/png` and 1,142,940 bytes.
+- The iPhone 15 simulator ran all 9 deterministic tests with 0 failures.
+- The arm64 device build succeeded with the Apple Development certificate, installed on the connected iPhone 14,3 running iOS 18.6, and launched as `com.kotatsu.reader`.
+
+The request and URL construction follow the official [MangaDex API documentation](https://gitlab.com/mangadex-pub/mangadex-api-docs/-/blob/main/index.md). The app does not use fixture images in its production reader path.
+
+### Android source parity boundary
+
+The Android app resolves parser-backed sources through `MangaParserSource`, creates a parser with `MangaLoaderContext`, calls parser list/details/page methods, and resolves each `MangaPage` URL through the Kotlin/JVM `kotatsu-parsers` dependency. The current Mac checkout does not contain the separate parser repository; the Android app points at JitPack or an optional local composite checkout. That library depends on JVM/Android APIs and is not linkable from this SwiftUI target. No additional iPhone source is advertised until a native provider completes the same end-to-end flow.

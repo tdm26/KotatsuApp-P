@@ -88,6 +88,8 @@ final class ReaderViewModel: ObservableObject {
     func load() async {
         isLoading = true
         errorMessage = nil
+        pages = []
+        restoredPageIndex = 0
         hasRestoredPosition = false
         do {
             pages = try await repository.chapterPages(chapterID: chapter.id)

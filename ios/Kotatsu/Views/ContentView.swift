@@ -11,7 +11,7 @@ struct ContentView: View {
                 .tabItem { Label("Browse", systemImage: "books.vertical") }
             HistoryView(repository: repository, progressStore: progressStore)
                 .tabItem { Label("History", systemImage: "clock") }
-            SettingsView(contentSettings: contentSettings)
+            SettingsView(contentSettings: contentSettings, source: repository.source)
                 .tabItem { Label("Settings", systemImage: "gearshape") }
         }
         .tint(.indigo)
@@ -88,6 +88,7 @@ struct SearchView: View {
 
 struct SettingsView: View {
     @ObservedObject var contentSettings: ContentSettingsStore
+    let source: MangaSource
 
     var body: some View {
         NavigationStack {
@@ -108,8 +109,8 @@ struct SettingsView: View {
                 Section("Sources") {
                     Label {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("MangaDex")
-                            Text("Browse, search, chapters and reader")
+                            Text(source.name)
+                            Text(source.coverage)
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
@@ -234,22 +235,9 @@ struct ReaderView: View {
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             ForEach(viewModel.pages) { page in
-                                AsyncImage(url: page.url) { phase in
-                                    switch phase {
-                                    case .empty:
-                                        ProgressView()
-                                            .frame(maxWidth: .infinity, minHeight: 240)
-                                    case let .success(image):
-                                        image.resizable().scaledToFit()
-                                    case .failure:
-                                        StateMessage(title: "Page unavailable", message: "Page \(page.index + 1) could not be loaded.", actionTitle: nil, action: nil)
-                                    @unknown default:
-                                        EmptyView()
-                                    }
-                                }
+                                PageImageView(page: page)
                                 .id(page.index)
                                 .onAppear { viewModel.recordPage(page.index) }
-                                .accessibilityLabel("Page \(page.index + 1)")
                             }
                         }
                     }
@@ -404,6 +392,46 @@ private struct CoverImage: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+}
+
+private struct PageImageView: View {
+    let page: Page
+    @State private var retryToken = 0
+
+    var body: some View {
+        AsyncImage(url: page.url) { phase in
+            switch phase {
+            case .empty:
+                ProgressView("Loading page \(page.index + 1)")
+                    .frame(maxWidth: .infinity, minHeight: 240)
+            case let .success(image):
+                image
+                    .resizable()
+                    .scaledToFit()
+            case let .failure(error):
+                VStack(spacing: 8) {
+                    Label("Page unavailable", systemImage: "photo.badge.exclamationmark")
+                        .font(.headline)
+                    Text("Page \(page.index + 1) could not be loaded.")
+                        .font(.subheadline)
+                    Button("Try again") {
+                        retryToken += 1
+                    }
+                    .buttonStyle(.bordered)
+                    Text(error.localizedDescription)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, minHeight: 240)
+                .padding()
+            @unknown default:
+                EmptyView()
+            }
+        }
+        .id(retryToken)
+        .accessibilityLabel("Page \(page.index + 1)")
     }
 }
 
