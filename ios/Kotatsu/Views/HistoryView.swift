@@ -39,6 +39,13 @@ struct HistoryView: View {
             .navigationTitle("History")
             .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink {
+                        StatsView()
+                    } label: {
+                        Label("Statistics", systemImage: "chart.bar")
+                    }
+                }
                 if !progressStore.entries.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Clear", role: .destructive) { confirmClear = true }

@@ -5,6 +5,7 @@ struct MainView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var downloads: DownloadManager
     @SceneStorage("main.tab") private var tab = MainTab.library
+    @State private var importMessage: String?
 
     enum MainTab: String {
         case library, history, explore, downloads, settings
@@ -29,6 +30,18 @@ struct MainView: View {
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(MainTab.settings)
+        }
+        // "Open in Kotatsu" from the Files app or another app.
+        .onOpenURL { url in
+            if url.scheme == "kotatsu", url.host == "history" { tab = .history; return }
+            guard url.isFileURL else { return }
+            importMessage = LocalImport.handle(.success([url]))
+            tab = .explore
+        }
+        .alert("Import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(importMessage ?? "")
         }
     }
 }

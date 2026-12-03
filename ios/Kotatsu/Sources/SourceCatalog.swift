@@ -11,7 +11,8 @@ enum SourceCatalog {
             FlameComicsRepository(),
             MangaPillRepository(),
             WeebCentralRepository(),
-            MangaGekoRepository()
+            MangaGekoRepository(),
+            LocalRepository()
         ]
         let mangaBox: [MangaRepository] = MangaBoxRepository.sites.map { MangaBoxRepository(site: $0) }
         let generated: [MangaRepository] = GeneratedSites.all.map { WordPressRepository(site: $0) }

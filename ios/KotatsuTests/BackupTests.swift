@@ -88,7 +88,8 @@ final class BackupTests: XCTestCase {
         }
         let history = AndroidBackup.decodeArray(AndroidBackup.History.self, from: try zip.contents(of: zip.entry(named: "history")!))
         XCTAssertEqual(history.first?.manga.id, -8372703530915939465)
-        XCTAssertEqual(history.first?.manga.state, "ONGOING")
+        let favourites = AndroidBackup.decodeArray(AndroidBackup.Favourite.self, from: try zip.contents(of: zip.entry(named: "favourites")!))
+        XCTAssertEqual(favourites.first?.manga.state, "ONGOING")
         let json = String(data: try zip.contents(of: zip.entry(named: "favourites")!), encoding: .utf8)!
         XCTAssertTrue(json.contains("\"manga_id\""))
         XCTAssertTrue(json.contains("\"public_url\""))

@@ -11,6 +11,8 @@ struct KotatsuApp: App {
     @StateObject private var bookmarks = BookmarksStore.shared
     @StateObject private var alerts = ChapterAlerts.shared
     @StateObject private var appLock = AppLock.shared
+    @StateObject private var stats = ReadingStatsStore.shared
+    @StateObject private var tracker = AniListTracker.shared
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -25,7 +27,14 @@ struct KotatsuApp: App {
                 .environmentObject(bookmarks)
                 .environmentObject(alerts)
                 .environmentObject(appLock)
+                .environmentObject(stats)
+                .environmentObject(tracker)
                 .appLock(appLock)
+                .modifier(AppearanceModifier())
+                .task { WidgetBridge.update(progress: progressStore, library: library) }
+                .onChange(of: progressStore.entries) { _, _ in
+                    WidgetBridge.update(progress: progressStore, library: library)
+                }
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .background:
@@ -37,6 +46,7 @@ struct KotatsuApp: App {
                     }
                 }
                 .onChange(of: library.totalNewChapters) { _, count in
+                    WidgetBridge.update(progress: progressStore, library: library)
                     guard alerts.isEnabled else { return }
                     Task { await alerts.updateBadge(count) }
                 }

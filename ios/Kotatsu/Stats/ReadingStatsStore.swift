@@ -1,0 +1,141 @@
+import Foundation
+
+/// Reading time and pages per title per day, like Android's reading statistics.
+struct ReadingStatRecord: Codable, Hashable, Sendable {
+    let mangaKey: String
+    var mangaTitle: String
+    var sourceID: String
+    var tags: [String]
+    /// Calendar day in the phone's time zone, "yyyy-MM-dd".
+    let day: String
+    var seconds: Double
+    var pages: Int
+}
+
+@MainActor
+final class ReadingStatsStore: ObservableObject {
+    static let shared = ReadingStatsStore()
+
+    /// Gaps longer than this between page turns count as a break, not reading time.
+    static let maxGap: TimeInterval = 120
+
+    @Published private(set) var records: [ReadingStatRecord]
+    private let store: JSONFileStore<[ReadingStatRecord]>?
+    private var lastActivity: (key: String, date: Date)?
+
+    init(store: JSONFileStore<[ReadingStatRecord]>? = JSONFileStore(filename: "stats.json")) {
+        self.store = store
+        records = store?.load() ?? []
+    }
+
+    static func dayString(_ date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    /// Called on each page turn in the reader.
+    func recordPage(manga: Manga, now: Date = Date()) {
+        var seconds: Double = 0
+        if let last = lastActivity, last.key == manga.key {
+            seconds = min(max(0, now.timeIntervalSince(last.date)), Self.maxGap)
+        }
+        lastActivity = (manga.key, now)
+        let day = Self.dayString(now)
+        if let index = records.firstIndex(where: { $0.mangaKey == manga.key && $0.day == day }) {
+            records[index].seconds += seconds
+            records[index].pages += 1
+            if !manga.tags.isEmpty { records[index].tags = manga.tags }
+        } else {
+            records.append(ReadingStatRecord(
+                mangaKey: manga.key, mangaTitle: manga.title, sourceID: manga.sourceID,
+                tags: manga.tags, day: day, seconds: seconds, pages: 1
+            ))
+        }
+        store?.save(records)
+    }
+
+    /// The reader closed: the next page turn starts a new session.
+    func endSession() {
+        lastActivity = nil
+    }
+
+    func clear() {
+        records = []
+        store?.save(records)
+    }
+
+    // MARK: Summaries
+
+    struct Totals: Equatable {
+        var seconds: Double = 0
+        var pages = 0
+        var titles = 0
+    }
+
+    func totals(since: Date?, now: Date = Date()) -> Totals {
+        let from = since.map { Self.dayString($0) }
+        let list = records.filter { from == nil || $0.day >= from! }
+        return Totals(
+            seconds: list.reduce(0) { $0 + $1.seconds },
+            pages: list.reduce(0) { $0 + $1.pages },
+            titles: Set(list.map(\.mangaKey)).count
+        )
+    }
+
+    struct DayTotal: Identifiable, Equatable {
+        let date: Date
+        let minutes: Double
+        var id: Date { date }
+    }
+
+    func lastDays(_ count: Int, now: Date = Date(), calendar: Calendar = .current) -> [DayTotal] {
+        let today = calendar.startOfDay(for: now)
+        var byDay: [String: Double] = [:]
+        for record in records { byDay[record.day, default: 0] += record.seconds }
+        return (0..<count).reversed().compactMap { offset in
+            guard let date = calendar.date(byAdding: .day, value: -offset, to: today) else { return nil }
+            return DayTotal(date: date, minutes: (byDay[Self.dayString(date, calendar: calendar)] ?? 0) / 60)
+        }
+    }
+
+    struct TitleTotal: Identifiable, Equatable {
+        let mangaKey: String
+        let title: String
+        let seconds: Double
+        let pages: Int
+        var id: String { mangaKey }
+    }
+
+    func topTitles(limit: Int = 10) -> [TitleTotal] {
+        var map: [String: TitleTotal] = [:]
+        for record in records {
+            let old = map[record.mangaKey]
+            map[record.mangaKey] = TitleTotal(
+                mangaKey: record.mangaKey, title: record.mangaTitle,
+                seconds: (old?.seconds ?? 0) + record.seconds, pages: (old?.pages ?? 0) + record.pages
+            )
+        }
+        return map.values.sorted { $0.seconds == $1.seconds ? $0.pages > $1.pages : $0.seconds > $1.seconds }.prefix(limit).map { $0 }
+    }
+
+    /// Genres weighted by reading time, plus the library's genres.
+    func topTags(library: [Manga], limit: Int = 8) -> [(tag: String, weight: Double)] {
+        var weights: [String: (title: String, weight: Double)] = [:]
+        func add(_ tag: String, _ weight: Double) {
+            let key = tag.lowercased().trimmingCharacters(in: .whitespaces)
+            guard !key.isEmpty else { return }
+            weights[key] = (weights[key]?.title ?? tag, (weights[key]?.weight ?? 0) + weight)
+        }
+        for record in records { for tag in record.tags { add(tag, 1 + record.seconds / 600) } }
+        for manga in library { for tag in manga.tags { add(tag, 2) } }
+        return weights.values.sorted { $0.weight > $1.weight }.prefix(limit).map { ($0.title, $0.weight) }
+    }
+
+    static func durationText(_ seconds: Double) -> String {
+        let minutes = Int(seconds / 60)
+        if minutes < 1 { return seconds > 0 ? "<1 min" : "0 min" }
+        if minutes < 60 { return "\(minutes) min" }
+        let hours = minutes / 60, rest = minutes % 60
+        return rest == 0 ? "\(hours) h" : "\(hours) h \(rest) min"
+    }
+}

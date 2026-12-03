@@ -108,6 +108,7 @@ struct ReaderView: View {
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             autoScroller.stop()
+            ReadingStatsStore.shared.endSession()
         }
         .onChange(of: settings.keepScreenOn) { _, value in UIApplication.shared.isIdleTimerDisabled = value }
         .onChange(of: viewModel.currentPage) { _, value in sliderValue = Double(value) }

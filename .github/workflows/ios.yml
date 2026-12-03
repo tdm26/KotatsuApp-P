@@ -70,6 +70,10 @@ jobs:
           test $status -eq 0
           mkdir -p Payload
           cp -R build/device/Build/Products/Release-iphoneos/Kotatsu.app Payload/
+          # Ad-hoc signature that carries the app group entitlement, so Sideloadly
+          # keeps the shared storage the home screen widget reads from.
+          codesign --force --sign - --entitlements Config/KotatsuWidget.entitlements Payload/Kotatsu.app/PlugIns/KotatsuWidget.appex
+          codesign --force --sign - --entitlements Config/Kotatsu.entitlements Payload/Kotatsu.app
           zip -qry Kotatsu-unsigned.ipa Payload
           ls -lh Kotatsu-unsigned.ipa
 

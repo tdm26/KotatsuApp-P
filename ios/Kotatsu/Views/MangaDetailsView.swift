@@ -7,6 +7,8 @@ struct MangaDetailsView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var downloads: DownloadManager
     @EnvironmentObject private var bookmarks: BookmarksStore
+    @EnvironmentObject private var tracker: AniListTracker
+    @State private var showTracking = false
     @StateObject private var viewModel: MangaDetailsViewModel
     @State private var readerRoute: ReaderRoute?
     @State private var showCategories = false
@@ -114,6 +116,9 @@ struct MangaDetailsView: View {
         }
         .sheet(isPresented: $showCategories) {
             CategoryPickerSheet(manga: displayManga, chapters: chapters)
+        }
+        .sheet(isPresented: $showTracking) {
+            TrackingSheet(manga: displayManga, readChapters: highestReadChapter)
         }
         .readerPresenter($readerRoute)
     }
@@ -357,6 +362,13 @@ struct MangaDetailsView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
+            NavigationLink {
+                AlternativesView(manga: displayManga)
+            } label: {
+                Label("Find on other sites", systemImage: "magnifyingglass.circle")
+            }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 Section("Download") {
                     Button {
@@ -378,6 +390,11 @@ struct MangaDetailsView: View {
                 }
                 Section {
                     Button {
+                        showTracking = true
+                    } label: {
+                        Label(tracker.links[manga.key] == nil ? "Track on AniList" : "AniList: \(tracker.links[manga.key]?.status.title ?? "")", systemImage: "chart.line.uptrend.xyaxis")
+                    }
+                    Button {
                         progressStore.setRead(true, chapterIDs: chapters.map(\.id), mangaKey: manga.key)
                     } label: {
                         Label("Mark all as read", systemImage: "checkmark.circle")
@@ -396,6 +413,14 @@ struct MangaDetailsView: View {
             }
             .disabled(chapters.isEmpty)
         }
+    }
+
+    /// The highest chapter number read here, sent to AniList when linking.
+    private var highestReadChapter: Int {
+        chapters
+            .filter { progressStore.isRead(chapterID: $0.id, mangaKey: manga.key) }
+            .compactMap(AniListTracker.chapterProgress)
+            .max() ?? 0
     }
 
     private func nextChapters(_ count: Int) -> ArraySlice<Chapter> {

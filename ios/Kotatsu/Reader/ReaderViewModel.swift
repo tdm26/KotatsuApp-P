@@ -18,6 +18,8 @@ final class ReaderViewModel: ObservableObject {
     private let downloads: DownloadManager?
     private var hasRestoredPosition = false
     private var pendingStartPage: Int?
+    private var hasRecordedStats = false
+    private var finishedChapterID: String?
 
     init(
         manga: Manga,
@@ -110,7 +112,16 @@ final class ReaderViewModel: ObservableObject {
     func recordPage(_ index: Int) {
         guard hasRestoredPosition, !pages.isEmpty else { return }
         let safeIndex = min(max(0, index), pages.count - 1)
+        if safeIndex != currentPage || !hasRecordedStats, !progressStore.incognito {
+            hasRecordedStats = true
+            ReadingStatsStore.shared.recordPage(manga: manga)
+        }
         currentPage = safeIndex
+        if safeIndex == pages.count - 1, finishedChapterID != chapter.id, !progressStore.incognito {
+            finishedChapterID = chapter.id
+            let key = manga.key, finished = chapter
+            Task { await AniListTracker.shared.chapterFinished(mangaKey: key, chapter: finished) }
+        }
         progressStore.save(manga: manga, chapter: chapter, pageIndex: safeIndex, pageCount: pages.count)
         if !isOffline {
             let upcoming = pages.filter { $0.index > safeIndex && $0.index <= safeIndex + 3 }

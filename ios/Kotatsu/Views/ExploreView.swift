@@ -7,6 +7,8 @@ struct ExploreView: View {
     @StateObject private var globalSearch = GlobalSearchViewModel()
     @State private var query = ""
     @State private var submittedQuery = ""
+    @State private var showImporter = false
+    @State private var importMessage: String?
 
     var body: some View {
         NavigationStack {
@@ -22,7 +24,19 @@ struct ExploreView: View {
                         }
                     }
                     Section {
-                        ForEach(registry.enabled, id: \.source.id) { repository in
+                        NavigationLink(value: SourceRoute(sourceID: LocalRepository.source.id)) {
+                            Label("On this iPhone", systemImage: "iphone")
+                        }
+                        Button {
+                            showImporter = true
+                        } label: {
+                            Label("Open a CBZ or ZIP file", systemImage: "doc.badge.plus")
+                        }
+                    } footer: {
+                        Text("Comic archives you open here, or put in the Kotatsu › Local folder in the Files app.")
+                    }
+                    Section {
+                        ForEach(registry.enabled.filter { $0.source.id != LocalRepository.source.id }, id: \.source.id) { repository in
                             NavigationLink(value: SourceRoute(sourceID: repository.source.id)) {
                                 SourceLabel(source: repository.source)
                             }
@@ -53,6 +67,14 @@ struct ExploreView: View {
                 }
             }
             .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [LocalRepository.cbzType, .zip], allowsMultipleSelection: true) { result in
+                importMessage = LocalImport.handle(result)
+            }
+            .alert("Import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(importMessage ?? "")
+            }
         }
     }
 

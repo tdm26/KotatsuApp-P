@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import SwiftUI
 @testable import Kotatsu
 
 @MainActor
@@ -44,5 +45,135 @@ final class AppLockTests: XCTestCase {
         lock.didEnterBackground(now: now)
         lock.willEnterForeground(now: now.addingTimeInterval(100))
         XCTAssertFalse(lock.isLocked, "the lock is off, so nothing locks")
+    }
+}
+
+@MainActor
+final class AlternativesTests: XCTestCase {
+    func testTitleSimilarity() {
+        XCTAssertEqual(AlternativesViewModel.similarity("Solo Leveling", "solo leveling"), 1)
+        XCTAssertEqual(AlternativesViewModel.similarity("Solo Leveling!", "Solo-Leveling"), 1)
+        XCTAssertGreaterThanOrEqual(AlternativesViewModel.similarity("Solo Leveling", "Solo Leveling: Ragnarok"), 0.5)
+        XCTAssertLessThan(AlternativesViewModel.similarity("Solo Leveling", "The Beginning After the End"), 0.5)
+        XCTAssertEqual(AlternativesViewModel.similarity("Pokémon", "Pokemon"), 1)
+    }
+
+    func testMatchingChapterByNumber() {
+        let old = Chapter(id: "a", title: "Chapter 12", chapterNumber: "12")
+        let list = [Chapter(id: "x1", title: "Chapter 11"), Chapter(id: "x2", title: "Chapter 12"), Chapter(id: "x3", title: "Chapter 12.5")]
+        XCTAssertEqual(AlternativesViewModel.matchingChapter(for: old, in: list)?.id, "x2")
+    }
+
+    func testReplaceKeepsCategories() {
+        let library = LibraryStore(filename: nil)
+        let category = library.createCategory(title: "Reading now")
+        let old = Manga(id: "old", sourceID: "A", title: "T")
+        library.add(old, to: [category.id])
+        let new = Manga(id: "new", sourceID: "B", title: "T")
+        library.replace(oldKey: old.key, with: new, chapters: [Chapter(id: "c", title: "1")])
+        XCTAssertNil(library.entry(for: old.key))
+        XCTAssertEqual(library.entry(for: new.key)?.categoryIDs, [category.id])
+        XCTAssertEqual(library.entry(for: new.key)?.knownChapterIDs, ["c"])
+    }
+}
+
+@MainActor
+final class ReadingStatsTests: XCTestCase {
+    func testRecordsTimeWithBreaksCapped() {
+        let stats = ReadingStatsStore(store: nil)
+        let manga = Manga(id: "m", sourceID: "S", title: "Stats Fixture", tags: ["Action", "Fantasy"])
+        let start = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: Date())!
+        stats.recordPage(manga: manga, now: start)
+        stats.recordPage(manga: manga, now: start.addingTimeInterval(30))
+        stats.recordPage(manga: manga, now: start.addingTimeInterval(30 + 3600)) // a long break counts as 2 minutes at most
+        XCTAssertEqual(stats.records.count, 1)
+        XCTAssertEqual(stats.records[0].pages, 3)
+        XCTAssertEqual(stats.records[0].seconds, 30 + ReadingStatsStore.maxGap, accuracy: 0.001)
+        stats.endSession()
+        stats.recordPage(manga: manga, now: start.addingTimeInterval(7200))
+        XCTAssertEqual(stats.totals(since: nil, now: start).seconds, 30 + ReadingStatsStore.maxGap, accuracy: 0.001)
+        XCTAssertEqual(stats.topTitles().first?.title, "Stats Fixture")
+        XCTAssertEqual(Set(stats.topTags(library: []).map(\.tag)), ["Action", "Fantasy"])
+        XCTAssertEqual(stats.lastDays(7).count, 7)
+    }
+
+    func testDurationText() {
+        XCTAssertEqual(ReadingStatsStore.durationText(0), "0 min")
+        XCTAssertEqual(ReadingStatsStore.durationText(20), "<1 min")
+        XCTAssertEqual(ReadingStatsStore.durationText(600), "10 min")
+        XCTAssertEqual(ReadingStatsStore.durationText(3600 * 2 + 300), "2 h 5 min")
+    }
+
+    func testSuggestionsInterleaveSites() {
+        func item(_ id: String, _ site: String) -> SuggestionsViewModel.Suggestion {
+            .init(manga: Manga(id: id, sourceID: site, title: id), reason: "Action", sourceName: site)
+        }
+        let mixed = SuggestionsViewModel.interleave([item("a1", "A"), item("a2", "A"), item("b1", "B")])
+        XCTAssertEqual(mixed.map(\.manga.id), ["a1", "b1", "a2"])
+    }
+}
+
+@MainActor
+final class AniListTests: XCTestCase {
+    func testSignInURLsAndParsing() {
+        let url = AniListTracker.authorizeURL.absoluteString
+        XCTAssertTrue(url.contains("client_id=9887"))
+        XCTAssertTrue(url.contains("response_type=code"))
+        XCTAssertEqual(AniListTracker.code(from: URL(string: "kotatsu://anilist-auth?code=abc123")!), "abc123")
+        XCTAssertNil(AniListTracker.code(from: URL(string: "kotatsu://anilist-auth?error=denied")!))
+
+        let media = AniListTracker.parseMedia([
+            "id": 105398, "chapters": 201, "siteUrl": "https://anilist.co/manga/105398",
+            "title": ["userPreferred": "Na Honjaman Level Up", "native": "나 혼자만 레벨업"] as [String: Any],
+            "coverImage": ["medium": "https://example.test/c.jpg"] as [String: Any]
+        ])
+        XCTAssertEqual(media?.id, 105398)
+        XCTAssertEqual(media?.chapters, 201)
+        XCTAssertEqual(media?.nativeTitle, "나 혼자만 레벨업")
+    }
+
+    func testChapterProgress() {
+        XCTAssertEqual(AniListTracker.chapterProgress(Chapter(id: "1", title: "Chapter 12.5")), 12)
+        XCTAssertEqual(AniListTracker.chapterProgress(Chapter(id: "1", title: "x", chapterNumber: "7")), 7)
+        XCTAssertNil(AniListTracker.chapterProgress(Chapter(id: "1", title: "Prologue")))
+    }
+}
+
+final class LocalArchiveTests: XCTestCase {
+    func testChapterFoldersAndPageOrder() {
+        let names = ["ComicInfo.xml", "Vol 1/Chapter 2/01.jpg", "Vol 1/Chapter 10/01.jpg", "Vol 1/Chapter 2/10.jpg", "Vol 1/Chapter 2/2.jpg", "__MACOSX/._x.jpg"]
+        XCTAssertEqual(LocalRepository.chapterFolders(names), ["Vol 1/Chapter 2/", "Vol 1/Chapter 10/"])
+        XCTAssertEqual(LocalRepository.chapterFolders(["a.png", "b.png"]), [""])
+        let entries = names.map { ZipEntry(name: $0, method: 0, compressedSize: 0, uncompressedSize: 0, localHeaderOffset: 0) }
+        XCTAssertEqual(LocalRepository.pages(in: entries, folder: "Vol 1/Chapter 2/").map(\.name), ["Vol 1/Chapter 2/01.jpg", "Vol 1/Chapter 2/2.jpg", "Vol 1/Chapter 2/10.jpg"])
+    }
+
+    func testComicInfo() {
+        let xml = "<ComicInfo><Series>Tom &amp; Jerry</Series><Summary>Cat and mouse.</Summary><Writer>A, B</Writer><Genre>Comedy, Kids</Genre></ComicInfo>"
+        let manga = LocalRepository.applyComicInfo(xml, to: LocalRepository.makeManga(fileName: "tj.cbz"))
+        XCTAssertEqual(manga.title, "Tom & Jerry")
+        XCTAssertEqual(manga.authors, ["A", "B"])
+        XCTAssertEqual(manga.tags, ["Comedy", "Kids"])
+        XCTAssertEqual(manga.id, "tj.cbz")
+    }
+}
+
+final class WidgetAndThemeTests: XCTestCase {
+    func testWidgetSnapshot() {
+        let manga = Manga(id: "m", sourceID: "S", title: "Widget Fixture")
+        let progress = (0..<6).map { index in
+            ReadingProgress(manga: Manga(id: "m\(index)", sourceID: "S", title: "T\(index)"), chapter: Chapter(id: "c", title: "Chapter 1"), pageIndex: 1, pageCount: 4, updatedAt: Date())
+        }
+        let snapshot = WidgetBridge.snapshot(progress: progress, newChapters: 3)
+        XCTAssertEqual(snapshot.recent.count, 4)
+        XCTAssertEqual(snapshot.recent[0].progress, 0.5, accuracy: 0.001)
+        XCTAssertEqual(snapshot.newChapters, 3)
+        XCTAssertEqual(manga.title, "Widget Fixture")
+    }
+
+    func testThemes() {
+        XCTAssertNil(ThemeMode.system.colorScheme)
+        XCTAssertEqual(ThemeMode.dark.colorScheme, .dark)
+        XCTAssertEqual(AccentTheme.allCases.count, 9)
     }
 }

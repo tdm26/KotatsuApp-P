@@ -86,6 +86,25 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    /// Moves an entry to another site's copy of the title, keeping its categories and date.
+    func replace(oldKey: String, with manga: Manga, chapters: [Chapter]) {
+        guard let index = entries.firstIndex(where: { $0.id == oldKey }) else {
+            add(manga, chapters: chapters)
+            return
+        }
+        let old = entries.remove(at: index)
+        entries.removeAll { $0.id == manga.key }
+        entries.insert(FavouriteEntry(
+            manga: manga,
+            categoryIDs: old.categoryIDs,
+            addedAt: old.addedAt,
+            knownChapterIDs: chapters.map(\.id),
+            newChapterCount: 0,
+            lastCheckedAt: Date()
+        ), at: min(index, entries.count))
+        save()
+    }
+
     func remove(mangaKey: String) {
         entries.removeAll { $0.id == mangaKey }
         save()

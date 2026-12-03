@@ -34,6 +34,8 @@ struct SettingsView: View {
                     Text(contentSettings.mode.detail)
                 }
 
+                AppearanceSection()
+
                 Section("Reader") {
                     Picker("Default mode", selection: $readerSettings.defaultMode) {
                         ForEach(ReaderMode.allCases) { Text($0.title).tag($0) }
@@ -74,6 +76,8 @@ struct SettingsView: View {
                 ChapterAlertsSection()
 
                 AppLockSection()
+
+                TrackingSection()
 
                 BackupSection()
 
