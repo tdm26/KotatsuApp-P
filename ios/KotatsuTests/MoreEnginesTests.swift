@@ -1,0 +1,90 @@
+import Foundation
+import SwiftSoup
+import XCTest
+@testable import Kotatsu
+
+/// Fixtures are trimmed copies of what the live sites returned in December 2026.
+final class MoreEnginesTests: XCTestCase {
+    func testIkenListChaptersAndPages() throws {
+        let repo = IkenRepository(site: IkenRepository.sites[0], policy: .all)
+        let list = try JSONSerialization.jsonObject(with: Data(#"{"posts":[{"id":12,"slug":"eleceed","postTitle":"Eleceed","featuredImage":"https://storage.hivetoon.com/a.jpg","seriesType":"MANHWA","seriesStatus":"ONGOING","hot":false,"genres":[{"id":5,"name":"Action"}]}],"totalCount":1}"#.utf8))
+        let manga = try XCTUnwrap(repo.parseList(list).first)
+        XCTAssertEqual(manga.id, "12|eleceed")
+        XCTAssertEqual(manga.title, "Eleceed")
+        XCTAssertEqual(manga.status, "Ongoing")
+        XCTAssertEqual(manga.tags, ["Action"])
+        XCTAssertEqual(manga.webURL?.absoluteString, "https://hivetoons.org/series/eleceed")
+
+        let chapters = try JSONSerialization.jsonObject(with: Data(#"{"post":{"chapters":[{"id":3,"slug":"chapter-3","number":3,"title":"","price":50,"isPermanentlyLocked":false,"createdAt":"2026-12-01T15:36:38.537Z","mangaPost":{"slug":"eleceed"}},{"id":2,"slug":"chapter-2","number":2,"title":"Rescue","price":0,"isPermanentlyLocked":false,"createdAt":"2026-11-01T15:36:38.537Z","mangaPost":{"slug":"eleceed"}},{"id":1,"slug":"chapter-1","number":1.0,"title":"","price":0,"isPermanentlyLocked":false,"createdAt":"2026-10-01T15:36:38Z","mangaPost":{"slug":"eleceed"}}]}}"#.utf8))
+        let parsed = repo.parseChapters(chapters, slug: "eleceed")
+        XCTAssertEqual(parsed.map(\.id), ["/series/eleceed/chapter-1", "/series/eleceed/chapter-2"])
+        XCTAssertEqual(parsed[0].chapterNumber, "1")
+        XCTAssertEqual(parsed[0].title, "Chapter 1")
+        XCTAssertEqual(parsed[1].title, "Rescue")
+        XCTAssertNotNil(parsed[1].publishedAt)
+
+        let html = #"<main><section><img src="https://storage.hivetoon.com/x/1.webp" data-reader-page-image="true"><img src="https://storage.hivetoon.com/x/2.webp" data-reader-page-image="true"><img src="/logo.png"></section></main>"#
+        XCTAssertEqual(try IkenRepository.pageURLs(html: html, baseURL: repo.client.baseURL).count, 2)
+    }
+
+    func testHeanCmsChaptersSkipPaidAndPages() throws {
+        let repo = HeanCmsRepository(policy: .all)
+        let list = try JSONSerialization.jsonObject(with: Data(#"{"data":[{"id":7,"title":"Some Series","series_slug":"some-series","thumbnail":"https://media.omegascans.org/c.webp","status":"Ongoing","description":"<p>Hello</p>"}]}"#.utf8))
+        let manga = try XCTUnwrap(repo.parseList(list).first)
+        XCTAssertEqual(manga.id, "7|some-series")
+        XCTAssertEqual(manga.description, "Hello")
+        XCTAssertEqual(manga.contentRating, .pornographic)
+
+        let chapters = try JSONSerialization.jsonObject(with: Data(#"{"data":[{"id":2,"chapter_name":"Chapter 2","chapter_slug":"chapter-2","price":30,"created_at":"2026-11-25T03:00:00.045+00:00","series":{"series_slug":"some-series"}},{"id":1,"chapter_name":"Chapter 1","chapter_slug":"chapter-1","price":0,"created_at":"2026-11-20T03:00:00.045+00:00","series":{"series_slug":"some-series"}}]}"#.utf8))
+        XCTAssertEqual(repo.parseChapters(chapters).map(\.id), ["/series/some-series/chapter-1"])
+
+        let document = try SwiftSoup.parse(#"<div class="flex"><img src="https://media.omegascans.org/file/x/uploads/series/s/01.jpg"><img alt="logo" src="/logo.png"></div>"#)
+        XCTAssertEqual(try HeanCmsRepository.pageURLs(document).count, 1)
+    }
+
+    func testLilianaChapterID() {
+        XCTAssertEqual(LilianaRepository.chapterID(html: "<script>const CHAPTER_ID = 11542;</script>"), "11542")
+        XCTAssertEqual(LilianaRepository.chapterID(html: "<script>const CHAPTER_ID = '77';</script>"), "77")
+        XCTAssertNil(LilianaRepository.chapterID(html: "<p>nothing</p>"))
+        XCTAssertEqual(LilianaRepository.status("OnGoing"), "Ongoing")
+    }
+
+    func testLilianaDetails() throws {
+        let repo = LilianaRepository(site: LilianaRepository.sites[0], policy: .all)
+        let html = """
+        <h1>Magic Emperor</h1><div id="syn-target">Because he had the heritage</div>
+        <div class="a1"><figure><img src="/uploads/covers/x.jpg"></figure></div>
+        <div class="y6x11p"><i class="fas fa-rss"></i><span class="dt"> OnGoing </span></div>
+        <ul><li class="chapter"><a href="https://manhuaplus.org/manga/x/chapter-2">Chapter 2</a><time datetime="1795915124"></time></li>
+        <li class="chapter"><a href="https://manhuaplus.org/manga/x/chapter-1">Chapter 1</a></li></ul>
+        """
+        let details = try repo.parseDetails(SwiftSoup.parse(html, "https://manhuaplus.org/manga/x"), path: "/manga/x")
+        XCTAssertEqual(details.manga.title, "Magic Emperor")
+        XCTAssertEqual(details.manga.status, "Ongoing")
+        XCTAssertEqual(details.chapters.map(\.id), ["/manga/x/chapter-1", "/manga/x/chapter-2"])
+        XCTAssertNotNil(details.chapters[1].publishedAt)
+    }
+
+    func testGuyaChaptersAndPages() {
+        let series: [String: Any] = ["chapters": [
+            "10": ["title": "Ten", "volume": "2", "folder": "0010_x", "groups": ["1": ["01.jpg", "02.png"]]],
+            "2": ["title": "Two", "volume": "1", "folder": "0002_y", "groups": ["1": ["01.jpg"]]]
+        ]]
+        let chapters = GuyaRepository.parseChapters(series, slug: "Kaguya")
+        XCTAssertEqual(chapters.map(\.chapterNumber), ["2", "10"])
+        let urls = GuyaRepository.pageURLs(series, slug: "Kaguya", key: "10", baseURL: URL(string: "https://guya.cubari.moe")!)
+        XCTAssertEqual(urls.map(\.absoluteString), [
+            "https://guya.cubari.moe/media/manga/Kaguya/chapters/0010_x/1/01.jpg",
+            "https://guya.cubari.moe/media/manga/Kaguya/chapters/0010_x/1/02.png"
+        ])
+    }
+
+    func testDynastyPagesAndStatus() {
+        let html = #"<script>var pages = [{"image":"/system/releases/000/030/990/001.webp","name":"001"},{"image":"/system/releases/000/030/990/002.webp","name":"002"}];</script>"#
+        let urls = DynastyScansRepository.pageURLs(html: html, baseURL: URL(string: "https://dynasty-scans.com")!)
+        XCTAssertEqual(urls.first?.absoluteString, "https://dynasty-scans.com/system/releases/000/030/990/001.webp")
+        XCTAssertEqual(urls.count, 2)
+        XCTAssertEqual(DynastyScansRepository.status("— Ongoing"), "Ongoing")
+        XCTAssertEqual(DynastyScansRepository.status("— Completed and Licensed"), "Completed")
+    }
+}
