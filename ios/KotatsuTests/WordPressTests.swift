@@ -152,3 +152,38 @@ final class OtherEngineParserTests: XCTestCase {
         XCTAssertEqual(chapters.map(\.id), ["/chapitre-1/", "/chapitre-2/"])
     }
 }
+
+final class MadThemeParserTests: XCTestCase {
+    private let mad = WordPressRepository(site: WordPressSite(id: "TEST_MAD", name: "Mad", language: "en", domain: "mad.example.test", engine: .madtheme), policy: .all)
+    private let cdn = WordPressRepository(site: WordPressSite(id: "TEST_MADCDN", name: "MadCDN", language: "en", domain: "cdn.example.test", engine: .madtheme, options: ["pagesCdn": "img.example.test"]), policy: .all)
+
+    func testListAndChapters() throws {
+        let list = """
+        <div class="book-item"><div class="thumb"><a href="/hero-story" title="Hero Story"><img data-src="https://mad.example.test/c.jpg"></a></div>
+        <div class="meta"><div class="title"><h3>Hero Story</h3></div></div></div>
+        """
+        let manga = try mad.parseMadthemeList(SwiftSoup.parse(list, "https://mad.example.test"))
+        XCTAssertEqual(manga.first?.id, "/hero-story")
+        XCTAssertEqual(manga.first?.title, "Hero Story")
+        XCTAssertEqual(manga.first?.coverURL?.absoluteString, "https://mad.example.test/c.jpg")
+
+        let chapters = """
+        <ul id="chapter-list">
+        <li><a href="/hero-story/chapter-2"><strong class="chapter-title">Chapter 2</strong><time class="chapter-update">Jan 3rd, 2024</time></a></li>
+        <li><a href="/hero-story/chapter-1"><strong class="chapter-title">Chapter 1</strong><time class="chapter-update">5 days ago</time></a></li>
+        </ul>
+        """
+        let parsed = try mad.parseMadthemeChapters(SwiftSoup.parse(chapters, "https://mad.example.test"))
+        XCTAssertEqual(parsed.map(\.id), ["/hero-story/chapter-1", "/hero-story/chapter-2"])
+        XCTAssertNotNil(parsed.last?.publishedAt)
+        XCTAssertEqual(WordPressRepository.stripOrdinals("Jan 3rd, 2024"), "Jan 3, 2024")
+    }
+
+    func testScriptPagesAndCDN() throws {
+        let html = "<script>var chapImages = '/res/manga/hero/1.jpg,/res/manga/hero/2.jpg'</script>"
+        let local = try mad.madthemePageURLs(SwiftSoup.parse(html, "https://mad.example.test"))
+        XCTAssertEqual(local.map(\.absoluteString), ["https://mad.example.test/res/manga/hero/1.jpg", "https://mad.example.test/res/manga/hero/2.jpg"])
+        let remote = try cdn.madthemePageURLs(SwiftSoup.parse(html, "https://cdn.example.test"))
+        XCTAssertEqual(remote.first?.absoluteString, "https://img.example.test/manga/hero/1.jpg")
+    }
+}

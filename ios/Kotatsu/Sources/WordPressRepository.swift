@@ -14,6 +14,8 @@ enum WordPressEngine: String, Codable, Sendable {
     case onemanga
     /// Sites built on the Keyoapp theme.
     case keyoapp
+    /// MangaBuddy-style "MadTheme" sites.
+    case madtheme
 
     var label: String {
         switch self {
@@ -22,6 +24,7 @@ enum WordPressEngine: String, Codable, Sendable {
         case .zeistmanga: return "ZeistManga"
         case .onemanga: return "OneManga"
         case .keyoapp: return "Keyoapp"
+        case .madtheme: return "MadTheme"
         }
     }
 }
@@ -136,6 +139,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         case .zeistmanga: return try await zeistList(query: trimmed, page: page)
         case .onemanga: return page == 0 ? try await oneMangaList(query: trimmed) : []
         case .keyoapp: return page == 0 ? try await keyoappList(query: trimmed, order: order) : []
+        case .madtheme: return try await madthemeList(query: trimmed, order: order, page: page)
         default: break
         }
         let html: String
@@ -275,6 +279,9 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         case .keyoapp:
             manga = try parseKeyoappDetails(document, path: id)
             chapters = try parseKeyoappChapters(document)
+        case .madtheme:
+            manga = try parseMadthemeDetails(document, path: id)
+            chapters = try await madthemeChapters(document: document)
         case .mangareader:
             manga = try parseMangaReaderDetails(document, path: id)
             chapters = try parseMangaReaderChapters(document)
@@ -424,6 +431,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         case .zeistmanga: urls = try zeistPageURLs(document)
         case .onemanga: urls = try oneMangaPageURLs(document)
         case .keyoapp: urls = try keyoappPageURLs(document)
+        case .madtheme: urls = try madthemePageURLs(document)
         }
         guard !urls.isEmpty else {
             throw RepositoryError.unavailable("No images were found. This chapter may need a sign-in on the website.")

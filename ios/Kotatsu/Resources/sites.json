@@ -3104,6 +3104,117 @@
 }
 },
 {
+"domain": "beehentai.com",
+"engine": "madtheme",
+"id": "BEEHENTAI",
+"isAdult": true,
+"language": "en",
+"name": "BeeHentai",
+"options": {
+"selectDesc": "div.section-body"
+}
+},
+{
+"domain": "kaliscan.io",
+"engine": "madtheme",
+"id": "MANHUASCAN",
+"language": "en",
+"name": "kaliscan.io",
+"options": {
+"madthemeVariant": "kaliscan"
+}
+},
+{
+"domain": "mangabuddy.com",
+"engine": "madtheme",
+"id": "MANGABUDDY",
+"language": "en",
+"name": "MangaBuddy",
+"options": {
+"pagesCdn": "sb.mbcdn.xyz"
+}
+},
+{
+"domain": "mangacute.com",
+"engine": "madtheme",
+"id": "MANGACUTE",
+"language": "en",
+"name": "MangaCute",
+"options": {
+"pagesCdn": "sb.mbcdn.xyz"
+}
+},
+{
+"domain": "mangaforest.me",
+"engine": "madtheme",
+"id": "MANGAFOREST",
+"language": "en",
+"name": "MangaForest",
+"options": {
+"pagesCdn": "sb.mbcdn.xyz"
+}
+},
+{
+"domain": "mgjinx.com",
+"engine": "madtheme",
+"id": "MANGAJINX",
+"language": "en",
+"name": "MangaJinx",
+"options": {
+"listUrl": "search",
+"madthemeVariant": "jinx"
+}
+},
+{
+"domain": "mangapuma.com",
+"engine": "madtheme",
+"id": "MANGAPUMA",
+"language": "en",
+"name": "MangaPuma",
+"options": {
+"pagesCdn": "sb.mbcdn.xyz"
+}
+},
+{
+"domain": "mangaxyz.com",
+"engine": "madtheme",
+"id": "MANGAXYZ",
+"language": "en",
+"name": "MangaXyz",
+"options": {
+"pagesCdn": "sb.mbcdn.xyz"
+}
+},
+{
+"domain": "toonily.me",
+"engine": "madtheme",
+"id": "TOONILY_ME",
+"isAdult": true,
+"language": "en",
+"name": "Toonily.Me",
+"options": {
+"selectDesc": "div.summary div.section-body p.content"
+}
+},
+{
+"domain": "toonitube.com",
+"engine": "madtheme",
+"id": "TOONITUBE",
+"isAdult": true,
+"language": "en",
+"name": "TooniTube",
+"options": {
+"selectDesc": "div.summary div.section-body p.content"
+}
+},
+{
+"domain": "mangamonk.com",
+"engine": "madtheme",
+"id": "TRUEMANGA",
+"language": "en",
+"name": "TrueManga"
+},
+{
 "domain": "ar.kenmanga.com",
 "engine": "mangareader",
 "id": "ARAREASCANS",

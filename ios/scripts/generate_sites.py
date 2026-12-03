@@ -21,6 +21,18 @@ FAMILIES = {
     "zeistmanga": "ZeistMangaParser",
     "onemanga": "OneMangaParser",
     "keyoapp": "KeyoappParser",
+    "madtheme": "MadthemeParser",
+}
+# Sites whose Android code overrides functions, but only in ways the iPhone engine supports
+# through options. Checked by hand against kotatsu-parsers; the override code itself is ignored.
+KNOWN_CUSTOM = {
+    "MANGABUDDY": {"pagesCdn": "sb.mbcdn.xyz"},
+    "MANGACUTE": {"pagesCdn": "sb.mbcdn.xyz"},
+    "MANGAFOREST": {"pagesCdn": "sb.mbcdn.xyz"},
+    "MANGAPUMA": {"pagesCdn": "sb.mbcdn.xyz"},
+    "MANGAXYZ": {"pagesCdn": "sb.mbcdn.xyz"},
+    "MANGAJINX": {"listUrl": "search", "madthemeVariant": "jinx"},
+    "MANHUASCAN": {"madthemeVariant": "kaliscan"},
 }
 STRING_PROPS = {
     "datePattern", "listUrl", "tagPrefix", "selectPage", "selectChapter", "selectDesc", "stylePage",
@@ -55,6 +67,11 @@ def parse(path: str, family: str):
     source_id, title, lang, ctype = annotation.groups()
     domain = ctor.group(2)
     config = {}
+    if source_id in KNOWN_CUSTOM:
+        return {
+            "id": source_id, "title": title, "lang": lang or "multi", "domain": domain,
+            "adult": ctype == "HENTAI", "family": family, "config": dict(KNOWN_CUSTOM[source_id]), "locale": None,
+        }
     for match in re.finditer(r"override\s+(?:suspend\s+)?(val|var|fun)\s+(\w+)", text):
         kind, name = match.groups()
         if name in IGNORED_OVERRIDES:
