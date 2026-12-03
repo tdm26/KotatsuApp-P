@@ -129,6 +129,17 @@
 }
 },
 {
+"domain": "lekmanga.com",
+"engine": "madara",
+"id": "LEKMANGACOM",
+"language": "ar",
+"name": "LekMangaCom",
+"options": {
+"listUrl": "lekmanga/",
+"postReq": "true"
+}
+},
+{
 "domain": "like-manga.net",
 "engine": "madara",
 "id": "LIKEMANGANET",
@@ -451,6 +462,17 @@
 }
 },
 {
+"domain": "hentaixdickgirl.com",
+"engine": "madara",
+"id": "HENTAIXDICKGIRL",
+"isAdult": true,
+"language": "en",
+"name": "Hentai x Dickgirl",
+"options": {
+"postReq": "true"
+}
+},
+{
 "domain": "hentaixyuri.com",
 "engine": "madara",
 "id": "HENTAIXYURI",
@@ -569,6 +591,17 @@
 "name": "MangaBee",
 "options": {
 "datePattern": "MM/dd/yyyy"
+}
+},
+{
+"domain": "mangadistrict.com",
+"engine": "madara",
+"id": "MANGA_DISTRICT",
+"isAdult": true,
+"language": "en",
+"name": "MangaDistrict",
+"options": {
+"tagPrefix": "publication-genre/"
 }
 },
 {
@@ -827,6 +860,16 @@
 }
 },
 {
+"domain": "manhuaplus.com",
+"engine": "madara",
+"id": "MANHUAPLUS",
+"language": "en",
+"name": "ManhuaPlus",
+"options": {
+"withoutAjax": "true"
+}
+},
+{
 "domain": "manhuaus.com",
 "engine": "madara",
 "id": "MANHUAUS",
@@ -891,6 +934,17 @@
 }
 },
 {
+"domain": "www.manhwaden.com",
+"engine": "madara",
+"id": "MANHWADEN",
+"isAdult": true,
+"language": "en",
+"name": "ManhwaDen",
+"options": {
+"selectPage": "p img[src]"
+}
+},
+{
 "domain": "manhwafull.com",
 "engine": "madara",
 "id": "MANHWAFULL",
@@ -951,6 +1005,16 @@
 "isAdult": true,
 "language": "en",
 "name": "ManhwaToon"
+},
+{
+"domain": "manhwatop.com",
+"engine": "madara",
+"id": "MANHWATOP",
+"language": "en",
+"name": "ManhwaTop",
+"options": {
+"postReq": "true"
+}
 },
 {
 "domain": "manytoon.me",
@@ -1795,6 +1859,19 @@
 "name": "ScanHentai.Menu"
 },
 {
+"domain": "toonfr.com",
+"engine": "madara",
+"id": "TOONFR",
+"isAdult": true,
+"language": "fr",
+"name": "ToonFr",
+"options": {
+"datePattern": "MMM d",
+"listUrl": "webtoon/",
+"tagPrefix": "webtoon-genre/"
+}
+},
+{
 "domain": "birdtoon.shop",
 "engine": "madara",
 "id": "BIRDTOON",
@@ -2311,6 +2388,16 @@
 "id": "MUGIWARASOFICIAL",
 "language": "pt",
 "name": "MugiwarasOficial",
+"options": {
+"datePattern": "dd/MM/yyyy"
+}
+},
+{
+"domain": "mangalivre.net",
+"engine": "madara",
+"id": "NEOX_SCANS",
+"language": "pt",
+"name": "NeoxScans",
 "options": {
 "datePattern": "dd/MM/yyyy"
 }
@@ -2988,6 +3075,13 @@
 }
 },
 {
+"domain": "titanmanga.com",
+"engine": "madara",
+"id": "TITANMANGA",
+"language": "tr",
+"name": "TitanManga"
+},
+{
 "domain": "tonizu.top",
 "engine": "madara",
 "id": "TONIZUTOON",
@@ -3069,6 +3163,18 @@
 }
 },
 {
+"domain": "qadcuteo.cc",
+"engine": "madara",
+"id": "QUAANHDAOCUTEO",
+"isAdult": true,
+"language": "vi",
+"name": "Quả Anh Đào Cuteo",
+"options": {
+"datePattern": "dd/MM/yyyy",
+"selectPage": "p img"
+}
+},
+{
 "domain": "ruahapchanhday.com",
 "engine": "madara",
 "id": "RUAHAPCHANHDAY",
@@ -3104,6 +3210,16 @@
 }
 },
 {
+"domain": "truyentranhdammyy.site",
+"engine": "madara",
+"id": "TRUYENTRANHDAMMYY",
+"language": "vi",
+"name": "Truyện Tranh Đam Mỹ",
+"options": {
+"postReq": "true"
+}
+},
+{
 "domain": "beehentai.com",
 "engine": "madtheme",
 "id": "BEEHENTAI",
@@ -3121,7 +3237,12 @@
 "language": "en",
 "name": "kaliscan.io",
 "options": {
-"madthemeVariant": "kaliscan"
+"madthemeVariant": "kaliscan",
+"selectChapter": "#chapter-list > li, #chapter-list-inner .chapter-list > li",
+"selectDate": ".chapter-update",
+"selectDesc": ".summary .content, .summary .content ~ p",
+"selectState": ".detail .meta > p > strong:contains(Status) ~ a",
+"selectTag": ".detail .meta > p > strong:contains(Genres) ~ a"
 }
 },
 {

@@ -33,6 +33,11 @@ KNOWN_CUSTOM = {
     "MANGAXYZ": {"pagesCdn": "sb.mbcdn.xyz"},
     "MANGAJINX": {"listUrl": "search", "madthemeVariant": "jinx"},
     "MANHUASCAN": {"madthemeVariant": "kaliscan"},
+    # Madara sites whose overrides do what the iPhone Madara engine already does
+    # (ajax or inline chapter lists, plain reader images).
+    "MANHWADEN": {}, "MANHUAPLUS": {}, "QUAANHDAOCUTEO": {}, "NEOX_SCANS": {}, "TITANMANGA": {},
+    "LEKMANGACOM": {}, "MANHWATOP": {}, "TRUYENTRANHDAMMYY": {}, "TOONFR": {}, "HENTAIXDICKGIRL": {},
+    "MANGA_DISTRICT": {},
 }
 STRING_PROPS = {
     "datePattern", "listUrl", "tagPrefix", "selectPage", "selectChapter", "selectDesc", "stylePage",
@@ -66,15 +71,15 @@ def parse(path: str, family: str):
         return None
     source_id, title, lang, ctype = annotation.groups()
     domain = ctor.group(2)
-    config = {}
-    if source_id in KNOWN_CUSTOM:
-        return {
-            "id": source_id, "title": title, "lang": lang or "multi", "domain": domain,
-            "adult": ctype == "HENTAI", "family": family, "config": dict(KNOWN_CUSTOM[source_id]), "locale": None,
-        }
+    known = source_id in KNOWN_CUSTOM
+    config = dict(KNOWN_CUSTOM.get(source_id, {}))
     for match in re.finditer(r"override\s+(?:suspend\s+)?(val|var|fun)\s+(\w+)", text):
         kind, name = match.groups()
         if name in IGNORED_OVERRIDES:
+            continue
+        if kind == "fun" and known:
+            continue
+        if known and name not in STRING_PROPS and name not in BOOL_PROPS:
             continue
         if kind == "fun" or name == "isNetShieldProtected" or name == "configKeyDomain" or name == "authUrl":
             return None
