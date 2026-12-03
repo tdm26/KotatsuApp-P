@@ -18,6 +18,7 @@ struct ReaderView: View {
     @State private var didStart = false
     @State private var autoScrollOn = false
     @State private var toast: String?
+    @State private var isShowingSpreads = false
 
     init(manga: Manga, chapter: Chapter, chapters: [Chapter]?, startPage: Int? = nil, repository: MangaRepository?, progressStore: ReadingProgressStore, downloads: DownloadManager) {
         self.manga = manga
@@ -109,6 +110,7 @@ struct ReaderView: View {
             UIApplication.shared.isIdleTimerDisabled = false
             autoScroller.stop()
             ReadingStatsStore.shared.endSession()
+            viewModel.cleanUpFinishedChapters(includingCurrent: true)
         }
         .onChange(of: settings.keepScreenOn) { _, value in UIApplication.shared.isIdleTimerDisabled = value }
         .onChange(of: viewModel.currentPage) { _, value in sliderValue = Double(value) }
@@ -255,6 +257,65 @@ struct ReaderView: View {
     }
 
     private var pagedReader: some View {
+        GeometryReader { proxy in
+            let active = settings.doublePages.isActive(size: proxy.size) && viewModel.pages.count > 1
+            Group {
+                if active { spreadReader } else { singlePageReader }
+            }
+            .onAppear { isShowingSpreads = active }
+            .onChange(of: active) { _, value in isShowingSpreads = value }
+        }
+        .ignoresSafeArea()
+    }
+
+    private var spreads: [[Int]] { PageSpreads.make(count: viewModel.pages.count) }
+
+    /// Selection by spread: the tag is the spread's first page; reading progress records its last page.
+    private var spreadSelection: Binding<Int> {
+        Binding(
+            get: {
+                let current = viewModel.currentPage
+                if current >= viewModel.pages.count { return current }
+                return PageSpreads.spread(containing: current, in: spreads)?.first ?? current
+            },
+            set: { newValue in
+                guard newValue < viewModel.pages.count, let spread = PageSpreads.spread(containing: newValue, in: spreads) else {
+                    viewModel.currentPage = newValue
+                    return
+                }
+                viewModel.recordPage(spread.last ?? newValue)
+            }
+        )
+    }
+
+    private var spreadReader: some View {
+        let list = mode == .rightToLeft ? Array(spreads.reversed()) : spreads
+        return TabView(selection: spreadSelection) {
+            if mode == .rightToLeft {
+                chapterEndFooter.tag(viewModel.pages.count)
+            }
+            ForEach(list, id: \.self) { spread in
+                HStack(spacing: 0) {
+                    let ordered = mode == .rightToLeft ? Array(spread.reversed()) : spread
+                    ForEach(Array(ordered.enumerated()), id: \.element) { position, pageIndex in
+                        let isLeft = position == 0
+                        pageImage(viewModel.pages[pageIndex], maxWidth: 2000, zoomable: true) { point in
+                            // Report the tap as a position on the whole spread, so tap zones still work.
+                            spread.count == 1 ? point : CGPoint(x: (isLeft ? 0 : 0.5) + point.x / 2, y: point.y)
+                        }
+                    }
+                }
+                .tag(spread[0])
+            }
+            if mode != .rightToLeft {
+                chapterEndFooter.tag(viewModel.pages.count)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .id("spread-\(mode)")
+    }
+
+    private var singlePageReader: some View {
         let ordered = mode == .rightToLeft ? Array(viewModel.pages.reversed()) : viewModel.pages
         return TabView(selection: pagedSelection) {
             if mode == .rightToLeft {
@@ -273,7 +334,7 @@ struct ReaderView: View {
         .id(mode)
     }
 
-    private func pageImage(_ page: Page, maxWidth: CGFloat, zoomable: Bool) -> some View {
+    private func pageImage(_ page: Page, maxWidth: CGFloat, zoomable: Bool, tapPosition: @escaping (CGPoint) -> CGPoint = { $0 }) -> some View {
         ReaderPageImage(
             page: page,
             maxWidth: maxWidth,
@@ -282,7 +343,7 @@ struct ReaderView: View {
             sharpness: settings.sharpness,
             onTap: { point in
                 autoScroller.pauseBriefly()
-                if zoomable { handlePagedTap(point) } else { showControls.toggle() }
+                if zoomable { handlePagedTap(tapPosition(point)) } else { showControls.toggle() }
             },
             onBookmark: { toggleBookmark(page.index) }
         )
@@ -303,7 +364,11 @@ struct ReaderView: View {
         case .none:
             return
         }
-        let target = viewModel.currentPage + (forward ? 1 : -1)
+        var target = viewModel.currentPage + (forward ? 1 : -1)
+        // In two-page view, step a whole spread.
+        if isShowingSpreads, let spread = PageSpreads.spread(containing: viewModel.currentPage, in: spreads) {
+            target = forward ? (spread.last ?? viewModel.currentPage) + 1 : (spread.first ?? viewModel.currentPage) - 1
+        }
         guard target >= 0, target <= viewModel.pages.count else { return }
         withAnimation { goToPage(target) }
     }
@@ -312,7 +377,8 @@ struct ReaderView: View {
         switch mode {
         case .webtoon: webtoonPosition = page
         case .vertical: verticalPosition = page
-        case .leftToRight, .rightToLeft: pagedSelection.wrappedValue = page
+        case .leftToRight, .rightToLeft:
+            if isShowingSpreads { spreadSelection.wrappedValue = page } else { pagedSelection.wrappedValue = page }
         }
     }
 
@@ -566,6 +632,9 @@ struct ReaderSettingsSheet: View {
                         NavigationLink("Tap zones") { TapZonesEditor() }
                     }
                     Toggle("Gaps between webtoon pages", isOn: $settings.webtoonGaps)
+                    Picker("Two pages side by side", selection: $settings.doublePages) {
+                        ForEach(DoublePageMode.allCases) { Text($0.title).tag($0) }
+                    }
                     Picker("Background", selection: $settings.background) {
                         ForEach(ReaderBackground.allCases) { Text($0.title).tag($0) }
                     }

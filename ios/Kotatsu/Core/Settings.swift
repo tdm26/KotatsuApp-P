@@ -81,6 +81,8 @@ final class ReaderSettingsStore: ObservableObject {
     @Published var tapZones: TapZones {
         didSet { defaults.set(try? JSONEncoder().encode(tapZones), forKey: Keys.tapZones) }
     }
+    /// Two pages side by side in the paged modes (iPad and landscape).
+    @Published var doublePages: DoublePageMode { didSet { defaults.set(doublePages.rawValue, forKey: Keys.doublePages) } }
     /// 0...1 sharpening for low-quality scans.
     @Published var sharpness: Double { didSet { defaults.set(sharpness, forKey: Keys.sharpness) } }
     /// Per-manga override, like Android's per-title reader mode.
@@ -100,6 +102,7 @@ final class ReaderSettingsStore: ObservableObject {
         static let colorFilter = "kotatsu.reader.color-filter.v1"
         static let tapZones = "kotatsu.reader.tap-zones.v1"
         static let sharpness = "kotatsu.reader.sharpness.v1"
+        static let doublePages = "kotatsu.reader.double-pages.v1"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -114,6 +117,7 @@ final class ReaderSettingsStore: ObservableObject {
         colorFilter = defaults.data(forKey: Keys.colorFilter).flatMap { try? JSONDecoder().decode(ReaderColorFilter.self, from: $0) } ?? ReaderColorFilter()
         tapZones = defaults.data(forKey: Keys.tapZones).flatMap { try? JSONDecoder().decode(TapZones.self, from: $0) } ?? .sides
         sharpness = defaults.object(forKey: Keys.sharpness) as? Double ?? 0
+        doublePages = DoublePageMode(rawValue: defaults.string(forKey: Keys.doublePages) ?? "") ?? .landscape
         let raw = defaults.dictionary(forKey: Keys.perManga) as? [String: String] ?? [:]
         perManga = raw.compactMapValues(ReaderMode.init(rawValue:))
     }
@@ -158,5 +162,47 @@ enum AutoScrollMath {
     static func pageSeconds(_ preference: Double) -> Double {
         let value = min(max(preference, 0), 1)
         return 45 * pow(1.5 / 45.0, value)
+    }
+}
+
+/// Android's "double pages" reader option.
+enum DoublePageMode: String, CaseIterable, Identifiable, Sendable {
+    case off, landscape, always
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .off: return "Off"
+        case .landscape: return "When the screen is wide"
+        case .always: return "Always"
+        }
+    }
+
+    /// Wide means landscape and at least 600 points across (iPad, or a big iPhone on its side).
+    func isActive(size: CGSize) -> Bool {
+        switch self {
+        case .off: return false
+        case .always: return true
+        case .landscape: return size.width > size.height && size.width >= 600
+        }
+    }
+}
+
+/// Groups pages into two-page spreads. The first page (usually the cover) stays alone, like a book.
+enum PageSpreads {
+    static func make(count: Int, coverAlone: Bool = true) -> [[Int]] {
+        guard count > 0 else { return [] }
+        var result: [[Int]] = []
+        var index = 0
+        if coverAlone { result.append([0]); index = 1 }
+        while index < count {
+            result.append(index + 1 < count ? [index, index + 1] : [index])
+            index += 2
+        }
+        return result
+    }
+
+    static func spread(containing page: Int, in spreads: [[Int]]) -> [Int]? {
+        spreads.first { $0.contains(page) }
     }
 }

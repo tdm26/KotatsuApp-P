@@ -171,6 +171,7 @@ final class LibraryStore: ObservableObject {
     func checkForUpdates(using registry: SourceRegistry) async -> [(manga: Manga, newChapters: Int)] {
         guard !isCheckingUpdates else { return [] }
         var found: [(manga: Manga, newChapters: Int)] = []
+        var freshChapters: [(manga: Manga, chapters: [Chapter])] = []
         isCheckingUpdates = true
         lastUpdateError = nil
         var failures = 0
@@ -178,8 +179,15 @@ final class LibraryStore: ObservableObject {
             guard let repository = registry.repository(for: entry.manga.sourceID) else { continue }
             do {
                 let details = try await repository.mangaDetails(id: entry.manga.id)
+                let known = Set(entry.knownChapterIDs)
+                let isFirstCheck = entry.lastCheckedAt == nil && known.isEmpty
                 let fresh = applyUpdate(mangaKey: entry.id, chapters: details.chapters)
-                if fresh > 0 { found.append((entry.manga, fresh)) }
+                if fresh > 0 {
+                    found.append((entry.manga, fresh))
+                    if !isFirstCheck {
+                        freshChapters.append((entry.manga, details.chapters.filter { !known.contains($0.id) }))
+                    }
+                }
             } catch {
                 failures += 1
             }
@@ -188,6 +196,7 @@ final class LibraryStore: ObservableObject {
             lastUpdateError = "\(failures) title(s) could not be checked."
         }
         isCheckingUpdates = false
+        SmartDownloads.shared.handleNewChapters(freshChapters, downloads: DownloadManager.shared)
         return found
     }
 

@@ -79,7 +79,11 @@ struct SettingsView: View {
 
                 TrackingSection()
 
+                FolderSyncSection()
+
                 BackupSection()
+
+                SmartDownloadsSection()
 
                 Section("Storage") {
                     LabeledContent("Downloaded chapters", value: downloads.totalBytes.byteString)
@@ -202,6 +206,25 @@ struct ChapterAlertsSection: View {
             } else {
                 Text("Checks the titles in your library for new chapters in the background and notifies you. iOS decides the exact time, and checks also run when you open the app.")
             }
+        }
+    }
+}
+
+/// Settings > Downloads.
+struct SmartDownloadsSection: View {
+    @ObservedObject private var smart = SmartDownloads.shared
+
+    var body: some View {
+        Section {
+            Toggle("Download new chapters", isOn: $smart.autoDownloadNew)
+            if smart.autoDownloadNew {
+                Toggle("Only on Wi-Fi", isOn: $smart.wifiOnly)
+            }
+            Toggle("Delete chapters after reading", isOn: $smart.deleteAfterReading)
+        } header: {
+            Text("Downloads")
+        } footer: {
+            Text("New chapters found by the library update check are downloaded automatically. A downloaded chapter you read to the end is removed when you move on to the next one or close the reader.")
         }
     }
 }

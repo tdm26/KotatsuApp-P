@@ -20,6 +20,8 @@ final class ReaderViewModel: ObservableObject {
     private var pendingStartPage: Int?
     private var hasRecordedStats = false
     private var finishedChapterID: String?
+    /// Downloaded chapters read to the end here, removed when the reader moves on (if that setting is on).
+    private var finishedChapters = Set<String>()
 
     init(
         manga: Manga,
@@ -97,8 +99,18 @@ final class ReaderViewModel: ObservableObject {
         isLoading = false
     }
 
+    /// Deletes finished downloaded chapters other than the one on screen.
+    func cleanUpFinishedChapters(includingCurrent: Bool = false) {
+        guard let downloads else { return }
+        let done = includingCurrent ? finishedChapters : finishedChapters.subtracting([chapter.id])
+        guard !done.isEmpty else { return }
+        SmartDownloads.shared.chaptersFinished(done, mangaKey: manga.key, downloads: downloads)
+        finishedChapters.subtract(done)
+    }
+
     func open(_ chapter: Chapter) async {
         self.chapter = chapter
+        cleanUpFinishedChapters()
         await load()
         finishRestoringPosition()
     }
@@ -119,6 +131,7 @@ final class ReaderViewModel: ObservableObject {
         currentPage = safeIndex
         if safeIndex == pages.count - 1, finishedChapterID != chapter.id, !progressStore.incognito {
             finishedChapterID = chapter.id
+            finishedChapters.insert(chapter.id)
             let key = manga.key, finished = chapter
             Task { await Tracker.chapterFinishedEverywhere(mangaKey: key, chapter: finished) }
         }

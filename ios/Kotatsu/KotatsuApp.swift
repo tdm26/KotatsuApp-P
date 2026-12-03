@@ -37,8 +37,12 @@ struct KotatsuApp: App {
                     switch phase {
                     case .background:
                         alerts.schedule()
+                        syncFolder()
                     case .active:
-                        Task { await alerts.checkIfDue(library: library, registry: registry) }
+                        Task {
+                            await FolderSync.shared.sync(library: library, progress: progressStore, bookmarks: bookmarks, registry: registry)
+                            await alerts.checkIfDue(library: library, registry: registry)
+                        }
                     default:
                         break
                     }
@@ -52,6 +56,16 @@ struct KotatsuApp: App {
         .backgroundTask(.appRefresh(ChapterAlerts.taskIdentifier)) {
             await ChapterAlerts.shared.schedule()
             await ChapterAlerts.shared.runCheck(library: LibraryStore.shared, registry: SourceRegistry.shared)
+        }
+    }
+
+    /// Writes this device's sync file while iOS still gives the app a moment in the background.
+    private func syncFolder() {
+        guard FolderSync.shared.isEnabled else { return }
+        let task = UIApplication.shared.beginBackgroundTask(withName: "kotatsu-sync")
+        Task {
+            await FolderSync.shared.sync(library: library, progress: progressStore, bookmarks: bookmarks, registry: registry)
+            UIApplication.shared.endBackgroundTask(task)
         }
     }
 }

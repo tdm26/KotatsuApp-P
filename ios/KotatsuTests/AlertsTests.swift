@@ -228,3 +228,33 @@ final class ReaderExtrasTests: XCTestCase {
         XCTAssertTrue(PageSharpener.sharpen(image, amount: 0) === image)
     }
 }
+
+final class SmartDownloadsTests: XCTestCase {
+    func testAutoDownloadRules() {
+        XCTAssertFalse(SmartDownloads.shouldAutoDownload(enabled: false, wifiOnly: false, onWiFi: true))
+        XCTAssertTrue(SmartDownloads.shouldAutoDownload(enabled: true, wifiOnly: true, onWiFi: true))
+        XCTAssertFalse(SmartDownloads.shouldAutoDownload(enabled: true, wifiOnly: true, onWiFi: false))
+        XCTAssertTrue(SmartDownloads.shouldAutoDownload(enabled: true, wifiOnly: false, onWiFi: false))
+    }
+}
+
+final class SpreadTests: XCTestCase {
+    func testSpreads() {
+        XCTAssertEqual(PageSpreads.make(count: 0), [])
+        XCTAssertEqual(PageSpreads.make(count: 1), [[0]])
+        XCTAssertEqual(PageSpreads.make(count: 6), [[0], [1, 2], [3, 4], [5]])
+        XCTAssertEqual(PageSpreads.make(count: 4, coverAlone: false), [[0, 1], [2, 3]])
+        XCTAssertEqual(PageSpreads.spread(containing: 4, in: PageSpreads.make(count: 6)), [3, 4])
+        XCTAssertTrue(DoublePageMode.landscape.isActive(size: CGSize(width: 1180, height: 820)))
+        XCTAssertFalse(DoublePageMode.landscape.isActive(size: CGSize(width: 390, height: 844)))
+        XCTAssertFalse(DoublePageMode.off.isActive(size: CGSize(width: 1180, height: 820)))
+    }
+}
+
+final class FolderSyncTests: XCTestCase {
+    func testOtherDeviceFiles() {
+        XCTAssertTrue(FolderSync.isOtherDeviceFile("Kotatsu sync - ABCD1234.bk.zip", mine: "Kotatsu sync - 11112222.bk.zip"))
+        XCTAssertFalse(FolderSync.isOtherDeviceFile("Kotatsu sync - 11112222.bk.zip", mine: "Kotatsu sync - 11112222.bk.zip"))
+        XCTAssertFalse(FolderSync.isOtherDeviceFile("notes.txt", mine: "Kotatsu sync - 11112222.bk.zip"))
+    }
+}
