@@ -112,13 +112,13 @@ struct ManhuaTopRepository: MangaRepository, @unchecked Sendable {
         let synopsis = try document.select(".synopsis").first()?.text()
         let description = try synopsis ?? document.select("meta[property=og:description]").attr("content")
         let coverString = try document.select("meta[property=og:image]").attr("content")
-        let genres = try document.select("dd.genre-chips a, a[href*=/manhua-genre/]").array().compactMap { try? $0.text() }
+        let genres = try document.select("dd.genre-chips a, a[href*='/manhua-genre/']").array().compactMap { try? $0.text() }
         var seen = Set<String>()
         let tags = genres.filter { !$0.isEmpty && seen.insert($0).inserted }
-        let authorLinks = try document.select("a[href*=/manhua-author/], a[href*=/manhua-artist/]").array().compactMap { try? $0.text() }
+        let authorLinks = try document.select("a[href*='/manhua-author/'], a[href*='/manhua-artist/']").array().compactMap { try? $0.text() }
         var seenAuthors = Set<String>()
         let authors = authorLinks.filter { seenAuthors.insert($0).inserted }
-        let release = try document.select(".metadata-type-release a[href*=/manhua-release/]").array().compactMap { try? $0.text() }
+        let release = try document.select(".metadata-type-release a[href*='/manhua-release/']").array().compactMap { try? $0.text() }
         let status = release.first { Int($0) == nil }
         return Manga(
             id: path,
