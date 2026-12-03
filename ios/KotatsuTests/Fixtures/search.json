@@ -1,0 +1,28 @@
+{
+  "result": "ok",
+  "response": "collection",
+  "data": [
+    {
+      "id": "safe-manga-1",
+      "type": "manga",
+      "attributes": {
+        "title": { "en": "Fixture Reader" },
+        "description": { "en": "A deterministic fixture manga." },
+        "contentRating": "safe"
+      },
+      "relationships": [
+        { "id": "cover-1", "type": "cover_art", "attributes": { "fileName": "cover.jpg" } }
+      ]
+    },
+    {
+      "id": "adult-manga-1",
+      "type": "manga",
+      "attributes": {
+        "title": { "en": "Filtered Fixture" },
+        "description": { "en": "This should never reach the safe UI." },
+        "contentRating": "pornographic"
+      },
+      "relationships": []
+    }
+  ]
+}

@@ -122,3 +122,46 @@ After the ManhuaTop repair, `clean testDebugUnitTest assembleDebug` passed again
 1. Re-scan the repaired sources on the Android device and use the four distinct problem filters to capture any remaining reproducible failures.
 2. Rewrite `MANHWA18COM` only after recording its current catalogue, detail, chapter and reader request structure; retry timeout and verification sources without treating access controls as parser defects.
 3. Verify dashboard, ManhuaTop, browser verification, reader and download behavior manually on the Samsung SM-X210.
+
+## iPhone milestone delivered
+
+The native SwiftUI iPhone target now lives under `ios/` and is integrated on this private Android branch without changing the customized Android implementation.
+
+- Minimum iOS version: 17.0.
+- Real source coverage: MangaDex only, through a Swift `MangaRepository` interface and `MangaDexRepository` adapter.
+- Flow: safe-content browse/search, manga details, English chapters and ordered vertical page reading.
+- Content safety: search and details request and enforce `safe` MangaDex ratings.
+- Identity/order: MangaDex manga and chapter string IDs remain stable; chapter and At-Home page order are preserved.
+- Tests: deterministic URLProtocol fixtures cover filtering, identity, chapter/page ordering and the search-to-reader view-model flow.
+
+The Android Kotlin/JVM parser library is not compiled for iOS, and the iPhone target does not claim support for the other Android sources. iOS persistence, downloads, offline mode, history, favorites, sync, tracking, notifications, reader settings and multi-source selection remain future work. See `docs/IOS_PORT_PLAN.md` for the integration verification record.
+
+## iPhone reading progress milestone
+
+Reading progress is now persisted locally in a versioned `UserDefaults` record under `kotatsu.reading-progress.v1`. Each entry uses the stable manga ID as its history key and stores the stable chapter ID, page index, page count, manga/chapter display metadata and update time.
+
+- The History tab lists the latest saved chapter per manga and supports deletion.
+- Manga details show a Continue reading section when the saved chapter is still present.
+- Opening a chapter restores its saved page through `ScrollViewReader`.
+- Scrolling records the visible page after restoration, with page indexes clamped to the current page count.
+- Tests cover persistence across store reloads, stable manga/chapter identity, latest-entry replacement and reader restoration.
+
+The store is iOS-local and intentionally does not change Android Room data or claim cross-platform backup compatibility yet.
+
+## iPhone content settings milestone
+
+- Added a native SwiftUI Settings tab with **Kids friendly**, **Adult**, and **Show all** modes.
+- Kids friendly is the default and permits only MangaDex `safe` ratings. Adult permits `suggestive`, `erotica` and `pornographic`; Show all also permits unclassified titles.
+- The selected mode persists in `kotatsu.content-filter.v1`, refreshes Browse, and is enforced for both search and direct details loads.
+- Added deterministic fixture coverage for adult-only and show-all results plus settings persistence.
+- The source boundary remains honest: MangaDex is the only native iPhone provider. Android's Kotlin/JVM parser catalog is not reusable by iOS without separate Swift providers for each source family.
+- The app target now uses automatic signing with the configured Apple Development team. Simulator/test builds can still override signing off; physical-device installs require the user's trusted development profile.
+
+## iPhone MangaDex reader fix
+
+- Fixed the live MangaDex chapter flow by removing the unsupported `contentRating[]` query from `/manga/{id}/feed`. Content filtering remains enforced on manga search and direct manga validation.
+- Added `MangaSource` to the iOS provider boundary and expose MangaDex only after its search, details, English-chapter and page flow is implemented.
+- Page image failures now show a page-specific error and retry action. Production pages still come from MangaDex@Home URLs; no fixture images are used.
+- Live verification returned a real 25-page chapter manifest and a first page image with HTTP 200, `image/png`, and 1,142,940 bytes.
+- iOS verification: 9 simulator tests passed with 0 failures; the arm64 device build passed, installed and launched on the connected iPhone 14,3 running iOS 18.6.
+- Android source coverage remains unchanged and intact. The Android `kotatsu-parsers` dependency is Kotlin/JVM/Android-oriented and is not reused by iOS. The only complete iPhone source is MangaDex.

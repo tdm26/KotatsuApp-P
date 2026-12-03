@@ -31,6 +31,10 @@ online content sources.**
 
 </div>
 
+### iPhone target
+
+This repository also contains a native SwiftUI iPhone reading MVP under `ios/`. The first iOS milestone supports safe-content browse/search, manga details, English chapters, and vertical reading from MangaDex through a source-neutral provider interface. The Android app and its broader parser coverage remain unchanged; the iPhone target does not claim support for all Android sources yet.
+
 ### In-App Screenshots
 
 <div align="center">
