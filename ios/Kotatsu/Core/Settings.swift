@@ -83,6 +83,8 @@ final class ReaderSettingsStore: ObservableObject {
     }
     /// Two pages side by side in the paged modes (iPad and landscape).
     @Published var doublePages: DoublePageMode { didSet { defaults.set(doublePages.rawValue, forKey: Keys.doublePages) } }
+    /// Book spreads when the screen is wide, scrolling down when it is tall (foldables, rotation, split screen).
+    @Published var adaptiveLayout: Bool { didSet { defaults.set(adaptiveLayout, forKey: Keys.adaptiveLayout) } }
     /// 0...1 sharpening for low-quality scans.
     @Published var sharpness: Double { didSet { defaults.set(sharpness, forKey: Keys.sharpness) } }
     /// Per-manga override, like Android's per-title reader mode.
@@ -103,6 +105,7 @@ final class ReaderSettingsStore: ObservableObject {
         static let tapZones = "kotatsu.reader.tap-zones.v1"
         static let sharpness = "kotatsu.reader.sharpness.v1"
         static let doublePages = "kotatsu.reader.double-pages.v1"
+        static let adaptiveLayout = "kotatsu.reader.adaptive-layout.v1"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -118,6 +121,7 @@ final class ReaderSettingsStore: ObservableObject {
         tapZones = defaults.data(forKey: Keys.tapZones).flatMap { try? JSONDecoder().decode(TapZones.self, from: $0) } ?? .sides
         sharpness = defaults.object(forKey: Keys.sharpness) as? Double ?? 0
         doublePages = DoublePageMode(rawValue: defaults.string(forKey: Keys.doublePages) ?? "") ?? .landscape
+        adaptiveLayout = defaults.object(forKey: Keys.adaptiveLayout) as? Bool ?? true
         let raw = defaults.dictionary(forKey: Keys.perManga) as? [String: String] ?? [:]
         perManga = raw.compactMapValues(ReaderMode.init(rawValue:))
     }
@@ -204,5 +208,39 @@ enum PageSpreads {
 
     static func spread(containing page: Int, in spreads: [[Int]]) -> [Int]? {
         spreads.first { $0.contains(page) }
+    }
+}
+
+/// Picks the reader layout from the screen's shape. There is no foldable-iPhone API yet, so this only looks
+/// at the reader's size: it works the same for rotation, an unfolded foldable, iPad Split View and Slide Over.
+enum AdaptiveLayout {
+    enum Shape: Equatable, Sendable { case wide, tall, other }
+
+    struct Result: Equatable, Sendable {
+        var mode: ReaderMode
+        /// Show two pages side by side like an open book.
+        var book: Bool
+    }
+
+    static func shape(of size: CGSize) -> Shape {
+        guard size.width > 0, size.height > 0 else { return .other }
+        if size.height > size.width * 1.15 { return .tall }
+        if size.width >= size.height && size.width >= 600 { return .wide }
+        return .other
+    }
+
+    static func resolve(chosen: ReaderMode, size: CGSize, enabled: Bool) -> Result {
+        guard enabled else { return Result(mode: chosen, book: false) }
+        switch shape(of: size) {
+        case .wide:
+            // Long-strip webtoons don't make sense as a book, so they stay a strip.
+            if chosen == .webtoon { return Result(mode: .webtoon, book: false) }
+            return Result(mode: chosen == .rightToLeft ? .rightToLeft : .leftToRight, book: true)
+        case .tall:
+            if chosen == .leftToRight || chosen == .rightToLeft { return Result(mode: .webtoon, book: false) }
+            return Result(mode: chosen, book: false)
+        case .other:
+            return Result(mode: chosen, book: false)
+        }
     }
 }

@@ -19,6 +19,7 @@ struct ReaderView: View {
     @State private var autoScrollOn = false
     @State private var toast: String?
     @State private var isShowingSpreads = false
+    @State private var screenSize: CGSize = .zero
 
     init(manga: Manga, chapter: Chapter, chapters: [Chapter]?, startPage: Int? = nil, repository: MangaRepository?, progressStore: ReadingProgressStore, downloads: DownloadManager) {
         self.manga = manga
@@ -53,7 +54,7 @@ struct ReaderView: View {
                         }
                     }
                 } else if !viewModel.pages.isEmpty {
-                    switch mode {
+                    switch activeMode {
                     case .webtoon: webtoonReader
                     case .vertical: verticalReader
                     case .leftToRight, .rightToLeft: pagedReader
@@ -79,6 +80,15 @@ struct ReaderView: View {
                     .transition(.opacity)
                     .allowsHitTesting(false)
             }
+        }
+        .background {
+            // Watches the reader's shape, so unfolding, rotating or resizing in split screen re-lays it out.
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { screenSize = proxy.size }
+                    .onChange(of: proxy.size) { _, value in screenSize = value }
+            }
+            .ignoresSafeArea()
         }
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
@@ -115,9 +125,22 @@ struct ReaderView: View {
         .onChange(of: settings.keepScreenOn) { _, value in UIApplication.shared.isIdleTimerDisabled = value }
         .onChange(of: viewModel.currentPage) { _, value in sliderValue = Double(value) }
         .onChange(of: autoScrollOn) { _, _ in updateAutoScroller() }
-        .onChange(of: mode) { _, _ in updateAutoScroller() }
+        .onChange(of: activeMode) { _, _ in
+            // The layout switched (rotate, unfold, split screen): keep the reader on the same page.
+            let page = min(viewModel.currentPage, max(viewModel.pages.count - 1, 0))
+            webtoonPosition = page
+            verticalPosition = page
+            updateAutoScroller()
+        }
         .onChange(of: settings.autoScrollSpeed) { _, _ in autoScroller.speed = settings.autoScrollPointsPerSecond }
     }
+
+    /// What the screen shape turns the chosen mode into: a book when wide, a scroll down when tall.
+    private var layout: AdaptiveLayout.Result {
+        AdaptiveLayout.resolve(chosen: mode, size: screenSize, enabled: settings.adaptiveLayout)
+    }
+
+    private var activeMode: ReaderMode { layout.mode }
 
     private var modeBinding: Binding<ReaderMode> {
         Binding(
@@ -161,7 +184,7 @@ struct ReaderView: View {
 
     private func updateAutoScroller() {
         autoScroller.speed = settings.autoScrollPointsPerSecond
-        if autoScrollOn && mode == .webtoon {
+        if autoScrollOn && activeMode == .webtoon {
             autoScroller.start()
         } else {
             autoScroller.stop()
@@ -170,14 +193,14 @@ struct ReaderView: View {
 
     /// Paged modes turn the page on a timer instead of scrolling (Android's page dwell).
     private var pagedAutoScrollKey: String {
-        guard autoScrollOn, mode.isPaged, !viewModel.isLoading else { return "off" }
+        guard autoScrollOn, activeMode.isPaged, !viewModel.isLoading else { return "off" }
         return "\(viewModel.chapter.id)#\(viewModel.currentPage)#\(settings.autoScrollSpeed)"
     }
 
     private func runPagedAutoScroll() async {
         guard pagedAutoScrollKey != "off" else { return }
         try? await Task.sleep(for: .seconds(settings.autoScrollPageSeconds))
-        guard !Task.isCancelled, autoScrollOn, mode.isPaged else { return }
+        guard !Task.isCancelled, autoScrollOn, activeMode.isPaged else { return }
         let next = viewModel.currentPage + 1
         if next < viewModel.pages.count {
             withAnimation { goToPage(next) }
@@ -258,7 +281,7 @@ struct ReaderView: View {
 
     private var pagedReader: some View {
         GeometryReader { proxy in
-            let active = settings.doublePages.isActive(size: proxy.size) && viewModel.pages.count > 1
+            let active = (layout.book || settings.doublePages.isActive(size: proxy.size)) && viewModel.pages.count > 1
             Group {
                 if active { spreadReader } else { singlePageReader }
             }
@@ -289,14 +312,14 @@ struct ReaderView: View {
     }
 
     private var spreadReader: some View {
-        let list = mode == .rightToLeft ? Array(spreads.reversed()) : spreads
+        let list = activeMode == .rightToLeft ? Array(spreads.reversed()) : spreads
         return TabView(selection: spreadSelection) {
-            if mode == .rightToLeft {
+            if activeMode == .rightToLeft {
                 chapterEndFooter.tag(viewModel.pages.count)
             }
             ForEach(list, id: \.self) { spread in
                 HStack(spacing: 0) {
-                    let ordered = mode == .rightToLeft ? Array(spread.reversed()) : spread
+                    let ordered = activeMode == .rightToLeft ? Array(spread.reversed()) : spread
                     ForEach(Array(ordered.enumerated()), id: \.element) { position, pageIndex in
                         let isLeft = position == 0
                         pageImage(viewModel.pages[pageIndex], maxWidth: 2000, zoomable: true) { point in
@@ -307,31 +330,31 @@ struct ReaderView: View {
                 }
                 .tag(spread[0])
             }
-            if mode != .rightToLeft {
+            if activeMode != .rightToLeft {
                 chapterEndFooter.tag(viewModel.pages.count)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
-        .id("spread-\(mode)")
+        .id("spread-\(activeMode)")
     }
 
     private var singlePageReader: some View {
-        let ordered = mode == .rightToLeft ? Array(viewModel.pages.reversed()) : viewModel.pages
+        let ordered = activeMode == .rightToLeft ? Array(viewModel.pages.reversed()) : viewModel.pages
         return TabView(selection: pagedSelection) {
-            if mode == .rightToLeft {
+            if activeMode == .rightToLeft {
                 chapterEndFooter.tag(viewModel.pages.count)
             }
             ForEach(ordered) { page in
                 pageImage(page, maxWidth: 3000, zoomable: true)
                     .tag(page.index)
             }
-            if mode != .rightToLeft {
+            if activeMode != .rightToLeft {
                 chapterEndFooter.tag(viewModel.pages.count)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
         .ignoresSafeArea()
-        .id(mode)
+        .id(activeMode)
     }
 
     private func pageImage(_ page: Page, maxWidth: CGFloat, zoomable: Bool, tapPosition: @escaping (CGPoint) -> CGPoint = { $0 }) -> some View {
@@ -355,7 +378,7 @@ struct ReaderView: View {
             return
         }
         let forward: Bool
-        switch settings.tapZones.action(at: point, rightToLeft: mode == .rightToLeft) {
+        switch settings.tapZones.action(at: point, rightToLeft: activeMode == .rightToLeft) {
         case .next: forward = true
         case .previous: forward = false
         case .menu:
@@ -374,7 +397,7 @@ struct ReaderView: View {
     }
 
     private func goToPage(_ page: Int) {
-        switch mode {
+        switch activeMode {
         case .webtoon: webtoonPosition = page
         case .vertical: verticalPosition = page
         case .leftToRight, .rightToLeft:
@@ -513,7 +536,7 @@ struct ReaderView: View {
                         autoScroller.pauseBriefly()
                         if !editing { jump(to: Int(sliderValue)) }
                     }
-                    .environment(\.layoutDirection, mode == .rightToLeft ? .rightToLeft : .leftToRight)
+                    .environment(\.layoutDirection, activeMode == .rightToLeft ? .rightToLeft : .leftToRight)
                 } else {
                     Spacer()
                 }
@@ -622,6 +645,14 @@ struct ReaderSettingsSheet: View {
                     }
                 } header: {
                     Text("Color filter")
+                }
+
+                Section {
+                    Toggle("Fit layout to screen shape", isOn: $settings.adaptiveLayout)
+                } header: {
+                    Text("Screen shape")
+                } footer: {
+                    Text("When the screen is wide (landscape, an unfolded foldable, or a big split-screen window), manga opens like a book with two pages side by side. When it is tall like a normal iPhone, pages scroll down. Webtoons stay a long strip. It switches by itself when you rotate, unfold or resize.")
                 }
 
                 Section("Display") {
