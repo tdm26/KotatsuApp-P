@@ -149,3 +149,60 @@ final class FilterTests: XCTestCase {
         XCTAssertEqual(filter.count, 2)
     }
 }
+
+final class MangaTownTests: XCTestCase {
+    func testListDetailsAndPaths() throws {
+        let repository = MangaTownRepository()
+        let list = try SwiftSoup.parse("""
+        <ul class="manga_pic_list"><li><a class="manga_cover" href="/manga/tales_of_demons_and_gods_1/" title="Tales of Demons and Gods"><img src="http://fmcdn.mangahere.com/store/manga/18607/ocover.jpg?token=x"></a></li></ul>
+        """, "https://www.mangatown.com/")
+        let manga = try repository.parseList(list)
+        XCTAssertEqual(manga.first?.id, "/manga/tales_of_demons_and_gods_1/")
+        XCTAssertEqual(manga.first?.coverURL?.scheme, "https")
+
+        let details = try repository.parseDetails(SwiftSoup.parse("""
+        <h1 class="title-top">Tales of Demons and Gods</h1>
+        <div class="detail_info"><img src="//fmcdn.mangahere.com/c.jpg"><ul>
+        <li><b>Genre(s):</b><a href="/directory/0-action-0-0-0-0/">Action</a>,<a href="/directory/0-fantasy-0-0-0-0/">Fantasy</a></li>
+        <li><b>Status(s):</b>Ongoing <a href="/x">Tales 540</a> will coming soon</li></ul><span id="show">A story.</span></div>
+        <ul class="chapter_list">
+        <li><a href="/manga/tales_of_demons_and_gods_1/c539.5/" name="539.5">Tales of Demons and Gods 539.5</a><span class="time">Nov 28,2026</span></li>
+        <li><a href="/manga/tales_of_demons_and_gods_1/c539/" name="539">Tales of Demons and Gods 539</a><span class="time">Nov 21,2026</span></li>
+        </ul>
+        """, "https://www.mangatown.com/"), path: "/manga/tales_of_demons_and_gods_1/")
+        XCTAssertEqual(details.manga.title, "Tales of Demons and Gods")
+        XCTAssertEqual(details.manga.tags, ["Action", "Fantasy"])
+        XCTAssertEqual(details.manga.status, "Ongoing")
+        XCTAssertEqual(details.chapters.map(\.chapterNumber), ["539", "539.5"])
+        XCTAssertNotNil(details.chapters.first?.publishedAt)
+
+        XCTAssertEqual(MangaTownRepository.tagKey("/directory/0-action-0-0-0-0/"), "action")
+        XCTAssertEqual(MangaTownRepository.listPath(query: "", order: .popular, page: 0, filter: MangaFilter(tags: ["action"], status: .completed)),
+                       "/directory/0-action-0-completed-0-0/1.htm")
+        XCTAssertTrue(MangaTownRepository.listPath(query: "solo leveling", order: .popular, page: 1, filter: MangaFilter()).hasPrefix("/search?name=solo%20leveling&page=2"))
+    }
+}
+
+final class WebtoonsTests: XCTestCase {
+    func testListEpisodesAndPages() throws {
+        let repository = WebtoonsRepository()
+        let list = try repository.parseList(SwiftSoup.parse("""
+        <ul class="webtoon_list"><li><a href="https://www.webtoons.com/en/supernatural/superfish/list?title_no=7777"><img src="https://webtoon-phinf.pstatic.net/a.jpg?type=q90"><div class="info_text"><strong class="title">Superfish</strong></div></a></li></ul>
+        """, "https://www.webtoons.com/"))
+        XCTAssertEqual(list.first?.id, "7777")
+        XCTAssertEqual(list.first?.title, "Superfish")
+
+        let json: [String: Any] = ["result": ["episodeList": [
+            ["episodeNo": 2, "episodeTitle": "Episode 2", "viewerLink": "/en/x/episode-2/viewer?title_no=7777&episode_no=2", "exposureDateMillis": 1764032401000] as [String: Any],
+            ["episodeNo": 1, "episodeTitle": "Episode 1", "viewerLink": "/en/x/episode-1/viewer?title_no=7777&episode_no=1", "exposureDateMillis": 1764032401000] as [String: Any]
+        ]] as [String: Any]]
+        let chapters = WebtoonsRepository.parseEpisodes(json)
+        XCTAssertEqual(chapters.map(\.chapterNumber), ["1", "2"])
+        XCTAssertNotNil(chapters.first?.publishedAt)
+
+        let pages = try WebtoonsRepository.pageURLs(SwiftSoup.parse("""
+        <div id="_imageList"><img data-url="https://webtoon-phinf.pstatic.net/1.jpg"><img data-url="https://webtoon-phinf.pstatic.net/2.jpg"></div>
+        """))
+        XCTAssertEqual(pages.count, 2)
+    }
+}
