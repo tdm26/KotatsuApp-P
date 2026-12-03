@@ -206,3 +206,27 @@ final class WebtoonsTests: XCTestCase {
         XCTAssertEqual(pages.count, 2)
     }
 }
+
+final class DemonicScansTests: XCTestCase {
+    func testListDetailsAndSpacedImageURLs() throws {
+        let repository = DemonicScansRepository()
+        let list = try repository.parseAdvanced(SwiftSoup.parse("""
+        <div id="advanced-content"><div class="advanced-element"><a href="/manga/Martial-Peak" title="Martial Peak"><img src="https://readermc.org/images/thumbnails/Martial Peak.webp"><h1>Martial Peak<br><div>views</div></h1></a></div></div>
+        """, "https://demonicscans.org/"))
+        XCTAssertEqual(list.first?.id, "/manga/Martial-Peak")
+        XCTAssertEqual(list.first?.title, "Martial Peak")
+        XCTAssertEqual(list.first?.coverURL?.absoluteString, "https://readermc.org/images/thumbnails/Martial%20Peak.webp")
+
+        let details = try repository.parseDetails(SwiftSoup.parse("""
+        <div id="manga-info-container"><h1 class="big-fat-titles">Martial Peak</h1><div id="manga-page"><img src="https://readermc.org/images/thumbnails/Martial Peak.webp"></div>
+        <div class="genres-list"><li>Action</li><li>Fantasy</li></div>
+        <div id="manga-info-stats"><div><li>Author</li><li>Momo</li></div><div><li>Status</li><li>Ongoing</li></div></div></div>
+        <div id="chapters-list"><a href="/chaptered.php?manga=1&amp;chapter=2" class="chplinks">Chapter 2 <span>2025-12-22</span></a><a href="/chaptered.php?manga=1&amp;chapter=1" class="chplinks">Chapter 1 <span>2025-12-01</span></a></div>
+        """, "https://demonicscans.org/"), path: "/manga/Martial-Peak")
+        XCTAssertEqual(details.manga.status, "Ongoing")
+        XCTAssertEqual(details.manga.tags, ["Action", "Fantasy"])
+        XCTAssertEqual(details.chapters.map(\.id), ["/chaptered.php?manga=1&chapter=1", "/chaptered.php?manga=1&chapter=2"])
+        XCTAssertEqual(details.chapters.first?.chapterNumber, "1")
+        XCTAssertNotNil(DemonicScansRepository.url("https://cdn.demoniclibs.com/Martial Peak/3862./1.jpg", host: "demonicscans.org"))
+    }
+}

@@ -102,7 +102,7 @@ struct WebtoonsRepository: MangaRepository, @unchecked Sendable {
         let list = (((json as? [String: Any])?["result"] as? [String: Any])?["episodeList"] as? [[String: Any]]) ?? []
         let chapters = list.compactMap { item -> Chapter? in
             guard let link = item["viewerLink"] as? String, let number = item["episodeNo"] as? Int else { return nil }
-            let date = (item["exposureDateMillis"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }
+            let date = (item["exposureDateMillis"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
             return Chapter(id: link, title: (item["episodeTitle"] as? String) ?? "Episode \(number)",
                            chapterNumber: String(number), publishedAt: date)
         }
