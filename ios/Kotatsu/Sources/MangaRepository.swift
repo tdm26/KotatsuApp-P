@@ -9,8 +9,8 @@ struct MangaSource: Identifiable, Hashable, Sendable {
     var isAdultOnly: Bool = false
 }
 
-/// Sort orders offered in Explore, matching the common Android `SortOrder` values.
-enum SortOrder: String, CaseIterable, Identifiable, Sendable {
+/// Sort orders offered in Explore, matching the common Android `MangaSortOrder` values.
+enum MangaSortOrder: String, CaseIterable, Identifiable, Sendable {
     case popular
     case updated
     case newest
@@ -31,16 +31,16 @@ enum SortOrder: String, CaseIterable, Identifiable, Sendable {
 /// The iPhone equivalent of Android's `MangaParser` contract. Each site is one implementation.
 protocol MangaRepository: Sendable {
     var source: MangaSource { get }
-    var sortOrders: [SortOrder] { get }
+    var sortOrders: [MangaSortOrder] { get }
     /// `page` starts at 0. An empty result means there are no more pages.
-    func listManga(query: String, order: SortOrder, page: Int) async throws -> [Manga]
+    func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga]
     /// Chapters are returned oldest first.
     func mangaDetails(id: String) async throws -> MangaDetails
     func chapterPages(chapterID: String) async throws -> [Page]
 }
 
 extension MangaRepository {
-    var sortOrders: [SortOrder] { [.popular] }
+    var sortOrders: [MangaSortOrder] { [.popular] }
 
     func searchManga(query: String) async throws -> [Manga] {
         try await listManga(query: query, order: sortOrders.first ?? .popular, page: 0)

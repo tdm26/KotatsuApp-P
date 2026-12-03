@@ -10,7 +10,7 @@ final class SearchViewModel: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var hasLoaded = false
     @Published private(set) var canLoadMore = true
-    @Published var order: SortOrder
+    @Published var order: MangaSortOrder
 
     let repository: MangaRepository
     private var page = 0

@@ -189,7 +189,7 @@ final class ReaderProgressTests: XCTestCase {
 private struct StubRepository: MangaRepository {
     let source = MangaSource(id: "fixture", name: "Fixture source", coverage: "Deterministic tests")
 
-    func listManga(query: String, order: SortOrder, page: Int) async throws -> [Manga] {
+    func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
         page == 0 ? [Manga(id: "manga-1", title: "Flow Fixture", description: "", coverURL: nil, contentRating: .safe)] : []
     }
 

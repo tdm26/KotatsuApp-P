@@ -31,7 +31,7 @@ struct MangaDexRepository: MangaRepository, @unchecked Sendable {
     }
 
     var source: MangaSource { Self.source }
-    var sortOrders: [SortOrder] { [.popular, .updated, .newest, .alphabetical] }
+    var sortOrders: [MangaSortOrder] { [.popular, .updated, .newest, .alphabetical] }
 
     private var language: String {
         settingsDefaults.string(forKey: Self.languageKey) ?? "en"
@@ -41,7 +41,7 @@ struct MangaDexRepository: MangaRepository, @unchecked Sendable {
         settingsDefaults.bool(forKey: Self.dataSaverKey)
     }
 
-    func listManga(query: String, order: SortOrder, page: Int) async throws -> [Manga] {
+    func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
         let policy = currentPolicy()
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         var items: [(String, String)] = [
