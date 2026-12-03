@@ -52,7 +52,7 @@ final class SmartDownloads: ObservableObject {
         deleteAfterReading = defaults.bool(forKey: Keys.delete)
     }
 
-    static func shouldAutoDownload(enabled: Bool, wifiOnly: Bool, onWiFi: Bool) -> Bool {
+    nonisolated static func shouldAutoDownload(enabled: Bool, wifiOnly: Bool, onWiFi: Bool) -> Bool {
         enabled && (!wifiOnly || onWiFi)
     }
 
