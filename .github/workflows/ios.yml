@@ -8,6 +8,9 @@ on:
     paths: ["ios/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
@@ -21,7 +24,7 @@ jobs:
       run:
         working-directory: ios
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Show Xcode version
         run: xcodebuild -version
@@ -71,15 +74,29 @@ jobs:
           ls -lh Kotatsu-unsigned.ipa
 
       - name: Upload .ipa
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: Kotatsu-iPhone-${{ github.run_number }}
           path: ios/Kotatsu-unsigned.ipa
           retention-days: 30
 
+      - name: Publish to the "iPhone app (latest)" release
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp Kotatsu-unsigned.ipa Kotatsu.ipa
+          NOTES="Latest iPhone build from ${GITHUB_HEAD_REF:-$GITHUB_REF_NAME} (${GITHUB_SHA::7}), build ${{ github.run_number }}. Install with Sideloadly or AltStore."
+          if gh release view ios-latest >/dev/null 2>&1; then
+            gh release upload ios-latest Kotatsu.ipa --clobber
+            gh release edit ios-latest --notes "$NOTES"
+          else
+            gh release create ios-latest Kotatsu.ipa --prerelease --title "iPhone app (latest)" --notes "$NOTES" --target "$GITHUB_SHA"
+          fi
+
       - name: Upload logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: build-logs-${{ github.run_number }}
           path: ios/build-*.log
