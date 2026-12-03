@@ -114,7 +114,9 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             name: site.name,
             language: site.language,
             coverage: "\(site.engine.label) site (ported from Android)",
-            isAdultOnly: site.isAdult
+            isAdultOnly: site.isAdult,
+            domain: site.domain,
+            family: site.engine.label
         )
     }
 

@@ -7,6 +7,10 @@ struct MangaSource: Identifiable, Hashable, Sendable {
     var language: String = "en"
     let coverage: String
     var isAdultOnly: Bool = false
+    /// Website host, shown and searchable in Settings › Sources.
+    var domain: String? = nil
+    /// Site family ("Madara", "MangaReader", …) or "Custom" for hand-ported sites.
+    var family: String = "Custom"
 }
 
 /// Sort orders offered in Explore, matching the common Android `MangaSortOrder` values.

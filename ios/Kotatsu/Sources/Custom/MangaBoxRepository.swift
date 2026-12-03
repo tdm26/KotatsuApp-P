@@ -27,7 +27,7 @@ struct MangaBoxRepository: MangaRepository, @unchecked Sendable {
         policyOverride = policy
     }
 
-    var source: MangaSource { MangaSource(id: site.id, name: site.name, language: "en", coverage: "Manga (ported from Android)") }
+    var source: MangaSource { MangaSource(id: site.id, name: site.name, language: "en", coverage: "Manga (ported from Android)", domain: site.domain, family: "MangaBox") }
     var sortOrders: [MangaSortOrder] { [.popular, .updated, .newest] }
 
     static func searchSlug(_ query: String) -> String {

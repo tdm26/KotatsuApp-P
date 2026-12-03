@@ -6,6 +6,7 @@ struct MangaDetailsView: View {
     @EnvironmentObject private var progressStore: ReadingProgressStore
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var downloads: DownloadManager
+    @EnvironmentObject private var bookmarks: BookmarksStore
     @StateObject private var viewModel: MangaDetailsViewModel
     @State private var readerRoute: ReaderRoute?
     @State private var showCategories = false
@@ -60,6 +61,19 @@ struct MangaDetailsView: View {
                     }
                 }
             }
+            let saved = bookmarks.bookmarks(for: manga.key)
+            if !saved.isEmpty {
+                Section("Bookmarks") {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 10) {
+                            ForEach(saved) { bookmark in
+                                bookmarkCell(bookmark)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
             if !chapters.isEmpty {
                 Section {
                     ForEach(newestFirst ? Array(chapters.reversed()) : chapters) { chapter in
@@ -102,6 +116,44 @@ struct MangaDetailsView: View {
             CategoryPickerSheet(manga: displayManga, chapters: chapters)
         }
         .readerPresenter($readerRoute)
+    }
+
+    // MARK: Bookmarks
+
+    private func bookmarkCell(_ bookmark: PageBookmark) -> some View {
+        Button {
+            readerRoute = ReaderRoute(manga: displayManga, chapter: bookmark.chapter, chapters: chapters.isEmpty ? nil : chapters, startPage: bookmark.pageIndex)
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Group {
+                    if let url = bookmark.imageURL {
+                        RemoteImage(url: url, headers: refererHeaders)
+                    } else {
+                        Rectangle().fill(Color.secondary.opacity(0.2))
+                            .overlay(Image(systemName: "bookmark.fill").foregroundStyle(.secondary))
+                    }
+                }
+                .frame(width: 84, height: 120)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                Text(bookmark.chapter.displayTitle).font(.caption2).lineLimit(1)
+                Text("Page \(bookmark.pageIndex + 1)").font(.caption2).foregroundStyle(.secondary)
+            }
+            .frame(width: 84)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button(role: .destructive) {
+                bookmarks.remove(bookmark)
+            } label: {
+                Label("Remove bookmark", systemImage: "trash")
+            }
+        }
+    }
+
+    /// Most sites want their own address as Referer for page images.
+    private var refererHeaders: [String: String] {
+        guard let web = displayManga.webURL, let scheme = web.scheme, let host = web.host else { return [:] }
+        return ["Referer": "\(scheme)://\(host)/"]
     }
 
     // MARK: Header

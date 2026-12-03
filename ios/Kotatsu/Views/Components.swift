@@ -106,7 +106,9 @@ struct ReaderRoute: Identifiable {
     let manga: Manga
     let chapter: Chapter
     let chapters: [Chapter]?
-    var id: String { manga.key + "/" + chapter.id }
+    /// Opens at this page instead of the saved position (used by bookmarks).
+    var startPage: Int? = nil
+    var id: String { manga.key + "/" + chapter.id + "#" + String(startPage ?? -1) }
 }
 
 /// Presents the reader full screen from any tab.
@@ -118,6 +120,7 @@ struct ReaderPresenter: ViewModifier {
     @EnvironmentObject private var readerSettings: ReaderSettingsStore
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var contentSettings: ContentSettingsStore
+    @EnvironmentObject private var bookmarks: BookmarksStore
 
     func body(content: Content) -> some View {
         content.fullScreenCover(item: $route) { route in
@@ -125,6 +128,7 @@ struct ReaderPresenter: ViewModifier {
                 manga: route.manga,
                 chapter: route.chapter,
                 chapters: route.chapters,
+                startPage: route.startPage,
                 repository: registry.repository(for: route.manga.sourceID),
                 progressStore: progressStore,
                 downloads: downloads
@@ -135,6 +139,7 @@ struct ReaderPresenter: ViewModifier {
             .environmentObject(readerSettings)
             .environmentObject(library)
             .environmentObject(contentSettings)
+            .environmentObject(bookmarks)
         }
     }
 }

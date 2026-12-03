@@ -24,14 +24,19 @@ enum ReaderMode: String, CaseIterable, Identifiable, Codable, Sendable {
     case leftToRight
     case rightToLeft
     case webtoon
+    case vertical
 
     var id: String { rawValue }
+
+    /// Paged modes turn whole pages; webtoon is one continuous strip.
+    var isPaged: Bool { self != .webtoon }
 
     var title: String {
         switch self {
         case .leftToRight: return "Standard (left to right)"
         case .rightToLeft: return "Manga (right to left)"
         case .webtoon: return "Webtoon (long strip)"
+        case .vertical: return "Vertical (pages, swipe up)"
         }
     }
 
@@ -40,6 +45,7 @@ enum ReaderMode: String, CaseIterable, Identifiable, Codable, Sendable {
         case .leftToRight: return "arrow.right.square"
         case .rightToLeft: return "arrow.left.square"
         case .webtoon: return "arrow.down.square"
+        case .vertical: return "arrow.up.and.down.square"
         }
     }
 }
@@ -66,6 +72,11 @@ final class ReaderSettingsStore: ObservableObject {
     @Published var keepScreenOn: Bool { didSet { defaults.set(keepScreenOn, forKey: Keys.screenOn) } }
     @Published var background: ReaderBackground { didSet { defaults.set(background.rawValue, forKey: Keys.background) } }
     @Published var webtoonGaps: Bool { didSet { defaults.set(webtoonGaps, forKey: Keys.gaps) } }
+    /// Auto-scroll speed from 0 (slowest) to 1 (fastest), like Android's reader_autoscroll_speed.
+    @Published var autoScrollSpeed: Double { didSet { defaults.set(autoScrollSpeed, forKey: Keys.autoSpeed) } }
+    @Published var showPageNumbers: Bool { didSet { defaults.set(showPageNumbers, forKey: Keys.pageNumbers) } }
+    /// Color filter (Android's reader color correction).
+    @Published var colorFilter: ReaderColorFilter { didSet { saveColorFilter() } }
     /// Per-manga override, like Android's per-title reader mode.
     @Published private(set) var perManga: [String: ReaderMode]
 
@@ -78,6 +89,9 @@ final class ReaderSettingsStore: ObservableObject {
         static let background = "kotatsu.reader.background.v1"
         static let gaps = "kotatsu.reader.webtoon-gaps.v1"
         static let perManga = "kotatsu.reader.per-manga.v1"
+        static let autoSpeed = "kotatsu.reader.autoscroll-speed.v1"
+        static let pageNumbers = "kotatsu.reader.page-numbers.v1"
+        static let colorFilter = "kotatsu.reader.color-filter.v1"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -87,9 +101,21 @@ final class ReaderSettingsStore: ObservableObject {
         keepScreenOn = defaults.object(forKey: Keys.screenOn) as? Bool ?? true
         background = ReaderBackground(rawValue: defaults.string(forKey: Keys.background) ?? "") ?? .black
         webtoonGaps = defaults.object(forKey: Keys.gaps) as? Bool ?? false
+        autoScrollSpeed = defaults.object(forKey: Keys.autoSpeed) as? Double ?? 0.35
+        showPageNumbers = defaults.object(forKey: Keys.pageNumbers) as? Bool ?? true
+        colorFilter = defaults.data(forKey: Keys.colorFilter).flatMap { try? JSONDecoder().decode(ReaderColorFilter.self, from: $0) } ?? ReaderColorFilter()
         let raw = defaults.dictionary(forKey: Keys.perManga) as? [String: String] ?? [:]
         perManga = raw.compactMapValues(ReaderMode.init(rawValue:))
     }
+
+    private func saveColorFilter() {
+        defaults.set(try? JSONEncoder().encode(colorFilter), forKey: Keys.colorFilter)
+    }
+
+    /// Scroll speed in points per second (same curve as Android's AutoScrollMotion: 24…1800 dp/s).
+    var autoScrollPointsPerSecond: Double { AutoScrollMath.pointsPerSecond(autoScrollSpeed) }
+    /// Seconds to stay on a page in paged modes (45 s … 1.5 s).
+    var autoScrollPageSeconds: Double { AutoScrollMath.pageSeconds(autoScrollSpeed) }
 
     func mode(for mangaKey: String) -> ReaderMode {
         perManga[mangaKey] ?? defaultMode
@@ -98,5 +124,29 @@ final class ReaderSettingsStore: ObservableObject {
     func setMode(_ mode: ReaderMode, for mangaKey: String) {
         perManga[mangaKey] = mode
         defaults.set(perManga.mapValues(\.rawValue), forKey: Keys.perManga)
+    }
+}
+
+/// Brightness, contrast, grayscale and invert applied on top of the pages.
+struct ReaderColorFilter: Codable, Equatable, Sendable {
+    /// 0 = normal, up to 0.8 = much darker.
+    var dimming: Double = 0
+    /// 1 = normal.
+    var contrast: Double = 1
+    var grayscale = false
+    var invert = false
+
+    var isActive: Bool { self != ReaderColorFilter() }
+}
+
+enum AutoScrollMath {
+    static func pointsPerSecond(_ preference: Double) -> Double {
+        let value = min(max(preference, 0), 1)
+        return 24 * pow(1800.0 / 24.0, value)
+    }
+
+    static func pageSeconds(_ preference: Double) -> Double {
+        let value = min(max(preference, 0), 1)
+        return 45 * pow(1.5 / 45.0, value)
     }
 }

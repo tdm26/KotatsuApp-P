@@ -6,7 +6,8 @@ struct MangaDexRepository: MangaRepository, @unchecked Sendable {
         id: "mangadex",
         name: "MangaDex",
         language: "multi",
-        coverage: "Browse, search, chapters and pages"
+        coverage: "Browse, search, chapters and pages",
+        domain: "mangadex.org"
     )
 
     static let languageKey = "kotatsu.mangadex.language.v1"

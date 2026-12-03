@@ -17,11 +17,13 @@ final class ReaderViewModel: ObservableObject {
     private let progressStore: ReadingProgressStore
     private let downloads: DownloadManager?
     private var hasRestoredPosition = false
+    private var pendingStartPage: Int?
 
     init(
         manga: Manga,
         chapter: Chapter,
         chapters: [Chapter]? = nil,
+        startPage: Int? = nil,
         repository: MangaRepository?,
         progressStore: ReadingProgressStore,
         downloads: DownloadManager? = nil
@@ -32,6 +34,7 @@ final class ReaderViewModel: ObservableObject {
         self.repository = repository
         self.progressStore = progressStore
         self.downloads = downloads
+        self.pendingStartPage = startPage
     }
 
     var chapterIndex: Int? { chapters.firstIndex { $0.id == chapter.id } }
@@ -79,6 +82,10 @@ final class ReaderViewModel: ObservableObject {
                 restoredPageIndex = saved?.chapterID == chapter.id
                     ? min(max(0, saved?.pageIndex ?? 0), pages.count - 1)
                     : 0
+                if let start = pendingStartPage {
+                    restoredPageIndex = min(max(0, start), pages.count - 1)
+                    pendingStartPage = nil
+                }
                 currentPage = restoredPageIndex
             }
         } catch {

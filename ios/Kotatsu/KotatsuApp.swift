@@ -8,6 +8,7 @@ struct KotatsuApp: App {
     @StateObject private var registry = SourceRegistry.shared
     @StateObject private var library = LibraryStore.shared
     @StateObject private var downloads = DownloadManager.shared
+    @StateObject private var bookmarks = BookmarksStore.shared
 
     var body: some Scene {
         WindowGroup {
@@ -18,6 +19,7 @@ struct KotatsuApp: App {
                 .environmentObject(registry)
                 .environmentObject(library)
                 .environmentObject(downloads)
+                .environmentObject(bookmarks)
         }
     }
 }

@@ -13,7 +13,11 @@ struct WeebCentralRepository: MangaRepository, @unchecked Sendable {
         policyOverride = policy
     }
 
-    var source: MangaSource { Self.source }
+    var source: MangaSource {
+        var value = Self.source
+        value.domain = client.host
+        return value
+    }
     var sortOrders: [MangaSortOrder] { [.popular, .updated, .newest, .alphabetical] }
 
     func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {

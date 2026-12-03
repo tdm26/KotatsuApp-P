@@ -15,6 +15,13 @@ struct ExploreView: View {
                     globalResults
                 } else {
                     Section {
+                        NavigationLink {
+                            SourcesSettingsView()
+                        } label: {
+                            Label("Find and add sites (\(registry.repositories.count))", systemImage: "plus.magnifyingglass")
+                        }
+                    }
+                    Section {
                         ForEach(registry.enabled, id: \.source.id) { repository in
                             NavigationLink(value: SourceRoute(sourceID: repository.source.id)) {
                                 SourceLabel(source: repository.source)
@@ -23,7 +30,7 @@ struct ExploreView: View {
                     } header: {
                         Text("Sources")
                     } footer: {
-                        Text("Turn sources on or off in Settings › Sources.")
+                        Text("Search sites by name, language or type with Find and add sites.")
                     }
                 }
             }

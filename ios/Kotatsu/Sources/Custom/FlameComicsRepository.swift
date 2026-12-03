@@ -13,7 +13,11 @@ struct FlameComicsRepository: MangaRepository, @unchecked Sendable {
         policyOverride = policy
     }
 
-    var source: MangaSource { Self.source }
+    var source: MangaSource {
+        var value = Self.source
+        value.domain = client.host
+        return value
+    }
     var sortOrders: [MangaSortOrder] { [.updated, .alphabetical] }
 
     private func nextData(_ path: String) async throws -> [String: Any] {

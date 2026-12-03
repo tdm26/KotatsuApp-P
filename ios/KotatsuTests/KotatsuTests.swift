@@ -315,3 +315,46 @@ final class DownloadHelpersTests: XCTestCase {
         XCTAssertFalse(AppPaths.safeName("../..").contains("/"))
     }
 }
+
+@MainActor
+final class ReaderFeatureTests: XCTestCase {
+    func testAutoScrollSpeedCurveMatchesAndroid() {
+        XCTAssertEqual(AutoScrollMath.pointsPerSecond(0), 24, accuracy: 0.01)
+        XCTAssertEqual(AutoScrollMath.pointsPerSecond(1), 1800, accuracy: 0.01)
+        XCTAssertEqual(AutoScrollMath.pageSeconds(0), 45, accuracy: 0.01)
+        XCTAssertEqual(AutoScrollMath.pageSeconds(1), 1.5, accuracy: 0.01)
+        XCTAssertLessThan(AutoScrollMath.pageSeconds(0.6), AutoScrollMath.pageSeconds(0.3))
+    }
+
+    func testReaderSettingsPersistNewOptions() {
+        let defaults = UserDefaults(suiteName: "reader-feature-tests-\(UUID().uuidString)")!
+        let store = ReaderSettingsStore(defaults: defaults)
+        XCTAssertFalse(store.colorFilter.isActive)
+        store.autoScrollSpeed = 0.8
+        store.showPageNumbers = false
+        store.colorFilter.grayscale = true
+        store.colorFilter.dimming = 0.3
+        let reloaded = ReaderSettingsStore(defaults: defaults)
+        XCTAssertEqual(reloaded.autoScrollSpeed, 0.8)
+        XCTAssertFalse(reloaded.showPageNumbers)
+        XCTAssertTrue(reloaded.colorFilter.grayscale)
+        XCTAssertEqual(reloaded.colorFilter.dimming, 0.3)
+        XCTAssertTrue(reloaded.colorFilter.isActive)
+        XCTAssertTrue(ReaderMode.vertical.isPaged)
+        XCTAssertFalse(ReaderMode.webtoon.isPaged)
+    }
+
+    func testBookmarksToggleAndPersist() {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = JSONFileStore<[PageBookmark]>(filename: "bookmarks.json", directory: directory)
+        let store = BookmarksStore(store: file)
+        let manga = Manga(id: "m1", sourceID: "TEST", title: "Hero")
+        let chapter = Chapter(id: "c1", title: "Chapter 1")
+        XCTAssertTrue(store.toggle(manga: manga, chapter: chapter, pageIndex: 4, imageURL: URL(string: "https://img.test/5.jpg")))
+        XCTAssertTrue(store.contains(mangaKey: manga.key, chapterID: "c1", pageIndex: 4))
+        XCTAssertEqual(BookmarksStore(store: file).bookmarks(for: manga.key).first?.pageIndex, 4)
+        XCTAssertFalse(store.toggle(manga: manga, chapter: chapter, pageIndex: 4, imageURL: nil))
+        XCTAssertTrue(BookmarksStore(store: file).bookmarks(for: manga.key).isEmpty)
+    }
+}

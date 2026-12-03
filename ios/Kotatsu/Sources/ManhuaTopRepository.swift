@@ -9,7 +9,8 @@ struct ManhuaTopRepository: MangaRepository, @unchecked Sendable {
         id: "TOPMANHUA",
         name: "ManhuaTop",
         language: "en",
-        coverage: "Browse, search, chapters and pages"
+        coverage: "Browse, search, chapters and pages",
+        domain: "manhuatop.org"
     )
 
     private let http: SourceHTTP
