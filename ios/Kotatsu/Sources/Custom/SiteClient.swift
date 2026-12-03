@@ -83,6 +83,14 @@ struct SiteClient: Sendable {
             .enumerated().map { Page(index: $0.offset, url: $0.element, headers: headers) }
     }
 
+    /// Chapter number from a label, preferring the number after "Chapter"/"Ch." ("Group 2 Chapter 386" -> "386").
+    static func chapterNumber(_ text: String) -> String? {
+        if let range = text.range(of: #"(?i)(chapter|ch\.?|episode|ep\.?)\s*\d+(?:[.\-]\d+)?"#, options: .regularExpression) {
+            return ManhuaTopRepository.chapterNumber(String(text[range]))
+        }
+        return ManhuaTopRepository.chapterNumber(text)
+    }
+
     static func currentPolicy(_ override: ContentPolicy?) -> ContentPolicy {
         override ?? ContentFilterMode.current(.standard).policy
     }

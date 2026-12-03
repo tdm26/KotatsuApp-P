@@ -80,7 +80,9 @@ struct WeebCentralRepository: MangaRepository, @unchecked Sendable {
         let authors = try left.map { SiteClient.texts(try $0.select("ul > li:has(strong:contains(Author)) > span > a")) } ?? []
         let status = try left?.select("ul > li:has(strong:contains(Status)) > a").first()?.text()
         let cover = try left?.select("img").first().flatMap(SiteClient.imageURL)
-        let rating: ContentRating = tags.contains { ["Adult", "Hentai", "Smut", "Mature"].contains($0) } ? .erotica : WordPressRepository.rating(for: tags)
+        let adultFlag = try left?.select("ul > li:has(strong:contains(Adult Content)) a").first()?.text()
+        let rating: ContentRating = adultFlag == "Yes" || tags.contains { ["Adult", "Hentai", "Smut", "Mature"].contains($0) }
+            ? .erotica : WordPressRepository.rating(for: tags)
         return Manga(
             id: id, sourceID: source.id, title: title, description: description, coverURL: cover,
             contentRating: rating, webURL: URL(string: "https://\(client.host)/series/\(id)"),
@@ -96,7 +98,7 @@ struct WeebCentralRepository: MangaRepository, @unchecked Sendable {
             guard let id = Self.idSegment(try link.absUrl("href")), seen.insert(id).inserted else { return nil }
             let name = try link.select("span.flex > span").first()?.text() ?? link.text()
             let date = try link.select("time[datetime]").first()?.attr("datetime")
-            return Chapter(id: id, title: name, chapterNumber: ManhuaTopRepository.chapterNumber(name),
+            return Chapter(id: id, title: name, chapterNumber: SiteClient.chapterNumber(name),
                            publishedAt: date.flatMap { iso.date(from: $0) ?? ManhuaTopRepository.parseDate($0) })
         }
         return chapters.reversed()

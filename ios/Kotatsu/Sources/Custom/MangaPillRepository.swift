@@ -66,7 +66,7 @@ struct MangaPillRepository: MangaRepository, @unchecked Sendable {
         let chapters = try document.select("div#chapters a").array().compactMap { link -> Chapter? in
             guard let chapterPath = client.relativePath(try link.attr("href")), seen.insert(chapterPath).inserted else { return nil }
             let name = try link.text()
-            return Chapter(id: chapterPath, title: name, chapterNumber: ManhuaTopRepository.chapterNumber(name))
+            return Chapter(id: chapterPath, title: name, chapterNumber: SiteClient.chapterNumber(name))
         }
         return MangaDetails(manga: manga, chapters: chapters.reversed())
     }

@@ -6,50 +6,61 @@ final class CustomSiteTests: XCTestCase {
     func testAsuraListDetailsAndPages() throws {
         let repo = AsuraComicRepository(policy: .all)
         let list = """
-        <div class="grid"><a href="series/solo-leveling-abc123"><img src="https://gg.asuracomic.net/cover.webp"><div class="block"><span class="block">Solo Leveling</span></div></a></div>
+        <div class="series-card" data-series-id="6112"><a href="/comics/unrivaled-spear-demon-ce13e3a9" class="block"><img alt="Unrivaled Spear Demon" src="https://cdn.asurascans.com/asura-images/covers/usd-400.webp"></a>
+        <div class="p-3"><a href="/comics/unrivaled-spear-demon-ce13e3a9"><h3>Unrivaled Spear Demon</h3></a></div></div>
         """
-        let manga = try repo.parseList(SwiftSoup.parse(list, "https://asuracomic.net/series"))
-        XCTAssertEqual(manga.first?.id, "/series/solo-leveling-abc123")
-        XCTAssertEqual(manga.first?.title, "Solo Leveling")
+        let manga = try repo.parseList(SwiftSoup.parse(list, "https://asurascans.com/browse/comics"))
+        XCTAssertEqual(manga.first?.id, "/comics/unrivaled-spear-demon-ce13e3a9")
+        XCTAssertEqual(manga.first?.title, "Unrivaled Spear Demon")
 
         let details = """
-        <span class="text-xl font-bold">Solo Leveling</span><span class="font-medium text-sm">A hunter story.</span>
-        <div class="scrollbar-thumb-themecolor">
-        <div class="group"><h3>Chapter 2</h3><a href="solo-leveling-abc123/chapter/2">Chapter 2</a><h3>January 3rd 2025</h3></div>
-        <div class="group"><h3>Chapter 1</h3><a href="solo-leveling-abc123/chapter/1">Chapter 1</a><h3>January 1st 2025</h3></div>
+        <h1> Solo Max-Level Newbie </h1><div id="description-text">Jinhyuk, a gaming streamer.</div>
+        <a data-continue-link href="https://asurascans.com/comics/solo-ce13e3a9/chapter/0#resume"><span>First Chapter</span></a>
+        <div class="divide-y">
+        <a href="/comics/solo-ce13e3a9/chapter/2"><div><span class="font-medium">Chapter <!-- -->2</span><span class="block truncate">The Tower</span></div><div><span class="text-sm">2 weeks ago</span></div></a>
+        <a href="/comics/solo-ce13e3a9/chapter/1"><div><span class="font-medium">Chapter <!-- -->1</span></div><div><span class="text-sm">November 15, 2023</span></div></a>
         </div>
         """
-        let parsed = try repo.parseDetails(SwiftSoup.parse(details, "https://asuracomic.net/series/solo-leveling-abc123"), path: "/series/solo-leveling-abc123")
-        XCTAssertEqual(parsed.manga.description, "A hunter story.")
-        XCTAssertEqual(parsed.chapters.map(\.id), ["/series/solo-leveling-abc123/chapter/1", "/series/solo-leveling-abc123/chapter/2"])
+        let parsed = try repo.parseDetails(SwiftSoup.parse(details, "https://asurascans.com/comics/solo-ce13e3a9"), path: "/comics/solo-ce13e3a9")
+        XCTAssertEqual(parsed.manga.title, "Solo Max-Level Newbie")
+        XCTAssertEqual(parsed.manga.description, "Jinhyuk, a gaming streamer.")
+        XCTAssertEqual(parsed.chapters.map(\.id), ["/comics/solo-ce13e3a9/chapter/1", "/comics/solo-ce13e3a9/chapter/2"])
+        XCTAssertEqual(parsed.chapters.last?.title, "Chapter 2 - The Tower")
         XCTAssertNotNil(parsed.chapters.first?.publishedAt)
+        XCTAssertNotNil(parsed.chapters.last?.publishedAt)
 
-        let chunk = #"{\"order\":2,\"url\":\"https://gg.asuracomic.net/p2.webp\"},{\"order\":1,\"url\":\"https://gg.asuracomic.net/p1.webp\"}"#
-        let page = "<script>self.__next_f.push([1,\"\(chunk)\"])</script>"
+        let props = #"{"pages":[1,[[0,{"url":[0,"https://cdn.asurascans.com/asura-images/chapters/solo/1/001.webp?v=1"],"width":[0,1080]}],[0,{"url":[0,"https://cdn.asurascans.com/asura-images/chapters/solo/1/002.webp?v=1"]}]]]}"#
+        let escaped = props.replacingOccurrences(of: "\"", with: "&quot;")
+        let page = "<astro-island component-url=\"/_astro/ChapterReader.js\" props=\"\(escaped)\"></astro-island>"
         let urls = try AsuraComicRepository.pageURLs(SwiftSoup.parse(page))
-        XCTAssertEqual(urls.map(\.lastPathComponent), ["p1.webp", "p2.webp"])
+        XCTAssertEqual(urls.map(\.lastPathComponent), ["001.webp", "002.webp"])
     }
 
-    func testFlameBuildIDAndChapters() throws {
+    func testFlameNextDataAndChapters() throws {
         let repo = FlameComicsRepository(policy: .all)
-        XCTAssertEqual(FlameComicsRepository.buildID(fromHTML: "<script src=\"/_next/static/abc123XYZ/_buildManifest.js\"></script>"), "abc123XYZ")
-        let series: [String: Any] = ["series_id": 7, "title": "Hero", "cover": "cover.png", "categories": "[\"Action\"]"]
-        let chapter2: [String: Any] = ["chapter_id": 2, "chapter": "2.0", "token": "tok2", "release_date": 1700000000]
-        let chapter1: [String: Any] = ["chapter_id": 1, "chapter": 1, "token": "tok1", "name": "Start"]
+        let html = #"<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"series":[{"series_id":165,"title":"Hero"}]}},"page":"/browse"}</script>"#
+        let browse = try XCTUnwrap(FlameComicsRepository.pageProps(html: html))
+        XCTAssertEqual((browse["series"] as? [[String: Any]])?.compactMap(repo.parseSeries).first?.id, "165")
+        XCTAssertEqual(FlameComicsRepository.trimNumber("23.00"), "23")
+        XCTAssertEqual(FlameComicsRepository.trimNumber("23.50"), "23.5")
+
+        let series: [String: Any] = ["series_id": 7, "title": "Hero", "cover": "thumbnail.webp", "categories": ["Action"], "author": ["Writer"]]
+        let chapter2: [String: Any] = ["chapter_id": 2, "chapter": "2.00", "token": "tok2", "title": "Second", "release_date": 1700000000]
+        let chapter1: [String: Any] = ["chapter_id": 1, "chapter": "1.00", "token": "tok1"]
         let props: [String: Any] = ["series": series, "chapters": [chapter2, chapter1]]
-        let root: [String: Any] = ["pageProps": props]
-        let details = try repo.parseDetails(root)
+        let details = try repo.parseDetails(props)
         XCTAssertEqual(details.manga.id, "7")
         XCTAssertEqual(details.manga.tags, ["Action"])
-        XCTAssertEqual(details.chapters.map(\.id), ["7?tok1", "7?tok2"])
-        XCTAssertEqual(details.chapters.first?.title, "Chapter 1 - Start")
+        XCTAssertEqual(details.manga.authors, ["Writer"])
+        XCTAssertEqual(details.manga.coverURL?.absoluteString, "https://cdn.flamecomics.xyz/uploads/images/series/7/thumbnail.webp")
+        XCTAssertEqual(details.chapters.map(\.id), ["7/tok1", "7/tok2"])
+        XCTAssertEqual(details.chapters.last?.title, "Chapter 2 - Second")
+
         let images: [String: Any] = ["1": ["name": "b.jpg"], "0": ["name": "a.jpg"]]
         let chapter: [String: Any] = ["images": images]
         let pageProps: [String: Any] = ["chapter": chapter]
-        let pages: [String: Any] = ["pageProps": pageProps]
-        let urls = repo.pageURLs(pages, seriesID: "7", token: "tok1")
-        XCTAssertEqual(urls.count, 2)
-        XCTAssertTrue(urls[0].absoluteString.contains("a.jpg"))
+        let urls = repo.pageURLs(pageProps, seriesID: "7", token: "tok1")
+        XCTAssertEqual(urls.map(\.absoluteString), ["https://cdn.flamecomics.xyz/uploads/images/series/7/tok1/a.jpg", "https://cdn.flamecomics.xyz/uploads/images/series/7/tok1/b.jpg"])
     }
 
     func testMangaPillListAndDetails() throws {
@@ -62,11 +73,11 @@ final class CustomSiteTests: XCTestCase {
         XCTAssertEqual(manga.first?.title, "One Piece")
         let details = """
         <h1>One Piece</h1><div><label class="text-secondary">Status</label><div>publishing</div></div>
-        <div id="chapters"><a href="/chapters/2-10002000/one-piece-chapter-2">Chapter 2</a><a href="/chapters/2-10001000/one-piece-chapter-1">Chapter 1</a></div>
+        <div id="chapters"><a href="/chapters/2-10002000/one-piece-chapter-2">Group 2 Chapter 2</a><a href="/chapters/2-10001000/one-piece-chapter-1">Chapter 1</a></div>
         """
         let parsed = try repo.parseDetails(SwiftSoup.parse(details, "https://mangapill.com"), path: "/manga/2/one-piece")
         XCTAssertEqual(parsed.manga.status, "Publishing")
-        XCTAssertEqual(parsed.chapters.map(\.title), ["Chapter 1", "Chapter 2"])
+        XCTAssertEqual(parsed.chapters.map(\.chapterNumber), ["1", "2"])
     }
 
     func testWeebCentralParsing() throws {

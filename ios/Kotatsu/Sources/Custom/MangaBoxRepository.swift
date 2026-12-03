@@ -104,7 +104,7 @@ struct MangaBoxRepository: MangaRepository, @unchecked Sendable {
                   seen.insert(chapterPath).inserted else { return nil }
             let name = try link.text()
             let date = try row.select("span").last()?.text()
-            return Chapter(id: chapterPath, title: name, chapterNumber: ManhuaTopRepository.chapterNumber(name), publishedAt: Self.parseDate(date))
+            return Chapter(id: chapterPath, title: name, chapterNumber: SiteClient.chapterNumber(name), publishedAt: Self.parseDate(date))
         }
         return MangaDetails(manga: manga, chapters: chapters.reversed())
     }

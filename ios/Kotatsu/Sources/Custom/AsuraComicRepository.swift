@@ -1,48 +1,45 @@
 import Foundation
 import SwiftSoup
 
-/// Port of Android's AsuraScansParser (asuracomic.net).
+/// AsuraComic. The Android parser targeted asuracomic.net; the site has since moved to
+/// asurascans.com with a new Astro layout, so this follows the live site (checked Dec 2026).
 struct AsuraComicRepository: MangaRepository, @unchecked Sendable {
     static let source = MangaSource(id: "ASURASCANS", name: "AsuraComic", language: "en", coverage: "Manhwa (ported from Android)")
     let client: SiteClient
     private let policyOverride: ContentPolicy?
 
     init(session: URLSession = .shared, policy: ContentPolicy? = nil) {
-        client = SiteClient(domain: "asuracomic.net", name: Self.source.name, session: session)
+        client = SiteClient(domain: "asurascans.com", name: Self.source.name, session: session)
         policyOverride = policy
     }
 
     var source: MangaSource { Self.source }
-    var sortOrders: [MangaSortOrder] { [.updated, .popular, .alphabetical] }
+    var sortOrders: [MangaSortOrder] { [.updated, .popular, .newest, .alphabetical] }
 
     func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
-        let sort: String
+        var items: [(String, String)] = []
+        if !query.isEmpty { items.append(("search", query)) }
         switch order {
-        case .popular: sort = "bookmarks"
-        case .alphabetical: sort = "asc"
-        default: sort = "update"
+        case .popular: items.append(("sort", "popular"))
+        case .newest: items.append(("sort", "newest"))
+        case .alphabetical: items += [("sort", "name"), ("order", "asc")]
+        case .updated: break
         }
-        var items: [(String, String)] = [("page", String(page + 1))]
-        if !query.isEmpty { items.append(("name", query)) }
-        items.append(("order", sort))
-        return try parseList(await client.document(client.url("/series", items)))
+        if page > 0 { items.append(("page", String(page + 1))) }
+        return try parseList(await client.document(client.url("/browse/comics", items)))
     }
 
     func parseList(_ document: Document) throws -> [Manga] {
-        SiteClient.uniqueManga(try document.select("div.grid > a[href]").array().compactMap { link -> Manga? in
-            guard let path = seriesPath(try link.attr("href")) else { return nil }
-            let title = try link.select("div.block > span.block").first()?.text() ?? link.select("span").first()?.text() ?? "Untitled"
-            let image = try link.select("img").first()
+        var cards = try document.select("div.series-card").array()
+        if cards.isEmpty { cards = try document.select("div.grid > a[href^='/comics/']").array() }
+        return SiteClient.uniqueManga(try cards.compactMap { card -> Manga? in
+            guard let link = try card.select("a[href*='/comics/']").first() ?? (card.tagName() == "a" ? card : nil),
+                  let path = client.relativePath(try link.attr("href")) else { return nil }
+            let image = try card.select("img").first()
+            let heading = try card.select("h3").first()?.text()
+            let title = try [heading, image?.attr("alt")].compactMap { $0 }.first { !$0.isEmpty } ?? "Untitled"
             return Manga(id: path, sourceID: source.id, title: title, coverURL: image.flatMap(SiteClient.imageURL), webURL: client.absoluteURL(path))
         })
-    }
-
-    /// Links on Asura are relative to /series/ ("slug" or "slug/chapter/3").
-    func seriesPath(_ href: String) -> String? {
-        let trimmed = href.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return nil }
-        if trimmed.hasPrefix("http") || trimmed.hasPrefix("/") { return client.relativePath(trimmed) }
-        return trimmed.hasPrefix("series/") ? "/" + trimmed : "/series/" + trimmed
     }
 
     func mangaDetails(id: String) async throws -> MangaDetails {
@@ -55,35 +52,29 @@ struct AsuraComicRepository: MangaRepository, @unchecked Sendable {
     }
 
     func parseDetails(_ document: Document, path: String) throws -> MangaDetails {
-        let title = try document.select("span.text-xl.font-bold, h1").first()?.text() ?? document.select("meta[property=og:title]").attr("content")
-        let description = try document.select("span.font-medium.text-sm").first()?.text() ?? ""
-        let tags = SiteClient.texts(try document.select("div[class^=space] > div.flex > button.text-white"))
-        let author = try document.select("div.grid > div:has(h3:eq(0):containsOwn(Author)) > h3:eq(1)").first()?.text()
-        let status = try document.select("div.flex:has(h3:containsOwn(Status)) > h3:eq(1)").first()?.text()
-        let coverImage = try document.select("img[alt=poster]").first()
+        let title = try document.select("h1").first()?.text() ?? ""
+        let description = try document.select("#description-text").first()?.text() ?? ""
+        let tags = SiteClient.texts(try document.select("a[href*='genres=']"))
+        let cover = try document.select("img[src*='/covers/']").array().first { (try? $0.attr("alt")) == title }.flatMap(SiteClient.imageURL)
         let ogImage = try document.select("meta[property=og:image]").attr("content")
         let manga = Manga(
             id: path, sourceID: source.id, title: title, description: description,
-            coverURL: coverImage.flatMap(SiteClient.imageURL) ?? URL(string: ogImage),
-            contentRating: WordPressRepository.rating(for: tags), webURL: client.absoluteURL(path),
-            tags: tags, authors: author.map { [$0] } ?? [], status: status
+            coverURL: cover ?? URL(string: ogImage),
+            contentRating: WordPressRepository.rating(for: tags), webURL: client.absoluteURL(path), tags: tags
         )
         var seen = Set<String>()
-        let chapters = try document.select("div.scrollbar-thumb-themecolor > div.group").array().compactMap { group -> Chapter? in
-            guard let link = try group.select("a[href]").last(), let chapterPath = seriesPath(try link.attr("href")),
-                  seen.insert(chapterPath).inserted else { return nil }
-            let name = try group.select("h3").first()?.text() ?? link.text()
-            let date = try group.select("h3").last()?.text()
-            return Chapter(id: chapterPath, title: name, chapterNumber: ManhuaTopRepository.chapterNumber(name), publishedAt: Self.parseDate(date))
+        let chapters = try document.select("a[href*='/chapter/']").array().compactMap { link -> Chapter? in
+            if link.hasAttr("data-continue-link") { return nil }
+            guard let chapterPath = client.relativePath(try link.attr("href")), seen.insert(chapterPath).inserted else { return nil }
+            let spans = try link.select("span").array()
+            let name = try spans.first?.text() ?? link.text()
+            let subtitle = try link.select("span.truncate").first()?.text()
+            let date = try spans.last?.text()
+            let title = [name, subtitle].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " - ")
+            return Chapter(id: chapterPath, title: title, chapterNumber: SiteClient.chapterNumber(name),
+                           publishedAt: WordPressDates.parse(date, pattern: "MMMM d, yyyy", language: "en"))
         }
         return MangaDetails(manga: manga, chapters: chapters.reversed())
-    }
-
-    static func parseDate(_ text: String?) -> Date? {
-        guard let text else { return nil }
-        let clean = text.replacingOccurrences(of: #"(\d+)(st|nd|rd|th)"#, with: "$1", options: .regularExpression)
-            .replacingOccurrences(of: ",", with: "")
-        return WordPressDates.parse(clean, pattern: "MMMM d yyyy", language: "en")
     }
 
     func chapterPages(chapterID: String) async throws -> [Page] {
@@ -93,29 +84,17 @@ struct AsuraComicRepository: MangaRepository, @unchecked Sendable {
         return SiteClient.pages(urls, headers: client.referer)
     }
 
-    /// Pages live in Next.js flight data: `self.__next_f.push([1,"..."])` chunks with `{"order":n,"url":"..."}` items.
+    /// The reader's Astro island props list every page: `"pages":[1,[[0,{"url":[0,"https://…"]…`.
     static func pageURLs(_ document: Document) throws -> [URL] {
-        var flight = ""
-        for script in try document.select("script").array() {
-            let data = script.data()
-            guard let start = data.range(of: "self.__next_f.push(")?.upperBound,
-                  let end = data.range(of: ")", options: .backwards)?.lowerBound, start < end else { continue }
-            let payload = String(data[start..<end])
-            if let array = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [Any] {
-                flight += array.compactMap { $0 as? String }.joined()
+        for island in try document.select("astro-island[props*='asura-images/chapters']").array() {
+            let props = try island.attr("props")
+            let regex = try NSRegularExpression(pattern: #"\"url\":\[0,\"(https?://[^\"]+/chapters/[^\"]+)\"\]"#)
+            let urls = regex.matches(in: props, range: NSRange(props.startIndex..., in: props)).compactMap { match -> URL? in
+                guard let range = Range(match.range(at: 1), in: props) else { return nil }
+                return URL(string: String(props[range]))
             }
+            if !urls.isEmpty { return urls }
         }
-        var byOrder: [(Int, String)] = []
-        var seenOrder = Set<Int>()
-        let regex = try NSRegularExpression(pattern: #"\"order\"\s*:\s*(\d+)\s*,\s*\"url\"\s*:\s*\"(https?:[^\"]+)\""#)
-        let range = NSRange(flight.startIndex..., in: flight)
-        for match in regex.matches(in: flight, range: range) {
-            guard let orderRange = Range(match.range(at: 1), in: flight), let urlRange = Range(match.range(at: 2), in: flight),
-                  let order = Int(flight[orderRange]), seenOrder.insert(order).inserted else { continue }
-            byOrder.append((order, flight[urlRange].replacingOccurrences(of: "\\/", with: "/")))
-        }
-        let urls = byOrder.sorted { $0.0 < $1.0 }.compactMap { URL(string: $0.1) }
-        if !urls.isEmpty { return urls }
-        return try document.select("img[alt*=chapter], div.w-full.mx-auto.center img").array().compactMap(SiteClient.imageURL)
+        return try document.select("img[alt^='Page '], img[src*='/chapters/']").array().compactMap(SiteClient.imageURL)
     }
 }

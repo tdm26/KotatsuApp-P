@@ -27,16 +27,21 @@ struct MangaGekoRepository: MangaRepository, @unchecked Sendable {
             case .newest: filter = "New"
             default: filter = "Updated"
             }
-            url = client.url("/browse-comics/", [("results", String(page + 1)), ("filter", filter)])
+            // The browse page loads its cards from a JSON endpoint: {"results_html": "<article class=comic-card>…"}.
+            let data = try await client.json(client.url("/browse-comics/data/", [("results", String(page + 1)), ("filter", filter)]),
+                                             headers: ["X-Requested-With": "XMLHttpRequest"])
+            let html = (data as? [String: Any])?["results_html"] as? String ?? ""
+            return try parseList(SwiftSoup.parse(html, client.baseURL.absoluteString))
         }
         return try parseList(await client.document(url))
     }
 
     func parseList(_ document: Document) throws -> [Manga] {
-        SiteClient.uniqueManga(try document.select("li.novel-item").array().compactMap { item -> Manga? in
+        SiteClient.uniqueManga(try document.select("li.novel-item, article.comic-card").array().compactMap { item -> Manga? in
             guard let link = try item.select("a[href]").first(), let path = client.relativePath(try link.attr("href")) else { return nil }
-            let title = try item.select("h4").first()?.text() ?? link.attr("title")
             let image = try item.select("img").first()
+            let heading = try item.select("h4, h3").first()?.text()
+            let title = try [heading, link.attr("title"), image?.attr("alt")].compactMap { $0 }.first { !$0.isEmpty } ?? "Untitled"
             return Manga(id: path, sourceID: source.id, title: title, coverURL: image.flatMap(SiteClient.imageURL), webURL: client.absoluteURL(path))
         })
     }
@@ -56,7 +61,8 @@ struct MangaGekoRepository: MangaRepository, @unchecked Sendable {
     func parseDetails(_ document: Document, path: String) throws -> Manga {
         let title = try document.select("h1").first()?.text() ?? ""
         let description = try document.select(".description").first()?.text() ?? ""
-        let author = try document.select(".author").first()?.text().replacingOccurrences(of: "Author:", with: "").trimmingCharacters(in: .whitespaces)
+        let authorText = try document.select(".author").first()?.text().replacingOccurrences(of: "Author:", with: "").trimmingCharacters(in: .whitespaces)
+        let author = authorText.flatMap { $0.isEmpty || $0.lowercased() == "updating" ? nil : $0 }
         let status = try document.select(".header-stats span:contains(Status) strong").first()?.text()
         let tags = SiteClient.texts(try document.select(".categories ul li a"))
         let cover = try document.select(".cover img, figure.cover img").first().flatMap(SiteClient.imageURL)
@@ -72,14 +78,16 @@ struct MangaGekoRepository: MangaRepository, @unchecked Sendable {
         let chapters = try document.select("#chapters ul.chapter-list li").array().compactMap { item -> Chapter? in
             guard let link = try item.select("a[href]").first(), let path = client.relativePath(try link.attr("href")),
                   seen.insert(path).inserted else { return nil }
-            let name = try item.select(".chapter-title").first()?.text() ?? link.text()
+            var name = try item.select(".chapter-title").first()?.text() ?? link.text()
+            name = name.replacingOccurrences(of: #"-eng-li$"#, with: "", options: .regularExpression)
+            if name.first?.isNumber == true { name = "Chapter " + name }
             let rawDate = try item.select(".chapter-update").attr("datetime")
             var date = rawDate
             if let comma = rawDate.range(of: ",", options: .backwards), rawDate.filter({ $0 == "," }).count > 1 {
                 date = String(rawDate[..<comma.lowerBound])
             }
             date = date.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: "Sept", with: "Sep")
-            return Chapter(id: path, title: name, chapterNumber: ManhuaTopRepository.chapterNumber(name),
+            return Chapter(id: path, title: name, chapterNumber: SiteClient.chapterNumber(name),
                            publishedAt: WordPressDates.parse(date, pattern: "MMM dd, yyyy", language: "en"))
         }
         return chapters.reversed()
