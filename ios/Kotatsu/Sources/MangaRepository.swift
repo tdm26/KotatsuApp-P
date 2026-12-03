@@ -64,7 +64,7 @@ final class SourceRegistry: ObservableObject {
         if let saved = defaults.stringArray(forKey: key) {
             enabledIDs = Set(saved)
         } else {
-            enabledIDs = Set(repositories.filter { !$0.source.isAdultOnly }.map(\.source.id))
+            enabledIDs = SourceCatalog.defaultEnabled.intersection(repositories.map(\.source.id))
         }
     }
 
@@ -107,7 +107,15 @@ struct SourceHTTP: Sendable {
             let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse else { throw RepositoryError.invalidResponse }
             guard (200..<300).contains(http.statusCode) else {
-                if http.statusCode == 403 || http.statusCode == 503 {
+                if http.statusCode == 403 || http.statusCode == 503 || http.statusCode == 429 {
+                    let challenged = http.value(forHTTPHeaderField: "cf-mitigated") != nil
+                        || (http.value(forHTTPHeaderField: "Server") ?? "").lowercased().contains("cloudflare")
+                    if challenged, let pageURL = request.url {
+                        var components = URLComponents(url: pageURL, resolvingAgainstBaseURL: false)
+                        components?.path = "/"
+                        components?.query = nil
+                        throw RepositoryError.verificationRequired(source: sourceName, url: components?.url ?? pageURL)
+                    }
                     throw RepositoryError.requestFailed("\(sourceName) blocked the request (HTTP \(http.statusCode)). Try again later.")
                 }
                 throw RepositoryError.requestFailed("\(sourceName) returned HTTP \(http.statusCode).")

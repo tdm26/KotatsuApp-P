@@ -34,8 +34,14 @@ struct ReaderView: View {
                     .tint(.white)
                     .foregroundStyle(.gray)
             } else if let errorMessage = viewModel.errorMessage {
-                StateMessage(title: "Could not open chapter", message: errorMessage, actionTitle: "Try again") {
-                    await start()
+                VStack {
+                    StateMessage(title: "Could not open chapter", message: errorMessage, actionTitle: "Try again") {
+                        await start()
+                    }
+                    if let url = viewModel.verificationURL {
+                        VerifyInBrowserButton(url: url) { await start() }
+                            .padding(.bottom, 40)
+                    }
                 }
             } else if !viewModel.pages.isEmpty {
                 if mode == .webtoon {

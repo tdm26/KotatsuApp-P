@@ -187,6 +187,8 @@ enum RepositoryError: LocalizedError, Equatable {
     case requestFailed(String)
     case decodingFailed
     case unavailable(String)
+    /// The site answered with a bot check (usually Cloudflare); open it in the browser once.
+    case verificationRequired(source: String, url: URL)
 
     var errorDescription: String? {
         switch self {
@@ -198,6 +200,8 @@ enum RepositoryError: LocalizedError, Equatable {
             return "The source response could not be read."
         case let .unavailable(message):
             return message
+        case let .verificationRequired(source, _):
+            return "\(source) wants to check that you're not a robot. Tap \"Open website\", wait for the site to load, then close it and try again."
         }
     }
 }
@@ -205,5 +209,11 @@ enum RepositoryError: LocalizedError, Equatable {
 extension Error {
     var userMessage: String {
         (self as? LocalizedError)?.errorDescription ?? localizedDescription
+    }
+
+    /// The page to open when a site needs a browser check before the app can read it.
+    var verificationURL: URL? {
+        if case let .verificationRequired(_, url)? = self as? RepositoryError { return url }
+        return nil
     }
 }

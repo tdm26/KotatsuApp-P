@@ -10,6 +10,7 @@ final class SearchViewModel: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var hasLoaded = false
     @Published private(set) var canLoadMore = true
+    @Published private(set) var verificationURL: URL?
     @Published var order: MangaSortOrder
 
     let repository: MangaRepository
@@ -36,6 +37,7 @@ final class SearchViewModel: ObservableObject {
     func reload() async {
         isLoading = true
         errorMessage = nil
+        verificationURL = nil
         page = 0
         do {
             let items = try await repository.listManga(query: query.trimmingCharacters(in: .whitespacesAndNewlines), order: order, page: 0)
@@ -45,6 +47,7 @@ final class SearchViewModel: ObservableObject {
         } catch is CancellationError {
         } catch {
             errorMessage = error.userMessage
+            verificationURL = error.verificationURL
         }
         isLoading = false
     }
@@ -116,6 +119,7 @@ final class MangaDetailsViewModel: ObservableObject {
     @Published private(set) var details: MangaDetails?
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String?
+    @Published private(set) var verificationURL: URL?
 
     private let repository: MangaRepository?
     let mangaID: String
@@ -132,11 +136,13 @@ final class MangaDetailsViewModel: ObservableObject {
         }
         isLoading = details == nil
         errorMessage = nil
+        verificationURL = nil
         do {
             details = try await repository.mangaDetails(id: mangaID)
         } catch is CancellationError {
         } catch {
             errorMessage = error.userMessage
+            verificationURL = error.verificationURL
         }
         isLoading = false
     }

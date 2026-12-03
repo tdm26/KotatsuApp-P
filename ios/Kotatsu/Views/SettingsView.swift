@@ -46,18 +46,13 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    ForEach(registry.repositories, id: \.source.id) { repository in
-                        Toggle(isOn: Binding(
-                            get: { registry.isEnabled(repository.source.id) },
-                            set: { registry.setEnabled($0, sourceID: repository.source.id) }
-                        )) {
-                            SourceLabel(source: repository.source)
-                        }
+                    NavigationLink {
+                        SourcesSettingsView()
+                    } label: {
+                        LabeledContent("Sources", value: "\(registry.enabledIDs.count) on of \(registry.repositories.count)")
                     }
-                } header: {
-                    Text("Sources")
                 } footer: {
-                    Text("Android sources are rebuilt for iPhone one at a time. Only working sources are listed here.")
+                    Text("Turn on the sites you read. Sites marked \"ported from Android\" use the same site engines as the Android app.")
                 }
 
                 Section("MangaDex") {

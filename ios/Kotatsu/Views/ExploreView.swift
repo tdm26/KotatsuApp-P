@@ -122,8 +122,14 @@ struct SourceBrowseView: View {
                 ProgressView("Loading \(viewModel.repository.source.name)")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let error = viewModel.errorMessage, viewModel.results.isEmpty {
-                StateMessage(title: "Could not load manga", message: error, actionTitle: "Try again") {
-                    await viewModel.reload()
+                VStack {
+                    StateMessage(title: "Could not load manga", message: error, actionTitle: "Try again") {
+                        await viewModel.reload()
+                    }
+                    if let url = viewModel.verificationURL {
+                        VerifyInBrowserButton(url: url) { await viewModel.reload() }
+                            .padding(.bottom, 40)
+                    }
                 }
             } else if viewModel.hasLoaded && viewModel.results.isEmpty {
                 StateMessage(title: "No manga found", message: "Try a different title, or check your content setting.", systemImage: "magnifyingglass")

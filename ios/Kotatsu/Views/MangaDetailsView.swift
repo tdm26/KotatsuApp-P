@@ -46,6 +46,9 @@ struct MangaDetailsView: View {
                             .foregroundStyle(.secondary)
                     }
                     Button("Try again") { Task { await viewModel.load() } }
+                    if let url = viewModel.verificationURL {
+                        VerifyInBrowserButton(url: url) { await viewModel.load() }
+                    }
                 }
             }
             if viewModel.isLoading && chapters.isEmpty {

@@ -8,6 +8,7 @@ final class ReaderViewModel: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var restoredPageIndex = 0
     @Published private(set) var isOffline = false
+    @Published private(set) var verificationURL: URL?
     @Published var currentPage = 0
 
     let manga: Manga
@@ -82,6 +83,7 @@ final class ReaderViewModel: ObservableObject {
             }
         } catch {
             errorMessage = error.userMessage
+            verificationURL = error.verificationURL
         }
         isLoading = false
     }
