@@ -317,7 +317,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             let paragraph: String? = try link.select("p").first()?.text()
             let name = paragraph ?? link.ownText().trimmingCharacters(in: .whitespacesAndNewlines)
             let dateText = try li.select("a.c-new-tag").first()?.attr("title") ?? li.select(site.selectDate ?? "span.chapter-release-date i").first()?.text()
-            let title = name.isEmpty ? (try link.text()) : name
+            let title = try name.isEmpty ? link.text() : name
             return Chapter(
                 id: path.contains("?") ? path : path + style,
                 title: title,
@@ -370,7 +370,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             guard let link = try li.select("a[href]").first(), let path = relativePath(try link.attr("href")) else { return nil }
             guard seen.insert(path).inserted else { return nil }
             let number: String? = try li.select(".chapternum").first()?.text()
-            let title = (number?.isEmpty == false ? number : nil) ?? (try link.text())
+            let title = try (number?.isEmpty == false ? number : nil) ?? link.text()
             let date: String? = try li.select(".chapterdate").first()?.text()
             return Chapter(
                 id: path,
