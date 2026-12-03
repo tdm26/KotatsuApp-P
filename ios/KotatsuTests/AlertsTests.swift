@@ -116,13 +116,13 @@ final class ReadingStatsTests: XCTestCase {
 @MainActor
 final class AniListTests: XCTestCase {
     func testSignInURLsAndParsing() {
-        let url = AniListTracker.authorizeURL.absoluteString
+        let url = AniListBackend().authorizeURL(verifier: "x")!.absoluteString
         XCTAssertTrue(url.contains("client_id=9887"))
         XCTAssertTrue(url.contains("response_type=code"))
-        XCTAssertEqual(AniListTracker.code(from: URL(string: "kotatsu://anilist-auth?code=abc123")!), "abc123")
-        XCTAssertNil(AniListTracker.code(from: URL(string: "kotatsu://anilist-auth?error=denied")!))
+        XCTAssertEqual(Tracker.code(from: URL(string: "kotatsu://anilist-auth?code=abc123")!), "abc123")
+        XCTAssertNil(Tracker.code(from: URL(string: "kotatsu://anilist-auth?error=denied")!))
 
-        let media = AniListTracker.parseMedia([
+        let media = AniListBackend.parseMedia([
             "id": 105398, "chapters": 201, "siteUrl": "https://anilist.co/manga/105398",
             "title": ["userPreferred": "Na Honjaman Level Up", "native": "나 혼자만 레벨업"] as [String: Any],
             "coverImage": ["medium": "https://example.test/c.jpg"] as [String: Any]
@@ -133,9 +133,9 @@ final class AniListTests: XCTestCase {
     }
 
     func testChapterProgress() {
-        XCTAssertEqual(AniListTracker.chapterProgress(Chapter(id: "1", title: "Chapter 12.5")), 12)
-        XCTAssertEqual(AniListTracker.chapterProgress(Chapter(id: "1", title: "x", chapterNumber: "7")), 7)
-        XCTAssertNil(AniListTracker.chapterProgress(Chapter(id: "1", title: "Prologue")))
+        XCTAssertEqual(Tracker.chapterProgress(Chapter(id: "1", title: "Chapter 12.5")), 12)
+        XCTAssertEqual(Tracker.chapterProgress(Chapter(id: "1", title: "x", chapterNumber: "7")), 7)
+        XCTAssertNil(Tracker.chapterProgress(Chapter(id: "1", title: "Prologue")))
     }
 }
 
@@ -175,5 +175,56 @@ final class WidgetAndThemeTests: XCTestCase {
         XCTAssertNil(ThemeMode.system.colorScheme)
         XCTAssertEqual(ThemeMode.dark.colorScheme, .dark)
         XCTAssertEqual(AccentTheme.allCases.count, 9)
+    }
+}
+
+
+@MainActor
+final class MALKitsuTests: XCTestCase {
+    func testMALParsingAndStatus() {
+        let url = MALBackend().authorizeURL(verifier: "abc")!.absoluteString
+        XCTAssertTrue(url.contains("code_challenge=abc"))
+        XCTAssertTrue(url.contains("redirect_uri=kotatsu://mal-auth") || url.contains("redirect_uri=kotatsu:%2F%2Fmal-auth"))
+        let media = MALBackend.parseNode(["id": 2, "title": "Berserk", "num_chapters": 0, "main_picture": ["medium": "https://cdn.myanimelist.net/b.jpg"] as [String: Any]])
+        XCTAssertEqual(media?.id, 2)
+        XCTAssertNil(media?.chapters, "0 means unknown on MAL")
+        XCTAssertEqual(MALBackend.malStatus(.planning), "plan_to_read")
+        XCTAssertEqual(MALBackend.trackStatus("on_hold"), .paused)
+    }
+
+    func testKitsuParsingAndStatus() {
+        let media = KitsuBackend.parseManga(["id": "38", "attributes": ["canonicalTitle": "Berserk", "slug": "berserk", "chapterCount": 380,
+                                                                        "posterImage": ["small": "https://media.kitsu.app/p.jpg"] as [String: Any]] as [String: Any]])
+        XCTAssertEqual(media?.id, 38)
+        XCTAssertEqual(media?.siteURL?.absoluteString, "https://kitsu.app/manga/berserk")
+        XCTAssertEqual(KitsuBackend.kitsuStatus(.planning), "planned")
+        XCTAssertEqual(KitsuBackend.trackStatus("current"), .current)
+    }
+
+    func testFormEncodingKeepsPlus() {
+        XCTAssertEqual(String(data: TrackerHTTP.form([("password", "a+b c&d")]), encoding: .utf8), "password=a%2Bb%20c%26d")
+        XCTAssertEqual(Tracker.makeVerifier().count, 96)
+    }
+}
+
+final class ReaderExtrasTests: XCTestCase {
+    func testTapZones() {
+        XCTAssertEqual(TapZones.sides.action(at: CGPoint(x: 0.1, y: 0.5)), .previous)
+        XCTAssertEqual(TapZones.sides.action(at: CGPoint(x: 0.9, y: 0.1)), .next)
+        XCTAssertEqual(TapZones.sides.action(at: CGPoint(x: 0.5, y: 0.5)), .menu)
+        XCTAssertEqual(TapZones.sides.action(at: CGPoint(x: 0.1, y: 0.5), rightToLeft: true), .next)
+        XCTAssertEqual(TapZones.topBottom.action(at: CGPoint(x: 0.5, y: 0.95)), .next)
+        XCTAssertEqual(TapZones.lShaped.action(at: CGPoint(x: 1.0, y: 1.0)), .next)
+    }
+
+    func testSharpenKeepsSize() {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 30))
+        let image = renderer.image { context in
+            UIColor.gray.setFill(); context.fill(CGRect(x: 0, y: 0, width: 20, height: 30))
+            UIColor.black.setFill(); context.fill(CGRect(x: 5, y: 5, width: 10, height: 10))
+        }
+        let sharpened = PageSharpener.sharpen(image, amount: 0.75)
+        XCTAssertEqual(sharpened.size, image.size)
+        XCTAssertTrue(PageSharpener.sharpen(image, amount: 0) === image)
     }
 }

@@ -120,7 +120,7 @@ final class ReaderViewModel: ObservableObject {
         if safeIndex == pages.count - 1, finishedChapterID != chapter.id, !progressStore.incognito {
             finishedChapterID = chapter.id
             let key = manga.key, finished = chapter
-            Task { await AniListTracker.shared.chapterFinished(mangaKey: key, chapter: finished) }
+            Task { await Tracker.chapterFinishedEverywhere(mangaKey: key, chapter: finished) }
         }
         progressStore.save(manga: manga, chapter: chapter, pageIndex: safeIndex, pageCount: pages.count)
         if !isOffline {

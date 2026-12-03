@@ -5,7 +5,7 @@ import UIKit
 /// so the reader can turn pages by tapping the left or right side like on Android.
 struct ZoomableImageView: UIViewRepresentable {
     let image: UIImage
-    var onTap: (CGFloat) -> Void
+    var onTap: (CGPoint) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(onTap: onTap) }
 
@@ -53,19 +53,21 @@ struct ZoomableImageView: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, UIScrollViewDelegate {
-        var onTap: (CGFloat) -> Void
+        var onTap: (CGPoint) -> Void
         weak var imageView: UIImageView?
 
-        init(onTap: @escaping (CGFloat) -> Void) {
+        init(onTap: @escaping (CGPoint) -> Void) {
             self.onTap = onTap
         }
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
 
         @objc func handleSingleTap(_ gesture: UITapGestureRecognizer) {
-            guard let view = gesture.view, view.bounds.width > 0 else { return }
-            let x = gesture.location(in: view).x - view.bounds.minX
-            onTap(x / view.bounds.width)
+            guard let view = gesture.view, view.bounds.width > 0, view.bounds.height > 0 else { return }
+            let location = gesture.location(in: view)
+            // Position on the visible screen area, even when zoomed in.
+            onTap(CGPoint(x: (location.x - view.bounds.minX) / view.bounds.width,
+                          y: (location.y - view.bounds.minY) / view.bounds.height))
         }
 
         @objc func handleDoubleTap(_ gesture: UITapGestureRecognizer) {

@@ -7,7 +7,6 @@ struct MangaDetailsView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var downloads: DownloadManager
     @EnvironmentObject private var bookmarks: BookmarksStore
-    @EnvironmentObject private var tracker: AniListTracker
     @State private var showTracking = false
     @StateObject private var viewModel: MangaDetailsViewModel
     @State private var readerRoute: ReaderRoute?
@@ -118,7 +117,7 @@ struct MangaDetailsView: View {
             CategoryPickerSheet(manga: displayManga, chapters: chapters)
         }
         .sheet(isPresented: $showTracking) {
-            TrackingSheet(manga: displayManga, readChapters: highestReadChapter)
+            TrackingHubSheet(manga: displayManga, readChapters: highestReadChapter)
         }
         .readerPresenter($readerRoute)
     }
@@ -392,7 +391,7 @@ struct MangaDetailsView: View {
                     Button {
                         showTracking = true
                     } label: {
-                        Label(tracker.links[manga.key] == nil ? "Track on AniList" : "AniList: \(tracker.links[manga.key]?.status.title ?? "")", systemImage: "chart.line.uptrend.xyaxis")
+                        Label("Tracking (AniList, MAL, Kitsu)", systemImage: "chart.line.uptrend.xyaxis")
                     }
                     Button {
                         progressStore.setRead(true, chapterIDs: chapters.map(\.id), mangaKey: manga.key)
@@ -419,7 +418,7 @@ struct MangaDetailsView: View {
     private var highestReadChapter: Int {
         chapters
             .filter { progressStore.isRead(chapterID: $0.id, mangaKey: manga.key) }
-            .compactMap(AniListTracker.chapterProgress)
+            .compactMap(Tracker.chapterProgress)
             .max() ?? 0
     }
 

@@ -12,7 +12,6 @@ struct KotatsuApp: App {
     @StateObject private var alerts = ChapterAlerts.shared
     @StateObject private var appLock = AppLock.shared
     @StateObject private var stats = ReadingStatsStore.shared
-    @StateObject private var tracker = AniListTracker.shared
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -28,7 +27,6 @@ struct KotatsuApp: App {
                 .environmentObject(alerts)
                 .environmentObject(appLock)
                 .environmentObject(stats)
-                .environmentObject(tracker)
                 .appLock(appLock)
                 .modifier(AppearanceModifier())
                 .task { WidgetBridge.update(progress: progressStore, library: library) }

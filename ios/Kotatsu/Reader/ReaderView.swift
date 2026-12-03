@@ -279,26 +279,28 @@ struct ReaderView: View {
             maxWidth: maxWidth,
             zoomable: zoomable,
             isBookmarked: bookmarks.contains(mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: page.index),
-            onTap: { x in
+            sharpness: settings.sharpness,
+            onTap: { point in
                 autoScroller.pauseBriefly()
-                if zoomable { handlePagedTap(x) } else { showControls.toggle() }
+                if zoomable { handlePagedTap(point) } else { showControls.toggle() }
             },
             onBookmark: { toggleBookmark(page.index) }
         )
     }
 
-    private func handlePagedTap(_ x: CGFloat) {
+    private func handlePagedTap(_ point: CGPoint) {
         guard settings.tapToTurn else {
             showControls.toggle()
             return
         }
         let forward: Bool
-        if x < 0.3 {
-            forward = mode == .rightToLeft
-        } else if x > 0.7 {
-            forward = mode != .rightToLeft
-        } else {
+        switch settings.tapZones.action(at: point, rightToLeft: mode == .rightToLeft) {
+        case .next: forward = true
+        case .previous: forward = false
+        case .menu:
             showControls.toggle()
+            return
+        case .none:
             return
         }
         let target = viewModel.currentPage + (forward ? 1 : -1)
@@ -544,6 +546,9 @@ struct ReaderSettingsSheet: View {
                     LabeledContent("Contrast") {
                         Slider(value: $settings.colorFilter.contrast, in: 0.5...1.5)
                     }
+                    LabeledContent("Sharpen") {
+                        Slider(value: $settings.sharpness, in: 0...1, step: 0.25)
+                    }
                     Toggle("Grayscale", isOn: $settings.colorFilter.grayscale)
                     Toggle("Invert colors", isOn: $settings.colorFilter.invert)
                     if settings.colorFilter.isActive {
@@ -556,7 +561,10 @@ struct ReaderSettingsSheet: View {
                 Section("Display") {
                     Toggle("Show page numbers", isOn: $settings.showPageNumbers)
                     Toggle("Keep screen on", isOn: $settings.keepScreenOn)
-                    Toggle("Tap sides to turn pages", isOn: $settings.tapToTurn)
+                    Toggle("Tap to turn pages", isOn: $settings.tapToTurn)
+                    if settings.tapToTurn {
+                        NavigationLink("Tap zones") { TapZonesEditor() }
+                    }
                     Toggle("Gaps between webtoon pages", isOn: $settings.webtoonGaps)
                     Picker("Background", selection: $settings.background) {
                         ForEach(ReaderBackground.allCases) { Text($0.title).tag($0) }
@@ -586,7 +594,8 @@ struct ReaderPageImage: View {
     let maxWidth: CGFloat
     let zoomable: Bool
     var isBookmarked = false
-    var onTap: (CGFloat) -> Void
+    var sharpness: Double = 0
+    var onTap: (CGPoint) -> Void
     var onBookmark: (() -> Void)? = nil
 
     @State private var image: UIImage?
@@ -604,7 +613,7 @@ struct ReaderPageImage: View {
                         .scaledToFit()
                         .frame(maxWidth: .infinity)
                         .contentShape(Rectangle())
-                        .onTapGesture { onTap(0.5) }
+                        .onTapGesture { onTap(CGPoint(x: 0.5, y: 0.5)) }
                 }
             } else if let error {
                 VStack(spacing: 10) {
@@ -621,14 +630,14 @@ struct ReaderPageImage: View {
                 .frame(maxWidth: .infinity, minHeight: 420)
                 .padding()
                 .contentShape(Rectangle())
-                .onTapGesture { onTap(0.5) }
+                .onTapGesture { onTap(CGPoint(x: 0.5, y: 0.5)) }
             } else {
                 ProgressView("Page \(page.index + 1)")
                     .tint(.white)
                     .foregroundStyle(.gray)
                     .frame(maxWidth: .infinity, minHeight: 520)
                     .contentShape(Rectangle())
-                    .onTapGesture { onTap(0.5) }
+                    .onTapGesture { onTap(CGPoint(x: 0.5, y: 0.5)) }
             }
         }
         .contextMenu {
@@ -648,10 +657,11 @@ struct ReaderPageImage: View {
                 }
             }
         }
-        .task(id: "\(page.url.absoluteString)#\(attempt)") {
+        .task(id: "\(page.url.absoluteString)#\(attempt)#\(sharpness)") {
             error = nil
             do {
-                image = try await ImageLoader.shared.image(for: page.url, headers: page.headers, maxWidth: maxWidth)
+                let loaded = try await ImageLoader.shared.image(for: page.url, headers: page.headers, maxWidth: maxWidth)
+                image = sharpness > 0.01 ? await Self.sharpened(loaded, sharpness) : loaded
             } catch is CancellationError {
                 return
             } catch {
@@ -664,5 +674,77 @@ struct ReaderPageImage: View {
             }
         }
         .accessibilityLabel("Page \(page.index + 1)")
+    }
+}
+
+extension ReaderPageImage {
+    /// Sharpening runs off the main thread so scrolling stays smooth.
+    static func sharpened(_ image: UIImage, _ amount: Double) async -> UIImage {
+        await Task.detached(priority: .userInitiated) { PageSharpener.sharpen(image, amount: amount) }.value
+    }
+}
+
+/// Reader settings › Tap zones: pick a preset or set each part of the page.
+struct TapZonesEditor: View {
+    @EnvironmentObject private var settings: ReaderSettingsStore
+
+    var body: some View {
+        Form {
+            Section("Presets") {
+                ForEach(TapZones.presets, id: \.0) { preset in
+                    Button {
+                        settings.tapZones = preset.1
+                    } label: {
+                        HStack {
+                            Text(preset.0).foregroundStyle(.primary)
+                            Spacer()
+                            if settings.tapZones == preset.1 { Image(systemName: "checkmark") }
+                        }
+                    }
+                }
+            }
+            Section {
+                Grid(horizontalSpacing: 4, verticalSpacing: 4) {
+                    ForEach(0..<3, id: \.self) { row in
+                        GridRow {
+                            ForEach(0..<3, id: \.self) { column in
+                                cell(row * 3 + column)
+                            }
+                        }
+                    }
+                }
+                .frame(height: 300)
+            } header: {
+                Text("Your page")
+            } footer: {
+                Text("Tap a part of the page to choose what it does. In right-to-left mode, previous and next swap sides automatically.")
+            }
+        }
+        .navigationTitle("Tap zones")
+    }
+
+    private func cell(_ index: Int) -> some View {
+        let action = settings.tapZones.cells[index]
+        return Menu {
+            ForEach(TapAction.allCases) { option in
+                Button(option.title) { settings.tapZones.cells[index] = option }
+            }
+        } label: {
+            Text(action.title)
+                .font(.caption.weight(.medium))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(color(action).opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
+                .foregroundStyle(.primary)
+        }
+    }
+
+    private func color(_ action: TapAction) -> Color {
+        switch action {
+        case .previous: return .orange
+        case .next: return .green
+        case .menu: return .blue
+        case .none: return .gray
+        }
     }
 }

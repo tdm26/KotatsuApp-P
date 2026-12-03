@@ -77,6 +77,12 @@ final class ReaderSettingsStore: ObservableObject {
     @Published var showPageNumbers: Bool { didSet { defaults.set(showPageNumbers, forKey: Keys.pageNumbers) } }
     /// Color filter (Android's reader color correction).
     @Published var colorFilter: ReaderColorFilter { didSet { saveColorFilter() } }
+    /// Where taps turn pages in the paged modes.
+    @Published var tapZones: TapZones {
+        didSet { defaults.set(try? JSONEncoder().encode(tapZones), forKey: Keys.tapZones) }
+    }
+    /// 0...1 sharpening for low-quality scans.
+    @Published var sharpness: Double { didSet { defaults.set(sharpness, forKey: Keys.sharpness) } }
     /// Per-manga override, like Android's per-title reader mode.
     @Published private(set) var perManga: [String: ReaderMode]
 
@@ -92,6 +98,8 @@ final class ReaderSettingsStore: ObservableObject {
         static let autoSpeed = "kotatsu.reader.autoscroll-speed.v1"
         static let pageNumbers = "kotatsu.reader.page-numbers.v1"
         static let colorFilter = "kotatsu.reader.color-filter.v1"
+        static let tapZones = "kotatsu.reader.tap-zones.v1"
+        static let sharpness = "kotatsu.reader.sharpness.v1"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -104,6 +112,8 @@ final class ReaderSettingsStore: ObservableObject {
         autoScrollSpeed = defaults.object(forKey: Keys.autoSpeed) as? Double ?? 0.35
         showPageNumbers = defaults.object(forKey: Keys.pageNumbers) as? Bool ?? true
         colorFilter = defaults.data(forKey: Keys.colorFilter).flatMap { try? JSONDecoder().decode(ReaderColorFilter.self, from: $0) } ?? ReaderColorFilter()
+        tapZones = defaults.data(forKey: Keys.tapZones).flatMap { try? JSONDecoder().decode(TapZones.self, from: $0) } ?? .sides
+        sharpness = defaults.object(forKey: Keys.sharpness) as? Double ?? 0
         let raw = defaults.dictionary(forKey: Keys.perManga) as? [String: String] ?? [:]
         perManga = raw.compactMapValues(ReaderMode.init(rawValue:))
     }

@@ -1,85 +1,184 @@
 import AuthenticationServices
 import SwiftUI
 
-/// Settings > Tracking.
+/// Settings > Tracking: sign in to AniList, MyAnimeList and Kitsu.
 struct TrackingSection: View {
-    @EnvironmentObject private var tracker: AniListTracker
-    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
-    @State private var isSigningIn = false
-
     var body: some View {
         Section {
+            ForEach(Tracker.all) { tracker in
+                TrackerAccountRow(tracker: tracker)
+            }
+        } header: {
+            Text("Tracking")
+        } footer: {
+            Text("Link titles from a title's ••• menu › Tracking. Finished chapters then update your progress on every linked service, like on Android.")
+        }
+    }
+}
+
+private struct TrackerAccountRow: View {
+    @ObservedObject var tracker: Tracker
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+    @State private var isSigningIn = false
+    @State private var showPasswordSheet = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
             if tracker.isSignedIn {
-                LabeledContent("AniList", value: tracker.userName ?? "Signed in")
-                LabeledContent("Linked titles", value: "\(tracker.links.count)")
-                Button("Sign out of AniList", role: .destructive) { tracker.signOut() }
+                LabeledContent(tracker.name, value: tracker.userName ?? "Signed in")
+                HStack {
+                    Text("\(tracker.links.count) linked").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Sign out", role: .destructive) { tracker.signOut() }
+                        .font(.caption)
+                        .buttonStyle(.borderless)
+                }
             } else {
                 Button {
-                    Task { await signIn() }
+                    switch tracker.backend.signIn {
+                    case .web: Task { await webSignIn() }
+                    case .password: showPasswordSheet = true
+                    }
                 } label: {
                     HStack {
-                        Text("Sign in to AniList")
+                        Text("Sign in to \(tracker.name)")
                         if isSigningIn { Spacer(); ProgressView() }
                     }
                 }
                 .disabled(isSigningIn)
             }
-        } header: {
-            Text("Tracking")
-        } footer: {
             if let error = tracker.lastError {
-                Text(error)
-            } else {
-                Text("Link titles to AniList from a title's page. Finished chapters then update your AniList progress, like on Android.")
+                Text(error).font(.caption).foregroundStyle(.red)
             }
+        }
+        .sheet(isPresented: $showPasswordSheet) {
+            PasswordSignInSheet(tracker: tracker)
         }
     }
 
-    private func signIn() async {
+    private func webSignIn() async {
+        guard case let .web(scheme) = tracker.backend.signIn, let url = tracker.beginWebSignIn() else { return }
         isSigningIn = true
         defer { isSigningIn = false }
         do {
-            let callback = try await webAuthenticationSession.authenticate(
-                using: AniListTracker.authorizeURL,
-                callbackURLScheme: "kotatsu",
-                preferredBrowserSession: .shared
-            )
-            await tracker.finishSignIn(callback: callback)
+            let callback = try await webAuthenticationSession.authenticate(using: url, callbackURLScheme: scheme, preferredBrowserSession: .shared)
+            await tracker.finishWebSignIn(callback: callback)
         } catch {
             // The user closed the sign-in page.
         }
     }
 }
 
-/// The tracking sheet on a title's page: link to AniList, then change status and progress.
-struct TrackingSheet: View {
+/// Kitsu only offers sign-in with the account's email and password, as on Android.
+private struct PasswordSignInSheet: View {
+    @ObservedObject var tracker: Tracker
+    @Environment(\.dismiss) private var dismiss
+    @State private var user = ""
+    @State private var password = ""
+    @State private var isWorking = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Email or user name", text: $user)
+                        .textContentType(.username)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    SecureField("Password", text: $password)
+                        .textContentType(.password)
+                } footer: {
+                    Text("Your password goes only to \(tracker.name). The app keeps the sign-in token in the iPhone Keychain, not your password.")
+                }
+                if let error = tracker.lastError {
+                    Section { Text(error).foregroundStyle(.red) }
+                }
+            }
+            .navigationTitle("Sign in to \(tracker.name)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Sign in") {
+                        isWorking = true
+                        Task {
+                            await tracker.passwordSignIn(user: user, password: password)
+                            isWorking = false
+                            if tracker.isSignedIn { dismiss() }
+                        }
+                    }
+                    .disabled(user.isEmpty || password.isEmpty || isWorking)
+                }
+            }
+        }
+    }
+}
+
+/// The Tracking sheet on a title's page: every service, linked or not.
+struct TrackingHubSheet: View {
     let manga: Manga
     let readChapters: Int
-    @EnvironmentObject private var tracker: AniListTracker
     @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(Tracker.all) { tracker in
+                    TrackerHubRow(tracker: tracker, manga: manga, readChapters: readChapters)
+                }
+            }
+            .navigationTitle("Tracking")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}
+
+private struct TrackerHubRow: View {
+    @ObservedObject var tracker: Tracker
+    let manga: Manga
+    let readChapters: Int
+
+    var body: some View {
+        NavigationLink {
+            TrackingSheet(tracker: tracker, manga: manga, readChapters: readChapters)
+        } label: {
+            LabeledContent(tracker.name, value: status)
+        }
+    }
+
+    private var status: String {
+        guard tracker.isSignedIn else { return "Not signed in" }
+        guard let link = tracker.links[manga.key] else { return "Not linked" }
+        return "\(link.status.title) · \(link.progress)"
+    }
+}
+
+/// One service: link the title, then change status and progress.
+struct TrackingSheet: View {
+    @ObservedObject var tracker: Tracker
+    let manga: Manga
+    let readChapters: Int
     @State private var query = ""
-    @State private var results: [AniListMedia] = []
+    @State private var results: [TrackMedia] = []
     @State private var isSearching = false
     @State private var searchError: String?
     @State private var isSaving = false
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if !tracker.isSignedIn {
-                    ContentUnavailableView("Not signed in", systemImage: "person.crop.circle.badge.questionmark",
-                                           description: Text("Sign in to AniList in Settings › Tracking first."))
-                } else if let link = tracker.links[manga.key] {
-                    linkedForm(link)
-                } else {
-                    searchList
-                }
+        Group {
+            if !tracker.isSignedIn {
+                ContentUnavailableView("Not signed in", systemImage: "person.crop.circle.badge.questionmark",
+                                       description: Text("Sign in to \(tracker.name) in Settings › Tracking first."))
+            } else if let link = tracker.links[manga.key] {
+                linkedForm(link)
+            } else {
+                searchList
             }
-            .navigationTitle("AniList")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .overlay { if isSaving { ProgressView().padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10)) } }
         }
+        .navigationTitle(tracker.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .overlay { if isSaving { ProgressView().padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10)) } }
     }
 
     private func linkedForm(_ link: TrackLink) -> some View {
@@ -89,7 +188,7 @@ struct TrackingSheet: View {
                     CoverImage(url: link.coverURL).frame(width: 50, height: 70)
                     VStack(alignment: .leading) {
                         Text(link.title).font(.headline)
-                        if let url = link.siteURL { Link("Open on AniList", destination: url).font(.footnote) }
+                        if let url = link.siteURL { Link("Open on \(tracker.name)", destination: url).font(.footnote) }
                     }
                 }
             }
@@ -113,6 +212,7 @@ struct TrackingSheet: View {
         List {
             if isSearching { HStack { Spacer(); ProgressView(); Spacer() } }
             if let searchError { Text(searchError).foregroundStyle(.secondary) }
+            if let error = tracker.lastError { Text(error).foregroundStyle(.red) }
             ForEach(results) { media in
                 Button {
                     isSaving = true
@@ -132,7 +232,7 @@ struct TrackingSheet: View {
                 }
             }
         }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search AniList")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search \(tracker.name)")
         .onSubmit(of: .search) { Task { await search() } }
         .task {
             if query.isEmpty { query = manga.title; await search() }
