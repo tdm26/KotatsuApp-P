@@ -4,7 +4,8 @@ import Foundation
 enum SourceCatalog {
     static func all() -> [MangaRepository] {
         [
-            MangaDexRepository()
+            MangaDexRepository(),
+            ManhuaTopRepository()
         ]
     }
 }
