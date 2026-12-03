@@ -107,7 +107,7 @@ extension WordPressRepository {
             raw += try document.select("div#chapter-images img").array().compactMap { Self.imageURL($0)?.absoluteString }
         }
         for script in try document.select("script").array() {
-            let data = script.html()
+            let data = try script.html()
             if let range = data.range(of: #"chapImages\s*=\s*['"][^'"]*['"]"#, options: .regularExpression) {
                 let assignment = String(data[range])
                 let value = assignment.drop { $0 != "'" && $0 != "\"" }.dropFirst().dropLast()
