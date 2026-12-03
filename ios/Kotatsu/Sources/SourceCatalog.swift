@@ -6,9 +6,16 @@ enum SourceCatalog {
     static func all() -> [MangaRepository] {
         let native: [MangaRepository] = [
             MangaDexRepository(),
-            ManhuaTopRepository()
+            ManhuaTopRepository(),
+            AsuraComicRepository(),
+            FlameComicsRepository(),
+            MangaPillRepository(),
+            WeebCentralRepository(),
+            MangaGekoRepository()
         ]
-        return native + GeneratedSites.all.map { WordPressRepository(site: $0) }
+        let mangaBox: [MangaRepository] = MangaBoxRepository.sites.map { MangaBoxRepository(site: $0) }
+        let generated: [MangaRepository] = GeneratedSites.all.map { WordPressRepository(site: $0) }
+        return native + mangaBox + generated
     }
 
     /// Sources turned on for a fresh install.
