@@ -103,3 +103,52 @@ final class WordPressParserTests: XCTestCase {
         XCTAssertGreaterThan(GeneratedSites.all.count, 300)
     }
 }
+
+final class OtherEngineParserTests: XCTestCase {
+    private let zeist = WordPressRepository(site: WordPressSite(id: "TEST_ZEIST", name: "Zeist", language: "en", domain: "zeist.example.test", engine: .zeistmanga), policy: .all)
+    private let keyo = WordPressRepository(site: WordPressSite(id: "TEST_KEYO", name: "Keyo", language: "en", domain: "keyo.example.test", engine: .keyoapp), policy: .all)
+    private let one = WordPressRepository(site: WordPressSite(id: "TEST_ONE", name: "One", language: "fr", domain: "one.example.test", engine: .onemanga), policy: .all)
+
+    func testBloggerFeedEntries() {
+        let json = """
+        {"feed":{"entry":[{"title":{"$t":"Hero"},"published":{"$t":"2024-01-02T10:00:00.000-07:00"},
+        "link":[{"rel":"replies","href":"x"},{"rel":"alternate","href":"https://zeist.example.test/2024/01/hero.html"}],
+        "media$thumbnail":{"url":"https://blogger.googleusercontent.com/img/b/abc/s72-c/cover.jpg"}}]}}
+        """
+        let entries = WordPressRepository.parseZeistFeed(Data(json.utf8), baseURL: URL(string: "https://zeist.example.test")!)
+        XCTAssertEqual(entries.first?.title, "Hero")
+        XCTAssertEqual(entries.first?.href, "https://zeist.example.test/2024/01/hero.html")
+        XCTAssertEqual(entries.first?.cover?.absoluteString, "https://blogger.googleusercontent.com/img/b/abc/w600/cover.jpg")
+        XCTAssertNotNil(entries.first?.published)
+    }
+
+    func testZeistChapterLabelAndScriptImages() throws {
+        let details = try SwiftSoup.parse("<div id=\"clwd\"><script>clwd.run('Hero Chapters');</script></div>")
+        XCTAssertEqual(try WordPressRepository.zeistChapterLabel(details), "Hero Chapters")
+        let page = try SwiftSoup.parse("<script>var chapterImage = [\"https://img.test/1.jpg\", \"https://img.test/2.jpg\"];</script>")
+        XCTAssertEqual(try zeist.zeistPageURLs(page).map(\.lastPathComponent), ["1.jpg", "2.jpg"])
+    }
+
+    func testKeyoappListAndCDNPages() throws {
+        let list = """
+        <div class="grid"><div class="group"><a href="/series/hero/" title="Hero"><div class="bg-cover" style="background-image:url('https://keyo.example.test/c.webp')"></div></a><h3>Hero</h3></div></div>
+        """
+        let manga = try keyo.parseKeyoappList(SwiftSoup.parse(list, "https://keyo.example.test"))
+        XCTAssertEqual(manga.first?.id, "/series/hero/")
+        XCTAssertEqual(manga.first?.coverURL?.absoluteString, "https://keyo.example.test/c.webp")
+
+        let page = """
+        <script>let realUrl = `https://cdn.keyo.test/uploads/${uid}`;</script><div id="pages"><img uid="a1.webp"><img uid="a2.webp"></div>
+        """
+        let urls = try keyo.keyoappPageURLs(SwiftSoup.parse(page, "https://keyo.example.test"))
+        XCTAssertEqual(urls.map(\.absoluteString), ["https://cdn.keyo.test/uploads/a1.webp", "https://cdn.keyo.test/uploads/a2.webp"])
+    }
+
+    func testOneMangaChapters() throws {
+        let html = """
+        <div id="All_chapters"><ul><li><a href="https://one.example.test/chapitre-2/">Chapitre 2</a></li><li><a href="https://one.example.test/chapitre-1/">Chapitre 1</a></li></ul></div>
+        """
+        let chapters = try one.parseOneMangaChapters(SwiftSoup.parse(html, "https://one.example.test"))
+        XCTAssertEqual(chapters.map(\.id), ["/chapitre-1/", "/chapitre-2/"])
+    }
+}

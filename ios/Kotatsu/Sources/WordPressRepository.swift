@@ -8,6 +8,22 @@ enum WordPressEngine: String, Sendable {
     case madara
     /// The WordPress "MangaReader"/"MangaThemesia" theme (about 260 Android sources).
     case mangareader
+    /// Blogger sites using the "ZeistManga" template.
+    case zeistmanga
+    /// Single-series Elementor sites ("OneManga").
+    case onemanga
+    /// Sites built on the Keyoapp theme.
+    case keyoapp
+
+    var label: String {
+        switch self {
+        case .madara: return "Madara"
+        case .mangareader: return "MangaReader"
+        case .zeistmanga: return "ZeistManga"
+        case .onemanga: return "OneManga"
+        case .keyoapp: return "Keyoapp"
+        }
+    }
 }
 
 /// One generated site: a domain plus the few settings the Android parser overrides.
@@ -17,70 +33,53 @@ struct WordPressSite: Sendable {
     let language: String
     let domain: String
     let engine: WordPressEngine
-    var isAdult = false
-    var datePattern: String?
-    var detailsDescriptionSelector: String?
-    var encodedSrc = false
-    var listUrl: String?
-    var postDataReq: String?
-    var postReq = false
-    var selectBodyPage: String?
-    var selectChapter: String?
-    var selectDate: String?
-    var selectDesc: String?
-    var selectGenre: String?
-    var selectMangaList: String?
-    var selectMangaListImg: String?
-    var selectMangaListTitle: String?
-    var selectPage: String?
-    var selectTestAsync: String?
-    var selectTestScript: String?
-    var stylePage: String?
-    var tagPrefix: String?
-    var withoutAjax = false
+    let isAdult: Bool
+    /// Android parser overrides by property name, for example `["datePattern": "dd/MM/yyyy"]`.
+    let options: [String: String]
 
-    init(
-        id: String, name: String, language: String, domain: String, engine: WordPressEngine, isAdult: Bool = false,
-        datePattern: String? = nil, detailsDescriptionSelector: String? = nil, encodedSrc: Bool = false,
-        listUrl: String? = nil, postDataReq: String? = nil, postReq: Bool = false, selectBodyPage: String? = nil,
-        selectChapter: String? = nil, selectDate: String? = nil, selectDesc: String? = nil, selectGenre: String? = nil,
-        selectMangaList: String? = nil, selectMangaListImg: String? = nil, selectMangaListTitle: String? = nil,
-        selectPage: String? = nil, selectTestAsync: String? = nil, selectTestScript: String? = nil,
-        stylePage: String? = nil, tagPrefix: String? = nil, withoutAjax: Bool = false
-    ) {
+    init(id: String, name: String, language: String, domain: String, engine: WordPressEngine, isAdult: Bool = false, options: [String: String] = [:]) {
         self.id = id
         self.name = name
         self.language = language
         self.domain = domain
         self.engine = engine
         self.isAdult = isAdult
-        self.datePattern = datePattern
-        self.detailsDescriptionSelector = detailsDescriptionSelector
-        self.encodedSrc = encodedSrc
-        self.listUrl = listUrl
-        self.postDataReq = postDataReq
-        self.postReq = postReq
-        self.selectBodyPage = selectBodyPage
-        self.selectChapter = selectChapter
-        self.selectDate = selectDate
-        self.selectDesc = selectDesc
-        self.selectGenre = selectGenre
-        self.selectMangaList = selectMangaList
-        self.selectMangaListImg = selectMangaListImg
-        self.selectMangaListTitle = selectMangaListTitle
-        self.selectPage = selectPage
-        self.selectTestAsync = selectTestAsync
-        self.selectTestScript = selectTestScript
-        self.stylePage = stylePage
-        self.tagPrefix = tagPrefix
-        self.withoutAjax = withoutAjax
+        self.options = options
     }
+
+    private func flag(_ key: String) -> Bool { options[key] == "true" }
+
+    var datePattern: String? { options["datePattern"] }
+    var detailsDescriptionSelector: String? { options["detailsDescriptionSelector"] }
+    var encodedSrc: Bool { flag("encodedSrc") }
+    var listUrl: String? { options["listUrl"] }
+    var postDataReq: String? { options["postDataReq"] }
+    var postReq: Bool { flag("postReq") }
+    var selectBodyPage: String? { options["selectBodyPage"] }
+    var selectChapter: String? { options["selectChapter"] }
+    var selectDate: String? { options["selectDate"] }
+    var selectDesc: String? { options["selectDesc"] }
+    var selectGenre: String? { options["selectGenre"] }
+    var selectMangaList: String? { options["selectMangaList"] }
+    var selectMangaListImg: String? { options["selectMangaListImg"] }
+    var selectMangaListTitle: String? { options["selectMangaListTitle"] }
+    var selectPage: String? { options["selectPage"] }
+    var selectTestAsync: String? { options["selectTestAsync"] }
+    var selectTestScript: String? { options["selectTestScript"] }
+    var stylePage: String? { options["stylePage"] }
+    var tagPrefix: String? { options["tagPrefix"] }
+    var withoutAjax: Bool { flag("withoutAjax") }
+    var mangaCategory: String? { options["mangaCategory"] }
+    var selectTags: String? { options["selectTags"] }
+    var selectTag: String? { options["selectTag"] }
+    var selectAuthor: String? { options["selectAuthor"] }
+    var selectState: String? { options["selectState"] }
 }
 
 /// Swift port of Android's `MadaraParser` and `MangaReaderParser`, driven by `WordPressSite` settings.
 struct WordPressRepository: MangaRepository, @unchecked Sendable {
     let site: WordPressSite
-    private let http: SourceHTTP
+    let http: SourceHTTP
     private let policyOverride: ContentPolicy?
     private let settingsDefaults: UserDefaults
 
@@ -96,7 +95,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             id: site.id,
             name: site.name,
             language: site.language,
-            coverage: site.engine == .madara ? "Madara site (ported from Android)" : "MangaReader site (ported from Android)",
+            coverage: "\(site.engine.label) site (ported from Android)",
             isAdultOnly: site.isAdult
         )
     }
@@ -105,26 +104,32 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
 
     var baseURL: URL { URL(string: "https://\(site.domain)")! }
 
-    private var policy: ContentPolicy {
+    var policy: ContentPolicy {
         policyOverride ?? ContentFilterMode.current(settingsDefaults).policy
     }
 
-    private var defaultRating: ContentRating { site.isAdult ? .pornographic : .safe }
+    var defaultRating: ContentRating { site.isAdult ? .pornographic : .safe }
 
-    private var imageHeaders: [String: String] { ["Referer": baseURL.absoluteString + "/"] }
+    var imageHeaders: [String: String] { ["Referer": baseURL.absoluteString + "/"] }
 
     // MARK: List
 
     func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
         guard policy.allows(defaultRating) else { return [] }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch site.engine {
+        case .zeistmanga: return try await zeistList(query: trimmed, page: page)
+        case .onemanga: return page == 0 ? try await oneMangaList(query: trimmed) : []
+        case .keyoapp: return page == 0 ? try await keyoappList(query: trimmed, order: order) : []
+        default: break
+        }
         let html: String
         switch site.engine {
         case .madara:
             html = site.withoutAjax
                 ? try await getHTML(madaraSearchURL(query: trimmed, order: order, page: page))
                 : try await postHTML(url(path: "/wp-admin/admin-ajax.php"), form: madaraAjaxForm(query: trimmed, order: order, page: page))
-        case .mangareader:
+        default:
             html = try await getHTML(mangaReaderListURL(query: trimmed, order: order, page: page))
         }
         let document = try SwiftSoup.parse(html, baseURL.absoluteString)
@@ -218,7 +223,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         })
     }
 
-    private func makeManga(path: String, title: String, cover: URL?) -> Manga {
+    func makeManga(path: String, title: String, cover: URL?) -> Manga {
         Manga(
             id: path,
             sourceID: site.id,
@@ -229,7 +234,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         )
     }
 
-    private func uniqueManga(_ items: [Manga]) -> [Manga] {
+    func uniqueManga(_ items: [Manga]) -> [Manga] {
         var seen = Set<String>()
         return items.filter { seen.insert($0.id).inserted }
     }
@@ -246,6 +251,15 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         case .madara:
             manga = try parseMadaraDetails(document, path: id)
             chapters = try await madaraChapters(document: document, path: id)
+        case .zeistmanga:
+            manga = try parseZeistDetails(document, path: id)
+            chapters = try await zeistChapters(document: document, path: id)
+        case .onemanga:
+            manga = try parseOneMangaDetails(document, path: id)
+            chapters = try parseOneMangaChapters(document)
+        case .keyoapp:
+            manga = try parseKeyoappDetails(document, path: id)
+            chapters = try parseKeyoappChapters(document)
         case .mangareader:
             manga = try parseMangaReaderDetails(document, path: id)
             chapters = try parseMangaReaderChapters(document)
@@ -392,6 +406,9 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         switch site.engine {
         case .madara: urls = try madaraPageURLs(document)
         case .mangareader: urls = try mangaReaderPageURLs(document)
+        case .zeistmanga: urls = try zeistPageURLs(document)
+        case .onemanga: urls = try oneMangaPageURLs(document)
+        case .keyoapp: urls = try keyoappPageURLs(document)
         }
         guard !urls.isEmpty else {
             throw RepositoryError.unavailable("No images were found. This chapter may need a sign-in on the website.")
@@ -520,7 +537,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         return nil
     }
 
-    private func relativePath(_ href: String?) -> String? {
+    func relativePath(_ href: String?) -> String? {
         guard let href, !href.isEmpty, !href.hasPrefix("#"), !href.hasPrefix("javascript") else { return nil }
         guard let url = URL(string: href, relativeTo: baseURL) else { return nil }
         var path = url.path.isEmpty ? "/" : url.path
@@ -529,12 +546,12 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         return path
     }
 
-    private func uniqueURLs(_ urls: [URL]) -> [URL] {
+    func uniqueURLs(_ urls: [URL]) -> [URL] {
         var seen = Set<String>()
         return urls.filter { seen.insert($0.absoluteString).inserted }
     }
 
-    private func unique(_ values: [String]) -> [String] {
+    func unique(_ values: [String]) -> [String] {
         var seen = Set<String>()
         return values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty && seen.insert($0).inserted }
     }
@@ -550,7 +567,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         return URL(string: string) ?? URL(string: string.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "") ?? baseURL
     }
 
-    private func getHTML(_ url: URL) async throws -> String {
+    func getHTML(_ url: URL) async throws -> String {
         let data = try await http.data(for: url, headers: ["Accept": "text/html,application/xhtml+xml", "Referer": baseURL.absoluteString + "/"])
         return String(decoding: data, as: UTF8.self)
     }

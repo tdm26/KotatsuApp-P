@@ -14,18 +14,24 @@ import sys
 
 # Sources that have a hand-written iPhone implementation.
 NATIVE_IDS = {"TOPMANHUA", "MANGADEX"}
-FAMILIES = {"madara": "MadaraParser", "mangareader": "MangaReaderParser"}
+FAMILIES = {
+    "madara": "MadaraParser",
+    "mangareader": "MangaReaderParser",
+    "zeistmanga": "ZeistMangaParser",
+    "onemanga": "OneMangaParser",
+    "keyoapp": "KeyoappParser",
+}
 STRING_PROPS = {
     "datePattern", "listUrl", "tagPrefix", "selectPage", "selectChapter", "selectDesc", "stylePage",
     "selectMangaList", "selectGenre", "selectMangaListImg", "selectBodyPage", "selectDate",
     "detailsDescriptionSelector", "selectTestScript", "selectMangaListTitle", "postDataReq",
-    "selectTestAsync",
+    "selectTestAsync", "mangaCategory", "selectTags", "selectTag", "selectAuthor", "selectState",
 }
 BOOL_PROPS = {"postReq", "withoutAjax", "encodedSrc"}
 IGNORED_OVERRIDES = {
     "filterCapabilities", "availableSortOrders", "sourceLocale", "authorSearchSupported",
-    "fetchAvailableTags", "getFilterOptions", "onCreateConfig", "selectState", "selectAlt",
-    "getOrCreateTagMap", "userAgentKey",
+    "fetchAvailableTags", "getFilterOptions", "onCreateConfig", "selectAlt",
+    "getOrCreateTagMap", "userAgentKey", "sateOngoing", "sateFinished", "sateAbandoned",
 }
 LOCALE_RE = re.compile(r'override val sourceLocale[^=]*=\s*Locale(?:\.([A-Z]+)|\("([a-zA-Z_-]+)"(?:,\s*"([A-Za-z]+)")?\))')
 
@@ -105,9 +111,12 @@ def main(root: str):
         ]
         if s["adult"]:
             fields.append("isAdult: true")
-        for key in sorted(s["config"]):
-            value = s["config"][key]
-            fields.append(f"{key}: {'true' if value is True else 'false' if value is False else swift_string(value)}")
+        if s["config"]:
+            pairs = ", ".join(
+                f'{swift_string(k)}: {swift_string("true" if v is True else "false" if v is False else v)}'
+                for k, v in sorted(s["config"].items())
+            )
+            fields.append(f"options: [{pairs}]")
         out.append("        WordPressSite(" + ", ".join(fields) + "),")
     out += ["    ]", "}", ""]
     target = os.path.join(os.path.dirname(__file__), "..", "Kotatsu", "Sources", "Generated", "GeneratedSites.swift")
