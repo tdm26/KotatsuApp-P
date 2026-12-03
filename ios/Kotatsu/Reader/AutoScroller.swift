@@ -12,6 +12,8 @@ final class AutoScroller: ObservableObject {
     var speed: Double = 120
     /// Called once the strip can't scroll further for a moment (the end of the chapter).
     var onReachedEnd: (() -> Void)?
+    /// Asked every frame; false holds the scroll (a page on screen is still loading).
+    var canAdvance: (@MainActor () -> Bool)?
 
     private var displayLink: CADisplayLink?
     private var lastTimestamp: CFTimeInterval = 0
@@ -59,6 +61,12 @@ final class AutoScroller: ObservableObject {
             return
         }
         guard now >= pausedUntil else { return }
+        // Wait for pages on screen to load. Scrolling past a loading placeholder made the page
+        // grow above the screen once it loaded, which looked like a jump ahead.
+        if canAdvance?() == false {
+            ramp = 0
+            return
+        }
         ramp = min(1, ramp + frame / 0.35)
         fractional += speed * ramp * frame
         let step = floor(fractional)
@@ -76,6 +84,29 @@ final class AutoScroller: ObservableObject {
         }
         blockedSeconds = 0
         scrollView.contentOffset.y = min(maxY, current + step)
+    }
+}
+
+/// Which webtoon pages are on screen and which have finished loading (or failed),
+/// so auto-scroll waits for a page instead of running past its placeholder.
+@MainActor
+final class WebtoonStripState {
+    private(set) var visible: Set<Int> = []
+    private(set) var settled: Set<Int> = []
+
+    func setVisible(_ page: Int, _ isVisible: Bool) {
+        if isVisible { visible.insert(page) } else { visible.remove(page) }
+    }
+
+    func setSettled(_ page: Int, _ isSettled: Bool) {
+        if isSettled { settled.insert(page) } else { settled.remove(page) }
+    }
+
+    var isWaitingForPages: Bool { !visible.isSubset(of: settled) }
+
+    func reset() {
+        visible = []
+        settled = []
     }
 }
 

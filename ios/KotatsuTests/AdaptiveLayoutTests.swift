@@ -41,3 +41,23 @@ final class AdaptiveLayoutTests: XCTestCase {
         XCTAssertEqual(AdaptiveLayout.resolve(chosen: .rightToLeft, size: nearlySquare, enabled: true), .init(mode: .rightToLeft, book: false))
     }
 }
+
+@MainActor
+final class WebtoonStripStateTests: XCTestCase {
+    func testWaitsForVisiblePagesToLoad() {
+        let strip = WebtoonStripState()
+        XCTAssertFalse(strip.isWaitingForPages)
+        strip.setVisible(3, true)
+        strip.setVisible(4, true)
+        strip.setSettled(3, true)
+        XCTAssertTrue(strip.isWaitingForPages)
+        strip.setSettled(4, true)
+        XCTAssertFalse(strip.isWaitingForPages)
+        strip.setVisible(5, true)
+        XCTAssertTrue(strip.isWaitingForPages)
+        strip.setVisible(5, false)
+        XCTAssertFalse(strip.isWaitingForPages)
+        strip.reset()
+        XCTAssertTrue(strip.visible.isEmpty && strip.settled.isEmpty)
+    }
+}

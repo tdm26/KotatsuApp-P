@@ -20,6 +20,7 @@ struct ReaderView: View {
     @State private var toast: String?
     @State private var isShowingSpreads = false
     @State private var screenSize: CGSize = .zero
+    @State private var strip = WebtoonStripState()
 
     init(manga: Manga, chapter: Chapter, chapters: [Chapter]?, startPage: Int? = nil, repository: MangaRepository?, progressStore: ReadingProgressStore, downloads: DownloadManager) {
         self.manga = manga
@@ -165,6 +166,7 @@ struct ReaderView: View {
 
     private func open(_ chapter: Chapter) {
         Task {
+            strip.reset()
             await viewModel.open(chapter)
             webtoonPosition = 0
             verticalPosition = 0
@@ -218,14 +220,35 @@ struct ReaderView: View {
         ScrollView {
             LazyVStack(spacing: settings.webtoonGaps ? 8 : 0) {
                 ForEach(viewModel.pages) { page in
-                    pageImage(page, maxWidth: 1800, zoomable: false)
+                    pageImage(page, maxWidth: 1800, zoomable: false, onSettled: { strip.setSettled(page.index, $0) })
                         .id(page.index)
+                        .onGeometryChange(for: Bool.self) { proxy in
+                            // On screen at all: auto-scroll waits while such a page is still loading.
+                            let frame = proxy.frame(in: .scrollView)
+                            let height = proxy.bounds(of: .scrollView)?.height ?? .greatestFiniteMagnitude
+                            return frame.maxY > 0 && frame.minY < height
+                        } action: { strip.setVisible(page.index, $0) }
+                        .onGeometryChange(for: Bool.self) { proxy in
+                            // The page at the top of the screen is the current page.
+                            let frame = proxy.frame(in: .scrollView)
+                            return frame.minY <= 1 && frame.maxY > 1
+                        } action: { atTop in
+                            // Auto-scroll moves the scroll view directly, which SwiftUI's scroll position
+                            // doesn't see, so the page counter follows the strip here instead.
+                            if atTop, autoScroller.isRunning, viewModel.currentPage != page.index {
+                                viewModel.recordPage(page.index)
+                            }
+                        }
+                        .onDisappear { strip.setVisible(page.index, false) }
                 }
                 chapterEndFooter
                     .id(-1)
             }
             .scrollTargetLayout()
-            .background(ScrollViewLocator { autoScroller.scrollView = $0 })
+            .background(ScrollViewLocator { scrollView in
+                autoScroller.scrollView = scrollView
+                autoScroller.canAdvance = { [strip] in !strip.isWaitingForPages }
+            })
         }
         .scrollPosition(id: $webtoonPosition, anchor: .top)
         .onChange(of: webtoonPosition) { _, value in
@@ -357,7 +380,7 @@ struct ReaderView: View {
         .id(activeMode)
     }
 
-    private func pageImage(_ page: Page, maxWidth: CGFloat, zoomable: Bool, tapPosition: @escaping (CGPoint) -> CGPoint = { $0 }) -> some View {
+    private func pageImage(_ page: Page, maxWidth: CGFloat, zoomable: Bool, onSettled: ((Bool) -> Void)? = nil, tapPosition: @escaping (CGPoint) -> CGPoint = { $0 }) -> some View {
         ReaderPageImage(
             page: page,
             maxWidth: maxWidth,
@@ -368,7 +391,8 @@ struct ReaderView: View {
                 autoScroller.pauseBriefly()
                 if zoomable { handlePagedTap(tapPosition(point)) } else { showControls.toggle() }
             },
-            onBookmark: { toggleBookmark(page.index) }
+            onBookmark: { toggleBookmark(page.index) },
+            onSettled: onSettled
         )
     }
 
@@ -697,6 +721,8 @@ struct ReaderPageImage: View {
     var sharpness: Double = 0
     var onTap: (CGPoint) -> Void
     var onBookmark: (() -> Void)? = nil
+    /// Told when the page has finished loading (or failed), and again if it starts over.
+    var onSettled: ((Bool) -> Void)? = nil
 
     @State private var image: UIImage?
     @State private var error: String?
@@ -773,6 +799,7 @@ struct ReaderPageImage: View {
                 }
             }
         }
+        .onChange(of: image != nil || error != nil, initial: true) { _, settled in onSettled?(settled) }
         .accessibilityLabel("Page \(page.index + 1)")
     }
 }
