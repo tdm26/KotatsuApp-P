@@ -52,9 +52,9 @@ final class WordPressParserTests: XCTestCase {
     }
 
     func testMadaraChapterProtectorDecrypts() throws {
-        // Made with: openssl enc -aes-256-cbc -md md5 -S 0102030405060708 -pass pass:nonce123
+        // Made with OpenSSL 3: openssl enc -aes-256-cbc -md md5 -S 0102030405060708 -pass pass:nonce123 (no Salted__ header with -S)
         let script = """
-        var wpmangaprotectornonce='nonce123';var chapter_data='{"ct":"g/717JLxoTB0ykmlw+37jqLUgf+lDszPhH3tE3x/3zfphG4QtNGQfnC0ZMJx25NaBtHffA6ebpWsk7Q51eFeCg==","iv":"x","s":"0102030405060708"}';
+        var wpmangaprotectornonce='nonce123';var chapter_data='{"ct":"ln6dA3ISe/YhCHlTSdCN/IP+9eyS8aEwdMpJpcPt+46i1IH/pQ7Mz4R97RN8f9836YRuELTRkH5wtGTCcduTWgbR33wOnm6VrJO0OdXhXgo=","iv":"x","s":"0102030405060708"}';
         """
         let html = "<script id=\"chapter-protector-data\">\(script)</script>"
         let urls = try madara.madaraPageURLs(SwiftSoup.parse(html, "https://madara.example.test"))
