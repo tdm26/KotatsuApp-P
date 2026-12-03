@@ -20,12 +20,33 @@ struct MangaPillRepository: MangaRepository, @unchecked Sendable {
     var sortOrders: [MangaSortOrder] { [.updated] }
 
     func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
-        var items: [(String, String)] = []
-        if query.isEmpty {
-            items = [("status", "publishing")]
-        } else {
-            items = [("type", ""), ("status", ""), ("q", query)]
+        try await listManga(query: query, order: order, page: page, filter: MangaFilter())
+    }
+
+    func filterOptions() async throws -> FilterOptions {
+        let document = try await client.document(client.url("/search"))
+        var seen = Set<String>()
+        let tags = try document.select("div.m-1 label input, input[name=genre]").array().compactMap { input -> FilterTag? in
+            let value = try input.attr("value")
+            guard !value.isEmpty, seen.insert(value).inserted else { return nil }
+            return FilterTag(key: value, title: value)
         }
+        return FilterOptions(tags: tags, statuses: [.ongoing, .completed, .hiatus, .cancelled])
+    }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
+        var items: [(String, String)] = []
+        let status: String
+        switch filter.status {
+        case .ongoing: status = "publishing"
+        case .completed: status = "finished"
+        case .hiatus: status = "on hiatus"
+        case .cancelled: status = "discontinued"
+        case .none: status = query.isEmpty && filter.tags.isEmpty ? "publishing" : ""
+        }
+        items = [("type", ""), ("status", status)]
+        if !query.isEmpty { items.append(("q", query)) }
+        items += filter.tags.sorted().map { ("genre", $0) }
         items.append(("page", String(page + 1)))
         return try parseList(await client.document(client.url("/search", items)))
     }

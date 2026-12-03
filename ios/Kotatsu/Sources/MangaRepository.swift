@@ -32,6 +32,47 @@ enum MangaSortOrder: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// A genre or tag a site can filter by.
+struct FilterTag: Hashable, Identifiable, Sendable {
+    let key: String
+    let title: String
+    var id: String { key }
+}
+
+/// Publication status filter, matching Android's MangaState values.
+enum MangaStatusFilter: String, CaseIterable, Identifiable, Sendable {
+    case ongoing, completed, hiatus, cancelled
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .ongoing: return "Ongoing"
+        case .completed: return "Completed"
+        case .hiatus: return "On hiatus"
+        case .cancelled: return "Cancelled"
+        }
+    }
+}
+
+/// What a site can filter by (Android's MangaListFilterOptions).
+struct FilterOptions: Sendable {
+    var tags: [FilterTag] = []
+    var statuses: [MangaStatusFilter] = []
+    /// Some sites accept only one genre at a time.
+    var allowsMultipleTags = true
+
+    var isEmpty: Bool { tags.isEmpty && statuses.isEmpty }
+}
+
+/// The filter the user picked (Android's MangaListFilter).
+struct MangaFilter: Hashable, Sendable {
+    var tags: Set<String> = []
+    var status: MangaStatusFilter?
+
+    var isEmpty: Bool { tags.isEmpty && status == nil }
+    var count: Int { tags.count + (status == nil ? 0 : 1) }
+}
+
 /// The iPhone equivalent of Android's `MangaParser` contract. Each site is one implementation.
 protocol MangaRepository: Sendable {
     var source: MangaSource { get }
@@ -41,10 +82,20 @@ protocol MangaRepository: Sendable {
     /// Chapters are returned oldest first.
     func mangaDetails(id: String) async throws -> MangaDetails
     func chapterPages(chapterID: String) async throws -> [Page]
+    /// Genres and statuses this site can filter by. Empty when the site has no filters.
+    func filterOptions() async throws -> FilterOptions
+    /// Browse with a filter. Sites without filters ignore it.
+    func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga]
 }
 
 extension MangaRepository {
     var sortOrders: [MangaSortOrder] { [.popular] }
+
+    func filterOptions() async throws -> FilterOptions { FilterOptions() }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
+        try await listManga(query: query, order: order, page: page)
+    }
 
     func searchManga(query: String) async throws -> [Manga] {
         try await listManga(query: query, order: sortOrders.first ?? .popular, page: 0)

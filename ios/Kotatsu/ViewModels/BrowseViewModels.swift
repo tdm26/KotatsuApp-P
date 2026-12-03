@@ -12,6 +12,9 @@ final class SearchViewModel: ObservableObject {
     @Published private(set) var canLoadMore = true
     @Published private(set) var verificationURL: URL?
     @Published var order: MangaSortOrder
+    @Published var filter = MangaFilter()
+    @Published private(set) var filterOptions: FilterOptions?
+    @Published private(set) var filterOptionsError: String?
 
     let repository: MangaRepository
     private var page = 0
@@ -40,7 +43,7 @@ final class SearchViewModel: ObservableObject {
         verificationURL = nil
         page = 0
         do {
-            let items = try await repository.listManga(query: query.trimmingCharacters(in: .whitespacesAndNewlines), order: order, page: 0)
+            let items = try await repository.listManga(query: query.trimmingCharacters(in: .whitespacesAndNewlines), order: order, page: 0, filter: filter)
             results = Self.unique(items)
             canLoadMore = !items.isEmpty
             hasLoaded = true
@@ -56,7 +59,7 @@ final class SearchViewModel: ObservableObject {
         guard canLoadMore, !isLoading, !isLoadingMore, manga.id == results.last?.id else { return }
         isLoadingMore = true
         do {
-            let next = try await repository.listManga(query: query.trimmingCharacters(in: .whitespacesAndNewlines), order: order, page: page + 1)
+            let next = try await repository.listManga(query: query.trimmingCharacters(in: .whitespacesAndNewlines), order: order, page: page + 1, filter: filter)
             page += 1
             let before = results.count
             results = Self.unique(results + next)
@@ -65,6 +68,18 @@ final class SearchViewModel: ObservableObject {
             canLoadMore = false
         }
         isLoadingMore = false
+    }
+
+    /// Loads the site's genres and statuses once, for the filter sheet.
+    func loadFilterOptions() async {
+        guard filterOptions == nil else { return }
+        filterOptionsError = nil
+        do {
+            filterOptions = try await repository.filterOptions()
+        } catch is CancellationError {
+        } catch {
+            filterOptionsError = error.userMessage
+        }
     }
 
     private static func unique(_ items: [Manga]) -> [Manga] {

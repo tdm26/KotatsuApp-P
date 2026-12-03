@@ -21,8 +21,31 @@ struct AsuraComicRepository: MangaRepository, @unchecked Sendable {
     var sortOrders: [MangaSortOrder] { [.updated, .popular, .newest, .alphabetical] }
 
     func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
+        try await listManga(query: query, order: order, page: page, filter: MangaFilter())
+    }
+
+    /// Genres from the site's browse filters (asurascans.com, Dec 2026).
+    static let genres = ["Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror", "Martial Arts", "Romance",
+                         "Sci-Fi", "School Life", "Slice of Life", "Supernatural"]
+
+    func filterOptions() async throws -> FilterOptions {
+        FilterOptions(
+            tags: Self.genres.map { FilterTag(key: $0.lowercased().replacingOccurrences(of: " ", with: "-"), title: $0) },
+            statuses: [.ongoing, .completed, .hiatus, .cancelled]
+        )
+    }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
         var items: [(String, String)] = []
         if !query.isEmpty { items.append(("search", query)) }
+        if !filter.tags.isEmpty { items.append(("genres", filter.tags.sorted().joined(separator: ","))) }
+        switch filter.status {
+        case .ongoing: items.append(("status", "ongoing"))
+        case .completed: items.append(("status", "completed"))
+        case .hiatus: items.append(("status", "hiatus"))
+        case .cancelled: items.append(("status", "dropped"))
+        case .none: break
+        }
         switch order {
         case .popular: items.append(("sort", "popular"))
         case .newest: items.append(("sort", "newest"))

@@ -43,6 +43,27 @@ struct MangaDexRepository: MangaRepository, @unchecked Sendable {
     }
 
     func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
+        try await listManga(query: query, order: order, page: page, filter: MangaFilter())
+    }
+
+    func filterOptions() async throws -> FilterOptions {
+        let data = try await http.data(for: makeURL("manga/tag", []))
+        return FilterOptions(tags: Self.parseTags(data), statuses: MangaStatusFilter.allCases)
+    }
+
+    /// `/manga/tag` → tags sorted by English name.
+    static func parseTags(_ data: Data) -> [FilterTag] {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let items = root["data"] as? [[String: Any]] else { return [] }
+        return items.compactMap { item -> FilterTag? in
+            guard let id = item["id"] as? String,
+                  let names = ((item["attributes"] as? [String: Any])?["name"] as? [String: String]),
+                  let name = names["en"] ?? names.values.first else { return nil }
+            return FilterTag(key: id, title: name)
+        }.sorted { $0.title < $1.title }
+    }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
         let policy = currentPolicy()
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         var items: [(String, String)] = [
@@ -62,6 +83,14 @@ struct MangaDexRepository: MangaRepository, @unchecked Sendable {
         } else {
             items.append(("title", trimmed))
             items.append(("order[relevance]", "desc"))
+        }
+        items += filter.tags.sorted().map { ("includedTags[]", $0) }
+        switch filter.status {
+        case .ongoing: items.append(("status[]", "ongoing"))
+        case .completed: items.append(("status[]", "completed"))
+        case .hiatus: items.append(("status[]", "hiatus"))
+        case .cancelled: items.append(("status[]", "cancelled"))
+        case .none: break
         }
         // MangaDex only understands its four real ratings.
         items += policy.allowedRatings.filter { $0 != .unknown }.map { ("contentRating[]", $0.rawValue) }

@@ -118,6 +118,7 @@ struct SourceBrowseView: View {
     @EnvironmentObject private var contentSettings: ContentSettingsStore
     @StateObject private var viewModel: SearchViewModel
     @State private var searchText = ""
+    @State private var showFilters = false
 
     init(repository: MangaRepository) {
         _viewModel = StateObject(wrappedValue: SearchViewModel(repository: repository))
@@ -175,6 +176,14 @@ struct SourceBrowseView: View {
             Task { await viewModel.reload() }
         }
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showFilters = true
+                } label: {
+                    Image(systemName: viewModel.filter.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                }
+                .accessibilityLabel(viewModel.filter.isEmpty ? "Filter" : "Filter, \(viewModel.filter.count) active")
+            }
             if viewModel.repository.sortOrders.count > 1 {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -191,8 +200,107 @@ struct SourceBrowseView: View {
         .onChange(of: viewModel.order) { _, _ in
             Task { await viewModel.reload() }
         }
+        .onChange(of: viewModel.filter) { _, _ in
+            Task { await viewModel.reload() }
+        }
+        .sheet(isPresented: $showFilters) {
+            FilterSheet(viewModel: viewModel)
+                .presentationDetents([.medium, .large])
+        }
         .task {
             if !viewModel.hasLoaded { await viewModel.reload() }
+        }
+    }
+}
+
+/// Android's filter sheet: genres and publication status for one site.
+struct FilterSheet: View {
+    @ObservedObject var viewModel: SearchViewModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft = MangaFilter()
+    @State private var tagSearch = ""
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let options = viewModel.filterOptions {
+                    if options.isEmpty {
+                        StateMessage(title: "No filters", message: "\(viewModel.repository.source.name) doesn't offer genre or status filters yet. Sorting and search still work.", systemImage: "line.3.horizontal.decrease.circle")
+                    } else {
+                        form(options)
+                    }
+                } else if let error = viewModel.filterOptionsError {
+                    StateMessage(title: "Could not load filters", message: error, actionTitle: "Try again") {
+                        await viewModel.loadFilterOptions()
+                    }
+                } else {
+                    ProgressView("Loading genres")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .navigationTitle("Filter")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Reset") { draft = MangaFilter() }
+                        .disabled(draft.isEmpty)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Apply") {
+                        viewModel.filter = draft
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .onAppear { draft = viewModel.filter }
+        .task { await viewModel.loadFilterOptions() }
+    }
+
+    private func form(_ options: FilterOptions) -> some View {
+        List {
+            if !options.statuses.isEmpty {
+                Section("Status") {
+                    Picker("Status", selection: $draft.status) {
+                        Text("Any").tag(MangaStatusFilter?.none)
+                        ForEach(options.statuses) { Text($0.title).tag(MangaStatusFilter?.some($0)) }
+                    }
+                    .pickerStyle(.menu)
+                }
+            }
+            if !options.tags.isEmpty {
+                Section {
+                    ForEach(options.tags.filter { tagSearch.isEmpty || $0.title.localizedCaseInsensitiveContains(tagSearch) }) { tag in
+                        Button {
+                            toggle(tag, multiple: options.allowsMultipleTags)
+                        } label: {
+                            HStack {
+                                Text(tag.title).foregroundStyle(.primary)
+                                Spacer()
+                                if draft.tags.contains(tag.key) {
+                                    Image(systemName: "checkmark").foregroundStyle(.tint)
+                                }
+                            }
+                        }
+                    }
+                } header: {
+                    Text(options.allowsMultipleTags ? "Genres" : "Genre (pick one)")
+                } footer: {
+                    if !draft.tags.isEmpty {
+                        Text("\(draft.tags.count) selected")
+                    }
+                }
+            }
+        }
+        .searchable(text: $tagSearch, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a genre")
+    }
+
+    private func toggle(_ tag: FilterTag, multiple: Bool) {
+        if draft.tags.contains(tag.key) {
+            draft.tags.remove(tag.key)
+        } else {
+            if !multiple { draft.tags.removeAll() }
+            draft.tags.insert(tag.key)
         }
     }
 }

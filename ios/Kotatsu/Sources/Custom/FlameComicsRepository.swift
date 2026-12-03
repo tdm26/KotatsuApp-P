@@ -35,15 +35,42 @@ struct FlameComicsRepository: MangaRepository, @unchecked Sendable {
     }
 
     func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
+        try await listManga(query: query, order: order, page: page, filter: MangaFilter())
+    }
+
+    /// The whole catalogue is one page, so genres and status are filtered here, as Android does.
+    func filterOptions() async throws -> FilterOptions {
+        let props = try await nextData("/browse")
+        let tags = Set((props["series"] as? [[String: Any]] ?? []).flatMap { Self.stringList($0["categories"]) })
+        return FilterOptions(tags: tags.sorted().map { FilterTag(key: $0, title: $0) }, statuses: [.ongoing, .completed, .hiatus, .cancelled])
+    }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
         guard page == 0 else { return [] }
         let props = try await nextData("/browse")
         var manga = (props["series"] as? [[String: Any]] ?? []).compactMap(parseSeries)
+        if !filter.tags.isEmpty {
+            manga = manga.filter { filter.tags.isSubset(of: Set($0.tags)) }
+        }
+        if let status = filter.status {
+            manga = manga.filter { Self.matches(status: $0.status, filter: status) }
+        }
         if !query.isEmpty {
             let needle = Self.normalize(query)
             manga = manga.filter { Self.normalize($0.title).contains(needle) }
         }
         if order == .alphabetical { manga.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending } }
         return manga
+    }
+
+    static func matches(status: String?, filter: MangaStatusFilter) -> Bool {
+        let value = (status ?? "").lowercased()
+        switch filter {
+        case .ongoing: return value.contains("ongoing")
+        case .completed: return value.contains("complet")
+        case .hiatus: return value.contains("hiatus")
+        case .cancelled: return value.contains("drop") || value.contains("cancel")
+        }
     }
 
     static func normalize(_ text: String) -> String {

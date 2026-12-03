@@ -135,29 +135,34 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
     // MARK: List
 
     func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
+        try await listManga(query: query, order: order, page: page, filter: MangaFilter())
+    }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
         guard policy.allows(defaultRating) else { return [] }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         switch site.engine {
         case .zeistmanga: return try await zeistList(query: trimmed, page: page)
         case .onemanga: return page == 0 ? try await oneMangaList(query: trimmed) : []
         case .keyoapp: return page == 0 ? try await keyoappList(query: trimmed, order: order) : []
-        case .madtheme: return try await madthemeList(query: trimmed, order: order, page: page)
+        case .madtheme: return try await madthemeList(query: trimmed, order: order, page: page, filter: filter)
         default: break
         }
         let html: String
         switch site.engine {
         case .madara:
-            html = site.withoutAjax
-                ? try await getHTML(madaraSearchURL(query: trimmed, order: order, page: page))
+            // Filters go through the theme's search page, which every Madara site has.
+            html = site.withoutAjax || !filter.isEmpty
+                ? try await getHTML(madaraSearchURL(query: trimmed, order: order, page: page, filter: filter))
                 : try await postHTML(url(path: "/wp-admin/admin-ajax.php"), form: madaraAjaxForm(query: trimmed, order: order, page: page))
         default:
-            html = try await getHTML(mangaReaderListURL(query: trimmed, order: order, page: page))
+            html = try await getHTML(mangaReaderListURL(query: trimmed, order: order, page: page, filter: filter))
         }
         let document = try SwiftSoup.parse(html, baseURL.absoluteString)
         return try site.engine == .madara ? parseMadaraList(document) : parseMangaReaderList(document)
     }
 
-    private func madaraSearchURL(query: String, order: MangaSortOrder, page: Int) -> URL {
+    private func madaraSearchURL(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter = MangaFilter()) -> URL {
         let orderValue: String
         switch order {
         case .popular: orderValue = "views"
@@ -166,7 +171,21 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         case .alphabetical: orderValue = "alphabet"
         }
         let prefix = page > 0 ? "/page/\(page + 1)/" : "/"
-        return url(path: prefix, query: [("s", query), ("post_type", "wp-manga"), ("m_orderby", orderValue)])
+        var items: [(String, String)] = [("s", query), ("post_type", "wp-manga")]
+        items += filter.tags.sorted().map { ("genre[]", $0) }
+        if !filter.tags.isEmpty { items.append(("op", "1")) }
+        if let status = filter.status { items.append(("status[]", Self.madaraStatus(status))) }
+        items.append(("m_orderby", orderValue))
+        return url(path: prefix, query: items)
+    }
+
+    static func madaraStatus(_ status: MangaStatusFilter) -> String {
+        switch status {
+        case .ongoing: return "on-going"
+        case .completed: return "end"
+        case .hiatus: return "on-hold"
+        case .cancelled: return "canceled"
+        }
     }
 
     func madaraAjaxForm(query: String, order: MangaSortOrder, page: Int) -> [(String, String)] {
@@ -199,7 +218,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         return form
     }
 
-    private func mangaReaderListURL(query: String, order: MangaSortOrder, page: Int) -> URL {
+    private func mangaReaderListURL(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter = MangaFilter()) -> URL {
         if !query.isEmpty {
             return url(path: "/page/\(page + 1)/", query: [("s", query)])
         }
@@ -213,7 +232,63 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         var list = site.listUrl ?? "/manga"
         if !list.hasPrefix("/") { list = "/" + list }
         if !list.hasSuffix("/") { list += "/" }
-        return url(path: list, query: [("order", orderValue), ("page", String(page + 1))])
+        var items: [(String, String)] = [("order", orderValue), ("page", String(page + 1))]
+        items += filter.tags.sorted().map { ("genre[]", $0) }
+        switch filter.status {
+        case .ongoing: items.append(("status", "ongoing"))
+        case .completed: items.append(("status", "completed"))
+        case .hiatus: items.append(("status", "hiatus"))
+        case .cancelled, .none: break
+        }
+        return url(path: list, query: items)
+    }
+
+    // MARK: Filters
+
+    func filterOptions() async throws -> FilterOptions {
+        switch site.engine {
+        case .madara:
+            var list = site.listUrl ?? "manga/"
+            if !list.hasPrefix("/") { list = "/" + list }
+            let document = try SwiftSoup.parse(try await getHTML(url(path: list)), baseURL.absoluteString)
+            return FilterOptions(tags: try madaraTags(document), statuses: MangaStatusFilter.allCases)
+        case .mangareader:
+            var list = site.listUrl ?? "/manga"
+            if !list.hasPrefix("/") { list = "/" + list }
+            if !list.hasSuffix("/") { list += "/" }
+            let document = try SwiftSoup.parse(try await getHTML(url(path: list)), baseURL.absoluteString)
+            return FilterOptions(tags: try mangaReaderTags(document), statuses: [.ongoing, .completed, .hiatus])
+        case .madtheme:
+            return try await madthemeFilterOptions()
+        case .zeistmanga, .onemanga, .keyoapp:
+            return FilterOptions()
+        }
+    }
+
+    /// Genre links in the header menu or the genres widget, keyed by their slug.
+    func madaraTags(_ document: Document) throws -> [FilterTag] {
+        let prefix = site.tagPrefix ?? "manga-genre/"
+        var seen = Set<String>()
+        let links = try document.select("header ul.second-menu li a, div.genres_wrap ul.list-unstyled li a").array()
+        return links.compactMap { link -> FilterTag? in
+            guard var href = try? link.attr("href") else { return nil }
+            while href.hasSuffix("/") { href.removeLast() }
+            guard let range = href.range(of: prefix, options: .backwards) else { return nil }
+            let key = String(href[range.upperBound...])
+            guard !key.isEmpty, !key.contains("/"), seen.insert(key).inserted else { return nil }
+            let own = link.ownText().trimmingCharacters(in: .whitespacesAndNewlines)
+            let title = own.isEmpty ? ((try? link.select(".menu-image-title").first()?.text()) ?? key) : own
+            return FilterTag(key: key, title: title.capitalized)
+        }.sorted { $0.title < $1.title }
+    }
+
+    func mangaReaderTags(_ document: Document) throws -> [FilterTag] {
+        var seen = Set<String>()
+        return try document.select("ul.genrez > li").array().compactMap { item -> FilterTag? in
+            guard let value = try item.select("input").first()?.attr("value"), !value.isEmpty, seen.insert(value).inserted else { return nil }
+            let title = try item.text().trimmingCharacters(in: .whitespacesAndNewlines)
+            return FilterTag(key: value, title: title.isEmpty ? value : title)
+        }
     }
 
     func parseMadaraList(_ document: Document) throws -> [Manga] {

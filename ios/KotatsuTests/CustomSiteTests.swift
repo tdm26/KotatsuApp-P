@@ -118,3 +118,34 @@ final class CustomSiteTests: XCTestCase {
         XCTAssertNotNil(MangaBoxRepository.parseDate("Jan-05-2024 10:00"))
     }
 }
+
+final class FilterTests: XCTestCase {
+    func testMadaraAndMangaReaderTags() throws {
+        let madara = WordPressRepository(site: WordPressSite(id: "T_MADARA", name: "M", language: "en", domain: "m.example.test", engine: .madara), policy: .all)
+        let menu = """
+        <div class="genres_wrap"><ul class="list-unstyled"><li><a href="https://m.example.test/manga-genre/action/">Action <span class="count">(5)</span></a></li>
+        <li><a href="https://m.example.test/manga-genre/slice-of-life/">Slice of Life</a></li><li><a href="https://m.example.test/other/">Other</a></li></ul></div>
+        """
+        let tags = try madara.madaraTags(SwiftSoup.parse(menu, "https://m.example.test"))
+        XCTAssertEqual(tags.map(\.key), ["action", "slice-of-life"])
+        XCTAssertEqual(tags.first?.title, "Action")
+        XCTAssertEqual(WordPressRepository.madaraStatus(.completed), "end")
+
+        let reader = WordPressRepository(site: WordPressSite(id: "T_READER", name: "R", language: "en", domain: "r.example.test", engine: .mangareader), policy: .all)
+        let genrez = "<ul class=\"genrez\"><li><input type=\"checkbox\" value=\"12\"><label>Action</label></li><li><input value=\"13\"><label>Drama</label></li></ul>"
+        XCTAssertEqual(try reader.mangaReaderTags(SwiftSoup.parse(genrez)).map(\.title), ["Action", "Drama"])
+    }
+
+    func testMangaDexTagsAndFlameStatus() {
+        let json = #"{"data":[{"id":"b","attributes":{"name":{"en":"Romance"}}},{"id":"a","attributes":{"name":{"en":"Action"}}}]}"#
+        XCTAssertEqual(MangaDexRepository.parseTags(Data(json.utf8)).map(\.key), ["a", "b"])
+        XCTAssertTrue(FlameComicsRepository.matches(status: "Ongoing", filter: .ongoing))
+        XCTAssertTrue(FlameComicsRepository.matches(status: "Dropped", filter: .cancelled))
+        XCTAssertFalse(FlameComicsRepository.matches(status: "Completed", filter: .ongoing))
+        var filter = MangaFilter()
+        XCTAssertTrue(filter.isEmpty)
+        filter.tags = ["a"]
+        filter.status = .ongoing
+        XCTAssertEqual(filter.count, 2)
+    }
+}

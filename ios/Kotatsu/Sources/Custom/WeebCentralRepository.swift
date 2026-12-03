@@ -21,6 +21,22 @@ struct WeebCentralRepository: MangaRepository, @unchecked Sendable {
     var sortOrders: [MangaSortOrder] { [.popular, .updated, .newest, .alphabetical] }
 
     func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
+        try await listManga(query: query, order: order, page: page, filter: MangaFilter())
+    }
+
+    func filterOptions() async throws -> FilterOptions {
+        let document = try await client.document(client.url("/search"))
+        var seen = Set<String>()
+        let tags = try document.select("section[x-show=show_filter] div:contains(tags) fieldset label, fieldset label:has(input[name=included_tag])").array().compactMap { label -> FilterTag? in
+            let value = try label.select("input[id$=value], input").first()?.attr("value") ?? ""
+            guard !value.isEmpty, seen.insert(value).inserted else { return nil }
+            let title = try label.select("span").first()?.text() ?? value
+            return FilterTag(key: value, title: title)
+        }
+        return FilterOptions(tags: tags, statuses: [.ongoing, .completed, .hiatus, .cancelled])
+    }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
         let sort: (String, String)
         switch order {
         case .popular: sort = ("Popularity", "Descending")
@@ -37,6 +53,14 @@ struct WeebCentralRepository: MangaRepository, @unchecked Sendable {
             ("sort", cleaned.isEmpty ? sort.0 : "Best Match"), ("order", cleaned.isEmpty ? sort.1 : "Ascending"),
             ("official", "Any"), ("anime", "Any"), ("adult", "Any"), ("display_mode", "Full Display")
         ]
+        items += filter.tags.sorted().map { ("included_tag", $0) }
+        switch filter.status {
+        case .ongoing: items.append(("included_status", "Ongoing"))
+        case .completed: items.append(("included_status", "Complete"))
+        case .hiatus: items.append(("included_status", "Hiatus"))
+        case .cancelled: items.append(("included_status", "Canceled"))
+        case .none: break
+        }
         let document = try await client.document(client.url("/search/data", items), headers: ["HX-Request": "true"])
         return try parseList(document)
     }

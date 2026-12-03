@@ -8,7 +8,7 @@ extension WordPressRepository {
 
     private var madVariant: String? { site.options["madthemeVariant"] }
 
-    func madthemeList(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
+    func madthemeList(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter = MangaFilter()) async throws -> [Manga] {
         let sort: String
         switch order {
         case .popular: sort = "views"
@@ -21,9 +21,32 @@ extension WordPressRepository {
         var items: [(String, String)] = [("page", String(page + 1))]
         if !query.isEmpty { items.append(("q", query)) }
         items.append(("sort", sort))
-        if madVariant == "kaliscan" { items += [("include_mode", "and"), ("bookmark", "off"), ("status", "all")] }
+        let statusValue: String? = filter.status == .ongoing ? "ongoing" : filter.status == .completed ? "completed" : nil
+        if madVariant == "kaliscan" {
+            items += filter.tags.sorted().map { ("include[]", $0) }
+            items += [("include_mode", "and"), ("bookmark", "off"), ("status", statusValue ?? "all")]
+        } else {
+            items += filter.tags.sorted().map { ("genre[]", $0) }
+            if let statusValue { items.append(("status", statusValue)) }
+        }
         let html = try await getHTML(url(path: "/" + list, query: items))
         return try parseMadthemeList(SwiftSoup.parse(html, baseURL.absoluteString))
+    }
+
+    func madthemeFilterOptions() async throws -> FilterOptions {
+        var list = madVariant == "kaliscan" ? "search" : (site.listUrl ?? "search/")
+        if list.hasPrefix("/") { list.removeFirst() }
+        let document = try SwiftSoup.parse(try await getHTML(url(path: "/" + list)), baseURL.absoluteString)
+        return FilterOptions(tags: try Self.madthemeTags(document), statuses: [.ongoing, .completed])
+    }
+
+    static func madthemeTags(_ document: Document) throws -> [FilterTag] {
+        var seen = Set<String>()
+        return try document.select("div.genres .checkbox, .checkbox-group.genres .checkbox-wrapper").array().compactMap { box -> FilterTag? in
+            guard let value = try box.select("input").first()?.attr("value"), !value.isEmpty, seen.insert(value).inserted else { return nil }
+            let label = try box.select("span.radio__label, .radio__label").first()?.text()
+            return FilterTag(key: value, title: label ?? value)
+        }
     }
 
     func parseMadthemeList(_ document: Document) throws -> [Manga] {
