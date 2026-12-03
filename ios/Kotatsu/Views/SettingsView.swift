@@ -1,0 +1,108 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @EnvironmentObject private var contentSettings: ContentSettingsStore
+    @EnvironmentObject private var readerSettings: ReaderSettingsStore
+    @EnvironmentObject private var registry: SourceRegistry
+    @EnvironmentObject private var progressStore: ReadingProgressStore
+    @EnvironmentObject private var downloads: DownloadManager
+    @AppStorage(MangaDexRepository.languageKey) private var mangaDexLanguage = "en"
+    @AppStorage(MangaDexRepository.dataSaverKey) private var mangaDexDataSaver = false
+    @State private var cacheSize = 0
+
+    private let languages: [(String, String)] = [
+        ("en", "English"), ("es", "Spanish"), ("es-la", "Spanish (Latin America)"), ("pt-br", "Portuguese (Brazil)"),
+        ("fr", "French"), ("de", "German"), ("it", "Italian"), ("ru", "Russian"), ("id", "Indonesian"),
+        ("vi", "Vietnamese"), ("tr", "Turkish"), ("pl", "Polish"), ("ja", "Japanese"), ("ko", "Korean"),
+        ("zh", "Chinese (Simplified)"), ("zh-hk", "Chinese (Traditional)")
+    ]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Show", selection: $contentSettings.mode) {
+                        ForEach(ContentFilterMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                } header: {
+                    Text("Content")
+                } footer: {
+                    Text(contentSettings.mode.detail)
+                }
+
+                Section("Reader") {
+                    Picker("Default mode", selection: $readerSettings.defaultMode) {
+                        ForEach(ReaderMode.allCases) { Text($0.title).tag($0) }
+                    }
+                    Toggle("Tap sides to turn pages", isOn: $readerSettings.tapToTurn)
+                    Toggle("Keep screen on while reading", isOn: $readerSettings.keepScreenOn)
+                    Toggle("Gaps between webtoon pages", isOn: $readerSettings.webtoonGaps)
+                    Picker("Background", selection: $readerSettings.background) {
+                        ForEach(ReaderBackground.allCases) { Text($0.title).tag($0) }
+                    }
+                }
+
+                Section {
+                    ForEach(registry.repositories, id: \.source.id) { repository in
+                        Toggle(isOn: Binding(
+                            get: { registry.isEnabled(repository.source.id) },
+                            set: { registry.setEnabled($0, sourceID: repository.source.id) }
+                        )) {
+                            SourceLabel(source: repository.source)
+                        }
+                    }
+                } header: {
+                    Text("Sources")
+                } footer: {
+                    Text("Android sources are rebuilt for iPhone one at a time. Only working sources are listed here.")
+                }
+
+                Section("MangaDex") {
+                    Picker("Chapter language", selection: $mangaDexLanguage) {
+                        ForEach(languages, id: \.0) { Text($0.1).tag($0.0) }
+                    }
+                    Toggle("Data saver (smaller images)", isOn: $mangaDexDataSaver)
+                }
+
+                Section {
+                    Toggle("Incognito mode", isOn: $progressStore.incognito)
+                } header: {
+                    Text("History")
+                } footer: {
+                    Text("While incognito mode is on, reading progress is not saved.")
+                }
+
+                Section("Storage") {
+                    LabeledContent("Downloaded chapters", value: downloads.totalBytes.byteString)
+                    LabeledContent("Image cache", value: cacheSize.byteString)
+                    Button("Clear image cache") {
+                        Task {
+                            await ImageLoader.shared.clearCache()
+                            cacheSize = await ImageLoader.shared.diskUsage()
+                        }
+                    }
+                }
+
+                Section("About") {
+                    LabeledContent("Version", value: Bundle.main.versionString)
+                    Text("Kotatsu for iPhone is a port of the Kotatsu Android app, distributed under the GPLv3 license.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Settings")
+            .task { cacheSize = await ImageLoader.shared.diskUsage() }
+        }
+    }
+}
+
+extension Bundle {
+    var versionString: String {
+        let version = infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = infoDictionary?["CFBundleVersion"] as? String ?? "?"
+        return "\(version) (\(build))"
+    }
+}

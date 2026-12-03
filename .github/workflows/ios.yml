@@ -1,0 +1,90 @@
+name: iPhone app
+
+on:
+  push:
+    branches: [personal-development]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build, test and package
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Pick an iPhone simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)["devices"]
+          runtimes = sorted((r for r in data if "iOS" in r), key=lambda r: [int(x) for x in r.split("iOS-")[-1].split("-")])
+          for runtime in reversed(runtimes):
+              for device in data[runtime]:
+                  if device["name"].startswith("iPhone"):
+                      print(device["udid"]); sys.exit(0)
+          ')
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          echo "Simulator: $UDID"
+
+      - name: Run tests on the simulator
+        run: |
+          status=0
+          xcodebuild test \
+            -project Kotatsu.xcodeproj -scheme Kotatsu \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build/tests \
+            -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO > build-test.log 2>&1 || status=$?
+          grep -E "error:|Test Case .* (passed|failed)|Executed|\*\* (BUILD|TEST)" build-test.log || true
+          exit $status
+
+      - name: Build unsigned iPhone app (.ipa)
+        run: |
+          status=0
+          xcodebuild build \
+            -project Kotatsu.xcodeproj -scheme Kotatsu \
+            -configuration Release -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build/device \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} > build-device.log 2>&1 || status=$?
+          grep -E "error:|\*\* BUILD" build-device.log || true
+          test $status -eq 0
+          mkdir -p Payload
+          cp -R build/device/Build/Products/Release-iphoneos/Kotatsu.app Payload/
+          zip -qry Kotatsu-unsigned.ipa Payload
+          ls -lh Kotatsu-unsigned.ipa
+
+      - name: Upload .ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kotatsu-iPhone-${{ github.run_number }}
+          path: ios/Kotatsu-unsigned.ipa
+          retention-days: 30
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs-${{ github.run_number }}
+          path: ios/build-*.log
+          retention-days: 7
+
+      - name: Show errors
+        if: failure()
+        run: grep -h -B2 -A6 "error:" build-*.log | head -200 || true

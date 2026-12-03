@@ -1,0 +1,157 @@
+import Foundation
+
+struct ReadingProgress: Codable, Hashable, Identifiable, Sendable {
+    let mangaID: String
+    let sourceID: String
+    let mangaTitle: String
+    let mangaCoverURL: URL?
+    let contentRating: ContentRating
+    let chapterID: String
+    let chapterTitle: String
+    let chapterNumber: String?
+    let volumeNumber: String?
+    let publishedAt: Date?
+    let pageIndex: Int
+    let pageCount: Int
+    let updatedAt: Date
+
+    var id: String { mangaKey }
+    var mangaKey: String { MangaKey.make(sourceID: sourceID, mangaID: mangaID) }
+
+    /// 0...1 progress through the current chapter.
+    var fraction: Double {
+        pageCount <= 1 ? 1 : Double(pageIndex + 1) / Double(pageCount)
+    }
+
+    var manga: Manga {
+        Manga(id: mangaID, sourceID: sourceID, title: mangaTitle, coverURL: mangaCoverURL, contentRating: contentRating)
+    }
+
+    var chapter: Chapter {
+        Chapter(id: chapterID, title: chapterTitle, chapterNumber: chapterNumber, volumeNumber: volumeNumber, publishedAt: publishedAt)
+    }
+
+    init(manga: Manga, chapter: Chapter, pageIndex: Int, pageCount: Int, updatedAt: Date) {
+        mangaID = manga.id
+        sourceID = manga.sourceID
+        mangaTitle = manga.title
+        mangaCoverURL = manga.coverURL
+        contentRating = manga.contentRating
+        chapterID = chapter.id
+        chapterTitle = chapter.title
+        chapterNumber = chapter.chapterNumber
+        volumeNumber = chapter.volumeNumber
+        publishedAt = chapter.publishedAt
+        self.pageIndex = pageIndex
+        self.pageCount = pageCount
+        self.updatedAt = updatedAt
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case mangaID, sourceID, mangaTitle, mangaCoverURL, contentRating, chapterID, chapterTitle
+        case chapterNumber, volumeNumber, publishedAt, pageIndex, pageCount, updatedAt
+    }
+
+    // Older iPhone builds stored progress without a source; those were all MangaDex.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        mangaID = try c.decode(String.self, forKey: .mangaID)
+        sourceID = try c.decodeIfPresent(String.self, forKey: .sourceID) ?? MangaDexRepository.source.id
+        mangaTitle = try c.decode(String.self, forKey: .mangaTitle)
+        mangaCoverURL = try c.decodeIfPresent(URL.self, forKey: .mangaCoverURL)
+        contentRating = try c.decodeIfPresent(ContentRating.self, forKey: .contentRating) ?? .unknown
+        chapterID = try c.decode(String.self, forKey: .chapterID)
+        chapterTitle = try c.decode(String.self, forKey: .chapterTitle)
+        chapterNumber = try c.decodeIfPresent(String.self, forKey: .chapterNumber)
+        volumeNumber = try c.decodeIfPresent(String.self, forKey: .volumeNumber)
+        publishedAt = try c.decodeIfPresent(Date.self, forKey: .publishedAt)
+        pageIndex = try c.decode(Int.self, forKey: .pageIndex)
+        pageCount = try c.decode(Int.self, forKey: .pageCount)
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+    }
+}
+
+/// Reading history: the latest position per manga plus which chapters were finished.
+@MainActor
+final class ReadingProgressStore: ObservableObject {
+    static let shared = ReadingProgressStore()
+
+    @Published private(set) var entries: [ReadingProgress]
+    @Published private(set) var readChapters: [String: Set<String>]
+    /// Android's incognito mode: nothing is written to history while it is on.
+    @Published var incognito: Bool {
+        didSet { defaults.set(incognito, forKey: key + ".incognito") }
+    }
+
+    private let defaults: UserDefaults
+    private let key: String
+
+    init(defaults: UserDefaults = .standard, key: String = "kotatsu.reading-progress.v1") {
+        self.defaults = defaults
+        self.key = key
+        if let data = defaults.data(forKey: key),
+           let decoded = try? JSONDecoder().decode([ReadingProgress].self, from: data) {
+            entries = decoded.sorted { $0.updatedAt > $1.updatedAt }
+        } else {
+            entries = []
+        }
+        if let data = defaults.data(forKey: key + ".read"),
+           let decoded = try? JSONDecoder().decode([String: Set<String>].self, from: data) {
+            readChapters = decoded
+        } else {
+            readChapters = [:]
+        }
+        incognito = defaults.bool(forKey: key + ".incognito")
+    }
+
+    func progress(for mangaKey: String) -> ReadingProgress? {
+        entries.first { $0.mangaKey == mangaKey }
+    }
+
+    func isRead(chapterID: String, mangaKey: String) -> Bool {
+        readChapters[mangaKey]?.contains(chapterID) ?? false
+    }
+
+    func save(manga: Manga, chapter: Chapter, pageIndex: Int, pageCount: Int, now: Date = Date()) {
+        guard !incognito else { return }
+        let safePageCount = max(0, pageCount)
+        let safePageIndex = safePageCount == 0 ? 0 : min(max(0, pageIndex), safePageCount - 1)
+        let progress = ReadingProgress(manga: manga, chapter: chapter, pageIndex: safePageIndex, pageCount: safePageCount, updatedAt: now)
+        entries.removeAll { $0.mangaKey == manga.key }
+        entries.insert(progress, at: 0)
+        if safePageCount > 0 && safePageIndex == safePageCount - 1 {
+            readChapters[manga.key, default: []].insert(chapter.id)
+            persistRead()
+        }
+        persist()
+    }
+
+    func setRead(_ read: Bool, chapterIDs: [String], mangaKey: String) {
+        var set = readChapters[mangaKey, default: []]
+        if read { set.formUnion(chapterIDs) } else { set.subtract(chapterIDs) }
+        readChapters[mangaKey] = set
+        persistRead()
+    }
+
+    func remove(mangaKey: String) {
+        entries.removeAll { $0.mangaKey == mangaKey }
+        persist()
+    }
+
+    func clearAll() {
+        entries = []
+        readChapters = [:]
+        persist()
+        persistRead()
+    }
+
+    private func persist() {
+        guard let data = try? JSONEncoder().encode(entries) else { return }
+        defaults.set(data, forKey: key)
+    }
+
+    private func persistRead() {
+        guard let data = try? JSONEncoder().encode(readChapters) else { return }
+        defaults.set(data, forKey: key + ".read")
+    }
+}

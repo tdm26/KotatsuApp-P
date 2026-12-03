@@ -3,22 +3,8 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 56;
+	objectVersion = 77;
 	objects = {
-
-/* Begin PBXBuildFile section */
-		100000000000000000000001 /* KotatsuApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000001 /* KotatsuApp.swift */; };
-		100000000000000000000002 /* ReadingModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000002 /* ReadingModels.swift */; };
-		100000000000000000000003 /* MangaRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000003 /* MangaRepository.swift */; };
-		100000000000000000000004 /* MangaDexRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000004 /* MangaDexRepository.swift */; };
-		100000000000000000000005 /* ReadingViewModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000005 /* ReadingViewModels.swift */; };
-		100000000000000000000006 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000006 /* ContentView.swift */; };
-		100000000000000000000008 /* KotatsuTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000008 /* KotatsuTests.swift */; };
-		100000000000000000000009 /* search.json in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000009 /* search.json */; };
-		10000000000000000000000A /* manga.json in Resources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000000A /* manga.json */; };
-		10000000000000000000000B /* feed.json in Resources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000000B /* feed.json */; };
-		10000000000000000000000C /* at-home.json in Resources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000000C /* at-home.json */; };
-/* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
 		300000000000000000000001 /* PBXContainerItemProxy */ = {
@@ -31,21 +17,23 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		200000000000000000000001 /* KotatsuApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KotatsuApp.swift; sourceTree = "<group>"; };
-		200000000000000000000002 /* ReadingModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingModels.swift; sourceTree = "<group>"; };
-		200000000000000000000003 /* MangaRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaRepository.swift; sourceTree = "<group>"; };
-		200000000000000000000004 /* MangaDexRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaDexRepository.swift; sourceTree = "<group>"; };
-		200000000000000000000005 /* ReadingViewModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingViewModels.swift; sourceTree = "<group>"; };
-		200000000000000000000006 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
-		200000000000000000000007 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		200000000000000000000008 /* KotatsuTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KotatsuTests.swift; sourceTree = "<group>"; };
-		200000000000000000000009 /* search.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = search.json; sourceTree = "<group>"; };
-		20000000000000000000000A /* manga.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manga.json; sourceTree = "<group>"; };
-		20000000000000000000000B /* feed.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = feed.json; sourceTree = "<group>"; };
-		20000000000000000000000C /* at-home.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "at-home.json"; sourceTree = "<group>"; };
 		20000000000000000000000E /* Kotatsu.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Kotatsu.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		20000000000000000000000F /* KotatsuTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KotatsuTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		200000000000000000000010 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		B00000000000000000000001 /* Kotatsu */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Kotatsu;
+			sourceTree = "<group>";
+		};
+		B00000000000000000000002 /* KotatsuTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = KotatsuTests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		600000000000000000000001 /* Frameworks */ = {
@@ -68,32 +56,11 @@
 		700000000000000000000001 = {
 			isa = PBXGroup;
 			children = (
-				700000000000000000000002 /* Kotatsu */,
-				700000000000000000000003 /* KotatsuTests */,
+				B00000000000000000000001 /* Kotatsu */,
+				B00000000000000000000002 /* KotatsuTests */,
+				700000000000000000000005 /* Config */,
 				700000000000000000000004 /* Products */,
 			);
-			sourceTree = "<group>";
-		};
-		700000000000000000000002 /* Kotatsu */ = {
-			isa = PBXGroup;
-			children = (
-				200000000000000000000001 /* KotatsuApp.swift */,
-				700000000000000000000005 /* Models */,
-				700000000000000000000006 /* Networking */,
-				700000000000000000000007 /* ViewModels */,
-				700000000000000000000008 /* Views */,
-				700000000000000000000009 /* Resources */,
-			);
-			path = Kotatsu;
-			sourceTree = "<group>";
-		};
-		700000000000000000000003 /* KotatsuTests */ = {
-			isa = PBXGroup;
-			children = (
-				200000000000000000000008 /* KotatsuTests.swift */,
-				70000000000000000000000A /* Fixtures */,
-			);
-			path = KotatsuTests;
 			sourceTree = "<group>";
 		};
 		700000000000000000000004 /* Products */ = {
@@ -105,56 +72,12 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-		700000000000000000000005 /* Models */ = {
+		700000000000000000000005 /* Config */ = {
 			isa = PBXGroup;
 			children = (
-				200000000000000000000002 /* ReadingModels.swift */,
+				200000000000000000000010 /* Info.plist */,
 			);
-			path = Models;
-			sourceTree = "<group>";
-		};
-		700000000000000000000006 /* Networking */ = {
-			isa = PBXGroup;
-			children = (
-				200000000000000000000003 /* MangaRepository.swift */,
-				200000000000000000000004 /* MangaDexRepository.swift */,
-			);
-			path = Networking;
-			sourceTree = "<group>";
-		};
-		700000000000000000000007 /* ViewModels */ = {
-			isa = PBXGroup;
-			children = (
-				200000000000000000000005 /* ReadingViewModels.swift */,
-			);
-			path = ViewModels;
-			sourceTree = "<group>";
-		};
-		700000000000000000000008 /* Views */ = {
-			isa = PBXGroup;
-			children = (
-				200000000000000000000006 /* ContentView.swift */,
-			);
-			path = Views;
-			sourceTree = "<group>";
-		};
-		700000000000000000000009 /* Resources */ = {
-			isa = PBXGroup;
-			children = (
-				200000000000000000000007 /* Info.plist */,
-			);
-			path = Resources;
-			sourceTree = "<group>";
-		};
-		70000000000000000000000A /* Fixtures */ = {
-			isa = PBXGroup;
-			children = (
-				200000000000000000000009 /* search.json */,
-				20000000000000000000000A /* manga.json */,
-				20000000000000000000000B /* feed.json */,
-				20000000000000000000000C /* at-home.json */,
-			);
-			path = Fixtures;
+			path = Config;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -171,6 +94,9 @@
 			buildRules = (
 			);
 			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				B00000000000000000000001 /* Kotatsu */,
 			);
 			name = Kotatsu;
 			productName = Kotatsu;
@@ -190,6 +116,9 @@
 			dependencies = (
 				800000000000000000000001 /* PBXTargetDependency */,
 			);
+			fileSystemSynchronizedGroups = (
+				B00000000000000000000002 /* KotatsuTests */,
+			);
 			name = KotatsuTests;
 			productName = KotatsuTests;
 			productReference = 20000000000000000000000F /* KotatsuTests.xctest */;
@@ -201,6 +130,8 @@
 		400000000000000000000001 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2620;
 				LastUpgradeCheck = 2620;
 				ORGANIZATIONNAME = Kotatsu;
 				TargetAttributes = {
@@ -214,7 +145,6 @@
 				};
 			};
 			buildConfigurationList = 900000000000000000000003 /* Build configuration list for PBXProject "Kotatsu" */;
-			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -222,6 +152,8 @@
 				Base,
 			);
 			mainGroup = 700000000000000000000001;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
 			productRefGroup = 700000000000000000000004 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -244,10 +176,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				100000000000000000000009 /* search.json in Resources */,
-				10000000000000000000000A /* manga.json in Resources */,
-				10000000000000000000000B /* feed.json in Resources */,
-				10000000000000000000000C /* at-home.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -258,12 +186,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				100000000000000000000001 /* KotatsuApp.swift in Sources */,
-				100000000000000000000002 /* ReadingModels.swift in Sources */,
-				100000000000000000000003 /* MangaRepository.swift in Sources */,
-				100000000000000000000004 /* MangaDexRepository.swift in Sources */,
-				100000000000000000000005 /* ReadingViewModels.swift in Sources */,
-				100000000000000000000006 /* ContentView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -271,7 +193,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				100000000000000000000008 /* KotatsuTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -290,7 +211,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				ONLY_ACTIVE_ARCH = YES;
@@ -304,10 +227,15 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
 		};
@@ -345,18 +273,20 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = K7J7WVUN32;
 				ENABLE_TESTABILITY = YES;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = Kotatsu/Resources/Info.plist;
+				INFOPLIST_FILE = Config/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.kotatsu.reader;
 				PRODUCT_NAME = Kotatsu;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
 		};
@@ -364,17 +294,19 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = K7J7WVUN32;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = Kotatsu/Resources/Info.plist;
+				INFOPLIST_FILE = Config/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.kotatsu.reader;
 				PRODUCT_NAME = Kotatsu;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
 		};

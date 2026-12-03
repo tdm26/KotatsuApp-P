@@ -3,16 +3,21 @@ import SwiftUI
 @main
 struct KotatsuApp: App {
     @StateObject private var contentSettings = ContentSettingsStore.shared
+    @StateObject private var readerSettings = ReaderSettingsStore.shared
     @StateObject private var progressStore = ReadingProgressStore.shared
-    private let repository = MangaDexRepository(settingsDefaults: .standard)
+    @StateObject private var registry = SourceRegistry.shared
+    @StateObject private var library = LibraryStore.shared
+    @StateObject private var downloads = DownloadManager.shared
 
     var body: some Scene {
         WindowGroup {
-            ContentView(
-                repository: repository,
-                progressStore: progressStore,
-                contentSettings: contentSettings
-            )
+            MainView()
+                .environmentObject(contentSettings)
+                .environmentObject(readerSettings)
+                .environmentObject(progressStore)
+                .environmentObject(registry)
+                .environmentObject(library)
+                .environmentObject(downloads)
         }
     }
 }

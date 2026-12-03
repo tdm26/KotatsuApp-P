@@ -143,8 +143,8 @@ final class ReadingProgressStoreTests: XCTestCase {
         store.save(manga: manga, chapter: chapter, pageIndex: 4, pageCount: 9, now: Date(timeIntervalSince1970: 10))
         let reloaded = ReadingProgressStore(defaults: defaults, key: "progress")
 
-        XCTAssertEqual(reloaded.progress(for: "manga-1")?.chapterID, "chapter-7")
-        XCTAssertEqual(reloaded.progress(for: "manga-1")?.pageIndex, 4)
+        XCTAssertEqual(reloaded.progress(for: manga.key)?.chapterID, "chapter-7")
+        XCTAssertEqual(reloaded.progress(for: manga.key)?.pageIndex, 4)
         XCTAssertNil(reloaded.progress(for: "missing"))
     }
 
@@ -181,16 +181,16 @@ final class ReaderProgressTests: XCTestCase {
         await reopenedReader.load()
 
         XCTAssertEqual(reopenedReader.restoredPageIndex, 1)
-        XCTAssertEqual(store.progress(for: manga.id)?.chapterID, chapter.id)
-        XCTAssertEqual(store.progress(for: manga.id)?.pageIndex, 1)
+        XCTAssertEqual(store.progress(for: manga.key)?.chapterID, chapter.id)
+        XCTAssertEqual(store.progress(for: manga.key)?.pageIndex, 1)
     }
 }
 
 private struct StubRepository: MangaRepository {
     let source = MangaSource(id: "fixture", name: "Fixture source", coverage: "Deterministic tests")
 
-    func searchManga(query: String) async throws -> [Manga] {
-        [Manga(id: "manga-1", title: "Flow Fixture", description: "", coverURL: nil, contentRating: .safe)]
+    func listManga(query: String, order: SortOrder, page: Int) async throws -> [Manga] {
+        page == 0 ? [Manga(id: "manga-1", title: "Flow Fixture", description: "", coverURL: nil, contentRating: .safe)] : []
     }
 
     func mangaDetails(id: String) async throws -> MangaDetails {
@@ -205,5 +205,113 @@ private struct StubRepository: MangaRepository {
             Page(index: 0, url: URL(string: "https://example.test/1.jpg")!),
             Page(index: 1, url: URL(string: "https://example.test/2.jpg")!)
         ]
+    }
+}
+
+@MainActor
+final class LibraryStoreTests: XCTestCase {
+    func testAddCategoriesAndNewChapterCounting() {
+        let library = LibraryStore(filename: nil)
+        let manga = Manga(id: "m1", title: "Library Fixture")
+        let first = Chapter(id: "c1", title: "One", chapterNumber: "1")
+        let second = Chapter(id: "c2", title: "Two", chapterNumber: "2")
+
+        library.add(manga, chapters: [first])
+        XCTAssertTrue(library.isFavourite(manga))
+        XCTAssertEqual(library.entries(in: library.categories[0].id).count, 1)
+
+        library.applyUpdate(mangaKey: manga.key, chapters: [first, second])
+        XCTAssertEqual(library.entry(for: manga.key)?.newChapterCount, 1)
+        XCTAssertEqual(library.totalNewChapters, 1)
+
+        library.markSeen(mangaKey: manga.key, chapters: [first, second])
+        XCTAssertEqual(library.totalNewChapters, 0)
+
+        let later = library.createCategory(title: "Later")
+        library.setCategories([later.id], for: manga.key)
+        XCTAssertEqual(library.entries(in: later.id).map(\.manga.id), ["m1"])
+        library.deleteCategory(later.id)
+        XCTAssertEqual(library.entry(for: manga.key)?.categoryIDs, [library.categories[0].id])
+
+        library.remove(mangaKey: manga.key)
+        XCTAssertFalse(library.isFavourite(manga))
+    }
+
+    func testSameIDFromDifferentSourcesStaysSeparate() {
+        let library = LibraryStore(filename: nil)
+        library.add(Manga(id: "same", sourceID: "a", title: "A"))
+        library.add(Manga(id: "same", sourceID: "b", title: "B"))
+        XCTAssertEqual(library.entries.count, 2)
+    }
+}
+
+@MainActor
+final class ReadingHistoryTests: XCTestCase {
+    func testReachingLastPageMarksChapterRead() {
+        let store = ReadingProgressStore(defaults: UserDefaults(suiteName: "read-\(UUID().uuidString)")!, key: "progress")
+        let manga = Manga(id: "m1", title: "Read Fixture")
+        let chapter = Chapter(id: "c1", title: "One")
+        store.save(manga: manga, chapter: chapter, pageIndex: 3, pageCount: 10)
+        XCTAssertFalse(store.isRead(chapterID: "c1", mangaKey: manga.key))
+        store.save(manga: manga, chapter: chapter, pageIndex: 9, pageCount: 10)
+        XCTAssertTrue(store.isRead(chapterID: "c1", mangaKey: manga.key))
+    }
+
+    func testIncognitoDoesNotSaveHistory() {
+        let store = ReadingProgressStore(defaults: UserDefaults(suiteName: "incognito-\(UUID().uuidString)")!, key: "progress")
+        store.incognito = true
+        store.save(manga: Manga(id: "m1", title: "Hidden"), chapter: Chapter(id: "c1", title: "One"), pageIndex: 0, pageCount: 2)
+        XCTAssertTrue(store.entries.isEmpty)
+    }
+
+    func testOlderHistoryWithoutSourceLoadsAsMangaDex() throws {
+        let legacy = """
+        [{"mangaID":"old","mangaTitle":"Old","chapterID":"c","chapterTitle":"C","pageIndex":1,"pageCount":5,"updatedAt":10}]
+        """
+        let decoded = try JSONDecoder().decode([ReadingProgress].self, from: Data(legacy.utf8))
+        XCTAssertEqual(decoded.first?.sourceID, "mangadex")
+        XCTAssertEqual(decoded.first?.mangaKey, "mangadex:old")
+    }
+}
+
+@MainActor
+final class ReaderNavigationTests: XCTestCase {
+    func testNextAndPreviousChapterFollowReadingOrder() {
+        let chapters = (1...3).map { Chapter(id: "c\($0)", title: "Chapter \($0)", chapterNumber: "\($0)") }
+        let store = ReadingProgressStore(defaults: UserDefaults(suiteName: "nav-\(UUID().uuidString)")!, key: "progress")
+        let reader = ReaderViewModel(
+            manga: Manga(id: "m1", title: "Nav"),
+            chapter: chapters[1],
+            chapters: chapters,
+            repository: StubRepository(),
+            progressStore: store
+        )
+        XCTAssertEqual(reader.previousChapter?.id, "c1")
+        XCTAssertEqual(reader.nextChapter?.id, "c3")
+    }
+
+    func testPagedSearchStopsWhenSourceRunsOut() async {
+        let search = SearchViewModel(repository: StubRepository())
+        await search.search()
+        XCTAssertEqual(search.results.count, 1)
+        await search.loadMoreIfNeeded(current: search.results[0])
+        XCTAssertFalse(search.canLoadMore)
+    }
+}
+
+final class DownloadHelpersTests: XCTestCase {
+    func testFileExtensionSniffsImageType() {
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0])
+        let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0])
+        let webp = Data([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])
+        let url = URL(string: "https://example.test/page")!
+        XCTAssertEqual(DownloadManager.fileExtension(for: jpeg, url: url), "jpg")
+        XCTAssertEqual(DownloadManager.fileExtension(for: png, url: url), "png")
+        XCTAssertEqual(DownloadManager.fileExtension(for: webp, url: url), "webp")
+    }
+
+    func testSafeNameRemovesPathCharacters() {
+        XCTAssertEqual(AppPaths.safeName("a/b:c"), "a_b_c")
+        XCTAssertFalse(AppPaths.safeName("../..").contains("/"))
     }
 }
