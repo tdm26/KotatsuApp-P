@@ -16,6 +16,16 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>org.koitharu.kotatsu.ios.check-updates</string>
+	</array>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Kotatsu uses Face ID to unlock the app when the app lock is on.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>

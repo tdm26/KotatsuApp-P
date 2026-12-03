@@ -71,6 +71,10 @@ struct SettingsView: View {
                     Text("While incognito mode is on, reading progress is not saved.")
                 }
 
+                ChapterAlertsSection()
+
+                AppLockSection()
+
                 BackupSection()
 
                 Section("Storage") {
@@ -165,6 +169,35 @@ struct BackupSection: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(resultMessage ?? "")
+        }
+    }
+}
+
+/// Settings > New chapter alerts.
+struct ChapterAlertsSection: View {
+    @EnvironmentObject private var alerts: ChapterAlerts
+
+    var body: some View {
+        Section {
+            Toggle("New chapter alerts", isOn: $alerts.isEnabled)
+            if alerts.isEnabled {
+                Picker("Check every", selection: $alerts.intervalHours) {
+                    ForEach(ChapterAlerts.intervals, id: \.self) { hours in
+                        Text(hours == 1 ? "1 hour" : "\(hours) hours").tag(hours)
+                    }
+                }
+                if let last = alerts.lastRun {
+                    LabeledContent("Last check", value: last.formatted(.relative(presentation: .named)))
+                }
+            }
+        } header: {
+            Text("Notifications")
+        } footer: {
+            if alerts.permissionDenied {
+                Text("Notifications are off for Kotatsu. Turn them on in the iPhone Settings app under Notifications.")
+            } else {
+                Text("Checks the titles in your library for new chapters in the background and notifies you. iOS decides the exact time, and checks also run when you open the app.")
+            }
         }
     }
 }

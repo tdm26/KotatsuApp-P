@@ -147,8 +147,11 @@ final class LibraryStore: ObservableObject {
     }
 
     /// Checks every favourite for new chapters, like Android's "Check for new chapters".
-    func checkForUpdates(using registry: SourceRegistry) async {
-        guard !isCheckingUpdates else { return }
+    /// Returns the titles that got new chapters in this check and how many.
+    @discardableResult
+    func checkForUpdates(using registry: SourceRegistry) async -> [(manga: Manga, newChapters: Int)] {
+        guard !isCheckingUpdates else { return [] }
+        var found: [(manga: Manga, newChapters: Int)] = []
         isCheckingUpdates = true
         lastUpdateError = nil
         var failures = 0
@@ -156,7 +159,8 @@ final class LibraryStore: ObservableObject {
             guard let repository = registry.repository(for: entry.manga.sourceID) else { continue }
             do {
                 let details = try await repository.mangaDetails(id: entry.manga.id)
-                applyUpdate(mangaKey: entry.id, chapters: details.chapters)
+                let fresh = applyUpdate(mangaKey: entry.id, chapters: details.chapters)
+                if fresh > 0 { found.append((entry.manga, fresh)) }
             } catch {
                 failures += 1
             }
@@ -165,20 +169,25 @@ final class LibraryStore: ObservableObject {
             lastUpdateError = "\(failures) title(s) could not be checked."
         }
         isCheckingUpdates = false
+        return found
     }
 
-    func applyUpdate(mangaKey: String, chapters: [Chapter]) {
-        guard let index = entries.firstIndex(where: { $0.id == mangaKey }) else { return }
+    /// Records the chapters a site lists now and returns how many are new since the last check.
+    @discardableResult
+    func applyUpdate(mangaKey: String, chapters: [Chapter]) -> Int {
+        guard let index = entries.firstIndex(where: { $0.id == mangaKey }) else { return 0 }
         let known = Set(entries[index].knownChapterIDs)
+        var fresh = 0
         if entries[index].lastCheckedAt == nil && known.isEmpty {
             entries[index].knownChapterIDs = chapters.map(\.id)
         } else {
-            let fresh = chapters.filter { !known.contains($0.id) }.count
+            fresh = chapters.filter { !known.contains($0.id) }.count
             entries[index].newChapterCount += fresh
             entries[index].knownChapterIDs = chapters.map(\.id)
         }
         entries[index].lastCheckedAt = Date()
         save()
+        return fresh
     }
 
     /// Adds categories and entries from a backup. Categories with the same title are merged,

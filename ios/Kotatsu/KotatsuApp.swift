@@ -9,6 +9,9 @@ struct KotatsuApp: App {
     @StateObject private var library = LibraryStore.shared
     @StateObject private var downloads = DownloadManager.shared
     @StateObject private var bookmarks = BookmarksStore.shared
+    @StateObject private var alerts = ChapterAlerts.shared
+    @StateObject private var appLock = AppLock.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -20,6 +23,27 @@ struct KotatsuApp: App {
                 .environmentObject(library)
                 .environmentObject(downloads)
                 .environmentObject(bookmarks)
+                .environmentObject(alerts)
+                .environmentObject(appLock)
+                .appLock(appLock)
+                .onChange(of: scenePhase) { _, phase in
+                    switch phase {
+                    case .background:
+                        alerts.schedule()
+                    case .active:
+                        Task { await alerts.checkIfDue(library: library, registry: registry) }
+                    default:
+                        break
+                    }
+                }
+                .onChange(of: library.totalNewChapters) { _, count in
+                    guard alerts.isEnabled else { return }
+                    Task { await alerts.updateBadge(count) }
+                }
+        }
+        .backgroundTask(.appRefresh(ChapterAlerts.taskIdentifier)) {
+            await ChapterAlerts.shared.schedule()
+            await ChapterAlerts.shared.runCheck(library: LibraryStore.shared, registry: SourceRegistry.shared)
         }
     }
 }
