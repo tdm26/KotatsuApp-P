@@ -45,6 +45,18 @@ final class BookmarksStore: ObservableObject {
         return true
     }
 
+    /// Adds bookmarks from a backup that are not saved yet. Returns how many were added.
+    @discardableResult
+    func mergeBackup(_ incoming: [PageBookmark]) -> Int {
+        let existing = Set(bookmarks.map(\.id))
+        let fresh = incoming.filter { !existing.contains($0.id) }
+        var seen = Set<String>()
+        let unique = fresh.filter { seen.insert($0.id).inserted }
+        bookmarks.append(contentsOf: unique)
+        store.save(bookmarks)
+        return unique.count
+    }
+
     func remove(_ bookmark: PageBookmark) {
         bookmarks.removeAll { $0.id == bookmark.id }
         store.save(bookmarks)

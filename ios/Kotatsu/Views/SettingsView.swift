@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @EnvironmentObject private var contentSettings: ContentSettingsStore
@@ -70,6 +71,8 @@ struct SettingsView: View {
                     Text("While incognito mode is on, reading progress is not saved.")
                 }
 
+                BackupSection()
+
                 Section("Storage") {
                     LabeledContent("Downloaded chapters", value: downloads.totalBytes.byteString)
                     LabeledContent("Image cache", value: cacheSize.byteString)
@@ -99,5 +102,69 @@ extension Bundle {
         let version = infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         let build = infoDictionary?["CFBundleVersion"] as? String ?? "?"
         return "\(version) (\(build))"
+    }
+}
+
+/// Settings > Backup and restore, compatible with the Android app's backup files.
+struct BackupSection: View {
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var progressStore: ReadingProgressStore
+    @EnvironmentObject private var bookmarks: BookmarksStore
+    @EnvironmentObject private var registry: SourceRegistry
+    @StateObject private var manager = BackupManager.shared
+    @State private var exportDocument: BackupDocument?
+    @State private var showExporter = false
+    @State private var showImporter = false
+    @State private var resultMessage: String?
+
+    var body: some View {
+        Section {
+            Button("Create backup") {
+                do {
+                    let data = try BackupManager.makeBackup(library: library, progress: progressStore, bookmarks: bookmarks, registry: registry)
+                    exportDocument = BackupDocument(data: data)
+                    showExporter = true
+                } catch {
+                    resultMessage = error.userMessage
+                }
+            }
+            .disabled(manager.isWorking)
+            Button("Restore from backup") { showImporter = true }
+                .disabled(manager.isWorking)
+            if manager.isWorking {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text(manager.status ?? "Restoring…").font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text("Backup and restore")
+        } footer: {
+            Text("Backups use the Android app's format, so you can restore a backup from Kotatsu on Android here, and restore an iPhone backup on Android. Restoring adds to what you already have.")
+        }
+        .fileExporter(isPresented: $showExporter, document: exportDocument, contentType: .zip, defaultFilename: BackupManager.fileName()) { result in
+            if case let .failure(error) = result { resultMessage = error.userMessage }
+            else { resultMessage = "Backup saved." }
+        }
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.zip, .data]) { result in
+            switch result {
+            case let .success(url):
+                Task {
+                    do {
+                        let summary = try await manager.restore(from: url, library: library, progress: progressStore, bookmarks: bookmarks, registry: registry)
+                        resultMessage = summary.message
+                    } catch {
+                        resultMessage = error.userMessage
+                    }
+                }
+            case let .failure(error):
+                resultMessage = error.userMessage
+            }
+        }
+        .alert("Backup", isPresented: Binding(get: { resultMessage != nil }, set: { if !$0 { resultMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(resultMessage ?? "")
+        }
     }
 }

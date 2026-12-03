@@ -181,6 +181,40 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    /// Adds categories and entries from a backup. Categories with the same title are merged,
+    /// and a title already in the library keeps its place and gains the backup's categories.
+    /// Returns the number of new entries and new categories.
+    @discardableResult
+    func mergeBackup(categories incoming: [FavouriteCategory], entries incomingEntries: [FavouriteEntry]) -> (entries: Int, categories: Int) {
+        var idMap: [UUID: UUID] = [:]
+        var newCategories = 0
+        for category in incoming {
+            if let existing = categories.first(where: { $0.id == category.id || $0.title.caseInsensitiveCompare(category.title) == .orderedSame }) {
+                idMap[category.id] = existing.id
+            } else {
+                categories.append(category)
+                idMap[category.id] = category.id
+                newCategories += 1
+            }
+        }
+        let fallback = categories.first.map { Set([$0.id]) } ?? []
+        var newEntries = 0
+        for var entry in incomingEntries {
+            let existingIDs = Set(categories.map(\.id))
+            var mapped = Set(entry.categoryIDs.compactMap { id in idMap[id] ?? (existingIDs.contains(id) ? id : nil) })
+            if mapped.isEmpty { mapped = fallback }
+            if let index = entries.firstIndex(where: { $0.id == entry.id }) {
+                entries[index].categoryIDs.formUnion(mapped)
+            } else {
+                entry.categoryIDs = mapped
+                entries.append(entry)
+                newEntries += 1
+            }
+        }
+        save()
+        return (newEntries, newCategories)
+    }
+
     private func save() {
         file?.save(LibrarySnapshot(categories: categories, entries: entries))
     }

@@ -1,0 +1,298 @@
+import Foundation
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Creates and restores backups in the Android app's format (a ZIP of JSON sections),
+/// so a backup made on Android can be restored on the iPhone and the other way round.
+@MainActor
+final class BackupManager: ObservableObject {
+    static let shared = BackupManager()
+
+    @Published private(set) var isWorking = false
+    @Published private(set) var status: String?
+
+    // MARK: - Create
+
+    static func fileName(date: Date = Date()) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmm"
+        return "kotatsu_\(formatter.string(from: date)).bk.zip"
+    }
+
+    static func makeBackup(
+        library: LibraryStore,
+        progress: ReadingProgressStore,
+        bookmarks: BookmarksStore,
+        registry: SourceRegistry,
+        now: Date = Date()
+    ) throws -> Data {
+        let encoder = AndroidBackup.encoder
+        let createdAt = Int64(now.timeIntervalSince1970 * 1000)
+        var zip = ZipWriter()
+
+        let index = [AndroidBackup.Index(appId: AndroidBackup.appID, appVersion: 1033, createdAt: createdAt)]
+        zip.add(name: "index", data: try encoder.encode(index), date: now)
+
+        // Android category ids are numbers; number them in library order.
+        var categoryNumbers: [UUID: Int64] = [:]
+        let categories = library.categories.enumerated().map { offset, category -> AndroidBackup.Category in
+            let number = Int64(offset + 1)
+            categoryNumbers[category.id] = number
+            return AndroidBackup.Category(
+                categoryId: number, createdAt: millis(category.createdAt), sortKey: offset, title: category.title,
+                order: "NEWEST", track: true, showInLib: true
+            )
+        }
+        zip.add(name: "categories", data: try encoder.encode(categories), date: now)
+
+        var favourites: [AndroidBackup.Favourite] = []
+        for (offset, entry) in library.entries.enumerated() {
+            let manga = AndroidBackup.Manga(entry.manga)
+            for categoryID in entry.categoryIDs {
+                guard let number = categoryNumbers[categoryID] else { continue }
+                favourites.append(AndroidBackup.Favourite(
+                    mangaId: manga.id, categoryId: number, sortKey: offset, pinned: false,
+                    createdAt: millis(entry.addedAt), manga: manga
+                ))
+            }
+        }
+        zip.add(name: "favourites", data: try encoder.encode(favourites), date: now)
+
+        let history = progress.entries.map { item -> AndroidBackup.History in
+            let manga = AndroidBackup.Manga(item.manga)
+            return AndroidBackup.History(
+                mangaId: manga.id, createdAt: millis(item.updatedAt), updatedAt: millis(item.updatedAt),
+                chapterId: AndroidUID.generate(source: manga.source, url: item.chapterID),
+                page: item.pageIndex, scroll: 0, percent: -1, chapters: 0, manga: manga
+            )
+        }
+        zip.add(name: "history", data: try encoder.encode(history), date: now)
+
+        let groups = Dictionary(grouping: bookmarks.bookmarks, by: \.manga.key)
+        let bookmarkGroups = groups.values.compactMap { items -> AndroidBackup.BookmarkGroup? in
+            guard let first = items.first else { return nil }
+            let manga = AndroidBackup.Manga(first.manga)
+            let list = items.map { item -> AndroidBackup.Bookmark in
+                let chapterID = AndroidUID.generate(source: manga.source, url: item.chapter.id)
+                return AndroidBackup.Bookmark(
+                    mangaId: manga.id, pageId: AndroidUID.generate(source: manga.source, url: "\(item.chapter.id)/\(item.pageIndex)"),
+                    chapterId: chapterID, page: item.pageIndex, scroll: 0,
+                    imageUrl: item.imageURL?.absoluteString ?? "", createdAt: millis(item.createdAt), percent: 0
+                )
+            }
+            return AndroidBackup.BookmarkGroup(manga: manga, tags: manga.tags ?? [], bookmarks: list)
+        }
+        zip.add(name: "bookmarks", data: try encoder.encode(bookmarkGroups), date: now)
+
+        let sources = registry.enabledIDs.sorted().enumerated().map { offset, id in
+            AndroidBackup.Source(source: AndroidUID.androidSourceName(id), sortKey: offset, usedAt: 0, addedIn: 0, pinned: false, enabled: true)
+        }
+        zip.add(name: "sources", data: try encoder.encode(sources), date: now)
+
+        let state = IOSBackupState(
+            categories: library.categories,
+            entries: library.entries,
+            progress: progress.entries,
+            readChapters: progress.readChapters,
+            bookmarks: bookmarks.bookmarks,
+            enabledSources: registry.enabledIDs.sorted()
+        )
+        zip.add(name: IOSBackupState.entryName, data: try JSONEncoder.kotatsu.encode(state), date: now)
+        return zip.finish()
+    }
+
+    private static func millis(_ date: Date) -> Int64 { Int64(date.timeIntervalSince1970 * 1000) }
+
+    // MARK: - Restore
+
+    func restore(
+        from url: URL,
+        library: LibraryStore,
+        progress: ReadingProgressStore,
+        bookmarks: BookmarksStore,
+        registry: SourceRegistry
+    ) async throws -> RestoreSummary {
+        isWorking = true
+        status = "Reading backup…"
+        defer { isWorking = false; status = nil }
+
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+        let zip = try ZipReader(url: url)
+        return try await restore(zip: zip, library: library, progress: progress, bookmarks: bookmarks, registry: registry)
+    }
+
+    func restore(
+        zip: ZipReader,
+        library: LibraryStore,
+        progress: ReadingProgressStore,
+        bookmarks: BookmarksStore,
+        registry: SourceRegistry
+    ) async throws -> RestoreSummary {
+        if let entry = zip.entry(named: IOSBackupState.entryName),
+           let state = try? JSONDecoder.kotatsu.decode(IOSBackupState.self, from: zip.contents(of: entry)) {
+            var summary = RestoreSummary()
+            summary.sources = registry.enable(state.enabledSources)
+            let merged = library.mergeBackup(categories: state.categories, entries: state.entries)
+            summary.favourites = merged.entries
+            summary.categories = merged.categories
+            summary.history = progress.mergeBackup(progress: state.progress, readChapters: state.readChapters)
+            summary.bookmarks = bookmarks.mergeBackup(state.bookmarks)
+            return summary
+        }
+
+        let known = ["index", "history", "categories", "favourites", "bookmarks", "sources"]
+        guard known.contains(where: { zip.entry(named: $0) != nil }) else {
+            throw RepositoryError.unavailable("This file isn't a Kotatsu backup.")
+        }
+        func section<T: Decodable>(_ name: String, _ type: T.Type) -> [T] {
+            guard let entry = zip.entry(named: name), let data = try? zip.contents(of: entry) else { return [] }
+            return AndroidBackup.decodeArray(type, from: data)
+        }
+
+        var summary = RestoreSummary(fromAndroid: true)
+        let sources = section("sources", AndroidBackup.Source.self)
+        let favourites = section("favourites", AndroidBackup.Favourite.self)
+        let history = section("history", AndroidBackup.History.self)
+        let bookmarkGroups = section("bookmarks", AndroidBackup.BookmarkGroup.self)
+
+        // Sites: the ones turned on in Android, plus every site something in the backup comes from.
+        var siteIDs = sources.filter { $0.enabled ?? true }.map { AndroidUID.iosSourceID($0.source) }
+        siteIDs += favourites.map { AndroidUID.iosSourceID($0.manga.source) }
+        siteIDs += history.map { AndroidUID.iosSourceID($0.manga.source) }
+        summary.sources = registry.enable(siteIDs)
+
+        // Categories and library.
+        let androidCategories = section("categories", AndroidBackup.Category.self).sorted { $0.sortKey < $1.sortKey }
+        var categoryMap: [Int64: UUID] = [:]
+        let categories = androidCategories.map { item -> FavouriteCategory in
+            let category = FavouriteCategory(title: item.title, createdAt: Date(timeIntervalSince1970: Double(item.createdAt) / 1000))
+            categoryMap[item.categoryId] = category.id
+            return category
+        }
+        var entries: [String: FavouriteEntry] = [:]
+        var order: [String] = []
+        for favourite in favourites {
+            let manga = favourite.manga.iosManga
+            let categoryID = categoryMap[favourite.categoryId]
+            if entries[manga.key] == nil {
+                order.append(manga.key)
+                entries[manga.key] = FavouriteEntry(
+                    manga: manga, categoryIDs: [], addedAt: Date(timeIntervalSince1970: Double(favourite.createdAt) / 1000),
+                    knownChapterIDs: [], newChapterCount: 0, lastCheckedAt: nil
+                )
+            }
+            if let categoryID { entries[manga.key]?.categoryIDs.insert(categoryID) }
+        }
+        let merged = library.mergeBackup(categories: categories, entries: order.compactMap { entries[$0] })
+        summary.favourites = merged.entries
+        summary.categories = merged.categories
+
+        // History and bookmarks store chapter ids as hashes, so each title's chapters are
+        // fetched from its site and hashed the same way to find the chapter.
+        var wanted: [String: Manga] = [:]
+        for item in history { let manga = item.manga.iosManga; wanted[manga.key] = manga }
+        for group in bookmarkGroups { let manga = group.manga.iosManga; wanted[manga.key] = manga }
+        let chapters = await fetchChapters(for: Array(wanted.values), registry: registry)
+
+        var progressItems: [ReadingProgress] = []
+        var readChapters: [String: Set<String>] = [:]
+        for item in history {
+            let manga = item.manga.iosManga
+            guard let list = chapters[manga.key],
+                  let index = Self.chapterIndex(in: list, androidID: item.chapterId, source: item.manga.source) else {
+                summary.unmatched += 1
+                continue
+            }
+            let updated = Date(timeIntervalSince1970: Double(item.updatedAt) / 1000)
+            progressItems.append(ReadingProgress(manga: manga, chapter: list[index], pageIndex: max(0, item.page), pageCount: 0, updatedAt: updated))
+            // Android counts every chapter before the current one as read.
+            readChapters[manga.key] = Set(list[..<index].map(\.id))
+        }
+        summary.history = progress.mergeBackup(progress: progressItems, readChapters: readChapters)
+
+        var pageBookmarks: [PageBookmark] = []
+        for group in bookmarkGroups {
+            let manga = group.manga.iosManga
+            for bookmark in group.bookmarks {
+                guard let list = chapters[manga.key],
+                      let index = Self.chapterIndex(in: list, androidID: bookmark.chapterId, source: group.manga.source) else {
+                    summary.unmatched += 1
+                    continue
+                }
+                pageBookmarks.append(PageBookmark(
+                    manga: manga, chapter: list[index], pageIndex: max(0, bookmark.page),
+                    createdAt: Date(timeIntervalSince1970: Double(bookmark.createdAt) / 1000),
+                    imageURL: URL(string: bookmark.imageUrl)
+                ))
+            }
+        }
+        summary.bookmarks = bookmarks.mergeBackup(pageBookmarks)
+        return summary
+    }
+
+    /// Finds the chapter whose Android id (a hash of source and chapter url) matches.
+    static func chapterIndex(in chapters: [Chapter], androidID: Int64, source: String) -> Int? {
+        chapters.firstIndex { chapter in
+            candidateURLs(for: chapter.id).contains { AndroidUID.generate(source: source, url: $0) == androidID }
+        }
+    }
+
+    /// The same chapter url as Android may write it: with or without the trailing slash or host.
+    static func candidateURLs(for id: String) -> [String] {
+        var list = [id]
+        if id.hasSuffix("/") { list.append(String(id.dropLast())) } else { list.append(id + "/") }
+        if let url = URL(string: id), url.host != nil {
+            var path = url.path
+            if let query = url.query { path += "?" + query }
+            list.append(path)
+            list.append(path.hasSuffix("/") ? String(path.dropLast()) : path + "/")
+        }
+        if !id.hasPrefix("/") && URL(string: id)?.host == nil { list.append("/" + id) }
+        return list
+    }
+
+    private func fetchChapters(for mangas: [Manga], registry: SourceRegistry) async -> [String: [Chapter]] {
+        var result: [String: [Chapter]] = [:]
+        let jobs = mangas.compactMap { manga -> (Manga, MangaRepository)? in
+            registry.repository(for: manga.sourceID).map { (manga, $0) }
+        }
+        var done = 0
+        let batchSize = 4
+        for start in stride(from: 0, to: jobs.count, by: batchSize) {
+            status = "Matching chapters \(done + 1)–\(min(done + batchSize, jobs.count)) of \(jobs.count)…"
+            let batch = Array(jobs[start..<min(start + batchSize, jobs.count)])
+            await withTaskGroup(of: (String, [Chapter]?).self) { group in
+                for (manga, repository) in batch {
+                    group.addTask {
+                        let details = try? await repository.mangaDetails(id: manga.id)
+                        return (manga.key, details?.chapters)
+                    }
+                }
+                for await (key, chapters) in group {
+                    if let chapters { result[key] = chapters }
+                }
+            }
+            done += batch.count
+        }
+        return result
+    }
+}
+
+/// Wraps backup bytes for SwiftUI's file exporter.
+struct BackupDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.zip] }
+
+    let data: Data
+
+    init(data: Data) { self.data = data }
+
+    init(configuration: ReadConfiguration) throws {
+        data = configuration.file.regularFileContents ?? Data()
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}

@@ -137,6 +137,17 @@ final class SourceRegistry: ObservableObject {
 
     func isEnabled(_ sourceID: String) -> Bool { enabledIDs.contains(sourceID) }
 
+    /// Turns on every known site in the list. Returns how many were off before.
+    @discardableResult
+    func enable(_ sourceIDs: [String]) -> Int {
+        let known = Set(repositories.map(\.source.id))
+        let fresh = Set(sourceIDs).intersection(known).subtracting(enabledIDs)
+        guard !fresh.isEmpty else { return 0 }
+        enabledIDs.formUnion(fresh)
+        defaults.set(Array(enabledIDs).sorted(), forKey: key)
+        return fresh.count
+    }
+
     func setEnabled(_ enabled: Bool, sourceID: String) {
         if enabled { enabledIDs.insert(sourceID) } else { enabledIDs.remove(sourceID) }
         defaults.set(Array(enabledIDs).sorted(), forKey: key)

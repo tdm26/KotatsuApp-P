@@ -133,6 +133,29 @@ final class ReadingProgressStore: ObservableObject {
         persistRead()
     }
 
+    /// Adds history from a backup, keeping whichever position is newer for each title.
+    /// Returns how many titles were added or moved forward.
+    @discardableResult
+    func mergeBackup(progress incoming: [ReadingProgress], readChapters incomingRead: [String: Set<String>]) -> Int {
+        var changed = 0
+        for item in incoming {
+            if let index = entries.firstIndex(where: { $0.mangaKey == item.mangaKey }) {
+                guard item.updatedAt > entries[index].updatedAt else { continue }
+                entries[index] = item
+            } else {
+                entries.append(item)
+            }
+            changed += 1
+        }
+        entries.sort { $0.updatedAt > $1.updatedAt }
+        for (key, chapters) in incomingRead where !chapters.isEmpty {
+            readChapters[key, default: []].formUnion(chapters)
+        }
+        persist()
+        persistRead()
+        return changed
+    }
+
     func remove(mangaKey: String) {
         entries.removeAll { $0.mangaKey == mangaKey }
         persist()
