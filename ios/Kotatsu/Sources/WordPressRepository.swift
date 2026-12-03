@@ -3,7 +3,7 @@ import CryptoKit
 import Foundation
 import SwiftSoup
 
-enum WordPressEngine: String, Sendable {
+enum WordPressEngine: String, Codable, Sendable {
     /// The WordPress "Madara" theme (about 550 Android sources).
     case madara
     /// The WordPress "MangaReader"/"MangaThemesia" theme (about 260 Android sources).
@@ -27,7 +27,7 @@ enum WordPressEngine: String, Sendable {
 }
 
 /// One generated site: a domain plus the few settings the Android parser overrides.
-struct WordPressSite: Sendable {
+struct WordPressSite: Codable, Sendable {
     let id: String
     let name: String
     let language: String
@@ -45,6 +45,21 @@ struct WordPressSite: Sendable {
         self.engine = engine
         self.isAdult = isAdult
         self.options = options
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, language, domain, engine, isAdult, options
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        language = try c.decode(String.self, forKey: .language)
+        domain = try c.decode(String.self, forKey: .domain)
+        engine = try c.decode(WordPressEngine.self, forKey: .engine)
+        isAdult = try c.decodeIfPresent(Bool.self, forKey: .isAdult) ?? false
+        options = try c.decodeIfPresent([String: String].self, forKey: .options) ?? [:]
     }
 
     private func flag(_ key: String) -> Bool { options[key] == "true" }
