@@ -21,6 +21,11 @@ struct ReaderView: View {
     @State private var isShowingSpreads = false
     @State private var screenSize: CGSize = .zero
     @State private var strip = WebtoonStripState()
+    @State private var sharedPage: SharedPage?
+    @State private var translationText: String?
+    @State private var noteDraft = ""
+    @State private var showNoteEditor = false
+    @State private var isWorkingOnPage = false
 
     init(manga: Manga, chapter: Chapter, chapters: [Chapter]?, startPage: Int? = nil, repository: MangaRepository?, progressStore: ReadingProgressStore, downloads: DownloadManager) {
         self.manga = manga
@@ -117,6 +122,15 @@ struct ReaderView: View {
             await start()
         }
         .task(id: pagedAutoScrollKey) { await runPagedAutoScroll() }
+        .sheet(item: $sharedPage) { ShareSheet(items: [$0.image]).presentationDetents([.medium, .large]) }
+        .modifier(PageTranslationModifier(text: $translationText))
+        .alert("Bookmark note", isPresented: $showNoteEditor) {
+            TextField("Note", text: $noteDraft, axis: .vertical)
+            Button("Save") { saveNote() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Saves this page as a bookmark with your note.")
+        }
         .sheet(isPresented: $showSettings) {
             ReaderSettingsSheet(mode: modeBinding, autoScrollOn: $autoScrollOn)
                 .environmentObject(settings)
@@ -433,7 +447,8 @@ struct ReaderView: View {
             return
         }
         let forward: Bool
-        switch settings.tapZones.action(at: point, rightToLeft: activeMode == .rightToLeft) {
+        let zones = settings.leftHanded ? settings.tapZones.mirrored : settings.tapZones
+        switch zones.action(at: point, rightToLeft: activeMode == .rightToLeft) {
         case .next: forward = true
         case .previous: forward = false
         case .menu:
@@ -507,9 +522,112 @@ struct ReaderView: View {
         bookmarks.contains(mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: viewModel.currentPage)
     }
 
+    /// Bookmark, page tools and settings; on the left for left-handed use.
+    @ViewBuilder
+    private var topActions: some View {
+        Button {
+            toggleBookmark(viewModel.currentPage)
+        } label: {
+            Image(systemName: currentPageBookmarked ? "bookmark.fill" : "bookmark")
+                .font(.title3)
+                .frame(width: 36, height: 36)
+        }
+        .disabled(viewModel.pages.isEmpty)
+        .accessibilityLabel(currentPageBookmarked ? "Remove bookmark" : "Bookmark this page")
+        .contextMenu {
+            Button {
+                noteDraft = bookmarks.bookmark(mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: viewModel.currentPage)?.note ?? ""
+                showNoteEditor = true
+            } label: {
+                Label("Bookmark with a note", systemImage: "note.text")
+            }
+        }
+        Menu {
+            Button {
+                withCurrentPage { sharedPage = SharedPage(image: $0) }
+            } label: {
+                Label("Share page", systemImage: "square.and.arrow.up")
+            }
+            Button {
+                withCurrentPage { image in
+                    UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
+                    showToast("Saved to Photos")
+                }
+            } label: {
+                Label("Save page to Photos", systemImage: "photo.badge.arrow.down")
+            }
+            Button {
+                withCurrentPage { image in
+                    Task {
+                        let text = (try? await PageTextRecognizer.text(in: image)) ?? ""
+                        if text.isEmpty { showToast("No text found on this page") } else { translationText = text }
+                    }
+                }
+            } label: {
+                Label("Translate page", systemImage: "translate")
+            }
+            Button {
+                noteDraft = bookmarks.bookmark(mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: viewModel.currentPage)?.note ?? ""
+                showNoteEditor = true
+            } label: {
+                Label("Bookmark with a note", systemImage: "note.text")
+            }
+        } label: {
+            Group {
+                if isWorkingOnPage {
+                    ProgressView()
+                } else {
+                    Image(systemName: "ellipsis.circle").font(.title3)
+                }
+            }
+            .frame(width: 36, height: 36)
+        }
+        .disabled(viewModel.pages.isEmpty || isWorkingOnPage)
+        .accessibilityLabel("Page tools")
+        Button {
+            showSettings = true
+        } label: {
+            Image(systemName: "slider.horizontal.3")
+                .font(.title3)
+                .frame(width: 36, height: 36)
+        }
+        .accessibilityLabel("Reader settings")
+    }
+
+    /// Loads the page on screen (from the cache when it's already shown) and hands it over.
+    private func withCurrentPage(_ use: @escaping (UIImage) -> Void) {
+        let index = min(viewModel.currentPage, viewModel.pages.count - 1)
+        guard index >= 0 else { return }
+        let page = viewModel.pages[index]
+        isWorkingOnPage = true
+        Task {
+            defer { isWorkingOnPage = false }
+            do {
+                use(try await ImageLoader.shared.image(for: page.url, headers: page.headers, maxWidth: 3000))
+            } catch {
+                showToast("Couldn't load this page")
+            }
+        }
+    }
+
+    private func saveNote() {
+        let index = viewModel.currentPage
+        guard index < viewModel.pages.count else { return }
+        if !bookmarks.contains(mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: index) {
+            bookmarks.toggle(manga: manga, chapter: viewModel.chapter, pageIndex: index,
+                             imageURL: viewModel.isOffline ? nil : viewModel.pages[index].url)
+        }
+        bookmarks.setNote(noteDraft, mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: index)
+        showToast("Page \(index + 1) bookmarked")
+    }
+
     private var controls: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
+                if settings.leftHanded {
+                    topActions
+                    Spacer()
+                }
                 Button {
                     dismiss()
                 } label: {
@@ -530,23 +648,7 @@ struct ReaderView: View {
                     .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button {
-                    toggleBookmark(viewModel.currentPage)
-                } label: {
-                    Image(systemName: currentPageBookmarked ? "bookmark.fill" : "bookmark")
-                        .font(.title3)
-                        .frame(width: 36, height: 36)
-                }
-                .disabled(viewModel.pages.isEmpty)
-                .accessibilityLabel(currentPageBookmarked ? "Remove bookmark" : "Bookmark this page")
-                Button {
-                    showSettings = true
-                } label: {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.title3)
-                        .frame(width: 36, height: 36)
-                }
-                .accessibilityLabel("Reader settings")
+                if !settings.leftHanded { topActions }
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
@@ -725,6 +827,14 @@ struct ReaderSettingsSheet: View {
                     Text("Buttons")
                 } footer: {
                     Text("Volume down goes to the next page unless you swap it. The volume stays the same while the reader is open.")
+                }
+
+                Section {
+                    Toggle("Left-handed controls", isOn: $settings.leftHanded)
+                } header: {
+                    Text("Accessibility")
+                } footer: {
+                    Text("Moves the reader's buttons to the left and swaps the left and right tap zones.")
                 }
 
                 Section("Layout") {

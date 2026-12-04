@@ -136,5 +136,6 @@ struct ContinueReadingWidget: Widget {
 struct KotatsuWidgetBundle: WidgetBundle {
     var body: some Widget {
         ContinueReadingWidget()
+        DownloadActivityWidget()
     }
 }

@@ -218,12 +218,18 @@ struct SmartDownloadsSection: View {
             Toggle("Download new chapters", isOn: $smart.autoDownloadNew)
             if smart.autoDownloadNew {
                 Toggle("Only on Wi-Fi", isOn: $smart.wifiOnly)
+                Toggle("Only while charging", isOn: $smart.chargingOnly)
             }
             Toggle("Delete chapters after reading", isOn: $smart.deleteAfterReading)
+            Picker("Storage limit", selection: $smart.storageLimitMB) {
+                ForEach(SmartDownloads.storageLimits, id: \.self) { mb in
+                    Text(mb == 0 ? "No limit" : (mb * 1_000_000).byteString).tag(mb)
+                }
+            }
         } header: {
             Text("Downloads")
         } footer: {
-            Text("New chapters found by the library update check are downloaded automatically. A downloaded chapter you read to the end is removed when you move on to the next one or close the reader.")
+            Text("New chapters found by the library update check are downloaded automatically; if you're not on Wi-Fi or charging, they wait until you are. Downloads stop at the storage limit. A downloaded chapter you read to the end is removed when you move on to the next one or close the reader.")
         }
     }
 }

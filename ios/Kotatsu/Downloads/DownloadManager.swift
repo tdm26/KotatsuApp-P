@@ -19,6 +19,11 @@ struct DownloadedManga: Identifiable, Hashable, Sendable {
 }
 
 struct DownloadJob: Identifiable, Hashable, Sendable {
+    var isFailed: Bool {
+        if case .failed = state { return true }
+        return false
+    }
+
     enum State: Hashable, Sendable {
         case queued
         case running(done: Int, total: Int)
@@ -137,6 +142,8 @@ final class DownloadManager: ObservableObject {
         while !Task.isCancelled, let next = queue.first(where: { $0.state == .queued }) {
             await download(next)
         }
+        let failed = queue.filter(\.isFailed).count
+        DownloadLiveActivity.shared.end(message: failed == 0 ? "Downloads finished" : "Downloads finished, \(failed) failed")
     }
 
     private func setState(_ state: DownloadJob.State, for jobID: String) {
@@ -147,6 +154,11 @@ final class DownloadManager: ObservableObject {
     private func download(_ job: DownloadJob) async {
         guard let repository = registry.repository(for: job.manga.sourceID) else {
             setState(.failed("This source is not available on iPhone."), for: job.id)
+            return
+        }
+        let limit = SmartDownloads.shared.storageLimitMB
+        guard SmartDownloads.hasRoom(usedBytes: totalBytes, limitMB: limit) else {
+            setState(.failed("Downloads have reached your storage limit (\((limit * 1_000_000).byteString)). Delete some chapters or raise the limit in Settings."), for: job.id)
             return
         }
         setState(.running(done: 0, total: 0), for: job.id)
@@ -167,6 +179,7 @@ final class DownloadManager: ObservableObject {
                 files.append(name)
                 bytes += data.count
                 setState(.running(done: files.count, total: pages.count), for: job.id)
+                DownloadLiveActivity.shared.update(job: job, done: files.count, total: pages.count, remainingChapters: queue.filter { !$0.isFailed }.count)
             }
             let record = DownloadedChapter(manga: job.manga, chapter: job.chapter, pageFiles: files, downloadedAt: Date(), byteCount: bytes)
             try JSONEncoder.kotatsu.encode(record).write(to: folder.appendingPathComponent("manifest.json"), options: .atomic)

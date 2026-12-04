@@ -88,11 +88,36 @@ struct MangaGridCell: View {
                 .lineLimit(2, reservesSpace: true)
                 .foregroundStyle(.primary)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.accessibilityText(title: manga.title, badge: badge, progress: progress))
+    }
+
+    /// What VoiceOver reads for a cover: title, new chapters and how far into the chapter you are.
+    static func accessibilityText(title: String, badge: Int, progress: Double?) -> String {
+        var parts = [title]
+        if badge > 0 { parts.append(badge == 1 ? "1 new chapter" : "\(badge) new chapters") }
+        if let progress, progress > 0 { parts.append("\(Int((min(progress, 1) * 100).rounded())) percent through the chapter") }
+        return parts.joined(separator: ", ")
     }
 }
 
 enum GridLayout {
     static let columns = [GridItem(.adaptive(minimum: 104, maximum: 160), spacing: 12, alignment: .top)]
+
+    /// Wider tiles (so fewer per row) when the text size is large, so titles stay readable.
+    static func columns(for size: DynamicTypeSize) -> [GridItem] {
+        let minimum = minimumWidth(for: size)
+        return [GridItem(.adaptive(minimum: minimum, maximum: max(160, minimum * 1.5)), spacing: 12, alignment: .top)]
+    }
+
+    static func minimumWidth(for size: DynamicTypeSize) -> CGFloat {
+        switch size {
+        case ...DynamicTypeSize.large: return 104
+        case .xLarge, .xxLarge: return 124
+        case .xxxLarge: return 144
+        default: return 170
+        }
+    }
 }
 
 extension Int {

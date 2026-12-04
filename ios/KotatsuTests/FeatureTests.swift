@@ -163,4 +163,80 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(TachiyomiBackup.matchChapter(TachiyomiBackup.ChapterItem(url: "/other", chapterNumber: 2), in: chapters)?.id, "/c/two")
         XCTAssertNil(TachiyomiBackup.matchChapter(TachiyomiBackup.ChapterItem(url: "/other"), in: chapters))
     }
+
+    // MARK: Second batch
+
+    func testDuplicateTitleKeys() {
+        XCTAssertEqual(LibraryStore.titleKey("The Beginning After the End!"), LibraryStore.titleKey("beginning after the end"))
+        XCTAssertEqual(LibraryStore.titleKey("Solo Leveling (Manhwa)"), "solo leveling")
+        XCTAssertNotEqual(LibraryStore.titleKey("Solo Leveling"), LibraryStore.titleKey("Solo Leveling: Ragnarok"))
+        XCTAssertEqual(LibraryStore.titleKey("The"), "the")
+    }
+
+    @MainActor
+    func testFindsDuplicatesOnOtherSites() {
+        let store = LibraryStore(filename: nil)
+        store.add(Manga(id: "/a", sourceID: "SITE1", title: "Omniscient Reader's Viewpoint"))
+        let other = Manga(id: "/b", sourceID: "SITE2", title: "Omniscient Reader’s Viewpoint")
+        XCTAssertEqual(store.duplicates(of: other).count, 1)
+        XCTAssertTrue(store.duplicates(of: Manga(id: "/c", sourceID: "SITE2", title: "Something Else")).isEmpty)
+    }
+
+    @MainActor
+    func testUpdatesFeedRecordsAndFilters() {
+        let feed = UpdatesFeed(filename: nil)
+        let manga = Manga(id: "/m", sourceID: "S1", title: "M")
+        let chapters = [Chapter(id: "c1", title: "1"), Chapter(id: "c2", title: "2")]
+        feed.record([(manga, chapters)], now: Date(timeIntervalSince1970: 1_000_000))
+        feed.record([(manga, chapters)])
+        XCTAssertEqual(feed.items.map(\.chapter.id), ["c2", "c1"])
+        let other = Manga(id: "/n", sourceID: "S2", title: "N")
+        feed.record([(other, [Chapter(id: "x", title: "x")])], now: Date(timeIntervalSince1970: 2_000_000))
+        XCTAssertEqual(UpdatesFeed.filtered(feed.items, sourceID: "S1", hideRead: false) { _ in false }.count, 2)
+        XCTAssertEqual(UpdatesFeed.filtered(feed.items, sourceID: nil, hideRead: true) { $0.chapter.id == "c1" }.count, 2)
+        XCTAssertEqual(UpdatesFeed.byDay(feed.items).count, 2)
+    }
+
+    func testSmartDownloadRules() {
+        XCTAssertTrue(SmartDownloads.shouldAutoDownload(enabled: true, wifiOnly: true, onWiFi: true, chargingOnly: true, charging: true))
+        XCTAssertFalse(SmartDownloads.shouldAutoDownload(enabled: true, wifiOnly: false, onWiFi: false, chargingOnly: true, charging: false))
+        XCTAssertFalse(SmartDownloads.shouldAutoDownload(enabled: true, wifiOnly: true, onWiFi: false))
+        XCTAssertTrue(SmartDownloads.hasRoom(usedBytes: 10_000_000_000, limitMB: 0))
+        XCTAssertTrue(SmartDownloads.hasRoom(usedBytes: 400_000_000, limitMB: 500))
+        XCTAssertFalse(SmartDownloads.hasRoom(usedBytes: 500_000_000, limitMB: 500))
+    }
+
+    func testTapZonesMirrorForLeftHandedUse() {
+        let zones = TapZones.sides
+        XCTAssertEqual(zones.mirrored.cells, [.next, .menu, .previous, .next, .menu, .previous, .next, .menu, .previous])
+        XCTAssertEqual(zones.mirrored.mirrored, zones)
+    }
+
+    func testReadingOrderOfRecognizedText() {
+        let lines: [(text: String, box: CGRect)] = [
+            ("second bubble", CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.05)),
+            ("first line", CGRect(x: 0.1, y: 0.8, width: 0.3, height: 0.05)),
+            ("first bubble end", CGRect(x: 0.1, y: 0.74, width: 0.3, height: 0.05)),
+        ]
+        XCTAssertEqual(PageTextRecognizer.joinedLines(lines), "first line first bubble end\n\nsecond bubble")
+    }
+
+    func testAccessibilityTextForCovers() {
+        XCTAssertEqual(MangaGridCell.accessibilityText(title: "One Piece", badge: 2, progress: 0.5), "One Piece, 2 new chapters, 50 percent through the chapter")
+        XCTAssertEqual(MangaGridCell.accessibilityText(title: "One Piece", badge: 0, progress: nil), "One Piece")
+        XCTAssertGreaterThan(GridLayout.minimumWidth(for: .accessibility3), GridLayout.minimumWidth(for: .large))
+    }
+
+    func testRecommendationsParseAndMerge() throws {
+        let json = try JSONSerialization.jsonObject(with: Data(#"{"data":{"Media":{"recommendations":{"nodes":[{"rating":40,"mediaRecommendation":{"title":{"romaji":"Ore dake","english":"Solo Leveling"},"coverImage":{"large":"https://x/y.jpg"},"genres":["Action"]}},{"rating":5,"mediaRecommendation":{"title":{"romaji":"Tower of God","english":null},"coverImage":{"large":null},"genres":[]}}]}}}}"#.utf8))
+        let first = RecommendationEngine.parse(json, seed: "A")
+        XCTAssertEqual(first.map(\.title), ["Solo Leveling", "Tower of God"])
+        XCTAssertEqual(first[0].coverURL?.absoluteString, "https://x/y.jpg")
+        let second = [Recommendation(title: "Tower of God", coverURL: nil, genres: [], becauseOf: ["B"], score: 5)]
+        let merged = RecommendationEngine.merge([first, second], excluding: [LibraryStore.titleKey("Solo Leveling")])
+        XCTAssertEqual(merged.map(\.title), ["Tower of God"])
+        XCTAssertEqual(merged[0].becauseOf, ["A", "B"])
+        XCTAssertEqual(merged[0].score, 20)
+        XCTAssertEqual(RecommendationsViewModel.seeds(progress: [], library: [entry("X", added: 1), entry("x!", added: 2)]), ["x!"])
+    }
 }

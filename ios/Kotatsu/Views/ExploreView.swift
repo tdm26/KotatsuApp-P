@@ -45,6 +45,13 @@ struct ExploreView: View {
                         }
                     }
                     Section {
+                        NavigationLink {
+                            RecommendationsView()
+                        } label: {
+                            Label("Recommended for you", systemImage: "sparkles")
+                        }
+                    }
+                    Section {
                         NavigationLink(value: SourceRoute(sourceID: LocalRepository.source.id)) {
                             Label("On this iPhone", systemImage: "iphone")
                         }
@@ -200,6 +207,7 @@ struct SourceLabel: View {
 
 /// One source's catalogue as a cover grid with sorting, search and endless scrolling.
 struct SourceBrowseView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var contentSettings: ContentSettingsStore
     @StateObject private var viewModel: SearchViewModel
     @State private var searchText = ""
@@ -228,7 +236,7 @@ struct SourceBrowseView: View {
                 StateMessage(title: "No manga found", message: "Try a different title, or check your content setting.", systemImage: "magnifyingglass")
             } else {
                 ScrollView {
-                    LazyVGrid(columns: GridLayout.columns, spacing: 16) {
+                    LazyVGrid(columns: GridLayout.columns(for: typeSize), spacing: 16) {
                         ForEach(viewModel.results, id: \.key) { manga in
                             NavigationLink(value: manga) {
                                 MangaGridCell(manga: manga)

@@ -10,6 +10,9 @@ struct MangaDetailsView: View {
     @State private var showTracking = false
     @StateObject private var viewModel: MangaDetailsViewModel
     @State private var readerRoute: ReaderRoute?
+    @State private var editingNote: PageBookmark?
+    @State private var duplicateOf: FavouriteEntry?
+    @State private var noteText = ""
     @State private var showCategories = false
     @State private var newestFirst = true
     @State private var showFullDescription = false
@@ -120,6 +123,31 @@ struct MangaDetailsView: View {
             TrackingHubSheet(manga: displayManga, readChapters: highestReadChapter)
         }
         .readerPresenter($readerRoute)
+        .alert("Already in your library?", isPresented: Binding(get: { duplicateOf != nil }, set: { if !$0 { duplicateOf = nil } })) {
+            Button("Add anyway") {
+                library.add(displayManga, chapters: chapters)
+                duplicateOf = nil
+            }
+            if let duplicateOf {
+                Button("Replace the other copy") {
+                    library.replace(oldKey: duplicateOf.id, with: displayManga, chapters: chapters)
+                    self.duplicateOf = nil
+                }
+            }
+            Button("Cancel", role: .cancel) { duplicateOf = nil }
+        } message: {
+            Text(duplicateOf.map { "You already follow \"\($0.manga.title)\" on \(registry.sourceName($0.manga.sourceID)). Replacing moves it to this site and keeps its categories." } ?? "")
+        }
+        .alert("Bookmark note", isPresented: Binding(get: { editingNote != nil }, set: { if !$0 { editingNote = nil } })) {
+            TextField("Note", text: $noteText, axis: .vertical)
+            Button("Save") {
+                if let editingNote {
+                    bookmarks.setNote(noteText, mangaKey: editingNote.manga.key, chapterID: editingNote.chapter.id, pageIndex: editingNote.pageIndex)
+                }
+                editingNote = nil
+            }
+            Button("Cancel", role: .cancel) { editingNote = nil }
+        }
     }
 
     // MARK: Bookmarks
@@ -141,11 +169,21 @@ struct MangaDetailsView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 Text(bookmark.chapter.displayTitle).font(.caption2).lineLimit(1)
                 Text("Page \(bookmark.pageIndex + 1)").font(.caption2).foregroundStyle(.secondary)
+                if let note = bookmark.note {
+                    Text(note).font(.caption2).italic().lineLimit(2)
+                }
             }
             .frame(width: 84)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("Bookmark, \(bookmark.chapter.displayTitle), page \(bookmark.pageIndex + 1)\(bookmark.note.map { ", note: \($0)" } ?? "")")
         .contextMenu {
+            Button {
+                noteText = bookmark.note ?? ""
+                editingNote = bookmark
+            } label: {
+                Label(bookmark.note == nil ? "Add note" : "Edit note", systemImage: "note.text")
+            }
             Button(role: .destructive) {
                 bookmarks.remove(bookmark)
             } label: {
@@ -225,6 +263,8 @@ struct MangaDetailsView: View {
             Button {
                 if library.isFavourite(displayManga) {
                     showCategories = true
+                } else if let duplicate = library.duplicates(of: displayManga).first {
+                    duplicateOf = duplicate
                 } else {
                     library.add(displayManga, chapters: chapters)
                 }

@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import UIKit
 
 /// Whether the phone is on Wi-Fi (or another connection that isn't mobile data).
 final class NetworkStatus: @unchecked Sendable {
@@ -37,11 +38,20 @@ final class SmartDownloads: ObservableObject {
         static let auto = "kotatsu.downloads.auto-new"
         static let wifi = "kotatsu.downloads.wifi-only"
         static let delete = "kotatsu.downloads.delete-read"
+        static let charging = "kotatsu.downloads.charging-only"
+        static let limit = "kotatsu.downloads.storage-limit-mb"
     }
+
+    /// Storage limit choices in megabytes; 0 means no limit.
+    static let storageLimits = [0, 500, 1_000, 2_000, 5_000, 10_000, 20_000]
 
     /// Download new chapters of library titles when an update check finds them.
     @Published var autoDownloadNew: Bool { didSet { defaults.set(autoDownloadNew, forKey: Keys.auto) } }
     @Published var wifiOnly: Bool { didSet { defaults.set(wifiOnly, forKey: Keys.wifi) } }
+    /// Automatic downloads wait until the phone is charging.
+    @Published var chargingOnly: Bool { didSet { defaults.set(chargingOnly, forKey: Keys.charging) } }
+    /// Downloads stop when downloaded chapters take more than this many megabytes (0 = no limit).
+    @Published var storageLimitMB: Int { didSet { defaults.set(storageLimitMB, forKey: Keys.limit) } }
     /// Remove a downloaded chapter after it has been read to the end.
     @Published var deleteAfterReading: Bool { didSet { defaults.set(deleteAfterReading, forKey: Keys.delete) } }
 
@@ -50,17 +60,58 @@ final class SmartDownloads: ObservableObject {
         autoDownloadNew = defaults.bool(forKey: Keys.auto)
         wifiOnly = defaults.object(forKey: Keys.wifi) as? Bool ?? true
         deleteAfterReading = defaults.bool(forKey: Keys.delete)
+        chargingOnly = defaults.bool(forKey: Keys.charging)
+        storageLimitMB = defaults.object(forKey: Keys.limit) as? Int ?? 0
     }
 
-    nonisolated static func shouldAutoDownload(enabled: Bool, wifiOnly: Bool, onWiFi: Bool) -> Bool {
-        enabled && (!wifiOnly || onWiFi)
+    nonisolated static func shouldAutoDownload(enabled: Bool, wifiOnly: Bool, onWiFi: Bool, chargingOnly: Bool = false, charging: Bool = true) -> Bool {
+        enabled && (!wifiOnly || onWiFi) && (!chargingOnly || charging)
+    }
+
+    /// Whether another download fits under the storage limit.
+    nonisolated static func hasRoom(usedBytes: Int, limitMB: Int) -> Bool {
+        limitMB <= 0 || usedBytes < limitMB * 1_000_000
+    }
+
+    var isCharging: Bool {
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        let state = UIDevice.current.batteryState
+        return state == .charging || state == .full
+    }
+
+    /// New chapters that waited for Wi-Fi or charging; they are queued when both are fine.
+    private var waiting: [(manga: Manga, chapters: [Chapter])] = []
+
+    /// Queues chapters that were waiting, if the conditions are met now. Called when the app becomes active
+    /// and when charging starts.
+    func resumeWaiting(downloads: DownloadManager) {
+        guard !waiting.isEmpty else { return }
+        let items = waiting
+        waiting = []
+        handleNewChapters(items, downloads: downloads)
     }
 
     /// Called after every update check with the chapters that are new.
     func handleNewChapters(_ items: [(manga: Manga, chapters: [Chapter])], downloads: DownloadManager) {
-        guard Self.shouldAutoDownload(enabled: autoDownloadNew, wifiOnly: wifiOnly, onWiFi: NetworkStatus.shared.isOnUnmeteredNetwork) else { return }
+        guard autoDownloadNew else { return }
+        guard Self.shouldAutoDownload(enabled: true, wifiOnly: wifiOnly, onWiFi: NetworkStatus.shared.isOnUnmeteredNetwork,
+                                      chargingOnly: chargingOnly, charging: isCharging) else {
+            waiting += items.filter { !$0.chapters.isEmpty }
+            observeCharging(downloads: downloads)
+            return
+        }
         for item in items where !item.chapters.isEmpty {
             downloads.enqueue(manga: item.manga, chapters: item.chapters)
+        }
+    }
+
+    private var chargingObserver: NSObjectProtocol?
+
+    private func observeCharging(downloads: DownloadManager) {
+        guard chargingObserver == nil else { return }
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        chargingObserver = NotificationCenter.default.addObserver(forName: UIDevice.batteryStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.resumeWaiting(downloads: downloads) }
         }
     }
 

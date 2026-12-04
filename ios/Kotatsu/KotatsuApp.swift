@@ -39,6 +39,7 @@ struct KotatsuApp: App {
                         alerts.schedule()
                         syncFolder()
                     case .active:
+                        SmartDownloads.shared.resumeWaiting(downloads: downloads)
                         Task {
                             await FolderSync.shared.sync(library: library, progress: progressStore, bookmarks: bookmarks, registry: registry)
                             await alerts.checkIfDue(library: library, registry: registry)

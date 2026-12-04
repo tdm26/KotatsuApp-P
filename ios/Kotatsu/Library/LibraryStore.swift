@@ -104,6 +104,23 @@ final class LibraryStore: ObservableObject {
         return list.sorted { $0.addedAt > $1.addedAt }
     }
 
+    /// Library titles from other sites that look like the same series (same title, ignoring case,
+    /// punctuation and words like "the"), so the app can warn before adding a duplicate.
+    func duplicates(of manga: Manga) -> [FavouriteEntry] {
+        let key = Self.titleKey(manga.title)
+        guard !key.isEmpty else { return [] }
+        return entries.filter { $0.id != manga.key && Self.titleKey($0.manga.title) == key }
+    }
+
+    /// "The Beginning After the End!" and "beginning after the end" give the same key.
+    nonisolated static func titleKey(_ title: String) -> String {
+        let folded = title.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+        let words = folded.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+        let skipped: Set<String> = ["the", "a", "an", "manga", "manhwa", "manhua", "webtoon", "comic", "raw"]
+        let kept = words.filter { !skipped.contains($0) }
+        return (kept.isEmpty ? words : kept).joined(separator: " ")
+    }
+
     var totalNewChapters: Int { entries.reduce(0) { $0 + $1.newChapterCount } }
 
     func add(_ manga: Manga, to categoryIDs: Set<UUID>? = nil, chapters: [Chapter] = []) {
@@ -262,6 +279,7 @@ final class LibraryStore: ObservableObject {
         }
         isCheckingUpdates = false
         SmartDownloads.shared.handleNewChapters(freshChapters, downloads: DownloadManager.shared)
+        UpdatesFeed.shared.record(freshChapters)
         return found
     }
 

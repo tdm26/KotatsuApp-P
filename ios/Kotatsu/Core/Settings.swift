@@ -95,6 +95,8 @@ final class ReaderSettingsStore: ObservableObject {
     @Published var volumeButtons: Bool { didSet { defaults.set(volumeButtons, forKey: Keys.volumeButtons) } }
     /// Volume up goes forward instead of back.
     @Published var volumeButtonsInverted: Bool { didSet { defaults.set(volumeButtonsInverted, forKey: Keys.volumeInverted) } }
+    /// Puts the reader's buttons on the left and swaps the tap zones, for left-handed use.
+    @Published var leftHanded: Bool { didSet { defaults.set(leftHanded, forKey: Keys.leftHanded) } }
     /// Per-manga override, like Android's per-title reader mode.
     @Published private(set) var perManga: [String: ReaderMode]
 
@@ -118,6 +120,7 @@ final class ReaderSettingsStore: ObservableObject {
         static let trimGaps = "kotatsu.reader.trim-webtoon-gaps.v1"
         static let volumeButtons = "kotatsu.reader.volume-buttons.v1"
         static let volumeInverted = "kotatsu.reader.volume-inverted.v1"
+        static let leftHanded = "kotatsu.reader.left-handed.v1"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -138,6 +141,7 @@ final class ReaderSettingsStore: ObservableObject {
         trimWebtoonGaps = defaults.bool(forKey: Keys.trimGaps)
         volumeButtons = defaults.bool(forKey: Keys.volumeButtons)
         volumeButtonsInverted = defaults.bool(forKey: Keys.volumeInverted)
+        leftHanded = defaults.bool(forKey: Keys.leftHanded)
         let raw = defaults.dictionary(forKey: Keys.perManga) as? [String: String] ?? [:]
         perManga = raw.compactMapValues(ReaderMode.init(rawValue:))
     }

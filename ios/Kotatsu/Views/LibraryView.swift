@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Android's Favourites screen: categories as tabs and a cover grid, with new-chapter badges.
 struct LibraryView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var registry: SourceRegistry
     @EnvironmentObject private var progressStore: ReadingProgressStore
@@ -44,7 +45,7 @@ struct LibraryView: View {
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal)
                         }
-                        LazyVGrid(columns: GridLayout.columns, spacing: 16) {
+                        LazyVGrid(columns: GridLayout.columns(for: typeSize), spacing: 16) {
                             ForEach(items) { entry in
                                 cell(for: entry)
                             }
@@ -185,6 +186,13 @@ struct LibraryView: View {
                 }
             }
         } else {
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink {
+                    UpdatesFeedView()
+                } label: {
+                    Label("Updates", systemImage: "bell")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker(selection: $sort) {

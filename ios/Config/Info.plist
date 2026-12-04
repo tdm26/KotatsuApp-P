@@ -24,6 +24,10 @@
 	<array>
 		<string>org.koitharu.kotatsu.ios.check-updates</string>
 	</array>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Kotatsu saves pages you choose to your photo library.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Kotatsu uses Face ID to unlock the app when the app lock is on.</string>
 	<key>CFBundleDocumentTypes</key>

@@ -35,6 +35,13 @@ struct TapZones: Codable, Equatable, Sendable {
 
     /// `point` is in 0...1 on both axes. In right-to-left mode previous and next swap,
     /// so "next" is always the direction the story goes.
+    /// The same grid flipped left to right (for left-handed use).
+    var mirrored: TapZones {
+        TapZones(cells: stride(from: 0, to: cells.count, by: 3).flatMap { row in
+            Array(cells[row..<min(row + 3, cells.count)].reversed())
+        })
+    }
+
     func action(at point: CGPoint, rightToLeft: Bool = false) -> TapAction {
         let column = min(2, max(0, Int(point.x * 3)))
         let row = min(2, max(0, Int(point.y * 3)))

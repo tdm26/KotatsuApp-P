@@ -8,6 +8,8 @@ struct PageBookmark: Identifiable, Codable, Hashable, Sendable {
     let createdAt: Date
     /// Remote image URL of the page, used as a thumbnail.
     let imageURL: URL?
+    /// The reader's own note about the page.
+    var note: String? = nil
 
     var id: String { "\(manga.key)|\(chapter.id)|\(pageIndex)" }
 }
@@ -55,6 +57,18 @@ final class BookmarksStore: ObservableObject {
         bookmarks.append(contentsOf: unique)
         store.save(bookmarks)
         return unique.count
+    }
+
+    /// Saves a note on a bookmarked page; an empty note removes it.
+    func setNote(_ note: String, mangaKey: String, chapterID: String, pageIndex: Int) {
+        guard let index = bookmarks.firstIndex(where: { $0.manga.key == mangaKey && $0.chapter.id == chapterID && $0.pageIndex == pageIndex }) else { return }
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        bookmarks[index].note = trimmed.isEmpty ? nil : trimmed
+        store.save(bookmarks)
+    }
+
+    func bookmark(mangaKey: String, chapterID: String, pageIndex: Int) -> PageBookmark? {
+        bookmarks.first { $0.manga.key == mangaKey && $0.chapter.id == chapterID && $0.pageIndex == pageIndex }
     }
 
     func remove(_ bookmark: PageBookmark) {
