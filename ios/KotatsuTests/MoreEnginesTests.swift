@@ -167,4 +167,61 @@ final class MoreEnginesTests: XCTestCase {
         XCTAssertEqual(parsed.chapters.map(\.chapterNumber), ["1", "1201"])
         XCTAssertNotNil(parsed.chapters[1].publishedAt)
     }
+
+    func testTeamXListDetailsAndStatus() throws {
+        let repo = TeamXRepository(policy: .all)
+        let list = #"<div class="bsx"><a href="https://olympustaff.com/series/fast-break" title="fast break"><div class="limit"><span class="status">متروك</span><img src="https://cdn.olympustaff.com/images/manga/thumbnail_b7.png"></div><div class="bigor"><div class="tt float-right"> fast break </div></div></a></div>"#
+        let manga = try XCTUnwrap(repo.parseList(SwiftSoup.parse(list, "https://olympustaff.com/")).first)
+        XCTAssertEqual(manga.id, "/series/fast-break")
+        XCTAssertEqual(manga.title, "fast break")
+        XCTAssertEqual(manga.status, "Cancelled")
+        XCTAssertEqual(manga.coverURL?.absoluteString, "https://cdn.olympustaff.com/images/manga/b7.png")
+
+        let details = """
+        <h1> fast break </h1><img class="shadow-sm" src="https://cdn.olympustaff.com/images/manga/b7.png">
+        <div class="full-list-info"><small>النوع:</small> <small>مانها صيني</small></div>
+        <div class="full-list-info"><small>الحالة:</small> <small>مستمرة</small></div>
+        <div class="review-author-info"><a>شونين</a><a>رياضي</a></div><div class="review-content">قصة</div>
+        <div id="chapter-contact">
+        <div class="chapter-card" data-date="1660680000" data-number="15"><a href="https://olympustaff.com/series/fast-break/15" class="chapter-link"><div class="chapter-number">الفصل 15</div></a></div>
+        <div class="chapter-card" data-date="1660000000" data-number="14"><a href="https://olympustaff.com/series/fast-break/14" class="chapter-link"><div class="chapter-number">الفصل 14</div></a></div>
+        </div>
+        """
+        let parsed = try repo.parseDetails(SwiftSoup.parse(details, "https://olympustaff.com/series/fast-break"), path: "/series/fast-break")
+        XCTAssertEqual(parsed.details.manga.status, "Ongoing")
+        XCTAssertEqual(parsed.details.manga.tags, ["شونين", "رياضي", "مانها صيني"])
+        XCTAssertEqual(parsed.details.chapters.map(\.chapterNumber), ["14", "15"])
+        XCTAssertEqual(parsed.details.chapters[1].publishedAt, Date(timeIntervalSince1970: 1660680000))
+        XCTAssertFalse(parsed.hasMoreChapterPages)
+    }
+
+    func testInMangaListChaptersAndPages() throws {
+        let repo = InMangaRepository(policy: .all)
+        let list = #"<a href="/ver/manga/One-Piece/dfc7ecb5-e9b3-4aa5-a61b-a498993cd935" class="manga-result"><h4 class="m0 list-group-item"> One Piece</h4><img data-src="https://cdn1.intomanga.com/i/m/dfc7/t/o/dfc7.jpg" src="../content/img/loading-gear.gif"><span class="label label-success">En emisi&#243;n</span></a>"#
+        let manga = try XCTUnwrap(repo.parseList(SwiftSoup.parseBodyFragment(list, "https://inmanga.com/")).first)
+        XCTAssertEqual(manga.id, "/ver/manga/One-Piece/dfc7ecb5-e9b3-4aa5-a61b-a498993cd935")
+        XCTAssertEqual(manga.title, "One Piece")
+        XCTAssertEqual(manga.status, "Ongoing")
+        XCTAssertEqual(manga.coverURL?.host, "cdn1.intomanga.com")
+        XCTAssertEqual(InMangaRepository.mangaIdentification(manga.id), "dfc7ecb5-e9b3-4aa5-a61b-a498993cd935")
+
+        let form = Dictionary(uniqueKeysWithValues: InMangaRepository.form(query: "", order: .updated, page: 2, filter: MangaFilter(status: .completed)))
+        XCTAssertEqual(form["filter[skip]"], "20")
+        XCTAssertEqual(form["filter[sortby]"], "3")
+        XCTAssertEqual(form["filter[broadcastStatus]"], "2")
+
+        let inner = #"{"success":true,"result":[{"Identification":"BBB","Number":1200,"FriendlyChapterNumber":"1200","RegistrationDate":"2026-11-28T21:22:09.0808756"},{"Identification":"AAA","Number":1,"FriendlyChapterNumber":"01","RegistrationDate":"2016-08-01T21:38:10.0459418"}]}"#
+        let chapters = InMangaRepository.chapters(from: ["data": inner], mangaID: "M")
+        XCTAssertEqual(chapters.map(\.id), ["M|AAA", "M|BBB"])
+        XCTAssertEqual(chapters.map(\.chapterNumber), ["1", "1200"])
+        XCTAssertEqual(chapters[0].title, "Capítulo 01")
+        XCTAssertNotNil(chapters[1].publishedAt)
+
+        let pages = #"<img id="e720d0bf" data-pagenumber="1" class="ImageContainer" src="/content/img/loading-gear.gif"><img id="64e05fa5" data-pagenumber="2" class="ImageContainer">"#
+        let urls = try InMangaRepository.pageURLs(SwiftSoup.parseBodyFragment(pages, "https://inmanga.com/"), mangaID: "DFC7", chapterID: "8D23")
+        XCTAssertEqual(urls.map(\.absoluteString), [
+            "https://cdn1.intomanga.com/i/m/dfc7/c/8d23/o/e720d0bf.jpg",
+            "https://cdn1.intomanga.com/i/m/dfc7/c/8d23/o/64e05fa5.jpg",
+        ])
+    }
 }
