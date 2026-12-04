@@ -87,6 +87,14 @@ final class ReaderSettingsStore: ObservableObject {
     @Published var adaptiveLayout: Bool { didSet { defaults.set(adaptiveLayout, forKey: Keys.adaptiveLayout) } }
     /// 0...1 sharpening for low-quality scans.
     @Published var sharpness: Double { didSet { defaults.set(sharpness, forKey: Keys.sharpness) } }
+    /// Trim plain white or black margins around pages in the paged modes.
+    @Published var cropBorders: Bool { didSet { defaults.set(cropBorders, forKey: Keys.cropBorders) } }
+    /// Trim blank space at the top and bottom of webtoon pages so the strip has no gaps.
+    @Published var trimWebtoonGaps: Bool { didSet { defaults.set(trimWebtoonGaps, forKey: Keys.trimGaps) } }
+    /// Volume buttons turn pages.
+    @Published var volumeButtons: Bool { didSet { defaults.set(volumeButtons, forKey: Keys.volumeButtons) } }
+    /// Volume up goes forward instead of back.
+    @Published var volumeButtonsInverted: Bool { didSet { defaults.set(volumeButtonsInverted, forKey: Keys.volumeInverted) } }
     /// Per-manga override, like Android's per-title reader mode.
     @Published private(set) var perManga: [String: ReaderMode]
 
@@ -106,6 +114,10 @@ final class ReaderSettingsStore: ObservableObject {
         static let sharpness = "kotatsu.reader.sharpness.v1"
         static let doublePages = "kotatsu.reader.double-pages.v1"
         static let adaptiveLayout = "kotatsu.reader.adaptive-layout.v1"
+        static let cropBorders = "kotatsu.reader.crop-borders.v1"
+        static let trimGaps = "kotatsu.reader.trim-webtoon-gaps.v1"
+        static let volumeButtons = "kotatsu.reader.volume-buttons.v1"
+        static let volumeInverted = "kotatsu.reader.volume-inverted.v1"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -122,6 +134,10 @@ final class ReaderSettingsStore: ObservableObject {
         sharpness = defaults.object(forKey: Keys.sharpness) as? Double ?? 0
         doublePages = DoublePageMode(rawValue: defaults.string(forKey: Keys.doublePages) ?? "") ?? .landscape
         adaptiveLayout = defaults.object(forKey: Keys.adaptiveLayout) as? Bool ?? true
+        cropBorders = defaults.bool(forKey: Keys.cropBorders)
+        trimWebtoonGaps = defaults.bool(forKey: Keys.trimGaps)
+        volumeButtons = defaults.bool(forKey: Keys.volumeButtons)
+        volumeButtonsInverted = defaults.bool(forKey: Keys.volumeInverted)
         let raw = defaults.dictionary(forKey: Keys.perManga) as? [String: String] ?? [:]
         perManga = raw.compactMapValues(ReaderMode.init(rawValue:))
     }

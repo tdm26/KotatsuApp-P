@@ -51,7 +51,7 @@ struct ExploreView: View {
                         Button {
                             showImporter = true
                         } label: {
-                            Label("Open a CBZ or ZIP file", systemImage: "doc.badge.plus")
+                            Label("Open a CBZ, ZIP or PDF file", systemImage: "doc.badge.plus")
                         }
                     } footer: {
                         Text("Comic archives you open here, or put in the Kotatsu › Local folder in the Files app.")
@@ -116,7 +116,7 @@ struct ExploreView: View {
                 }
             }
             .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
-            .fileImporter(isPresented: $showImporter, allowedContentTypes: [LocalRepository.cbzType, .zip], allowsMultipleSelection: true) { result in
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: LocalRepository.importTypes, allowsMultipleSelection: true) { result in
                 importMessage = LocalImport.handle(result)
             }
             .alert("Import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {

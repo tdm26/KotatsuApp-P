@@ -64,6 +64,12 @@ struct ReaderView: View {
             }
             .modifier(ColorFilterModifier(filter: settings.colorFilter))
 
+            VolumeButtonCatcher(isEnabled: settings.volumeButtons && !showSettings) { up in
+                handleVolumeButton(up: up)
+            }
+            .frame(width: 1, height: 1)
+            .allowsHitTesting(false)
+
             if !showControls && settings.showPageNumbers && !viewModel.pages.isEmpty && !viewModel.isLoading {
                 pageNumberBadge
             }
@@ -387,6 +393,7 @@ struct ReaderView: View {
             zoomable: zoomable,
             isBookmarked: bookmarks.contains(mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: page.index),
             sharpness: settings.sharpness,
+            trim: pageTrim,
             onTap: { point in
                 autoScroller.pauseBriefly()
                 if zoomable { handlePagedTap(tapPosition(point)) } else { showControls.toggle() }
@@ -394,6 +401,30 @@ struct ReaderView: View {
             onBookmark: { toggleBookmark(page.index) },
             onSettled: onSettled
         )
+    }
+
+    private var pageTrim: BorderTrim {
+        switch activeMode {
+        case .webtoon: return settings.trimWebtoonGaps ? .topAndBottom : .none
+        case .vertical, .leftToRight, .rightToLeft: return settings.cropBorders ? .allSides : .none
+        }
+    }
+
+    /// A volume button press: one page (or spread) forward or back.
+    private func handleVolumeButton(up: Bool) {
+        guard !viewModel.pages.isEmpty, !viewModel.isLoading else { return }
+        autoScroller.pauseBriefly()
+        turnPage(forward: up == settings.volumeButtonsInverted)
+    }
+
+    private func turnPage(forward: Bool) {
+        var target = viewModel.currentPage + (forward ? 1 : -1)
+        // In two-page view, step a whole spread.
+        if activeMode.isPaged, isShowingSpreads, let spread = PageSpreads.spread(containing: viewModel.currentPage, in: spreads) {
+            target = forward ? (spread.last ?? viewModel.currentPage) + 1 : (spread.first ?? viewModel.currentPage) - 1
+        }
+        guard target >= 0, target <= viewModel.pages.count else { return }
+        withAnimation { goToPage(target) }
     }
 
     private func handlePagedTap(_ point: CGPoint) {
@@ -411,13 +442,7 @@ struct ReaderView: View {
         case .none:
             return
         }
-        var target = viewModel.currentPage + (forward ? 1 : -1)
-        // In two-page view, step a whole spread.
-        if isShowingSpreads, let spread = PageSpreads.spread(containing: viewModel.currentPage, in: spreads) {
-            target = forward ? (spread.last ?? viewModel.currentPage) + 1 : (spread.first ?? viewModel.currentPage) - 1
-        }
-        guard target >= 0, target <= viewModel.pages.count else { return }
-        withAnimation { goToPage(target) }
+        turnPage(forward: forward)
     }
 
     private func goToPage(_ page: Int) {
@@ -687,6 +712,22 @@ struct ReaderSettingsSheet: View {
                         NavigationLink("Tap zones") { TapZonesEditor() }
                     }
                     Toggle("Gaps between webtoon pages", isOn: $settings.webtoonGaps)
+                    Toggle("Trim blank space between webtoon pages", isOn: $settings.trimWebtoonGaps)
+                    Toggle("Crop page borders", isOn: $settings.cropBorders)
+                }
+
+                Section {
+                    Toggle("Volume buttons turn pages", isOn: $settings.volumeButtons)
+                    if settings.volumeButtons {
+                        Toggle("Volume up goes forward", isOn: $settings.volumeButtonsInverted)
+                    }
+                } header: {
+                    Text("Buttons")
+                } footer: {
+                    Text("Volume down goes to the next page unless you swap it. The volume stays the same while the reader is open.")
+                }
+
+                Section("Layout") {
                     Picker("Two pages side by side", selection: $settings.doublePages) {
                         ForEach(DoublePageMode.allCases) { Text($0.title).tag($0) }
                     }
@@ -719,6 +760,7 @@ struct ReaderPageImage: View {
     let zoomable: Bool
     var isBookmarked = false
     var sharpness: Double = 0
+    var trim: BorderTrim = .none
     var onTap: (CGPoint) -> Void
     var onBookmark: (() -> Void)? = nil
     /// Told when the page has finished loading (or failed), and again if it starts over.
@@ -783,17 +825,17 @@ struct ReaderPageImage: View {
                 }
             }
         }
-        .task(id: "\(page.url.absoluteString)#\(attempt)#\(sharpness)") {
+        .task(id: "\(page.url.absoluteString)#\(attempt)#\(sharpness)#\(trim.rawValue)") {
             error = nil
             do {
                 let loaded = try await ImageLoader.shared.image(for: page.url, headers: page.headers, maxWidth: maxWidth)
-                image = sharpness > 0.01 ? await Self.sharpened(loaded, sharpness) : loaded
+                image = await Self.processed(loaded, sharpness: sharpness, trim: trim)
             } catch is CancellationError {
                 return
             } catch {
                 // One automatic retry for flaky connections, then show the error.
                 if let retried = try? await ImageLoader.shared.image(for: page.url, headers: page.headers, maxWidth: maxWidth) {
-                    image = retried
+                    image = await Self.processed(retried, sharpness: sharpness, trim: trim)
                 } else {
                     self.error = error.userMessage
                 }
@@ -806,6 +848,14 @@ struct ReaderPageImage: View {
 
 extension ReaderPageImage {
     /// Sharpening runs off the main thread so scrolling stays smooth.
+    /// Crops margins and sharpens off the main thread; returns the image as is when both are off.
+    static func processed(_ image: UIImage, sharpness: Double, trim: BorderTrim) async -> UIImage {
+        guard sharpness > 0.01 || trim != .none else { return image }
+        return await Task.detached(priority: .userInitiated) {
+            PageSharpener.sharpen(BorderCropper.crop(image, trim: trim), amount: sharpness)
+        }.value
+    }
+
     static func sharpened(_ image: UIImage, _ amount: Double) async -> UIImage {
         await Task.detached(priority: .userInitiated) { PageSharpener.sharpen(image, amount: amount) }.value
     }

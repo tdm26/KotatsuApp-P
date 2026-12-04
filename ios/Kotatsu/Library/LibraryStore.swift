@@ -25,6 +25,44 @@ struct FavouriteEntry: Codable, Identifiable, Hashable, Sendable {
     var id: String { manga.key }
 }
 
+/// How the library grid is ordered (Android's favourites sort orders).
+enum LibrarySort: String, CaseIterable, Identifiable, Sendable {
+    case recentlyAdded, oldestAdded, title, lastRead, newChapters, source
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .recentlyAdded: return "Recently added"
+        case .oldestAdded: return "Oldest added"
+        case .title: return "Title (A to Z)"
+        case .lastRead: return "Last read"
+        case .newChapters: return "Most new chapters"
+        case .source: return "Site"
+        }
+    }
+
+    /// Orders entries; `lastRead` gives the time a title was last opened in the reader.
+    func apply(_ entries: [FavouriteEntry], lastRead: (String) -> Date? = { _ in nil }) -> [FavouriteEntry] {
+        let byTitle: (FavouriteEntry, FavouriteEntry) -> Bool = {
+            $0.manga.title.localizedStandardCompare($1.manga.title) == .orderedAscending
+        }
+        switch self {
+        case .recentlyAdded: return entries.sorted { $0.addedAt > $1.addedAt }
+        case .oldestAdded: return entries.sorted { $0.addedAt < $1.addedAt }
+        case .title: return entries.sorted(by: byTitle)
+        case .lastRead:
+            return entries.sorted {
+                let a = lastRead($0.id) ?? .distantPast, b = lastRead($1.id) ?? .distantPast
+                return a == b ? $0.addedAt > $1.addedAt : a > b
+            }
+        case .newChapters:
+            return entries.sorted { $0.newChapterCount == $1.newChapterCount ? byTitle($0, $1) : $0.newChapterCount > $1.newChapterCount }
+        case .source:
+            return entries.sorted { $0.manga.sourceID == $1.manga.sourceID ? byTitle($0, $1) : $0.manga.sourceID < $1.manga.sourceID }
+        }
+    }
+}
+
 private struct LibrarySnapshot: Codable {
     var categories: [FavouriteCategory]
     var entries: [FavouriteEntry]
@@ -107,6 +145,33 @@ final class LibraryStore: ObservableObject {
 
     func remove(mangaKey: String) {
         entries.removeAll { $0.id == mangaKey }
+        save()
+    }
+
+    /// Removes several titles at once (bulk action).
+    func remove(mangaKeys: Set<String>) {
+        entries.removeAll { mangaKeys.contains($0.id) }
+        save()
+    }
+
+    /// Adds several titles to a category, or with `exclusive`, moves them so it is their only category.
+    func assign(mangaKeys: Set<String>, to categoryID: UUID, exclusive: Bool) {
+        guard categories.contains(where: { $0.id == categoryID }) else { return }
+        for index in entries.indices where mangaKeys.contains(entries[index].id) {
+            if exclusive {
+                entries[index].categoryIDs = [categoryID]
+            } else {
+                entries[index].categoryIDs.insert(categoryID)
+            }
+        }
+        save()
+    }
+
+    /// Clears the new-chapter badge of several titles.
+    func clearNewChapters(mangaKeys: Set<String>) {
+        for index in entries.indices where mangaKeys.contains(entries[index].id) {
+            entries[index].newChapterCount = 0
+        }
         save()
     }
 

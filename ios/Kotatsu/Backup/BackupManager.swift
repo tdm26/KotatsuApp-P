@@ -8,8 +8,8 @@ import UniformTypeIdentifiers
 final class BackupManager: ObservableObject {
     static let shared = BackupManager()
 
-    @Published private(set) var isWorking = false
-    @Published private(set) var status: String?
+    @Published var isWorking = false
+    @Published var status: String?
 
     // MARK: - Create
 
@@ -105,6 +105,28 @@ final class BackupManager: ObservableObject {
     private static func millis(_ date: Date) -> Int64 { Int64(date.timeIntervalSince1970 * 1000) }
 
     // MARK: - Restore
+
+    /// Restores any supported backup file and returns the message to show:
+    /// Kotatsu (Android or iPhone) ZIP backups, or Tachiyomi/Mihon .tachibk backups.
+    func restoreFile(
+        from url: URL,
+        library: LibraryStore,
+        progress: ReadingProgressStore,
+        bookmarks: BookmarksStore,
+        registry: SourceRegistry
+    ) async throws -> String {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+        let head = try FileHandle(forReadingFrom: url).read(upToCount: 2) ?? Data()
+        guard head.count == 2, head[head.startIndex] == 0x1f, head[head.startIndex + 1] == 0x8b else {
+            return try await restore(from: url, library: library, progress: progress, bookmarks: bookmarks, registry: registry).message
+        }
+        isWorking = true
+        status = "Reading Tachiyomi/Mihon backup…"
+        defer { isWorking = false; status = nil }
+        let data = try Data(contentsOf: url)
+        return try await restoreTachiyomi(data: data, library: library, progress: progress, registry: registry).message
+    }
 
     func restore(
         from url: URL,
@@ -240,7 +262,7 @@ final class BackupManager: ObservableObject {
     }
 
     /// The same chapter url as Android may write it: with or without the trailing slash or host.
-    static func candidateURLs(for id: String) -> [String] {
+    nonisolated static func candidateURLs(for id: String) -> [String] {
         var list = [id]
         if id.hasSuffix("/") { list.append(String(id.dropLast())) } else { list.append(id + "/") }
         if let url = URL(string: id), url.host != nil {

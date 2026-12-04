@@ -1,15 +1,25 @@
 import Foundation
+import PDFKit
+import UIKit
 import UniformTypeIdentifiers
 
-/// Comic archives on the phone (CBZ/ZIP), like Android's local manga. Files live in
+/// Comic archives and PDFs on the phone (CBZ/ZIP/PDF), like Android's local manga. Files live in
 /// Documents/Local, so they can also be added or removed in the Files app.
 struct LocalRepository: MangaRepository {
     static let source = MangaSource(
         id: "LOCAL", name: "On this iPhone", language: "multi",
-        coverage: "CBZ and ZIP files you imported", family: "Local"
+        coverage: "CBZ, ZIP and PDF files you imported", family: "Local"
     )
     static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "webp", "gif", "avif", "heic", "bmp"]
     static let archiveExtensions: Set<String> = ["cbz", "zip"]
+    static let pdfExtensions: Set<String> = ["pdf"]
+    /// Every kind of file the app can open from the phone.
+    static let fileExtensions = archiveExtensions.union(pdfExtensions)
+    static let importTypes: [UTType] = [cbzType, .zip, .pdf]
+    /// PDF pages are drawn at this width in pixels (sharp on any iPhone, still small on disk).
+    static let pdfRenderWidth: CGFloat = 1600
+
+    static func isPDF(_ fileName: String) -> Bool { pdfExtensions.contains((fileName as NSString).pathExtension.lowercased()) }
     static let cbzType = UTType(filenameExtension: "cbz", conformingTo: .zip) ?? .zip
 
     var source: MangaSource { Self.source }
@@ -36,13 +46,22 @@ struct LocalRepository: MangaRepository {
     static func importFile(at url: URL) throws -> Manga {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        guard archiveExtensions.contains(url.pathExtension.lowercased()) else {
-            throw RepositoryError.unavailable("Only CBZ and ZIP files can be opened.")
+        guard fileExtensions.contains(url.pathExtension.lowercased()) else {
+            throw RepositoryError.unavailable("Only CBZ, ZIP and PDF files can be opened.")
         }
-        // Check it is a readable archive with pictures before copying.
-        let reader = try ZipReader(url: url)
-        guard reader.entries.contains(where: { isImage($0.name) }) else {
-            throw RepositoryError.unavailable("This archive has no pictures in it.")
+        if isPDF(url.lastPathComponent) {
+            guard let document = PDFDocument(url: url), document.pageCount > 0 else {
+                throw RepositoryError.unavailable("This PDF could not be opened.")
+            }
+            guard !document.isLocked else {
+                throw RepositoryError.unavailable("This PDF is password protected.")
+            }
+        } else {
+            // Check it is a readable archive with pictures before copying.
+            let reader = try ZipReader(url: url)
+            guard reader.entries.contains(where: { isImage($0.name) }) else {
+                throw RepositoryError.unavailable("This archive has no pictures in it.")
+            }
         }
         var target = directory.appendingPathComponent(url.lastPathComponent)
         if target.standardizedFileURL != url.standardizedFileURL {
@@ -68,7 +87,7 @@ struct LocalRepository: MangaRepository {
         guard page == 0 else { return [] }
         let keys: [URLResourceKey] = [.contentModificationDateKey]
         let files = (try? FileManager.default.contentsOfDirectory(at: Self.directory, includingPropertiesForKeys: keys)) ?? []
-        var items = files.filter { Self.archiveExtensions.contains($0.pathExtension.lowercased()) }
+        var items = files.filter { Self.fileExtensions.contains($0.pathExtension.lowercased()) }
         if !query.isEmpty {
             items = items.filter { $0.deletingPathExtension().lastPathComponent.localizedCaseInsensitiveContains(query) }
         }
@@ -85,6 +104,16 @@ struct LocalRepository: MangaRepository {
         let url = Self.directory.appendingPathComponent(id)
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw RepositoryError.unavailable("This file was removed from the phone.")
+        }
+        if Self.isPDF(id) {
+            guard let document = PDFDocument(url: url) else { throw RepositoryError.unavailable("This PDF could not be opened.") }
+            var manga = Self.makeManga(fileName: id, withCover: true)
+            if let title = document.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String,
+               !title.trimmingCharacters(in: .whitespaces).isEmpty {
+                manga = Manga(id: manga.id, sourceID: manga.sourceID, title: title, coverURL: manga.coverURL, contentRating: .safe,
+                              authors: (document.documentAttributes?[PDFDocumentAttribute.authorAttribute] as? String).map { [$0] } ?? [])
+            }
+            return MangaDetails(manga: manga, chapters: [Chapter(id: "\(id)|", title: "All pages (\(document.pageCount))")])
         }
         let reader = try ZipReader(url: url)
         var manga = Self.makeManga(fileName: id, withCover: true)
@@ -106,6 +135,9 @@ struct LocalRepository: MangaRepository {
         guard let separator = chapterID.firstIndex(of: "|") else { throw RepositoryError.invalidResponse }
         let fileName = String(chapterID[..<separator])
         let folder = String(chapterID[chapterID.index(after: separator)...])
+        if Self.isPDF(fileName) {
+            return try await Task.detached(priority: .userInitiated) { try Self.pdfPages(fileName: fileName) }.value
+        }
         let reader = try ZipReader(url: Self.directory.appendingPathComponent(fileName))
         let images = Self.pages(in: reader.entries, folder: folder)
         let outDirectory = Self.cacheDirectory
@@ -170,12 +202,68 @@ struct LocalRepository: MangaRepository {
             .first(where: { $0.deletingPathExtension().lastPathComponent == "cover" }) {
             return existing
         }
+        if isPDF(fileName) {
+            guard let document = PDFDocument(url: directory.appendingPathComponent(fileName)), let page = document.page(at: 0),
+                  let data = renderPDFPage(page, width: 600) else { return nil }
+            let file = folder.appendingPathComponent("cover.jpg")
+            try? data.write(to: file, options: .atomic)
+            return file
+        }
         guard let reader = try? ZipReader(url: directory.appendingPathComponent(fileName)),
               let first = reader.entries.filter({ isImage($0.name) }).sorted(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending }).first,
               let data = try? reader.contents(of: first) else { return nil }
         let file = folder.appendingPathComponent("cover." + (first.name as NSString).pathExtension.lowercased())
         try? data.write(to: file, options: .atomic)
         return file
+    }
+
+    /// Draws every page of a PDF to a JPEG in the cache (once) and returns them as pages.
+    static func pdfPages(fileName: String) throws -> [Page] {
+        guard let document = PDFDocument(url: directory.appendingPathComponent(fileName)) else {
+            throw RepositoryError.unavailable("This PDF could not be opened.")
+        }
+        let outDirectory = cacheDirectory
+            .appendingPathComponent(AppPaths.safeName(fileName), isDirectory: true)
+            .appendingPathComponent("_pdf", isDirectory: true)
+        try FileManager.default.createDirectory(at: outDirectory, withIntermediateDirectories: true)
+        var pages: [Page] = []
+        for index in 0..<document.pageCount {
+            let file = outDirectory.appendingPathComponent(String(format: "%04d.jpg", index))
+            if !FileManager.default.fileExists(atPath: file.path) {
+                guard let page = document.page(at: index), let data = autoreleasepool(invoking: { renderPDFPage(page, width: pdfRenderWidth) }) else { continue }
+                try data.write(to: file, options: .atomic)
+            }
+            pages.append(Page(index: pages.count, url: file))
+        }
+        guard !pages.isEmpty else { throw RepositoryError.unavailable("This PDF has no pages that could be drawn.") }
+        return pages
+    }
+
+    /// The pixel size a PDF page is drawn at for a given width, keeping its shape.
+    static func pdfRenderSize(for bounds: CGSize, width: CGFloat) -> CGSize {
+        guard bounds.width > 0, bounds.height > 0 else { return CGSize(width: width, height: width * 1.4) }
+        return CGSize(width: width, height: (bounds.height * width / bounds.width).rounded())
+    }
+
+    static func renderPDFPage(_ page: PDFPage, width: CGFloat) -> Data? {
+        let bounds = page.bounds(for: .mediaBox)
+        let rotated = page.rotation % 180 != 0 ? CGSize(width: bounds.height, height: bounds.width) : bounds.size
+        let size = pdfRenderSize(for: rotated, width: width)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            context.cgContext.saveGState()
+            context.cgContext.translateBy(x: 0, y: size.height)
+            context.cgContext.scaleBy(x: size.width / rotated.width, y: -size.height / rotated.height)
+            // Turns the page by its rotation and moves the box's origin to the corner.
+            page.transform(context.cgContext, for: .mediaBox)
+            page.draw(with: .mediaBox, to: context.cgContext)
+            context.cgContext.restoreGState()
+        }
+        return image.jpegData(compressionQuality: 0.85)
     }
 
     /// Reads title, summary, writer and genres from a ComicInfo.xml.

@@ -152,7 +152,7 @@ struct BackupSection: View {
         } header: {
             Text("Backup and restore")
         } footer: {
-            Text("Backups use the Android app's format, so you can restore a backup from Kotatsu on Android here, and restore an iPhone backup on Android. Restoring adds to what you already have.")
+            Text("Backups use the Android app's format, so you can restore a backup from Kotatsu on Android here, and restore an iPhone backup on Android. You can also restore a Tachiyomi or Mihon backup (.tachibk): titles from sites this app has come across with their categories and read chapters. Restoring adds to what you already have.")
         }
         .fileExporter(isPresented: $showExporter, document: exportDocument, contentType: .zip, defaultFilename: BackupManager.fileName()) { result in
             if case let .failure(error) = result { resultMessage = error.userMessage }
@@ -163,8 +163,7 @@ struct BackupSection: View {
             case let .success(url):
                 Task {
                     do {
-                        let summary = try await manager.restore(from: url, library: library, progress: progressStore, bookmarks: bookmarks, registry: registry)
-                        resultMessage = summary.message
+                        resultMessage = try await manager.restoreFile(from: url, library: library, progress: progressStore, bookmarks: bookmarks, registry: registry)
                     } catch {
                         resultMessage = error.userMessage
                     }

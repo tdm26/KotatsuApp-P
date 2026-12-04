@@ -5,15 +5,26 @@ struct LibraryView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var registry: SourceRegistry
     @EnvironmentObject private var progressStore: ReadingProgressStore
+    @EnvironmentObject private var downloads: DownloadManager
     @State private var selectedCategory: UUID?
     @State private var showManageCategories = false
     @State private var filter = ""
+    @AppStorage("kotatsu.library.sort.v1") private var sort: LibrarySort = .recentlyAdded
+    @State private var isSelecting = false
+    @State private var selection = Set<String>()
+    @State private var bulkStatus: String?
+    @State private var bulkMessage: String?
+    @State private var confirmRemove = false
 
     private var items: [FavouriteEntry] {
-        let list = library.entries(in: selectedCategory)
-        guard !filter.isEmpty else { return list }
-        return list.filter { $0.manga.title.localizedCaseInsensitiveContains(filter) }
+        var list = library.entries(in: selectedCategory)
+        if !filter.isEmpty {
+            list = list.filter { $0.manga.title.localizedCaseInsensitiveContains(filter) }
+        }
+        return sort.apply(list) { progressStore.progress(for: $0)?.updatedAt }
     }
+
+    private var selectedEntries: [FavouriteEntry] { library.entries.filter { selection.contains($0.id) } }
 
     var body: some View {
         NavigationStack {
@@ -35,21 +46,7 @@ struct LibraryView: View {
                         }
                         LazyVGrid(columns: GridLayout.columns, spacing: 16) {
                             ForEach(items) { entry in
-                                NavigationLink(value: entry.manga) {
-                                    MangaGridCell(
-                                        manga: entry.manga,
-                                        badge: entry.newChapterCount,
-                                        progress: progressStore.progress(for: entry.id)?.fraction
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                                .contextMenu {
-                                    Button(role: .destructive) {
-                                        library.remove(mangaKey: entry.id)
-                                    } label: {
-                                        Label("Remove from library", systemImage: "heart.slash")
-                                    }
-                                }
+                                cell(for: entry)
                             }
                         }
                         .padding(.horizontal)
@@ -58,35 +55,230 @@ struct LibraryView: View {
                     .searchable(text: $filter, prompt: "Filter library")
                 }
             }
-            .navigationTitle("Library")
+            .navigationTitle(isSelecting ? "\(selection.count) selected" : "Library")
             .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button {
-                            Task { await library.checkForUpdates(using: registry) }
-                        } label: {
-                            Label("Check for new chapters", systemImage: "arrow.clockwise")
-                        }
-                        .disabled(library.isCheckingUpdates)
-                        Button {
-                            showManageCategories = true
-                        } label: {
-                            Label("Manage categories", systemImage: "folder")
-                        }
-                    } label: {
-                        if library.isCheckingUpdates {
-                            ProgressView()
-                        } else {
-                            Image(systemName: "ellipsis.circle")
-                        }
-                    }
+            .toolbar { toolbarContent }
+            .overlay {
+                if let bulkStatus {
+                    ProgressView(bulkStatus)
+                        .padding()
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                }
+            }
+            .alert("Library", isPresented: Binding(get: { bulkMessage != nil }, set: { if !$0 { bulkMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(bulkMessage ?? "")
+            }
+            .confirmationDialog("Remove \(selection.count) title(s) from your library?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                Button("Remove", role: .destructive) {
+                    library.remove(mangaKeys: selection)
+                    endSelection()
                 }
             }
             .sheet(isPresented: $showManageCategories) {
                 ManageCategoriesView()
             }
         }
+    }
+
+    @ViewBuilder
+    private func cell(for entry: FavouriteEntry) -> some View {
+        let gridCell = MangaGridCell(
+            manga: entry.manga,
+            badge: entry.newChapterCount,
+            progress: progressStore.progress(for: entry.id)?.fraction
+        )
+        if isSelecting {
+            Button {
+                if selection.contains(entry.id) { selection.remove(entry.id) } else { selection.insert(entry.id) }
+            } label: {
+                gridCell
+                    .opacity(selection.contains(entry.id) ? 1 : 0.55)
+                    .overlay(alignment: .topLeading) {
+                        Image(systemName: selection.contains(entry.id) ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                            .foregroundStyle(selection.contains(entry.id) ? Color.accentColor : Color.white)
+                            .shadow(radius: 2)
+                            .padding(6)
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selection.contains(entry.id) ? .isSelected : [])
+        } else {
+            NavigationLink(value: entry.manga) { gridCell }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button {
+                        isSelecting = true
+                        selection = [entry.id]
+                    } label: {
+                        Label("Select", systemImage: "checkmark.circle")
+                    }
+                    Button(role: .destructive) {
+                        library.remove(mangaKey: entry.id)
+                    } label: {
+                        Label("Remove from library", systemImage: "heart.slash")
+                    }
+                }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        if isSelecting {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(selection.count == items.count && !items.isEmpty ? "Select none" : "Select all") {
+                    selection = selection.count == items.count ? [] : Set(items.map(\.id))
+                }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { endSelection() }
+            }
+            ToolbarItemGroup(placement: .bottomBar) {
+                Menu {
+                    Button {
+                        runBulk("Marking as read…") { await markChapters(read: true) }
+                    } label: { Label("Mark all chapters read", systemImage: "checkmark.circle") }
+                    Button {
+                        runBulk("Marking as unread…") { await markChapters(read: false) }
+                    } label: { Label("Mark all chapters unread", systemImage: "circle") }
+                    Button {
+                        library.clearNewChapters(mangaKeys: selection)
+                        endSelection()
+                    } label: { Label("Clear new-chapter badges", systemImage: "bell.slash") }
+                } label: {
+                    Label("Mark", systemImage: "checkmark.circle")
+                }
+                Spacer()
+                Button {
+                    runBulk("Queuing downloads…") { await downloadUnread() }
+                } label: {
+                    Label("Download unread", systemImage: "arrow.down.circle")
+                }
+                Spacer()
+                Menu {
+                    Section("Add to") {
+                        ForEach(library.categories) { category in
+                            Button(category.title) {
+                                library.assign(mangaKeys: selection, to: category.id, exclusive: false)
+                                endSelection()
+                            }
+                        }
+                    }
+                    Section("Move to (only this category)") {
+                        ForEach(library.categories) { category in
+                            Button(category.title) {
+                                library.assign(mangaKeys: selection, to: category.id, exclusive: true)
+                                endSelection()
+                            }
+                        }
+                    }
+                } label: {
+                    Label("Category", systemImage: "folder")
+                }
+                Spacer()
+                Button(role: .destructive) {
+                    confirmRemove = true
+                } label: {
+                    Label("Remove", systemImage: "trash")
+                }
+            }
+        } else {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Picker(selection: $sort) {
+                        ForEach(LibrarySort.allCases) { Text($0.title).tag($0) }
+                    } label: {
+                        Label("Sort by", systemImage: "arrow.up.arrow.down")
+                    }
+                    .pickerStyle(.menu)
+                    Button {
+                        isSelecting = true
+                        selection = []
+                    } label: {
+                        Label("Select", systemImage: "checkmark.circle")
+                    }
+                    .disabled(library.entries.isEmpty)
+                    Button {
+                        Task { await library.checkForUpdates(using: registry) }
+                    } label: {
+                        Label("Check for new chapters", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(library.isCheckingUpdates)
+                    Button {
+                        showManageCategories = true
+                    } label: {
+                        Label("Manage categories", systemImage: "folder")
+                    }
+                } label: {
+                    if library.isCheckingUpdates {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                }
+            }
+        }
+    }
+
+    private func endSelection() {
+        isSelecting = false
+        selection = []
+    }
+
+    private func runBulk(_ status: String, _ work: @escaping () async -> String) {
+        guard !selection.isEmpty, bulkStatus == nil else { return }
+        bulkStatus = status
+        Task {
+            let message = await work()
+            bulkStatus = nil
+            bulkMessage = message
+            endSelection()
+        }
+    }
+
+    /// Loads each selected title's chapter list from its site.
+    private func chapterLists() async -> (lists: [(FavouriteEntry, [Chapter])], failures: Int) {
+        var lists: [(FavouriteEntry, [Chapter])] = []
+        var failures = 0
+        for entry in selectedEntries {
+            guard let repository = registry.repository(for: entry.manga.sourceID),
+                  let details = try? await repository.mangaDetails(id: entry.manga.id) else {
+                failures += 1
+                continue
+            }
+            lists.append((entry, details.chapters))
+        }
+        return (lists, failures)
+    }
+
+    private func markChapters(read: Bool) async -> String {
+        let result = await chapterLists()
+        for (entry, chapters) in result.lists {
+            progressStore.setRead(read, chapterIDs: chapters.map(\.id), mangaKey: entry.id)
+            if read { library.markSeen(mangaKey: entry.id, chapters: chapters) }
+        }
+        var message = "Marked \(result.lists.count) title(s) as \(read ? "read" : "unread")."
+        if result.failures > 0 { message += " \(result.failures) could not be reached." }
+        return message
+    }
+
+    private func downloadUnread() async -> String {
+        let result = await chapterLists()
+        var queued = 0
+        for (entry, chapters) in result.lists {
+            let unread = chapters.filter {
+                !progressStore.isRead(chapterID: $0.id, mangaKey: entry.id)
+                    && !downloads.isDownloaded(mangaKey: entry.id, chapterID: $0.id)
+            }
+            guard !unread.isEmpty else { continue }
+            downloads.enqueue(manga: entry.manga, chapters: unread)
+            queued += unread.count
+        }
+        var message = queued == 0 ? "Everything unread is already downloaded." : "Queued \(queued) chapter(s) for download."
+        if result.failures > 0 { message += " \(result.failures) title(s) could not be reached." }
+        return message
     }
 
     private var categoryChips: some View {
