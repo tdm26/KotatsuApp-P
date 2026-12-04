@@ -1,5 +1,7 @@
 import SwiftUI
+#if !targetEnvironment(macCatalyst)
 import Translation
+#endif
 import UIKit
 import Vision
 
@@ -51,12 +53,22 @@ struct PageTranslationModifier: ViewModifier {
     @Binding var text: String?
 
     func body(content: Content) -> some View {
+        #if targetEnvironment(macCatalyst)
+        // Apple's translation sheet isn't offered on the Mac: show the text so it can be copied.
+        textSheet(content)
+        #else
         if #available(iOS 17.4, *) {
             content.translationPresentation(
                 isPresented: Binding(get: { text != nil }, set: { if !$0 { text = nil } }),
                 text: text ?? ""
             )
         } else {
+            textSheet(content)
+        }
+        #endif
+    }
+
+    private func textSheet(_ content: Content) -> some View {
             content.sheet(isPresented: Binding(get: { text != nil }, set: { if !$0 { text = nil } })) {
                 NavigationStack {
                     ScrollView { Text(text ?? "").textSelection(.enabled).padding() }
@@ -65,7 +77,6 @@ struct PageTranslationModifier: ViewModifier {
                 }
                 .presentationDetents([.medium, .large])
             }
-        }
     }
 }
 
