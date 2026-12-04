@@ -21,6 +21,7 @@ struct SourcesSettingsView: View {
     @AppStorage("kotatsu.sources.hide-adult.v1") private var hideAdult = false
     @State private var visibility: Visibility = .all
     @State private var search = ""
+    @State private var showAddSite = false
 
     private var languages: [String] {
         Array(Set(registry.repositories.map(\.source.language))).sorted { languageName($0) < languageName($1) }
@@ -60,6 +61,15 @@ struct SourcesSettingsView: View {
         let enabled = shown.filter { registry.isEnabled($0.source.id) }
         let available = shown.filter { !registry.isEnabled($0.source.id) }
         List {
+            Section {
+                Button {
+                    showAddSite = true
+                } label: {
+                    Label("Add a site by its web address", systemImage: "plus.circle")
+                }
+            } footer: {
+                Text("Sites on a supported engine are added right away. Others can be requested on GitHub.")
+            }
             Section {
                 Picker("Language", selection: $language) {
                     Text("All languages").tag("all")
@@ -113,6 +123,7 @@ struct SourcesSettingsView: View {
         .textInputAutocapitalization(.never)
         .navigationTitle("Sources")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showAddSite) { AddSiteView() }
         .toolbar {
             if activeFilterCount > 0 {
                 ToolbarItem(placement: .topBarTrailing) {

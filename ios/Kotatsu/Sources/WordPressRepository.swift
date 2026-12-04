@@ -113,7 +113,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             id: site.id,
             name: site.name,
             language: site.language,
-            coverage: "\(site.engine.label) site (ported from Android)",
+            coverage: UserSites.isUserSite(site.id) ? "Added by you (\(site.engine.label) engine)" : "\(site.engine.label) site (ported from Android)",
             isAdultOnly: site.isAdult,
             domain: site.domain,
             family: site.engine.label

@@ -28,7 +28,9 @@ enum SourceCatalog {
         let liliana: [MangaRepository] = LilianaRepository.sites.map { LilianaRepository(site: $0) }
         let pizza: [MangaRepository] = PizzaReaderRepository.sites.map { PizzaReaderRepository(site: $0) }
         let generated: [MangaRepository] = GeneratedSites.all.map { WordPressRepository(site: $0) }
-        return native + mangaBox + iken + liliana + pizza + generated
+        let builtInIDs = Set((native + mangaBox + iken + liliana + pizza + generated).map(\.source.id))
+        let userAdded: [MangaRepository] = UserSites.load().filter { !builtInIDs.contains($0.id) }.map { WordPressRepository(site: $0) }
+        return native + mangaBox + iken + liliana + pizza + generated + userAdded
     }
 
     /// Sources turned on for a fresh install.

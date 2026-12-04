@@ -107,7 +107,7 @@ extension MangaRepository {
 final class SourceRegistry: ObservableObject {
     static let shared = SourceRegistry(repositories: SourceCatalog.all())
 
-    let repositories: [MangaRepository]
+    @Published private(set) var repositories: [MangaRepository]
     @Published private(set) var enabledIDs: Set<String>
 
     private let defaults: UserDefaults
@@ -136,6 +136,23 @@ final class SourceRegistry: ObservableObject {
     }
 
     func isEnabled(_ sourceID: String) -> Bool { enabledIDs.contains(sourceID) }
+
+    /// Adds (or replaces) a site from "Add a site", saves it and switches it on.
+    func addUserSite(_ site: WordPressSite) {
+        var saved = UserSites.load(defaults: defaults).filter { $0.id != site.id }
+        saved.append(site)
+        UserSites.save(saved, defaults: defaults)
+        repositories.removeAll { $0.source.id == site.id }
+        repositories.append(WordPressRepository(site: site))
+        setEnabled(true, sourceID: site.id)
+    }
+
+    func removeUserSite(_ sourceID: String) {
+        guard UserSites.isUserSite(sourceID) else { return }
+        UserSites.save(UserSites.load(defaults: defaults).filter { $0.id != sourceID }, defaults: defaults)
+        repositories.removeAll { $0.source.id == sourceID }
+        setEnabled(false, sourceID: sourceID)
+    }
 
     /// Turns on every known site in the list. Returns how many were off before.
     @discardableResult
