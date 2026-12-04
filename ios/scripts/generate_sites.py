@@ -48,6 +48,8 @@ EXTRA_SITES = [
      "adult": False, "family": "mangareader", "config": {}, "locale": None},
     {"id": "VIOLETSCANS", "title": "VioletScans", "lang": "en", "domain": "violetmanga.com",
      "adult": False, "family": "mangareader", "config": {"listUrl": "/comics"}, "locale": None},
+    {"id": "LELMANGA", "title": "LelManga", "lang": "fr", "domain": "www.lelmanga.com",
+     "adult": False, "family": "mangareader", "config": {}, "locale": None},
 ]
 STRING_PROPS = {
     "datePattern", "listUrl", "tagPrefix", "selectPage", "selectChapter", "selectDesc", "stylePage",

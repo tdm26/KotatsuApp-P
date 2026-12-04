@@ -9,6 +9,27 @@ struct ExploreView: View {
     @State private var submittedQuery = ""
     @State private var showImporter = false
     @State private var importMessage: String?
+    /// Language shown in Explore and used by the search across sources ("all" for every language).
+    @AppStorage("kotatsu.explore.language.v1") private var language = "all"
+
+    /// Enabled sources in the chosen language (multilingual sites always count).
+    private var sourcesInLanguage: [MangaRepository] {
+        registry.enabled.filter { repository in
+            repository.source.id != LocalRepository.source.id
+                && (language == "all" || repository.source.language == language || repository.source.language == "multi")
+        }
+    }
+
+    private var enabledLanguages: [String] {
+        Array(Set(registry.enabled.map(\.source.language) + (language == "all" ? [] : [language])).subtracting(["multi"]))
+            .sorted { Self.languageName($0) < Self.languageName($1) }
+    }
+
+    static func languageName(_ code: String) -> String {
+        if code == "all" { return "All languages" }
+        if code == "multi" { return "Multilingual" }
+        return Locale.current.localizedString(forLanguageCode: code)?.capitalized ?? code
+    }
 
     var body: some View {
         NavigationStack {
@@ -36,7 +57,18 @@ struct ExploreView: View {
                         Text("Comic archives you open here, or put in the Kotatsu › Local folder in the Files app.")
                     }
                     Section {
-                        ForEach(registry.enabled.filter { $0.source.id != LocalRepository.source.id }, id: \.source.id) { repository in
+                        languagePicker
+                    } footer: {
+                        Text(language == "all"
+                             ? "Showing sites in every language. Pick one to only see and search sites in that language."
+                             : "Only sites in \(Self.languageName(language)) (plus multilingual sites) are shown and searched.")
+                    }
+                    Section {
+                        if sourcesInLanguage.isEmpty {
+                            Text("No sites in \(Self.languageName(language)) are turned on. Turn some on with Find and add sites.")
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(sourcesInLanguage, id: \.source.id) { repository in
                             NavigationLink(value: SourceRoute(sourceID: repository.source.id)) {
                                 SourceLabel(source: repository.source)
                             }
@@ -52,14 +84,31 @@ struct ExploreView: View {
             .searchable(text: $query, prompt: "Search all sources")
             .onSubmit(of: .search) {
                 submittedQuery = query
-                Task { await globalSearch.search(query, in: registry.enabled) }
+                Task { await globalSearch.search(query, in: sourcesInLanguage) }
+            }
+            .onChange(of: language) { _, _ in
+                guard !submittedQuery.isEmpty else { return }
+                Task { await globalSearch.search(submittedQuery, in: sourcesInLanguage) }
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Picker("Language", selection: $language) {
+                            Text("All languages").tag("all")
+                            ForEach(enabledLanguages, id: \.self) { Text(Self.languageName($0)).tag($0) }
+                        }
+                    } label: {
+                        Label(language == "all" ? "Language" : Self.languageName(language), systemImage: "globe")
+                    }
+                    .accessibilityLabel("Filter by language")
+                }
             }
             .onChange(of: query) { _, value in
                 if value.isEmpty { submittedQuery = "" }
             }
             .onChange(of: contentSettings.mode) { _, _ in
                 guard !submittedQuery.isEmpty else { return }
-                Task { await globalSearch.search(submittedQuery, in: registry.enabled) }
+                Task { await globalSearch.search(submittedQuery, in: sourcesInLanguage) }
             }
             .navigationDestination(for: SourceRoute.self) { route in
                 if let repository = registry.repository(for: route.sourceID) {
@@ -78,12 +127,26 @@ struct ExploreView: View {
         }
     }
 
+    private var languagePicker: some View {
+        Picker(selection: $language) {
+            Text("All languages").tag("all")
+            ForEach(enabledLanguages, id: \.self) { Text(Self.languageName($0)).tag($0) }
+        } label: {
+            Label("Language", systemImage: "globe")
+        }
+    }
+
     @ViewBuilder
     private var globalResults: some View {
+        Section {
+            languagePicker
+        } footer: {
+            Text("Searching \(sourcesInLanguage.count) sites\(language == "all" ? "" : " in " + Self.languageName(language)).")
+        }
         if globalSearch.isSearching && globalSearch.results.isEmpty {
             HStack {
                 Spacer()
-                ProgressView("Searching \(registry.enabled.count) sources")
+                ProgressView("Searching \(sourcesInLanguage.count) sources")
                 Spacer()
             }
         }

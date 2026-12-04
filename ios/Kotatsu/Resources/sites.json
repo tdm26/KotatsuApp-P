@@ -3782,6 +3782,13 @@
 "name": "Tresdaos"
 },
 {
+"domain": "www.lelmanga.com",
+"engine": "mangareader",
+"id": "LELMANGA",
+"language": "fr",
+"name": "LelManga"
+},
+{
 "domain": "mangas-scans.com",
 "engine": "mangareader",
 "id": "MANGASSCANS",

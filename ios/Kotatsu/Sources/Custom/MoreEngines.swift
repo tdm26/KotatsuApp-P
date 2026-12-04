@@ -295,7 +295,8 @@ struct LilianaRepository: MangaRepository, @unchecked Sendable {
     }
 
     static let sites: [Site] = [
-        Site(id: "MANHUAPLUSORG", name: "ManhuaPlus.org", domain: "manhuaplus.org", language: "en")
+        Site(id: "MANHUAPLUSORG", name: "ManhuaPlus.org", domain: "manhuaplus.org", language: "en"),
+        Site(id: "RAW1001", name: "Raw1001", domain: "raw1001.net", language: "ja")
     ]
 
     let site: Site
@@ -393,10 +394,10 @@ struct LilianaRepository: MangaRepository, @unchecked Sendable {
 
     static func status(_ text: String) -> String {
         switch text.lowercased() {
-        case "on-going", "ongoing": return "Ongoing"
-        case "completed": return "Completed"
-        case "on-hold": return "On hiatus"
-        case "canceled": return "Cancelled"
+        case "on-going", "ongoing", "進行中", "đang tiến hành": return "Ongoing"
+        case "completed", "完了", "hoàn thành": return "Completed"
+        case "on-hold", "一時停止", "tạm dừng": return "On hiatus"
+        case "canceled", "キャンセル", "đã huỷ bỏ": return "Cancelled"
         default: return text
         }
     }
