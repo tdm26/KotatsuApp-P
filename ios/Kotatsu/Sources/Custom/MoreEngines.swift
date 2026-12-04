@@ -1061,6 +1061,7 @@ struct MangaWorldRepository: MangaRepository, @unchecked Sendable {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "it_IT")
         formatter.dateFormat = "dd MMMM yyyy"
+        formatter.isLenient = true
         var seen = Set<String>()
         let chapters = try document.select("a.ch[href*=/read/], .chapters-wrapper .chapter a").array().compactMap { link -> Chapter? in
             guard let chapterPath = client.relativePath(try link.attr("href")), seen.insert(chapterPath).inserted else { return nil }
