@@ -1,3 +1,4 @@
+#if !targetEnvironment(macCatalyst)
 import ActivityKit
 import SwiftUI
 import WidgetKit
@@ -60,3 +61,4 @@ struct DownloadActivityWidget: Widget {
         state.remainingChapters <= 1 ? "Last chapter" : "\(state.remainingChapters) chapters left"
     }
 }
+#endif

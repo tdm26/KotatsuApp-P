@@ -136,6 +136,8 @@ struct ContinueReadingWidget: Widget {
 struct KotatsuWidgetBundle: WidgetBundle {
     var body: some Widget {
         ContinueReadingWidget()
+        #if !targetEnvironment(macCatalyst)
         DownloadActivityWidget()
+        #endif
     }
 }

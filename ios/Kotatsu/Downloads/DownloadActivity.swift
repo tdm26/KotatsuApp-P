@@ -1,5 +1,6 @@
-import ActivityKit
 import Foundation
+#if !targetEnvironment(macCatalyst)
+import ActivityKit
 
 /// Download progress on the Lock Screen and in the Dynamic Island.
 /// The same struct is in KotatsuWidget/DownloadActivity.swift.
@@ -47,3 +48,12 @@ final class DownloadLiveActivity {
         Task { await activity.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: .after(Date().addingTimeInterval(4))) }
     }
 }
+#else
+/// Live Activities don't exist on the Mac, so this does nothing there.
+@MainActor
+final class DownloadLiveActivity {
+    static let shared = DownloadLiveActivity()
+    func update(job: DownloadJob, done: Int, total: Int, remainingChapters: Int) {}
+    func end(message: String) {}
+}
+#endif
