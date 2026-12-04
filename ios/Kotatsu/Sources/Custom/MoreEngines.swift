@@ -1152,7 +1152,7 @@ struct TeamXRepository: MangaRepository, @unchecked Sendable {
 
     func mangaDetails(id: String) async throws -> MangaDetails {
         var result = try parseDetails(await client.document(client.url(id)), path: id)
-        guard SiteClient.currentPolicy(policyOverride).allows(result.manga.contentRating) else {
+        guard SiteClient.currentPolicy(policyOverride).allows(result.details.manga.contentRating) else {
             throw RepositoryError.unavailable("This manga is hidden by your content setting.")
         }
         // Long series split their chapter list over several pages (newest first).
@@ -1162,7 +1162,7 @@ struct TeamXRepository: MangaRepository, @unchecked Sendable {
             let known = Set(result.details.chapters.map(\.id))
             let fresh = next.details.chapters.filter { !known.contains($0.id) }
             if fresh.isEmpty { break }
-            result = (MangaDetails(manga: result.manga, chapters: fresh + result.details.chapters), next.hasMoreChapterPages)
+            result = (MangaDetails(manga: result.details.manga, chapters: fresh + result.details.chapters), next.hasMoreChapterPages)
             page += 1
         }
         return result.details
