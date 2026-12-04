@@ -81,7 +81,7 @@ final class RecommendationsViewModel: ObservableObject {
     @Published private(set) var message: String?
 
     /// Up to 8 titles: the most recently read first, then the newest in the library.
-    static func seeds(progress: [ReadingProgress], library: [FavouriteEntry]) -> [String] {
+    nonisolated static func seeds(progress: [ReadingProgress], library: [FavouriteEntry]) -> [String] {
         var seen = Set<String>()
         let titles = progress.sorted { $0.updatedAt > $1.updatedAt }.map(\.mangaTitle)
             + library.sorted { $0.addedAt > $1.addedAt }.map(\.manga.title)
