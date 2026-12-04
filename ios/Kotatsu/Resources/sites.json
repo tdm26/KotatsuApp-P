@@ -661,6 +661,17 @@
 }
 },
 {
+"domain": "mangagg.com",
+"engine": "madara",
+"id": "MANGAGG",
+"language": "en",
+"name": "MangaGg",
+"options": {
+"datePattern": "MM/dd/yyyy",
+"tagPrefix": "genre/"
+}
+},
+{
 "domain": "mangahentai.me",
 "engine": "madara",
 "id": "MANGAHENTAI",
@@ -3645,6 +3656,13 @@
 "name": "ReaperScansUnoriginal"
 },
 {
+"domain": "rokaricomics.com",
+"engine": "mangareader",
+"id": "ROKARICOMICS",
+"language": "en",
+"name": "Rokari Comics"
+},
+{
 "domain": "violetscans.com",
 "engine": "mangareader",
 "id": "SHOJOSCANS",
@@ -3667,6 +3685,16 @@
 "id": "VARNASCAN",
 "language": "en",
 "name": "VarnaScan"
+},
+{
+"domain": "violetmanga.com",
+"engine": "mangareader",
+"id": "VIOLETSCANS",
+"language": "en",
+"name": "VioletScans",
+"options": {
+"listUrl": "/comics"
+}
 },
 {
 "domain": "altayscans.com",

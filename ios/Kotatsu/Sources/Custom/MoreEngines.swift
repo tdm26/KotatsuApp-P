@@ -604,3 +604,225 @@ struct DynastyScansRepository: MangaRepository, @unchecked Sendable {
         return list.compactMap { ($0["image"] as? String).flatMap { URL(string: $0, relativeTo: baseURL)?.absoluteURL } }
     }
 }
+
+// MARK: - MangaDNA
+
+/// Port of Android's MangaDna parser (a reworked Madara site with its own list and reader markup).
+struct MangaDNARepository: MangaRepository, @unchecked Sendable {
+    static let source = MangaSource(id: "MANGADNA", name: "MangaDNA", language: "en", coverage: "Manhwa, many adult (ported from Android)", domain: "mangadna.com")
+    let client: SiteClient
+    private let policyOverride: ContentPolicy?
+
+    init(session: URLSession = .shared, policy: ContentPolicy? = nil) {
+        client = SiteClient(domain: "mangadna.com", name: Self.source.name, session: session)
+        policyOverride = policy
+    }
+
+    var source: MangaSource { Self.source }
+    var sortOrders: [MangaSortOrder] { [.popular, .updated, .alphabetical] }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
+        try await listManga(query: query, order: order, page: page, filter: MangaFilter())
+    }
+
+    func filterOptions() async throws -> FilterOptions {
+        let document = try await client.document(client.url("/"))
+        var seen = Set<String>()
+        let tags = try document.select("a[href*=/manga-genre/]").array().compactMap { link -> FilterTag? in
+            guard let key = try link.attr("href").split(separator: "/").last.map(String.init), seen.insert(key).inserted else { return nil }
+            let title = try link.text().trimmingCharacters(in: .whitespaces)
+            return title.isEmpty ? nil : FilterTag(key: key, title: title.capitalized)
+        }
+        return FilterOptions(tags: tags, allowsMultipleTags: false)
+    }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
+        let url: URL
+        if !query.isEmpty {
+            url = client.url("/search", [("q", query), ("page", String(page + 1))])
+        } else {
+            let sort: String
+            switch order {
+            case .popular: sort = "trending"
+            case .alphabetical: sort = "alphabet"
+            case .updated, .newest: sort = "latest"
+            }
+            let path = filter.tags.first.map { "/manga-genre/\($0)/\(page + 1)" } ?? "/manga/page/\(page + 1)"
+            url = client.url(path, [("orderby", sort)])
+        }
+        return try parseList(await client.document(url))
+    }
+
+    func parseList(_ document: Document) throws -> [Manga] {
+        SiteClient.uniqueManga(try document.select("div.home-item").array().compactMap { item -> Manga? in
+            guard let path = client.relativePath(try item.select("a[href]").first()?.attr("href")) else { return nil }
+            let title = try item.select(".hcontent h3, h3").first()?.text() ?? ""
+            guard !title.isEmpty else { return nil }
+            return Manga(id: path, sourceID: Self.source.id, title: title, coverURL: try item.select("img").first().flatMap(SiteClient.imageURL), contentRating: .unknown, webURL: client.absoluteURL(path))
+        })
+    }
+
+    func mangaDetails(id: String) async throws -> MangaDetails {
+        let result = try parseDetails(await client.document(client.url(id)), path: id)
+        guard SiteClient.currentPolicy(policyOverride).allows(result.manga.contentRating) else {
+            throw RepositoryError.unavailable("This manga is hidden by your content setting.")
+        }
+        return result
+    }
+
+    func parseDetails(_ document: Document, path: String) throws -> MangaDetails {
+        let tags = SiteClient.texts(try document.select("div.genres-content a"))
+        var status: String?
+        for item in try document.select("div.post-content_item").array() where (try? item.text().contains("Status")) == true {
+            status = try item.select("div.summary-content").last()?.text()
+        }
+        let manga = Manga(
+            id: path, sourceID: Self.source.id, title: try document.select("h1").first()?.text() ?? "",
+            description: try document.select("div.dsct").first()?.text() ?? "",
+            coverURL: try document.select("div.summary_image img, img.img-loading").first().flatMap(SiteClient.imageURL),
+            contentRating: WordPressRepository.rating(for: tags), webURL: client.absoluteURL(path),
+            tags: tags, status: status
+        )
+        let chapters = try document.select("div.panel-manga-chapter li.a-h").array().compactMap { item -> Chapter? in
+            guard let link = try item.select("a[href]").first(), let chapterPath = client.relativePath(try link.attr("href")) else { return nil }
+            let name = try link.text()
+            return Chapter(id: chapterPath, title: name, chapterNumber: SiteClient.chapterNumber(name))
+        }
+        return MangaDetails(manga: manga, chapters: chapters.reversed())
+    }
+
+    func chapterPages(chapterID: String) async throws -> [Page] {
+        let document = try await client.document(client.url(chapterID))
+        let urls = try document.select("div.read-content img").array().compactMap(SiteClient.imageURL)
+        guard !urls.isEmpty else { throw RepositoryError.unavailable("No images were found for this chapter.") }
+        return SiteClient.pages(urls, headers: client.referer)
+    }
+}
+
+// MARK: - XoxoComics
+
+/// Port of Android's XoxoComics parser (western comics: Marvel, DC, Image and more).
+struct XoxoComicsRepository: MangaRepository, @unchecked Sendable {
+    static let source = MangaSource(id: "XOXOCOMICS", name: "XoxoComics", language: "en", coverage: "Western comics (ported from Android)", domain: "xoxocomic.com")
+    let client: SiteClient
+
+    init(session: URLSession = .shared) {
+        client = SiteClient(domain: "xoxocomic.com", name: Self.source.name, session: session)
+    }
+
+    var source: MangaSource { Self.source }
+    var sortOrders: [MangaSortOrder] { [.popular, .updated, .newest, .alphabetical] }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
+        try await listManga(query: query, order: order, page: page, filter: MangaFilter())
+    }
+
+    func filterOptions() async throws -> FilterOptions {
+        let document = try await client.document(client.url("/comic-list"))
+        let tags = try document.select("div.genres ul li:not(.active) a").array().compactMap { link -> FilterTag? in
+            let href = try link.attr("href")
+            guard let key = href.split(separator: "/").last.map(String.init), key.hasSuffix("-comic"),
+                  !["ongoing-comic", "completed-comic"].contains(key) else { return nil }
+            return FilterTag(key: String(key.dropLast("-comic".count)), title: try link.text())
+        }
+        return FilterOptions(tags: tags, statuses: [.ongoing, .completed], allowsMultipleTags: false)
+    }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
+        let pageItem = ("page", String(page + 1))
+        if !query.isEmpty {
+            return try parseList(await client.document(client.url("/search-comic", [("keyword", query), pageItem])))
+        }
+        let suffix: String
+        switch order {
+        case .popular: suffix = "/popular"
+        case .updated: suffix = "/latest"
+        case .newest: suffix = "/newest"
+        case .alphabetical: suffix = ""
+        }
+        let path: String
+        if let tag = filter.tags.first {
+            path = "/\(tag)-comic" + suffix
+        } else if filter.status == .ongoing {
+            path = "/ongoing-comic" + suffix
+        } else if filter.status == .completed {
+            path = "/completed-comic" + suffix
+        } else {
+            switch order {
+            case .popular: path = "/popular-comic"
+            case .updated: path = "/comic-update"
+            case .newest: path = "/new-comic"
+            case .alphabetical: path = "/comic-list"
+            }
+        }
+        return try parseList(await client.document(client.url(path, [pageItem])))
+    }
+
+    func parseList(_ document: Document) throws -> [Manga] {
+        SiteClient.uniqueManga(try document.select("div.items article.item, div.row div.item, li.row").array().compactMap { item -> Manga? in
+            let link = try item.select("figcaption h3 a").first() ?? item.select("h3 a").first() ?? item.select("a[href]").first()
+            guard let link, let path = client.relativePath(try link.attr("href")) else { return nil }
+            var title = try link.text().trimmingCharacters(in: .whitespaces)
+            if title.isEmpty { title = try item.select("img").first()?.attr("alt").replacingOccurrences(of: " cover image", with: "") ?? "" }
+            guard !title.isEmpty else { return nil }
+            return Manga(id: path, sourceID: Self.source.id, title: title, coverURL: try item.select("img").first().flatMap(SiteClient.imageURL), webURL: client.absoluteURL(path))
+        })
+    }
+
+    func mangaDetails(id: String) async throws -> MangaDetails {
+        let first = try await client.document(client.url(id, [("page", "1")]))
+        let manga = try parseDetails(first, path: id)
+        var newestFirst = try parseChapters(first)
+        // Long series spread their issues over several pages; read them all (Android does the same).
+        var page = 2
+        while page <= 60 {
+            let more = try parseChapters(await client.document(client.url(id, [("page", String(page))])))
+            let fresh = more.filter { item in !newestFirst.contains { $0.id == item.id } }
+            if fresh.isEmpty { break }
+            newestFirst += fresh
+            page += 1
+        }
+        return MangaDetails(manga: manga, chapters: newestFirst.reversed())
+    }
+
+    func parseDetails(_ document: Document, path: String) throws -> Manga {
+        var title = try document.select("h1").first()?.text() ?? ""
+        if title.hasSuffix(" Comic") { title = String(title.dropLast(" Comic".count)) }
+        return Manga(
+            id: path, sourceID: Self.source.id, title: title,
+            description: try document.select("div.detail-content p").first()?.text() ?? "",
+            coverURL: try document.select(".col-image img, .detail-info img").first().flatMap(SiteClient.imageURL),
+            webURL: client.absoluteURL(path),
+            tags: SiteClient.texts(try document.select("li.kind p.col-xs-8 a")),
+            authors: SiteClient.texts(try document.select("li.author p.col-xs-8 a, li.author p.col-xs-8")),
+            status: try document.select("li.status p.col-xs-8").first()?.text()
+        )
+    }
+
+    func parseChapters(_ document: Document) throws -> [Chapter] {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "MM/dd/yyyy"
+        return try document.select("#nt_listchapter nav ul li:not(.heading)").array().compactMap { item -> Chapter? in
+            guard let link = try item.select("a[href]").first(), let chapterPath = client.relativePath(try link.attr("href")) else { return nil }
+            let name = try link.text().trimmingCharacters(in: .whitespaces)
+            let date = try item.select("div.col-xs-3").first()?.text()
+            return Chapter(id: chapterPath, title: name, chapterNumber: SiteClient.chapterNumber(name), publishedAt: date.flatMap(formatter.date(from:)))
+        }
+    }
+
+    func chapterPages(chapterID: String) async throws -> [Page] {
+        let path = chapterID.hasSuffix("/all") ? chapterID : chapterID + "/all"
+        let document = try await client.document(client.url(path))
+        let urls = try Self.pageURLs(document)
+        guard !urls.isEmpty else { throw RepositoryError.unavailable("No images were found for this issue.") }
+        return SiteClient.pages(urls, headers: client.referer)
+    }
+
+    static func pageURLs(_ document: Document) throws -> [URL] {
+        try document.select("img[data-original]").array().compactMap { image -> URL? in
+            let value = try image.attr("data-original").replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: "")
+            return value.isEmpty ? nil : URL(string: value.trimmingCharacters(in: .whitespaces))
+        }
+    }
+}

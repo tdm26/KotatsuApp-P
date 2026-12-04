@@ -38,7 +38,17 @@ KNOWN_CUSTOM = {
     "MANHWADEN": {}, "MANHUAPLUS": {}, "QUAANHDAOCUTEO": {}, "NEOX_SCANS": {}, "TITANMANGA": {},
     "LEKMANGACOM": {}, "MANHWATOP": {}, "TRUYENTRANHDAMMYY": {}, "TOONFR": {}, "HENTAIXDICKGIRL": {},
     "MANGA_DISTRICT": {},
+    # Checked against the live site in Dec 2026: standard Madara markup and ajax chapters.
+    "MANGAGG": {},
 }
+# Sites the regex above can't read (named constructor arguments, or a moved domain),
+# checked by hand against the live sites in Dec 2026.
+EXTRA_SITES = [
+    {"id": "ROKARICOMICS", "title": "Rokari Comics", "lang": "en", "domain": "rokaricomics.com",
+     "adult": False, "family": "mangareader", "config": {}, "locale": None},
+    {"id": "VIOLETSCANS", "title": "VioletScans", "lang": "en", "domain": "violetmanga.com",
+     "adult": False, "family": "mangareader", "config": {"listUrl": "/comics"}, "locale": None},
+]
 STRING_PROPS = {
     "datePattern", "listUrl", "tagPrefix", "selectPage", "selectChapter", "selectDesc", "stylePage",
     "selectMangaList", "selectGenre", "selectMangaListImg", "selectBodyPage", "selectDate",
@@ -116,6 +126,8 @@ def main(root: str):
                     site = parse(os.path.join(dirpath, name), family)
                     if site and site["id"] not in NATIVE_IDS:
                         sites.append(site)
+    known_ids = {s["id"] for s in sites}
+    sites += [s for s in EXTRA_SITES if s["id"] not in known_ids]
     sites.sort(key=lambda s: (s["family"], s["lang"], s["title"].lower()))
     records = []
     for s in sites:

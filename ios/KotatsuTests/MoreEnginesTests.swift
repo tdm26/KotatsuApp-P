@@ -87,4 +87,41 @@ final class MoreEnginesTests: XCTestCase {
         XCTAssertEqual(DynastyScansRepository.status("— Ongoing"), "Ongoing")
         XCTAssertEqual(DynastyScansRepository.status("— Completed and Licensed"), "Completed")
     }
+
+    func testMangaDNADetails() throws {
+        let repo = MangaDNARepository(policy: .all)
+        let html = """
+        <h1>Secret Class</h1><div class="summary_image"><img src="https://mangadna.com/thumbnails/secret-class-cover.jpg"></div>
+        <div class="dsct">Dae Ho, who became an orphan</div>
+        <div class="post-content_item"><div class="summary-heading">Status</div><div class="summary-content">Ongoing</div></div>
+        <div class="genres-content"><a href="/manga-genre/comedy">Comedy</a></div>
+        <div class="panel-manga-chapter"><ul>
+        <li class="a-h"><a href="/manga/secret-class/chapter-2">Chapter 2</a><span class="chapter-time">26 Nov 26</span></li>
+        <li class="a-h"><a href="/manga/secret-class/chapter-1">Chapter 1</a></li></ul></div>
+        """
+        let details = try repo.parseDetails(SwiftSoup.parse(html, "https://mangadna.com/manga/secret-class"), path: "/manga/secret-class")
+        XCTAssertEqual(details.manga.title, "Secret Class")
+        XCTAssertEqual(details.manga.status, "Ongoing")
+        XCTAssertEqual(details.manga.tags, ["Comedy"])
+        XCTAssertEqual(details.chapters.map(\.id), ["/manga/secret-class/chapter-1", "/manga/secret-class/chapter-2"])
+    }
+
+    func testXoxoComicsListChaptersAndPages() throws {
+        let repo = XoxoComicsRepository()
+        let list = #"<div class="items"><article class="item"><figure><a href="https://xoxocomic.com/comic/invincible"><img class="lazy" data-original="https://xoxocomic.com/images/series/5061.jpg" alt="Invincible (2003) cover image"></a><figcaption><h3><a href="https://xoxocomic.com/comic/invincible">Invincible (2003)</a></h3></figcaption></figure></article></div>"#
+        let manga = try XCTUnwrap(repo.parseList(SwiftSoup.parse(list, "https://xoxocomic.com/")).first)
+        XCTAssertEqual(manga.id, "/comic/invincible")
+        XCTAssertEqual(manga.title, "Invincible (2003)")
+        XCTAssertEqual(manga.coverURL?.absoluteString, "https://xoxocomic.com/images/series/5061.jpg")
+
+        let details = #"<h1>Invincible (2003) Comic</h1><li class="status"><p class="col-xs-8">Completed</p></li><div id="nt_listchapter"><nav><ul><li class="row heading"><div>Issue</div></li><li class="row"><div class="col-xs-9 chapter"><a href="https://xoxocomic.com/comic/invincible/issue-2"> Issue #2</a></div><div class="col-xs-3 text-center">12/22/2020</div></li><li class="row"><div class="col-xs-9 chapter"><a href="https://xoxocomic.com/comic/invincible/issue-1"> Issue #1</a></div><div class="col-xs-3 text-center">12/21/2020</div></li></ul></nav></div>"#
+        let document = try SwiftSoup.parse(details, "https://xoxocomic.com/comic/invincible")
+        XCTAssertEqual(try repo.parseDetails(document, path: "/comic/invincible").title, "Invincible (2003)")
+        let chapters = try repo.parseChapters(document)
+        XCTAssertEqual(chapters.map(\.id), ["/comic/invincible/issue-2", "/comic/invincible/issue-1"])
+        XCTAssertNotNil(chapters[0].publishedAt)
+
+        let pages = try SwiftSoup.parse(#"<img data-original="https://xoxocomic.com/comic/invincible/issue-120/47097/1.jpg"><img data-original="[https://xoxocomic.com/x/2.jpg]">"#)
+        XCTAssertEqual(try XoxoComicsRepository.pageURLs(pages).map(\.absoluteString), ["https://xoxocomic.com/comic/invincible/issue-120/47097/1.jpg", "https://xoxocomic.com/x/2.jpg"])
+    }
 }
