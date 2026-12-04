@@ -120,3 +120,66 @@ jobs:
             fi
           done
           tail -40 build-*.log | sed 's/^/::warning::/' | head -60
+
+  mac:
+    name: Mac app (Apple silicon)
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 45
+    # The iPhone app is the main build; a Mac problem must not hold it up.
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the Mac app (Mac Catalyst)
+        run: |
+          status=0
+          xcodebuild build \
+            -project Kotatsu.xcodeproj -scheme Kotatsu \
+            -configuration Release \
+            -destination "generic/platform=macOS,variant=Mac Catalyst" \
+            -derivedDataPath build/mac \
+            SUPPORTS_MACCATALYST=YES DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER=NO \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} > build-mac.log 2>&1 || status=$?
+          grep -E "error:|\*\* BUILD" build-mac.log || true
+          test $status -eq 0
+          APP=build/mac/Build/Products/Release-maccatalyst/Kotatsu.app
+          # Ad-hoc signature so macOS on Apple chips will open it after "xattr -cr".
+          if [ -d "$APP/Contents/PlugIns/KotatsuWidget.appex" ]; then
+            codesign --force --sign - --entitlements Config/KotatsuWidget.entitlements "$APP/Contents/PlugIns/KotatsuWidget.appex"
+          fi
+          codesign --force --deep --sign - --entitlements Config/Kotatsu.entitlements "$APP"
+          ditto -c -k --keepParent "$APP" Kotatsu-Mac.zip
+          ls -lh Kotatsu-Mac.zip
+
+      - name: Upload Mac app
+        uses: actions/upload-artifact@v5
+        with:
+          name: Kotatsu-Mac-${{ github.run_number }}
+          path: ios/Kotatsu-Mac.zip
+          retention-days: 30
+
+      - name: Publish to the "iPhone app (latest)" release
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload ios-latest Kotatsu-Mac.zip --clobber
+
+      - name: Show Mac build errors
+        if: failure()
+        run: |
+          grep -hE "error:" build-mac.log | sort -u | head -40 | sed 's/^/::error::/' || true
+          tail -30 build-mac.log || true
+
+      - name: Upload Mac log
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: build-mac-log-${{ github.run_number }}
+          path: ios/build-mac.log
+          retention-days: 7
