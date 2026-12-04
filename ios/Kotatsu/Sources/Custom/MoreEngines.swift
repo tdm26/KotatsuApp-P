@@ -826,3 +826,257 @@ struct XoxoComicsRepository: MangaRepository, @unchecked Sendable {
         }
     }
 }
+
+// MARK: - PizzaReader (Italian and French scanlation teams)
+
+/// Port of Android's PizzaReaderParser: every site serves the same JSON API.
+struct PizzaReaderRepository: MangaRepository, @unchecked Sendable {
+    struct Site: Sendable {
+        let id: String
+        let name: String
+        let domain: String
+        let language: String
+    }
+
+    static let sites: [Site] = [
+        Site(id: "FMTEAM", name: "FmTeam", domain: "fmteam.fr", language: "fr"),
+        Site(id: "HNISCANTRAD", name: "HniScantrad", domain: "hni-scantrad.net", language: "fr"),
+        Site(id: "GTOTHEGREATSITE", name: "GtoTheGreatSite", domain: "reader.gtothegreatsite.net", language: "it"),
+        Site(id: "LUPITEAM", name: "LupiTeam", domain: "lupiteam.net", language: "it"),
+        Site(id: "PHOENIXSCANS", name: "PhoenixScans", domain: "www.phoenixscans.com", language: "it"),
+        Site(id: "TUTTOANIMEMANGA", name: "TuttoAnimeManga", domain: "tuttoanimemanga.net", language: "it")
+    ]
+
+    let site: Site
+    let client: SiteClient
+    private let policyOverride: ContentPolicy?
+
+    init(site: Site, session: URLSession = .shared, policy: ContentPolicy? = nil) {
+        self.site = site
+        client = SiteClient(domain: site.domain, name: site.name, session: session)
+        policyOverride = policy
+    }
+
+    var source: MangaSource {
+        MangaSource(id: site.id, name: site.name, language: site.language, coverage: "Scanlation team (ported from Android)", domain: site.domain, family: "PizzaReader")
+    }
+    var sortOrders: [MangaSortOrder] { [.alphabetical] }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
+        try await listManga(query: query, order: order, page: page, filter: MangaFilter())
+    }
+
+    func filterOptions() async throws -> FilterOptions {
+        let comics = try await allComics()
+        var seen = [String: String]()
+        for comic in comics {
+            for genre in comic["genres"] as? [[String: Any]] ?? [] {
+                if let slug = genre["slug"] as? String, let name = genre["name"] as? String { seen[slug] = name }
+            }
+        }
+        return FilterOptions(tags: seen.map { FilterTag(key: $0.key, title: $0.value) }.sorted { $0.title < $1.title }, statuses: [.ongoing, .completed, .hiatus, .cancelled])
+    }
+
+    private func allComics() async throws -> [[String: Any]] {
+        (try await client.json(client.url("/api/comics")) as? [String: Any])?["comics"] as? [[String: Any]] ?? []
+    }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
+        guard page == 0 else { return [] }
+        var comics: [[String: Any]]
+        if !query.isEmpty {
+            let path = "/api/search/" + (query.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? query)
+            comics = (try await client.json(client.url(path)) as? [String: Any])?["comics"] as? [[String: Any]] ?? []
+        } else {
+            comics = try await allComics()
+        }
+        if !filter.tags.isEmpty {
+            comics = comics.filter { comic in
+                let slugs = Set((comic["genres"] as? [[String: Any]] ?? []).compactMap { $0["slug"] as? String })
+                return !filter.tags.isDisjoint(with: slugs)
+            }
+        }
+        var manga = comics.compactMap(parseComic)
+        if let status = filter.status {
+            manga = manga.filter { FlameComicsRepository.matches(status: $0.status, filter: status) }
+        }
+        let policy = SiteClient.currentPolicy(policyOverride)
+        return manga.filter { policy.allows($0.contentRating) }.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+    }
+
+    func parseComic(_ comic: [String: Any]) -> Manga? {
+        guard let url = comic["url"] as? String, let title = comic["title"] as? String else { return nil }
+        let adult = (comic["adult"] as? NSNumber)?.intValue ?? Int(comic["adult"] as? String ?? "0") ?? 0
+        return Manga(
+            id: url, sourceID: site.id, title: title,
+            description: comic["description"] as? String ?? "",
+            coverURL: (comic["thumbnail"] as? String).flatMap { URL(string: $0) },
+            contentRating: adult == 0 ? .safe : .erotica,
+            webURL: client.absoluteURL(url),
+            tags: (comic["genres"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String },
+            authors: [comic["author"] as? String].compactMap { $0 }.filter { !$0.isEmpty },
+            status: (comic["status"] as? String).map(Self.status)
+        )
+    }
+
+    /// Italian and French status words mapped to the app's English ones.
+    static func status(_ text: String) -> String {
+        let value = text.lowercased()
+        if value.contains("pausa") { return "On hiatus" }
+        if value.contains("in corso") || value.contains("en cours") { return "Ongoing" }
+        if value.contains("concluso") || value.contains("completato") || value.contains("terminé") { return "Completed" }
+        if value.contains("droppato") || value.contains("abandon") { return "Cancelled" }
+        return text
+    }
+
+    func mangaDetails(id: String) async throws -> MangaDetails {
+        let json = try await client.json(client.url("/api" + id))
+        guard let comic = (json as? [String: Any])?["comic"] as? [String: Any], let manga = parseComic(comic) else {
+            throw RepositoryError.invalidResponse
+        }
+        guard SiteClient.currentPolicy(policyOverride).allows(manga.contentRating) else {
+            throw RepositoryError.unavailable("This manga is hidden by your content setting.")
+        }
+        return MangaDetails(manga: manga, chapters: Self.parseChapters(comic, baseURL: client.baseURL))
+    }
+
+    /// The API lists newest first.
+    static func parseChapters(_ comic: [String: Any], baseURL: URL) -> [Chapter] {
+        let list = comic["chapters"] as? [[String: Any]] ?? []
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return list.compactMap { item -> Chapter? in
+            guard let raw = item["url"] as? String,
+                  let path = URL(string: raw, relativeTo: baseURL)?.path, !path.isEmpty else { return nil }
+            let title = item["full_title"] as? String ?? item["title"] as? String ?? ""
+            let date = (item["published_on"] as? String ?? item["updated_at"] as? String).flatMap { fractional.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) }
+            return Chapter(id: path, title: title, chapterNumber: trimmedNumber(item["chapter"]), volumeNumber: jsonString(item["volume"]), publishedAt: date)
+        }.reversed()
+    }
+
+    func chapterPages(chapterID: String) async throws -> [Page] {
+        let json = try await client.json(client.url("/api" + chapterID))
+        let pages = ((json as? [String: Any])?["chapter"] as? [String: Any])?["pages"] as? [String] ?? []
+        let urls = pages.compactMap { URL(string: $0) }
+        guard !urls.isEmpty else { throw RepositoryError.unavailable("No images were found for this chapter.") }
+        return SiteClient.pages(urls, headers: client.referer)
+    }
+}
+
+// MARK: - MangaWorld (Italian)
+
+/// Port of Android's MangaWorld parser, rewritten for the site's 2026 redesign (mangaworld.me).
+struct MangaWorldRepository: MangaRepository, @unchecked Sendable {
+    static let source = MangaSource(id: "MANGAWORLD", name: "MangaWorld", language: "it", coverage: "Manga in Italian (ported from Android)", domain: "www.mangaworld.me")
+    let client: SiteClient
+    private let policyOverride: ContentPolicy?
+
+    init(session: URLSession = .shared, policy: ContentPolicy? = nil) {
+        client = SiteClient(domain: "www.mangaworld.me", name: Self.source.name, session: session)
+        policyOverride = policy
+    }
+
+    var source: MangaSource { Self.source }
+    var sortOrders: [MangaSortOrder] { [.popular, .updated, .newest, .alphabetical] }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
+        try await listManga(query: query, order: order, page: page, filter: MangaFilter())
+    }
+
+    func filterOptions() async throws -> FilterOptions {
+        let document = try await client.document(client.url("/"))
+        let tags = try document.select(".dd-genres a[href*=genre=]").array().compactMap { link -> FilterTag? in
+            let href = try link.attr("href")
+            guard let key = href.components(separatedBy: "genre=").last, !key.isEmpty else { return nil }
+            return FilterTag(key: key, title: try link.text())
+        }
+        return FilterOptions(tags: tags, statuses: [.ongoing, .completed, .hiatus, .cancelled])
+    }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
+        var items: [(String, String)] = [("page", String(page + 1))]
+        if !query.isEmpty { items.append(("keyword", query)) }
+        items += filter.tags.sorted().map { ("genre", $0) }
+        switch order {
+        case .popular: items.append(("sort", "most_read"))
+        case .updated, .newest: items.append(("sort", "newest"))
+        case .alphabetical: items.append(("sort", "a-z"))
+        }
+        switch filter.status {
+        case .ongoing: items.append(("status", "ongoing"))
+        case .completed: items.append(("status", "completed"))
+        case .hiatus: items.append(("status", "paused"))
+        case .cancelled: items.append(("status", "dropped"))
+        case .none: break
+        }
+        if order == .updated && query.isEmpty && filter.isEmpty {
+            return try parseList(await client.document(client.url("/", [("page", String(page + 1))])))
+        }
+        return try parseList(await client.document(client.url("/archive", items)))
+    }
+
+    func parseList(_ document: Document) throws -> [Manga] {
+        SiteClient.uniqueManga(try document.select("article.card, .comics-grid .entry").array().compactMap { item -> Manga? in
+            guard let link = try item.select(".card-title a, a.card-cover, a.thumb").first(),
+                  let path = client.relativePath(try link.attr("href")) else { return nil }
+            var title = try item.select(".card-title a, .name a.manga-title").first()?.text() ?? ""
+            if title.isEmpty { title = try link.attr("title") }
+            guard !title.isEmpty else { return nil }
+            let status = try item.select("a.status, .status a").first()?.text()
+            return Manga(id: path, sourceID: Self.source.id, title: title, coverURL: try item.select("img").first().flatMap(SiteClient.imageURL),
+                         webURL: client.absoluteURL(path), status: status.map(Self.status))
+        })
+    }
+
+    static func status(_ text: String) -> String {
+        switch text.lowercased() {
+        case "in corso": return "Ongoing"
+        case "finito", "concluso": return "Completed"
+        case "in pausa": return "On hiatus"
+        case "droppato", "cancellato": return "Cancelled"
+        default: return text
+        }
+    }
+
+    func mangaDetails(id: String) async throws -> MangaDetails {
+        let result = try parseDetails(await client.document(client.url(id)), path: id)
+        guard SiteClient.currentPolicy(policyOverride).allows(result.manga.contentRating) else {
+            throw RepositoryError.unavailable("This manga is hidden by your content setting.")
+        }
+        return result
+    }
+
+    func parseDetails(_ document: Document, path: String) throws -> MangaDetails {
+        let info = try document.select("main").first() ?? document
+        // Inside <main> only: the header's genre menu repeats every genre.
+        let tags = SiteClient.texts(try info.select("a[href*=genre=]"))
+        let status = try info.select("a.status").first()?.text()
+        let manga = Manga(
+            id: path, sourceID: Self.source.id, title: try document.select("h1").first()?.text() ?? "",
+            description: try document.select(".manga-plot, #noidungm").first()?.text() ?? "",
+            coverURL: try document.select("img[src*=/mangas/]").first().flatMap(SiteClient.imageURL),
+            contentRating: WordPressRepository.rating(for: tags + (tags.contains("Adulti") ? ["Adult"] : [])),
+            webURL: client.absoluteURL(path), tags: tags, status: status.map(Self.status)
+        )
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "it_IT")
+        formatter.dateFormat = "dd MMMM yyyy"
+        var seen = Set<String>()
+        let chapters = try document.select("a.ch[href*=/read/], .chapters-wrapper .chapter a").array().compactMap { link -> Chapter? in
+            guard let chapterPath = client.relativePath(try link.attr("href")), seen.insert(chapterPath).inserted else { return nil }
+            let name = try link.select(".ch-name, span.d-inline-block").first()?.text() ?? link.text()
+            let date = try link.select(".ch-date, .chap-date").first()?.text()
+            let number = name.components(separatedBy: CharacterSet(charactersIn: "0123456789.").inverted).first { !$0.isEmpty }
+            return Chapter(id: chapterPath, title: name, chapterNumber: number, publishedAt: date.flatMap(formatter.date(from:)))
+        }
+        return MangaDetails(manga: manga, chapters: chapters.reversed())
+    }
+
+    func chapterPages(chapterID: String) async throws -> [Page] {
+        let document = try await client.document(client.url(chapterID, [("style", "list")]))
+        var urls = try document.select("img.reader-page, img.page-image").array().compactMap(SiteClient.imageURL)
+        if urls.isEmpty { urls = try document.select("img.img-fluid").array().compactMap(SiteClient.imageURL) }
+        guard !urls.isEmpty else { throw RepositoryError.unavailable("No images were found for this chapter.") }
+        return SiteClient.pages(urls, headers: client.referer)
+    }
+}

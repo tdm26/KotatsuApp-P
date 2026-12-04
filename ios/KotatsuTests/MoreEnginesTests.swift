@@ -124,4 +124,47 @@ final class MoreEnginesTests: XCTestCase {
         let pages = try SwiftSoup.parse(#"<img data-original="https://xoxocomic.com/comic/invincible/issue-120/47097/1.jpg"><img data-original="[https://xoxocomic.com/x/2.jpg]">"#)
         XCTAssertEqual(try XoxoComicsRepository.pageURLs(pages).map(\.absoluteString), ["https://xoxocomic.com/comic/invincible/issue-120/47097/1.jpg", "https://xoxocomic.com/x/2.jpg"])
     }
+
+    func testPizzaReaderComicAndChapters() throws {
+        let repo = PizzaReaderRepository(site: PizzaReaderRepository.sites[3], policy: .all)
+        let comic: [String: Any] = [
+            "title": "Area no Kishi", "url": "/comics/area-no-kishi", "thumbnail": "https://lupiteam.net/storage/a.jpg",
+            "description": "Kakeru", "status": "Concluso", "adult": 0, "author": "Hiroaki Igano",
+            "genres": [["slug": "sport", "name": "Sport"]],
+            "chapters": [
+                ["full_title": "Ch.2", "chapter": 2, "url": "https://lupiteam.net/read/area-no-kishi/it/vol/1/ch/2", "published_on": "2022-01-27T10:00:00.000000Z"],
+                ["full_title": "Ch.1", "chapter": 1, "url": "/read/area-no-kishi/it/vol/1/ch/1"]
+            ]
+        ]
+        let manga = try XCTUnwrap(repo.parseComic(comic))
+        XCTAssertEqual(manga.id, "/comics/area-no-kishi")
+        XCTAssertEqual(manga.status, "Completed")
+        XCTAssertEqual(manga.contentRating, .safe)
+        let chapters = PizzaReaderRepository.parseChapters(comic, baseURL: repo.client.baseURL)
+        XCTAssertEqual(chapters.map(\.id), ["/read/area-no-kishi/it/vol/1/ch/1", "/read/area-no-kishi/it/vol/1/ch/2"])
+        XCTAssertEqual(chapters[1].chapterNumber, "2")
+        XCTAssertEqual(PizzaReaderRepository.status("In corso (settimanale)"), "Ongoing")
+        XCTAssertEqual(PizzaReaderRepository.status("In corso (in pausa)"), "On hiatus")
+    }
+
+    func testMangaWorldListAndDetails() throws {
+        let repo = MangaWorldRepository(policy: .all)
+        let list = #"<div class="archive-grid"><article class="card archive-card"><a class="card-cover" href="https://www.mangaworld.me/manga/1708/one-piece" title="One Piece"><img src="https://cdn.mangaworld.me/mangas/x.jpg"></a><div class="card-body"><div class="card-tags"><a class="status is-ongoing" href="/archive?status=ongoing">In corso</a></div><h3 class="card-title"><a href="https://www.mangaworld.me/manga/1708/one-piece">One Piece</a></h3></div></article></div>"#
+        let manga = try XCTUnwrap(repo.parseList(SwiftSoup.parse(list, "https://www.mangaworld.me/")).first)
+        XCTAssertEqual(manga.id, "/manga/1708/one-piece")
+        XCTAssertEqual(manga.title, "One Piece")
+        XCTAssertEqual(manga.status, "Ongoing")
+
+        let details = """
+        <header><div class="dd-genres"><a href="/archive?genre=adulti">Adulti</a></div></header>
+        <main><h1>One Piece</h1><img src="https://cdn.mangaworld.me/mangas/x.jpg"><div class="manga-plot">Monkey D. Rufy</div>
+        <a href="/archive?genre=azione">Azione</a>
+        <div class="ch-list"><div class="ch-row"><a class="ch" href="https://www.mangaworld.me/manga/1708/one-piece/read/b"><span class="ch-name">Capitolo 1201</span><span class="ch-date">03 Dicembre 2026</span></a></div>
+        <div class="ch-row"><a class="ch" href="https://www.mangaworld.me/manga/1708/one-piece/read/a"><span class="ch-name">Capitolo 1</span></a></div></div></main>
+        """
+        let parsed = try repo.parseDetails(SwiftSoup.parse(details, "https://www.mangaworld.me/manga/1708/one-piece"), path: "/manga/1708/one-piece")
+        XCTAssertEqual(parsed.manga.tags, ["Azione"])
+        XCTAssertEqual(parsed.chapters.map(\.chapterNumber), ["1", "1201"])
+        XCTAssertNotNil(parsed.chapters[1].publishedAt)
+    }
 }

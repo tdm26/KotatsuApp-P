@@ -20,13 +20,15 @@ enum SourceCatalog {
             GuyaRepository(),
             MangaDNARepository(),
             XoxoComicsRepository(),
+            MangaWorldRepository(),
             LocalRepository()
         ]
         let mangaBox: [MangaRepository] = MangaBoxRepository.sites.map { MangaBoxRepository(site: $0) }
         let iken: [MangaRepository] = IkenRepository.sites.map { IkenRepository(site: $0) }
         let liliana: [MangaRepository] = LilianaRepository.sites.map { LilianaRepository(site: $0) }
+        let pizza: [MangaRepository] = PizzaReaderRepository.sites.map { PizzaReaderRepository(site: $0) }
         let generated: [MangaRepository] = GeneratedSites.all.map { WordPressRepository(site: $0) }
-        return native + mangaBox + iken + liliana + generated
+        return native + mangaBox + iken + liliana + pizza + generated
     }
 
     /// Sources turned on for a fresh install.
