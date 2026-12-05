@@ -1,0 +1,8 @@
+{
+  "result": "ok",
+  "baseUrl": "https://uploads.example.test/at-home",
+  "chapter": {
+    "hash": "fixture-hash",
+    "data": ["001.jpg", "002.jpg", "003.jpg"]
+  }
+}

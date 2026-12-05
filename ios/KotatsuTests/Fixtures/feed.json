@@ -1,0 +1,28 @@
+{
+  "result": "ok",
+  "response": "collection",
+  "data": [
+    {
+      "id": "chapter-1",
+      "type": "chapter",
+      "attributes": {
+        "title": "The beginning",
+        "chapter": "1",
+        "volume": "1",
+        "publishedAt": "2025-01-01T00:00:00+00:00"
+      },
+      "relationships": []
+    },
+    {
+      "id": "chapter-2",
+      "type": "chapter",
+      "attributes": {
+        "title": "The turn",
+        "chapter": "2",
+        "volume": "1",
+        "publishedAt": "2025-01-02T00:00:00+00:00"
+      },
+      "relationships": []
+    }
+  ]
+}

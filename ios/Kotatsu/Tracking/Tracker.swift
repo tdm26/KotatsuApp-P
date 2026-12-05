@@ -1,0 +1,320 @@
+import Foundation
+
+/// Reading status, using AniList's names; each service maps them to its own.
+enum TrackStatus: String, Codable, CaseIterable, Identifiable, Sendable {
+    case current = "CURRENT", planning = "PLANNING", completed = "COMPLETED", paused = "PAUSED", dropped = "DROPPED", repeating = "REPEATING"
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .current: return "Reading"
+        case .planning: return "Plan to read"
+        case .completed: return "Completed"
+        case .paused: return "On hold"
+        case .dropped: return "Dropped"
+        case .repeating: return "Re-reading"
+        }
+    }
+}
+
+/// A library title linked to an entry on a tracking service (Android's ScrobblingEntity).
+struct TrackLink: Codable, Hashable, Sendable {
+    var mediaID: Int
+    var entryID: Int?
+    var title: String
+    var coverURL: URL?
+    var siteURL: URL?
+    var status: TrackStatus
+    var progress: Int
+    var totalChapters: Int?
+}
+
+struct TrackMedia: Identifiable, Hashable, Sendable {
+    let id: Int
+    let title: String
+    let nativeTitle: String?
+    let coverURL: URL?
+    let siteURL: URL?
+    let chapters: Int?
+}
+
+struct TrackTokens: Sendable {
+    let access: String
+    let refresh: String?
+}
+
+struct TrackSavedEntry: Sendable {
+    let id: Int
+    let progress: Int
+    let status: TrackStatus?
+}
+
+enum TrackerError: LocalizedError {
+    case notSignedIn(String)
+    case server(String, String)
+
+    var errorDescription: String? {
+        switch self {
+        case let .notSignedIn(name): return "Sign in to \(name) in Settings › Tracking first."
+        case let .server(name, message): return "\(name): \(message)"
+        }
+    }
+}
+
+enum TrackerSignIn {
+    /// Sign in on the service's website; it sends the user back to `callbackScheme`.
+    case web(callbackScheme: String)
+    /// The service only offers user name and password sign-in (Kitsu).
+    case password
+}
+
+/// One tracking service's web API, ported from the Android scrobbler repositories.
+protocol TrackerBackend: Sendable {
+    var id: String { get }
+    var name: String { get }
+    var signIn: TrackerSignIn { get }
+    /// `verifier` is a fresh PKCE code verifier, for services that use one.
+    func authorizeURL(verifier: String) -> URL?
+    func exchange(callback: URL, verifier: String, session: URLSession) async throws -> TrackTokens
+    func passwordSignIn(user: String, password: String, session: URLSession) async throws -> TrackTokens
+    func refresh(_ refreshToken: String, session: URLSession) async throws -> TrackTokens
+    func userName(token: String, session: URLSession) async throws -> String
+    func search(_ query: String, token: String, session: URLSession) async throws -> [TrackMedia]
+    /// Creates or updates the list entry. `progress` or `status` nil means "leave as it is".
+    func save(mediaID: Int, entryID: Int?, progress: Int?, status: TrackStatus?, token: String, session: URLSession) async throws -> TrackSavedEntry
+}
+
+extension TrackerBackend {
+    func authorizeURL(verifier: String) -> URL? { nil }
+    func exchange(callback: URL, verifier: String, session: URLSession) async throws -> TrackTokens {
+        throw TrackerError.server(name, "web sign-in is not used")
+    }
+    func passwordSignIn(user: String, password: String, session: URLSession) async throws -> TrackTokens {
+        throw TrackerError.server(name, "password sign-in is not used")
+    }
+    func refresh(_ refreshToken: String, session: URLSession) async throws -> TrackTokens {
+        throw TrackerError.server(name, "please sign in again")
+    }
+}
+
+/// HTTP 401 from a service: the token expired.
+struct TrackerUnauthorized: Error {}
+
+enum TrackerHTTP {
+    static func send(_ request: URLRequest, session: URLSession, name: String) async throws -> Any {
+        let (data, response) = try await session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401 { throw TrackerUnauthorized() }
+        let json = (try? JSONSerialization.jsonObject(with: data)) ?? [:]
+        if !(200..<300).contains(status) {
+            let object = json as? [String: Any]
+            let message = (object?["message"] as? String)
+                ?? (object?["error_description"] as? String)
+                ?? (object?["error"] as? String)
+                ?? ((object?["errors"] as? [[String: Any]])?.first.flatMap { ($0["message"] as? String) ?? ($0["detail"] as? String) ?? ($0["title"] as? String) })
+                ?? "HTTP \(status)"
+            throw TrackerError.server(name, message)
+        }
+        return json
+    }
+
+    static func form(_ items: [(String, String)]) -> Data {
+        var components = URLComponents()
+        components.queryItems = items.map { URLQueryItem(name: $0.0, value: $0.1) }
+        // URLComponents leaves "+" alone, which a form body reads as a space.
+        let body = (components.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
+        return Data(body.utf8)
+    }
+
+    static func tokens(_ json: Any, name: String) throws -> TrackTokens {
+        guard let object = json as? [String: Any], let access = object["access_token"] as? String else {
+            throw TrackerError.server(name, "sign-in failed")
+        }
+        return TrackTokens(access: access, refresh: object["refresh_token"] as? String)
+    }
+}
+
+/// Tracking for one service: sign-in, linked titles, and progress updates.
+@MainActor
+final class Tracker: ObservableObject, Identifiable {
+    static let anilist = Tracker(backend: AniListBackend(), linksFile: "tracking.json")
+    static let mal = Tracker(backend: MALBackend(), linksFile: "tracking-mal.json")
+    static let kitsu = Tracker(backend: KitsuBackend(), linksFile: "tracking-kitsu.json")
+    static let all: [Tracker] = [anilist, mal, kitsu]
+
+    let backend: TrackerBackend
+    nonisolated var id: String { backend.id }
+    var name: String { backend.name }
+
+    @Published private(set) var userName: String?
+    @Published private(set) var links: [String: TrackLink]
+    @Published var lastError: String?
+    @Published private(set) var isSignedIn: Bool
+
+    private let session: URLSession
+    private let store: JSONFileStore<[String: TrackLink]>?
+    private var pendingVerifier = ""
+
+    init(backend: TrackerBackend, linksFile: String?, session: URLSession = .shared) {
+        self.backend = backend
+        self.session = session
+        store = linksFile.map { JSONFileStore(filename: $0) }
+        links = store?.load() ?? [:]
+        userName = UserDefaults.standard.string(forKey: "kotatsu.\(backend.id).user")
+        isSignedIn = Keychain.get("\(backend.id).token") != nil
+    }
+
+    private var tokenKey: String { "\(backend.id).token" }
+    private var refreshKey: String { "\(backend.id).refresh" }
+
+    // MARK: Sign in
+
+    /// The page to open for web sign-in. Call once per attempt.
+    func beginWebSignIn() -> URL? {
+        pendingVerifier = Self.makeVerifier()
+        return backend.authorizeURL(verifier: pendingVerifier)
+    }
+
+    nonisolated static func makeVerifier() -> String {
+        let characters = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        return String((0..<96).map { _ in characters[Int.random(in: 0..<characters.count)] })
+    }
+
+    nonisolated static func code(from callback: URL) -> String? {
+        URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "code" }?.value
+    }
+
+    func finishWebSignIn(callback: URL) async {
+        await completeSignIn { [backend, session, pendingVerifier] in
+            try await backend.exchange(callback: callback, verifier: pendingVerifier, session: session)
+        }
+    }
+
+    func passwordSignIn(user: String, password: String) async {
+        await completeSignIn { [backend, session] in
+            try await backend.passwordSignIn(user: user, password: password, session: session)
+        }
+    }
+
+    private func completeSignIn(_ getTokens: @escaping () async throws -> TrackTokens) async {
+        do {
+            let tokens = try await getTokens()
+            storeTokens(tokens)
+            let name = try await backend.userName(token: tokens.access, session: session)
+            userName = name
+            UserDefaults.standard.set(name, forKey: "kotatsu.\(backend.id).user")
+            lastError = nil
+        } catch {
+            signOut()
+            lastError = error.userMessage
+        }
+    }
+
+    private func storeTokens(_ tokens: TrackTokens) {
+        Keychain.set(tokens.access, for: tokenKey)
+        if let refresh = tokens.refresh { Keychain.set(refresh, for: refreshKey) }
+        isSignedIn = true
+    }
+
+    func signOut() {
+        Keychain.set(nil, for: tokenKey)
+        Keychain.set(nil, for: refreshKey)
+        userName = nil
+        isSignedIn = false
+        UserDefaults.standard.removeObject(forKey: "kotatsu.\(backend.id).user")
+    }
+
+    /// Runs a call with the saved token, refreshing it once if the service says it expired.
+    private func authorized<T>(_ call: (String) async throws -> T) async throws -> T {
+        guard let token = Keychain.get(tokenKey) else { throw TrackerError.notSignedIn(name) }
+        do {
+            return try await call(token)
+        } catch is TrackerUnauthorized {
+            guard let refreshToken = Keychain.get(refreshKey),
+                  let fresh = try? await backend.refresh(refreshToken, session: session) else {
+                signOut()
+                throw TrackerError.server(name, "your sign-in expired. Please sign in again in Settings › Tracking.")
+            }
+            storeTokens(fresh)
+            return try await call(fresh.access)
+        }
+    }
+
+    // MARK: Search and link
+
+    func search(_ query: String) async throws -> [TrackMedia] {
+        try await authorized { [backend, session] token in try await backend.search(query, token: token, session: session) }
+    }
+
+    private func save(mediaID: Int, entryID: Int?, progress: Int?, status: TrackStatus?) async throws -> TrackSavedEntry {
+        try await authorized { [backend, session] token in
+            try await backend.save(mediaID: mediaID, entryID: entryID, progress: progress, status: status, token: token, session: session)
+        }
+    }
+
+    /// Links a title and adds it to the user's list (or reads the existing list entry).
+    func link(mangaKey: String, media: TrackMedia, readChapters: Int) async {
+        do {
+            let entry = try await save(mediaID: media.id, entryID: nil, progress: nil, status: nil)
+            var link = TrackLink(
+                mediaID: media.id, entryID: entry.id, title: media.title, coverURL: media.coverURL, siteURL: media.siteURL,
+                status: entry.status ?? .current, progress: entry.progress, totalChapters: media.chapters
+            )
+            // Bring the service up to what was read here, never down.
+            if readChapters > link.progress {
+                let updated = try await save(mediaID: media.id, entryID: entry.id, progress: readChapters,
+                                             status: link.status == .planning ? .current : nil)
+                link.progress = updated.progress
+                link.status = updated.status ?? link.status
+            }
+            links[mangaKey] = link
+            persist()
+            lastError = nil
+        } catch {
+            lastError = error.userMessage
+        }
+    }
+
+    func unlink(mangaKey: String) {
+        links[mangaKey] = nil
+        persist()
+    }
+
+    func update(mangaKey: String, status: TrackStatus? = nil, progress: Int? = nil) async {
+        guard var link = links[mangaKey] else { return }
+        do {
+            let entry = try await save(mediaID: link.mediaID, entryID: link.entryID, progress: progress, status: status)
+            link.entryID = entry.id
+            link.progress = entry.progress
+            link.status = entry.status ?? status ?? link.status
+            links[mangaKey] = link
+            persist()
+            lastError = nil
+        } catch {
+            lastError = error.userMessage
+        }
+    }
+
+    /// Called when a chapter is finished in the reader: moves the service's progress forward.
+    func chapterFinished(mangaKey: String, chapter: Chapter) async {
+        guard isSignedIn, let link = links[mangaKey], let number = Self.chapterProgress(chapter), number > link.progress else { return }
+        var status: TrackStatus? = link.status == .planning || link.status == .paused ? .current : nil
+        if let total = link.totalChapters, total > 0, number >= total { status = .completed }
+        await update(mangaKey: mangaKey, status: status, progress: number)
+    }
+
+    /// Tells every service the title is linked to.
+    static func chapterFinishedEverywhere(mangaKey: String, chapter: Chapter) async {
+        for tracker in all { await tracker.chapterFinished(mangaKey: mangaKey, chapter: chapter) }
+    }
+
+    /// Services count whole chapters, so 12.5 counts as 12.
+    static func chapterProgress(_ chapter: Chapter) -> Int? {
+        guard let value = AlternativesViewModel.number(of: chapter), value >= 1 else { return nil }
+        return Int(value.rounded(.down))
+    }
+
+    private func persist() {
+        store?.save(links)
+    }
+}

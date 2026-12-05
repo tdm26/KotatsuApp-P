@@ -1,0 +1,226 @@
+import Foundation
+
+struct MangaSource: Identifiable, Hashable, Sendable {
+    let id: String
+    let name: String
+    /// ISO language code of the source's content, or "multi".
+    var language: String = "en"
+    let coverage: String
+    var isAdultOnly: Bool = false
+    /// Website host, shown and searchable in Settings › Sources.
+    var domain: String? = nil
+    /// Site family ("Madara", "MangaReader", …) or "Custom" for hand-ported sites.
+    var family: String = "Custom"
+}
+
+/// Sort orders offered in Explore, matching the common Android `MangaSortOrder` values.
+enum MangaSortOrder: String, CaseIterable, Identifiable, Sendable {
+    case popular
+    case updated
+    case newest
+    case alphabetical
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .popular: return "Popular"
+        case .updated: return "Recently updated"
+        case .newest: return "Newest"
+        case .alphabetical: return "A–Z"
+        }
+    }
+}
+
+/// A genre or tag a site can filter by.
+struct FilterTag: Hashable, Identifiable, Sendable {
+    let key: String
+    let title: String
+    var id: String { key }
+}
+
+/// Publication status filter, matching Android's MangaState values.
+enum MangaStatusFilter: String, CaseIterable, Identifiable, Sendable {
+    case ongoing, completed, hiatus, cancelled
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .ongoing: return "Ongoing"
+        case .completed: return "Completed"
+        case .hiatus: return "On hiatus"
+        case .cancelled: return "Cancelled"
+        }
+    }
+}
+
+/// What a site can filter by (Android's MangaListFilterOptions).
+struct FilterOptions: Sendable {
+    var tags: [FilterTag] = []
+    var statuses: [MangaStatusFilter] = []
+    /// Some sites accept only one genre at a time.
+    var allowsMultipleTags = true
+
+    var isEmpty: Bool { tags.isEmpty && statuses.isEmpty }
+}
+
+/// The filter the user picked (Android's MangaListFilter).
+struct MangaFilter: Hashable, Sendable {
+    var tags: Set<String> = []
+    var status: MangaStatusFilter?
+
+    var isEmpty: Bool { tags.isEmpty && status == nil }
+    var count: Int { tags.count + (status == nil ? 0 : 1) }
+}
+
+/// The iPhone equivalent of Android's `MangaParser` contract. Each site is one implementation.
+protocol MangaRepository: Sendable {
+    var source: MangaSource { get }
+    var sortOrders: [MangaSortOrder] { get }
+    /// `page` starts at 0. An empty result means there are no more pages.
+    func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga]
+    /// Chapters are returned oldest first.
+    func mangaDetails(id: String) async throws -> MangaDetails
+    func chapterPages(chapterID: String) async throws -> [Page]
+    /// Genres and statuses this site can filter by. Empty when the site has no filters.
+    func filterOptions() async throws -> FilterOptions
+    /// Browse with a filter. Sites without filters ignore it.
+    func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga]
+}
+
+extension MangaRepository {
+    var sortOrders: [MangaSortOrder] { [.popular] }
+
+    func filterOptions() async throws -> FilterOptions { FilterOptions() }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
+        try await listManga(query: query, order: order, page: page)
+    }
+
+    func searchManga(query: String) async throws -> [Manga] {
+        try await listManga(query: query, order: sortOrders.first ?? .popular, page: 0)
+    }
+}
+
+/// All sites the iPhone app knows about, plus which ones the user turned on.
+@MainActor
+final class SourceRegistry: ObservableObject {
+    static let shared = SourceRegistry(repositories: SourceCatalog.all())
+
+    @Published private(set) var repositories: [MangaRepository]
+    @Published private(set) var enabledIDs: Set<String>
+
+    private let defaults: UserDefaults
+    private let key = "kotatsu.sources.enabled.v1"
+
+    init(repositories: [MangaRepository], defaults: UserDefaults = .standard) {
+        self.repositories = repositories
+        self.defaults = defaults
+        if let saved = defaults.stringArray(forKey: key) {
+            enabledIDs = Set(saved)
+        } else {
+            enabledIDs = SourceCatalog.defaultEnabled.intersection(repositories.map(\.source.id))
+        }
+    }
+
+    var enabled: [MangaRepository] {
+        repositories.filter { enabledIDs.contains($0.source.id) }
+    }
+
+    func repository(for sourceID: String) -> MangaRepository? {
+        repositories.first { $0.source.id == sourceID }
+    }
+
+    func sourceName(_ sourceID: String) -> String {
+        repository(for: sourceID)?.source.name ?? sourceID
+    }
+
+    func isEnabled(_ sourceID: String) -> Bool { enabledIDs.contains(sourceID) }
+
+    /// Adds (or replaces) a site from "Add a site", saves it and switches it on.
+    func addUserSite(_ site: WordPressSite) {
+        var saved = UserSites.load(defaults: defaults).filter { $0.id != site.id }
+        saved.append(site)
+        UserSites.save(saved, defaults: defaults)
+        repositories.removeAll { $0.source.id == site.id }
+        repositories.append(WordPressRepository(site: site))
+        setEnabled(true, sourceID: site.id)
+    }
+
+    func removeUserSite(_ sourceID: String) {
+        guard UserSites.isUserSite(sourceID) else { return }
+        UserSites.save(UserSites.load(defaults: defaults).filter { $0.id != sourceID }, defaults: defaults)
+        repositories.removeAll { $0.source.id == sourceID }
+        setEnabled(false, sourceID: sourceID)
+    }
+
+    /// Turns on every known site in the list. Returns how many were off before.
+    @discardableResult
+    func enable(_ sourceIDs: [String]) -> Int {
+        let known = Set(repositories.map(\.source.id))
+        let fresh = Set(sourceIDs).intersection(known).subtracting(enabledIDs)
+        guard !fresh.isEmpty else { return 0 }
+        enabledIDs.formUnion(fresh)
+        defaults.set(Array(enabledIDs).sorted(), forKey: key)
+        return fresh.count
+    }
+
+    func setEnabled(_ enabled: Bool, sourceID: String) {
+        if enabled { enabledIDs.insert(sourceID) } else { enabledIDs.remove(sourceID) }
+        defaults.set(Array(enabledIDs).sorted(), forKey: key)
+    }
+}
+
+/// Shared HTTP helper for sources: consistent errors and a browser-like User-Agent.
+struct SourceHTTP: Sendable {
+    let session: URLSession
+    let sourceName: String
+
+    static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
+
+    func data(for url: URL, headers: [String: String] = [:]) async throws -> Data {
+        var request = URLRequest(url: url)
+        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        return try await data(for: request)
+    }
+
+    func data(for request: URLRequest) async throws -> Data {
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse else { throw RepositoryError.invalidResponse }
+            guard (200..<300).contains(http.statusCode) else {
+                if http.statusCode == 403 || http.statusCode == 503 || http.statusCode == 429 {
+                    let challenged = http.value(forHTTPHeaderField: "cf-mitigated") != nil
+                        || (http.value(forHTTPHeaderField: "Server") ?? "").lowercased().contains("cloudflare")
+                    if challenged, let pageURL = request.url {
+                        var components = URLComponents(url: pageURL, resolvingAgainstBaseURL: false)
+                        components?.path = "/"
+                        components?.query = nil
+                        throw RepositoryError.verificationRequired(source: sourceName, url: components?.url ?? pageURL)
+                    }
+                    throw RepositoryError.requestFailed("\(sourceName) blocked the request (HTTP \(http.statusCode)). Try again later.")
+                }
+                throw RepositoryError.requestFailed("\(sourceName) returned HTTP \(http.statusCode).")
+            }
+            return data
+        } catch let error as RepositoryError {
+            throw error
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        } catch {
+            throw RepositoryError.requestFailed("\(sourceName) could not be reached. Check your connection and try again.")
+        }
+    }
+
+    func decode<T: Decodable>(_ type: T.Type, from url: URL, decoder: JSONDecoder = .kotatsu, headers: [String: String] = [:]) async throws -> T {
+        let data = try await data(for: url, headers: headers)
+        do {
+            return try decoder.decode(T.self, from: data)
+        } catch {
+            throw RepositoryError.decodingFailed
+        }
+    }
+}

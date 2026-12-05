@@ -1,0 +1,266 @@
+import Foundation
+import SwiftUI
+
+@MainActor
+final class ContentSettingsStore: ObservableObject {
+    static let shared = ContentSettingsStore()
+
+    @Published var mode: ContentFilterMode {
+        didSet { defaults.set(mode.rawValue, forKey: key) }
+    }
+
+    private let defaults: UserDefaults
+    private let key: String
+
+    init(defaults: UserDefaults = .standard, key: String = ContentFilterMode.defaultsKey) {
+        self.defaults = defaults
+        self.key = key
+        self.mode = ContentFilterMode(rawValue: defaults.string(forKey: key) ?? "") ?? .safe
+    }
+}
+
+/// Reader modes match the Android reader: standard (paged), right-to-left (manga) and webtoon.
+enum ReaderMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case leftToRight
+    case rightToLeft
+    case webtoon
+    case vertical
+
+    var id: String { rawValue }
+
+    /// Paged modes turn whole pages; webtoon is one continuous strip.
+    var isPaged: Bool { self != .webtoon }
+
+    var title: String {
+        switch self {
+        case .leftToRight: return "Standard (left to right)"
+        case .rightToLeft: return "Manga (right to left)"
+        case .webtoon: return "Webtoon (long strip)"
+        case .vertical: return "Vertical (pages, swipe up)"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .leftToRight: return "arrow.right.square"
+        case .rightToLeft: return "arrow.left.square"
+        case .webtoon: return "arrow.down.square"
+        case .vertical: return "arrow.up.and.down.square"
+        }
+    }
+}
+
+enum ReaderBackground: String, CaseIterable, Identifiable, Sendable {
+    case black, white, system
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+    var color: Color {
+        switch self {
+        case .black: return .black
+        case .white: return .white
+        case .system: return Color(.systemBackground)
+        }
+    }
+}
+
+@MainActor
+final class ReaderSettingsStore: ObservableObject {
+    static let shared = ReaderSettingsStore()
+
+    @Published var defaultMode: ReaderMode { didSet { defaults.set(defaultMode.rawValue, forKey: Keys.mode) } }
+    @Published var tapToTurn: Bool { didSet { defaults.set(tapToTurn, forKey: Keys.tap) } }
+    @Published var keepScreenOn: Bool { didSet { defaults.set(keepScreenOn, forKey: Keys.screenOn) } }
+    @Published var background: ReaderBackground { didSet { defaults.set(background.rawValue, forKey: Keys.background) } }
+    @Published var webtoonGaps: Bool { didSet { defaults.set(webtoonGaps, forKey: Keys.gaps) } }
+    /// Auto-scroll speed from 0 (slowest) to 1 (fastest), like Android's reader_autoscroll_speed.
+    @Published var autoScrollSpeed: Double { didSet { defaults.set(autoScrollSpeed, forKey: Keys.autoSpeed) } }
+    @Published var showPageNumbers: Bool { didSet { defaults.set(showPageNumbers, forKey: Keys.pageNumbers) } }
+    /// Color filter (Android's reader color correction).
+    @Published var colorFilter: ReaderColorFilter { didSet { saveColorFilter() } }
+    /// Where taps turn pages in the paged modes.
+    @Published var tapZones: TapZones {
+        didSet { defaults.set(try? JSONEncoder().encode(tapZones), forKey: Keys.tapZones) }
+    }
+    /// Two pages side by side in the paged modes (iPad and landscape).
+    @Published var doublePages: DoublePageMode { didSet { defaults.set(doublePages.rawValue, forKey: Keys.doublePages) } }
+    /// Book spreads when the screen is wide, scrolling down when it is tall (foldables, rotation, split screen).
+    @Published var adaptiveLayout: Bool { didSet { defaults.set(adaptiveLayout, forKey: Keys.adaptiveLayout) } }
+    /// 0...1 sharpening for low-quality scans.
+    @Published var sharpness: Double { didSet { defaults.set(sharpness, forKey: Keys.sharpness) } }
+    /// Trim plain white or black margins around pages in the paged modes.
+    @Published var cropBorders: Bool { didSet { defaults.set(cropBorders, forKey: Keys.cropBorders) } }
+    /// Trim blank space at the top and bottom of webtoon pages so the strip has no gaps.
+    @Published var trimWebtoonGaps: Bool { didSet { defaults.set(trimWebtoonGaps, forKey: Keys.trimGaps) } }
+    /// Volume buttons turn pages.
+    @Published var volumeButtons: Bool { didSet { defaults.set(volumeButtons, forKey: Keys.volumeButtons) } }
+    /// Volume up goes forward instead of back.
+    @Published var volumeButtonsInverted: Bool { didSet { defaults.set(volumeButtonsInverted, forKey: Keys.volumeInverted) } }
+    /// Puts the reader's buttons on the left and swaps the tap zones, for left-handed use.
+    @Published var leftHanded: Bool { didSet { defaults.set(leftHanded, forKey: Keys.leftHanded) } }
+    /// Per-manga override, like Android's per-title reader mode.
+    @Published private(set) var perManga: [String: ReaderMode]
+
+    private let defaults: UserDefaults
+
+    private enum Keys {
+        static let mode = "kotatsu.reader.mode.v1"
+        static let tap = "kotatsu.reader.tap.v1"
+        static let screenOn = "kotatsu.reader.screen-on.v1"
+        static let background = "kotatsu.reader.background.v1"
+        static let gaps = "kotatsu.reader.webtoon-gaps.v1"
+        static let perManga = "kotatsu.reader.per-manga.v1"
+        static let autoSpeed = "kotatsu.reader.autoscroll-speed.v1"
+        static let pageNumbers = "kotatsu.reader.page-numbers.v1"
+        static let colorFilter = "kotatsu.reader.color-filter.v1"
+        static let tapZones = "kotatsu.reader.tap-zones.v1"
+        static let sharpness = "kotatsu.reader.sharpness.v1"
+        static let doublePages = "kotatsu.reader.double-pages.v1"
+        static let adaptiveLayout = "kotatsu.reader.adaptive-layout.v1"
+        static let cropBorders = "kotatsu.reader.crop-borders.v1"
+        static let trimGaps = "kotatsu.reader.trim-webtoon-gaps.v1"
+        static let volumeButtons = "kotatsu.reader.volume-buttons.v1"
+        static let volumeInverted = "kotatsu.reader.volume-inverted.v1"
+        static let leftHanded = "kotatsu.reader.left-handed.v1"
+    }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        defaultMode = ReaderMode(rawValue: defaults.string(forKey: Keys.mode) ?? "") ?? .webtoon
+        tapToTurn = defaults.object(forKey: Keys.tap) as? Bool ?? true
+        keepScreenOn = defaults.object(forKey: Keys.screenOn) as? Bool ?? true
+        background = ReaderBackground(rawValue: defaults.string(forKey: Keys.background) ?? "") ?? .black
+        webtoonGaps = defaults.object(forKey: Keys.gaps) as? Bool ?? false
+        autoScrollSpeed = defaults.object(forKey: Keys.autoSpeed) as? Double ?? 0.35
+        showPageNumbers = defaults.object(forKey: Keys.pageNumbers) as? Bool ?? true
+        colorFilter = defaults.data(forKey: Keys.colorFilter).flatMap { try? JSONDecoder().decode(ReaderColorFilter.self, from: $0) } ?? ReaderColorFilter()
+        tapZones = defaults.data(forKey: Keys.tapZones).flatMap { try? JSONDecoder().decode(TapZones.self, from: $0) } ?? .sides
+        sharpness = defaults.object(forKey: Keys.sharpness) as? Double ?? 0
+        doublePages = DoublePageMode(rawValue: defaults.string(forKey: Keys.doublePages) ?? "") ?? .landscape
+        adaptiveLayout = defaults.object(forKey: Keys.adaptiveLayout) as? Bool ?? true
+        cropBorders = defaults.bool(forKey: Keys.cropBorders)
+        trimWebtoonGaps = defaults.bool(forKey: Keys.trimGaps)
+        volumeButtons = defaults.bool(forKey: Keys.volumeButtons)
+        volumeButtonsInverted = defaults.bool(forKey: Keys.volumeInverted)
+        leftHanded = defaults.bool(forKey: Keys.leftHanded)
+        let raw = defaults.dictionary(forKey: Keys.perManga) as? [String: String] ?? [:]
+        perManga = raw.compactMapValues(ReaderMode.init(rawValue:))
+    }
+
+    private func saveColorFilter() {
+        defaults.set(try? JSONEncoder().encode(colorFilter), forKey: Keys.colorFilter)
+    }
+
+    /// Scroll speed in points per second (same curve as Android's AutoScrollMotion: 24…1800 dp/s).
+    var autoScrollPointsPerSecond: Double { AutoScrollMath.pointsPerSecond(autoScrollSpeed) }
+    /// Seconds to stay on a page in paged modes (45 s … 1.5 s).
+    var autoScrollPageSeconds: Double { AutoScrollMath.pageSeconds(autoScrollSpeed) }
+
+    func mode(for mangaKey: String) -> ReaderMode {
+        perManga[mangaKey] ?? defaultMode
+    }
+
+    func setMode(_ mode: ReaderMode, for mangaKey: String) {
+        perManga[mangaKey] = mode
+        defaults.set(perManga.mapValues(\.rawValue), forKey: Keys.perManga)
+    }
+}
+
+/// Brightness, contrast, grayscale and invert applied on top of the pages.
+struct ReaderColorFilter: Codable, Equatable, Sendable {
+    /// 0 = normal, up to 0.8 = much darker.
+    var dimming: Double = 0
+    /// 1 = normal.
+    var contrast: Double = 1
+    var grayscale = false
+    var invert = false
+
+    var isActive: Bool { self != ReaderColorFilter() }
+}
+
+enum AutoScrollMath {
+    static func pointsPerSecond(_ preference: Double) -> Double {
+        let value = min(max(preference, 0), 1)
+        return 24 * pow(1800.0 / 24.0, value)
+    }
+
+    static func pageSeconds(_ preference: Double) -> Double {
+        let value = min(max(preference, 0), 1)
+        return 45 * pow(1.5 / 45.0, value)
+    }
+}
+
+/// Android's "double pages" reader option.
+enum DoublePageMode: String, CaseIterable, Identifiable, Sendable {
+    case off, landscape, always
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .off: return "Off"
+        case .landscape: return "When the screen is wide"
+        case .always: return "Always"
+        }
+    }
+
+    /// Wide means landscape and at least 600 points across (iPad, or a big iPhone on its side).
+    func isActive(size: CGSize) -> Bool {
+        switch self {
+        case .off: return false
+        case .always: return true
+        case .landscape: return size.width > size.height && size.width >= 600
+        }
+    }
+}
+
+/// Groups pages into two-page spreads. The first page (usually the cover) stays alone, like a book.
+enum PageSpreads {
+    static func make(count: Int, coverAlone: Bool = true) -> [[Int]] {
+        guard count > 0 else { return [] }
+        var result: [[Int]] = []
+        var index = 0
+        if coverAlone { result.append([0]); index = 1 }
+        while index < count {
+            result.append(index + 1 < count ? [index, index + 1] : [index])
+            index += 2
+        }
+        return result
+    }
+
+    static func spread(containing page: Int, in spreads: [[Int]]) -> [Int]? {
+        spreads.first { $0.contains(page) }
+    }
+}
+
+/// Picks the reader layout from the screen's shape. There is no foldable-iPhone API yet, so this only looks
+/// at the reader's size: it works the same for rotation, an unfolded foldable, iPad Split View and Slide Over.
+enum AdaptiveLayout {
+    enum Shape: Equatable, Sendable { case wide, tall, other }
+
+    struct Result: Equatable, Sendable {
+        var mode: ReaderMode
+        /// Show two pages side by side like an open book.
+        var book: Bool
+    }
+
+    static func shape(of size: CGSize) -> Shape {
+        guard size.width > 0, size.height > 0 else { return .other }
+        if size.height > size.width * 1.15 { return .tall }
+        if size.width >= size.height && size.width >= 600 { return .wide }
+        return .other
+    }
+
+    static func resolve(chosen: ReaderMode, size: CGSize, enabled: Bool) -> Result {
+        guard enabled else { return Result(mode: chosen, book: false) }
+        switch shape(of: size) {
+        case .wide:
+            // Long-strip webtoons don't make sense as a book, so they stay a strip.
+            if chosen == .webtoon { return Result(mode: .webtoon, book: false) }
+            return Result(mode: chosen == .rightToLeft ? .rightToLeft : .leftToRight, book: true)
+        case .tall:
+            if chosen == .leftToRight || chosen == .rightToLeft { return Result(mode: .webtoon, book: false) }
+            return Result(mode: chosen, book: false)
+        case .other:
+            return Result(mode: chosen, book: false)
+        }
+    }
+}

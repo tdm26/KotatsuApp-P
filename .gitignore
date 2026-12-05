@@ -26,5 +26,10 @@
 .externalNativeBuild
 .cxx
 /.idea/deviceManager.xml
-/.kotlin/
+.kotlin/
 /.idea/AndroidProjectSystem.xml
+
+# Xcode local products and user state
+DerivedData/
+xcuserdata/
+*.xcuserstate

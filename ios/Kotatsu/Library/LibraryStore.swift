@@ -1,0 +1,341 @@
+import Foundation
+
+/// Equivalent of Android's favourite categories ("Reading", "Plan to read", ...).
+struct FavouriteCategory: Codable, Identifiable, Hashable, Sendable {
+    let id: UUID
+    var title: String
+    var createdAt: Date
+
+    init(id: UUID = UUID(), title: String, createdAt: Date = Date()) {
+        self.id = id
+        self.title = title
+        self.createdAt = createdAt
+    }
+}
+
+struct FavouriteEntry: Codable, Identifiable, Hashable, Sendable {
+    var manga: Manga
+    var categoryIDs: Set<UUID>
+    var addedAt: Date
+    /// Chapter ids seen at the last update check; used to count new chapters like Android's feed.
+    var knownChapterIDs: [String]
+    var newChapterCount: Int
+    var lastCheckedAt: Date?
+
+    var id: String { manga.key }
+}
+
+/// How the library grid is ordered (Android's favourites sort orders).
+enum LibrarySort: String, CaseIterable, Identifiable, Sendable {
+    case recentlyAdded, oldestAdded, title, lastRead, newChapters, source
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .recentlyAdded: return "Recently added"
+        case .oldestAdded: return "Oldest added"
+        case .title: return "Title (A to Z)"
+        case .lastRead: return "Last read"
+        case .newChapters: return "Most new chapters"
+        case .source: return "Site"
+        }
+    }
+
+    /// Orders entries; `lastRead` gives the time a title was last opened in the reader.
+    func apply(_ entries: [FavouriteEntry], lastRead: (String) -> Date? = { _ in nil }) -> [FavouriteEntry] {
+        let byTitle: (FavouriteEntry, FavouriteEntry) -> Bool = {
+            $0.manga.title.localizedStandardCompare($1.manga.title) == .orderedAscending
+        }
+        switch self {
+        case .recentlyAdded: return entries.sorted { $0.addedAt > $1.addedAt }
+        case .oldestAdded: return entries.sorted { $0.addedAt < $1.addedAt }
+        case .title: return entries.sorted(by: byTitle)
+        case .lastRead:
+            return entries.sorted {
+                let a = lastRead($0.id) ?? .distantPast, b = lastRead($1.id) ?? .distantPast
+                return a == b ? $0.addedAt > $1.addedAt : a > b
+            }
+        case .newChapters:
+            return entries.sorted { $0.newChapterCount == $1.newChapterCount ? byTitle($0, $1) : $0.newChapterCount > $1.newChapterCount }
+        case .source:
+            return entries.sorted { $0.manga.sourceID == $1.manga.sourceID ? byTitle($0, $1) : $0.manga.sourceID < $1.manga.sourceID }
+        }
+    }
+}
+
+private struct LibrarySnapshot: Codable {
+    var categories: [FavouriteCategory]
+    var entries: [FavouriteEntry]
+}
+
+@MainActor
+final class LibraryStore: ObservableObject {
+    static let shared = LibraryStore()
+
+    @Published private(set) var categories: [FavouriteCategory]
+    @Published private(set) var entries: [FavouriteEntry]
+    @Published private(set) var isCheckingUpdates = false
+    @Published private(set) var lastUpdateError: String?
+
+    private let file: JSONFileStore<LibrarySnapshot>?
+
+    /// Pass `persist: false` for tests.
+    init(filename: String? = "library.json") {
+        file = filename.map { JSONFileStore<LibrarySnapshot>(filename: $0) }
+        if let snapshot = file?.load() {
+            categories = snapshot.categories
+            entries = snapshot.entries
+        } else {
+            categories = [FavouriteCategory(title: "Reading")]
+            entries = []
+        }
+    }
+
+    func entry(for mangaKey: String) -> FavouriteEntry? {
+        entries.first { $0.id == mangaKey }
+    }
+
+    func isFavourite(_ manga: Manga) -> Bool {
+        entry(for: manga.key) != nil
+    }
+
+    func entries(in categoryID: UUID?) -> [FavouriteEntry] {
+        let list = categoryID.map { id in entries.filter { $0.categoryIDs.contains(id) } } ?? entries
+        return list.sorted { $0.addedAt > $1.addedAt }
+    }
+
+    /// Library titles from other sites that look like the same series (same title, ignoring case,
+    /// punctuation and words like "the"), so the app can warn before adding a duplicate.
+    func duplicates(of manga: Manga) -> [FavouriteEntry] {
+        let key = Self.titleKey(manga.title)
+        guard !key.isEmpty else { return [] }
+        return entries.filter { $0.id != manga.key && Self.titleKey($0.manga.title) == key }
+    }
+
+    /// "The Beginning After the End!" and "beginning after the end" give the same key.
+    nonisolated static func titleKey(_ title: String) -> String {
+        let folded = title.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+        let words = folded.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+        let skipped: Set<String> = ["the", "a", "an", "manga", "manhwa", "manhua", "webtoon", "comic", "raw"]
+        let kept = words.filter { !skipped.contains($0) }
+        return (kept.isEmpty ? words : kept).joined(separator: " ")
+    }
+
+    var totalNewChapters: Int { entries.reduce(0) { $0 + $1.newChapterCount } }
+
+    func add(_ manga: Manga, to categoryIDs: Set<UUID>? = nil, chapters: [Chapter] = []) {
+        let target = categoryIDs ?? Set(categories.first.map { [$0.id] } ?? [])
+        if let index = entries.firstIndex(where: { $0.id == manga.key }) {
+            entries[index].categoryIDs = target
+            entries[index].manga = manga
+        } else {
+            entries.append(FavouriteEntry(
+                manga: manga,
+                categoryIDs: target,
+                addedAt: Date(),
+                knownChapterIDs: chapters.map(\.id),
+                newChapterCount: 0,
+                lastCheckedAt: chapters.isEmpty ? nil : Date()
+            ))
+        }
+        save()
+    }
+
+    /// Moves an entry to another site's copy of the title, keeping its categories and date.
+    func replace(oldKey: String, with manga: Manga, chapters: [Chapter]) {
+        guard let index = entries.firstIndex(where: { $0.id == oldKey }) else {
+            add(manga, chapters: chapters)
+            return
+        }
+        let old = entries.remove(at: index)
+        entries.removeAll { $0.id == manga.key }
+        entries.insert(FavouriteEntry(
+            manga: manga,
+            categoryIDs: old.categoryIDs,
+            addedAt: old.addedAt,
+            knownChapterIDs: chapters.map(\.id),
+            newChapterCount: 0,
+            lastCheckedAt: Date()
+        ), at: min(index, entries.count))
+        save()
+    }
+
+    func remove(mangaKey: String) {
+        entries.removeAll { $0.id == mangaKey }
+        save()
+    }
+
+    /// Removes several titles at once (bulk action).
+    func remove(mangaKeys: Set<String>) {
+        entries.removeAll { mangaKeys.contains($0.id) }
+        save()
+    }
+
+    /// Adds several titles to a category, or with `exclusive`, moves them so it is their only category.
+    func assign(mangaKeys: Set<String>, to categoryID: UUID, exclusive: Bool) {
+        guard categories.contains(where: { $0.id == categoryID }) else { return }
+        for index in entries.indices where mangaKeys.contains(entries[index].id) {
+            if exclusive {
+                entries[index].categoryIDs = [categoryID]
+            } else {
+                entries[index].categoryIDs.insert(categoryID)
+            }
+        }
+        save()
+    }
+
+    /// Clears the new-chapter badge of several titles.
+    func clearNewChapters(mangaKeys: Set<String>) {
+        for index in entries.indices where mangaKeys.contains(entries[index].id) {
+            entries[index].newChapterCount = 0
+        }
+        save()
+    }
+
+    func setCategories(_ ids: Set<UUID>, for mangaKey: String) {
+        guard let index = entries.firstIndex(where: { $0.id == mangaKey }) else { return }
+        if ids.isEmpty {
+            entries.remove(at: index)
+        } else {
+            entries[index].categoryIDs = ids
+        }
+        save()
+    }
+
+    @discardableResult
+    func createCategory(title: String) -> FavouriteCategory {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let category = FavouriteCategory(title: trimmed.isEmpty ? "New category" : trimmed)
+        categories.append(category)
+        save()
+        return category
+    }
+
+    func renameCategory(_ id: UUID, to title: String) {
+        guard let index = categories.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        categories[index].title = trimmed
+        save()
+    }
+
+    /// Deletes a category. Manga that were only in that category stay in the library under the first category.
+    func deleteCategory(_ id: UUID) {
+        guard categories.count > 1 else { return }
+        categories.removeAll { $0.id == id }
+        let fallback = categories[0].id
+        for index in entries.indices {
+            entries[index].categoryIDs.remove(id)
+            if entries[index].categoryIDs.isEmpty {
+                entries[index].categoryIDs = [fallback]
+            }
+        }
+        save()
+    }
+
+    func moveCategories(from source: IndexSet, to destination: Int) {
+        categories.move(fromOffsets: source, toOffset: destination)
+        save()
+    }
+
+    /// Records the chapters the user has just seen on the details screen.
+    func markSeen(mangaKey: String, chapters: [Chapter]) {
+        guard let index = entries.firstIndex(where: { $0.id == mangaKey }) else { return }
+        entries[index].knownChapterIDs = chapters.map(\.id)
+        entries[index].newChapterCount = 0
+        entries[index].lastCheckedAt = Date()
+        save()
+    }
+
+    /// Checks every favourite for new chapters, like Android's "Check for new chapters".
+    /// Returns the titles that got new chapters in this check and how many.
+    @discardableResult
+    func checkForUpdates(using registry: SourceRegistry) async -> [(manga: Manga, newChapters: Int)] {
+        guard !isCheckingUpdates else { return [] }
+        var found: [(manga: Manga, newChapters: Int)] = []
+        var freshChapters: [(manga: Manga, chapters: [Chapter])] = []
+        isCheckingUpdates = true
+        lastUpdateError = nil
+        var failures = 0
+        for entry in entries {
+            guard let repository = registry.repository(for: entry.manga.sourceID) else { continue }
+            do {
+                let details = try await repository.mangaDetails(id: entry.manga.id)
+                let known = Set(entry.knownChapterIDs)
+                let isFirstCheck = entry.lastCheckedAt == nil && known.isEmpty
+                let fresh = applyUpdate(mangaKey: entry.id, chapters: details.chapters)
+                if fresh > 0 {
+                    found.append((entry.manga, fresh))
+                    if !isFirstCheck {
+                        freshChapters.append((entry.manga, details.chapters.filter { !known.contains($0.id) }))
+                    }
+                }
+            } catch {
+                failures += 1
+            }
+        }
+        if failures > 0 {
+            lastUpdateError = "\(failures) title(s) could not be checked."
+        }
+        isCheckingUpdates = false
+        SmartDownloads.shared.handleNewChapters(freshChapters, downloads: DownloadManager.shared)
+        UpdatesFeed.shared.record(freshChapters)
+        return found
+    }
+
+    /// Records the chapters a site lists now and returns how many are new since the last check.
+    @discardableResult
+    func applyUpdate(mangaKey: String, chapters: [Chapter]) -> Int {
+        guard let index = entries.firstIndex(where: { $0.id == mangaKey }) else { return 0 }
+        let known = Set(entries[index].knownChapterIDs)
+        var fresh = 0
+        if entries[index].lastCheckedAt == nil && known.isEmpty {
+            entries[index].knownChapterIDs = chapters.map(\.id)
+        } else {
+            fresh = chapters.filter { !known.contains($0.id) }.count
+            entries[index].newChapterCount += fresh
+            entries[index].knownChapterIDs = chapters.map(\.id)
+        }
+        entries[index].lastCheckedAt = Date()
+        save()
+        return fresh
+    }
+
+    /// Adds categories and entries from a backup. Categories with the same title are merged,
+    /// and a title already in the library keeps its place and gains the backup's categories.
+    /// Returns the number of new entries and new categories.
+    @discardableResult
+    func mergeBackup(categories incoming: [FavouriteCategory], entries incomingEntries: [FavouriteEntry]) -> (entries: Int, categories: Int) {
+        var idMap: [UUID: UUID] = [:]
+        var newCategories = 0
+        for category in incoming {
+            if let existing = categories.first(where: { $0.id == category.id || $0.title.caseInsensitiveCompare(category.title) == .orderedSame }) {
+                idMap[category.id] = existing.id
+            } else {
+                categories.append(category)
+                idMap[category.id] = category.id
+                newCategories += 1
+            }
+        }
+        let fallback = categories.first.map { Set([$0.id]) } ?? []
+        var newEntries = 0
+        for var entry in incomingEntries {
+            let existingIDs = Set(categories.map(\.id))
+            var mapped = Set(entry.categoryIDs.compactMap { id in idMap[id] ?? (existingIDs.contains(id) ? id : nil) })
+            if mapped.isEmpty { mapped = fallback }
+            if let index = entries.firstIndex(where: { $0.id == entry.id }) {
+                entries[index].categoryIDs.formUnion(mapped)
+            } else {
+                entry.categoryIDs = mapped
+                entries.append(entry)
+                newEntries += 1
+            }
+        }
+        save()
+        return (newEntries, newCategories)
+    }
+
+    private func save() {
+        file?.save(LibrarySnapshot(categories: categories, entries: entries))
+    }
+}

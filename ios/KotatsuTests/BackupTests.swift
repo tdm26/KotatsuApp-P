@@ -1,0 +1,142 @@
+import Foundation
+import XCTest
+@testable import Kotatsu
+
+final class ZipTests: XCTestCase {
+    func testStoredRoundTrip() throws {
+        var writer = ZipWriter()
+        writer.add(name: "index", data: Data("[1,2,3]".utf8))
+        writer.add(name: "folder/ü.txt", data: Data("hello".utf8))
+        let zip = try ZipReader(data: writer.finish())
+        XCTAssertEqual(zip.entries.map(\.name), ["index", "folder/ü.txt"])
+        XCTAssertEqual(String(data: try zip.contents(of: zip.entry(named: "folder/ü.txt")!), encoding: .utf8), "hello")
+        XCTAssertEqual(CRC32.checksum(Data("123456789".utf8)), 0xCBF43926)
+    }
+
+    func testReadsDeflatedEntries() throws {
+        let zip = try ZipReader(data: Data(base64Encoded: BackupFixtures.androidBackup)!)
+        XCTAssertNotNil(zip.entry(named: "favourites"))
+        let index = try zip.contents(of: zip.entry(named: "index")!)
+        XCTAssertTrue(String(data: index, encoding: .utf8)!.contains("org.koitharu.kotatsu"))
+    }
+
+    func testRejectsNonZip() {
+        XCTAssertThrowsError(try ZipReader(data: Data("not a zip at all, sorry".utf8)))
+    }
+}
+
+@MainActor
+final class BackupTests: XCTestCase {
+    func testAndroidUIDMatchesKotlin() {
+        XCTAssertEqual(AndroidUID.generate(source: "MANGADEX", url: "a96676e5-8ae2-425e-b549-7f15dd34a6d8"), 1039699572406021132)
+        XCTAssertEqual(AndroidUID.generate(source: "MANHUATOP", url: "/manga/solo-leveling/"), -8372703530915939465)
+    }
+
+    private func makeStores() -> (LibraryStore, ReadingProgressStore, BookmarksStore, SourceRegistry) {
+        let suite = "backup-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return (
+            LibraryStore(filename: nil),
+            ReadingProgressStore(defaults: defaults),
+            BookmarksStore(store: JSONFileStore(filename: "bookmarks.json", directory: directory)),
+            SourceRegistry(repositories: [BackupStubRepository()], defaults: defaults)
+        )
+    }
+
+    func testRestoresAndroidBackup() async throws {
+        let (library, progress, bookmarks, registry) = makeStores()
+        registry.setEnabled(false, sourceID: "MANHUATOP")
+        let zip = try ZipReader(data: Data(base64Encoded: BackupFixtures.androidBackup)!)
+        let summary = try await BackupManager.shared.restore(zip: zip, library: library, progress: progress, bookmarks: bookmarks, registry: registry)
+
+        XCTAssertTrue(summary.fromAndroid)
+        XCTAssertEqual(summary.favourites, 1)
+        XCTAssertEqual(summary.history, 1)
+        XCTAssertEqual(summary.unmatched, 0)
+        XCTAssertEqual(summary.sources, 1)
+        XCTAssertTrue(registry.isEnabled("MANHUATOP"))
+
+        let entry = try XCTUnwrap(library.entry(for: "MANHUATOP:/manga/solo-leveling/"))
+        XCTAssertEqual(entry.manga.title, "Solo Leveling")
+        XCTAssertEqual(entry.manga.status, "Completed")
+        XCTAssertEqual(entry.manga.tags, ["Action"])
+        let plan = try XCTUnwrap(library.categories.first { $0.title == "Plan to read" })
+        XCTAssertEqual(entry.categoryIDs, [plan.id])
+
+        let item = try XCTUnwrap(progress.progress(for: entry.id))
+        XCTAssertEqual(item.chapterID, "/manga/solo-leveling/chapter-2/")
+        XCTAssertEqual(item.pageIndex, 3)
+        XCTAssertTrue(progress.isRead(chapterID: "/manga/solo-leveling/chapter-1/", mangaKey: entry.id))
+        XCTAssertFalse(progress.isRead(chapterID: "/manga/solo-leveling/chapter-2/", mangaKey: entry.id))
+    }
+
+    func testBackupRoundTripKeepsEverything() async throws {
+        let (library, progress, bookmarks, registry) = makeStores()
+        let manga = Manga(id: "/manga/solo-leveling/", sourceID: "MANHUATOP", title: "Solo Leveling", tags: ["Action"], status: "Ongoing")
+        let chapter = Chapter(id: "/manga/solo-leveling/chapter-2/", title: "Chapter 2")
+        let category = library.createCategory(title: "Favourites")
+        library.add(manga, to: [category.id])
+        progress.save(manga: manga, chapter: chapter, pageIndex: 1, pageCount: 5)
+        bookmarks.toggle(manga: manga, chapter: chapter, pageIndex: 1, imageURL: nil)
+
+        let data = try BackupManager.makeBackup(library: library, progress: progress, bookmarks: bookmarks, registry: registry)
+        let zip = try ZipReader(data: data)
+        for name in ["index", "categories", "favourites", "history", "bookmarks", "sources", IOSBackupState.entryName] {
+            XCTAssertNotNil(zip.entry(named: name), name)
+        }
+        let history = AndroidBackup.decodeArray(AndroidBackup.History.self, from: try zip.contents(of: zip.entry(named: "history")!))
+        XCTAssertEqual(history.first?.manga.id, -8372703530915939465)
+        let favourites = AndroidBackup.decodeArray(AndroidBackup.Favourite.self, from: try zip.contents(of: zip.entry(named: "favourites")!))
+        XCTAssertEqual(favourites.first?.manga.state, "ONGOING")
+        let json = String(data: try zip.contents(of: zip.entry(named: "favourites")!), encoding: .utf8)!
+        XCTAssertTrue(json.contains("\"manga_id\""))
+        XCTAssertTrue(json.contains("\"public_url\""))
+
+        let (library2, progress2, bookmarks2, registry2) = makeStores()
+        let summary = try await BackupManager.shared.restore(zip: zip, library: library2, progress: progress2, bookmarks: bookmarks2, registry: registry2)
+        XCTAssertFalse(summary.fromAndroid)
+        XCTAssertEqual(summary.favourites, 1)
+        XCTAssertEqual(library2.entry(for: manga.key)?.categoryIDs.count, 1)
+        XCTAssertEqual(progress2.progress(for: manga.key)?.pageIndex, 1)
+        XCTAssertEqual(bookmarks2.bookmarks.count, 1)
+
+        // Restoring twice does not duplicate anything.
+        let again = try await BackupManager.shared.restore(zip: zip, library: library2, progress: progress2, bookmarks: bookmarks2, registry: registry2)
+        XCTAssertEqual(again.favourites, 0)
+        XCTAssertEqual(again.bookmarks, 0)
+        XCTAssertEqual(library2.entries.count, 1)
+    }
+
+    func testChapterURLCandidates() {
+        let id = "https://example.com/manga/x/chapter-1/"
+        XCTAssertTrue(BackupManager.candidateURLs(for: id).contains("/manga/x/chapter-1/"))
+        XCTAssertTrue(BackupManager.candidateURLs(for: "/a/b/").contains("/a/b"))
+    }
+}
+
+private struct BackupStubRepository: MangaRepository {
+    let source = MangaSource(id: "MANHUATOP", name: "ManhuaTop stub", coverage: "Backup tests")
+
+    func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] { [] }
+
+    func mangaDetails(id: String) async throws -> MangaDetails {
+        MangaDetails(
+            manga: Manga(id: id, sourceID: "MANHUATOP", title: "Solo Leveling"),
+            chapters: [
+                Chapter(id: "/manga/solo-leveling/chapter-1/", title: "Chapter 1"),
+                Chapter(id: "/manga/solo-leveling/chapter-2/", title: "Chapter 2"),
+                Chapter(id: "/manga/solo-leveling/chapter-3/", title: "Chapter 3")
+            ]
+        )
+    }
+
+    func chapterPages(chapterID: String) async throws -> [Page] { [] }
+}
+
+enum BackupFixtures {
+    /// A small Android backup made with deflate compression, like Android's ZipOutputStream,
+    /// including one broken favourite that must be skipped.
+    static let androidBackup = "UEsDBBQAAAAIADtng12O2OVFRwAAAFYAAAAFAAAAaW5kZXiLrlZKLCiIz0xRslJQyi9K18vOzyzJSCwqBTJKEkuKS5V0FMAqylKLijPz84DKDA2MjYGCyUWpiSWpKfGJJSAxcwMEqI0FAFBLAwQUAAAACAA7Z4NdW5A/A4UAAADkAAAACgAAAGNhdGVnb3JpZXOVzrEKwkAMBuBXOTJ3sIMU3LuKqOAgcsRLqEePO0gjUqTvbg4Exc1MyRcS/vMTAioPRWYfCTZu3TgIwmbkUQ3abvUpW05F1I8826qOGjWx9bBnpJgHMCtCLNW2/ak/HCupYBiNVO5cn9zKw8fsU7y+cWncb5Tujyjtd5Rdwuy0OLslWC4vUEsDBBQAAAAIADtng12R4vafDwEAAOsBAAAKAAAAZmF2b3VyaXRlc32QXU/CMBSG/8rSa2Cbc85xt/gRSBRNkCtCljJKN6k7S3uKIWT/3dNtUS+UXrXP+/Z8vOsz++C15Hm1Y1NvfBslV0kQxVGQhnEapdc38chjBUchQZ96U0LEgMb8IE70DJxBC7Lsco4EwiT4OSR29Ymf2aUeWKESJLMlKPCexFGoqpaMFKuV435Xxzckj9Ug+05v7FZVRT7YSsTGTH3nLi1HaCag5b9/NUfXhaYK6VWb/Sfd91wZ4baCo9CX6xaT96Yb0iAF4HyP88V8OXu4d5BbLEE7eldaCf06BqwuOutztpitsreXV4eRS0NwPaQU/o4kK7CC2rn6yBn/Bn9VazdtO6K4txoOoiYNtRXt5gtQSwMEFAAAAAgAO2eDXdX20W0jAQAAFgIAAAcAAABoaXN0b3J5fVDLTsMwEPyVyGeaR500TW8VD7USFKTCqaoik7pJwMSWvSlCVf6d3TSCHqA+eWfGs+PZHNmHaEqR1zs280ZTno7TkCc8zKIk41k8Sa48VlgpQO5yAaiJEGjN7gxIw99D6koYkPbkGPMwSjPO0zjlYcyn4wlJjCglkhyvrrBaKRxCv2ekLWQD/Uyr+3A4HdmlgFCDIkO21kp79/IgVd2UjJJa8mZB7xM4pEdqoAPiTfuq6iIfZBWAcbOA1FUrQBtf2/Lft1YAbcFU1Enj9p943wvlJLWgD9jBRd/CfzN9SAfYJunulqvlenF7Q6BoodKW0OuqLfXpO0632A+BD/PV4mX+/PhEMIjSIbgZWorOK5kXUOuGVO/yiwDxA/zl1m27bvsNUEsDBBQAAAAIADtng13FnL2JRwAAAFYAAAAHAAAAc291cmNlc4uuVirOLy1KTlWyUlDydfTzCHUM8Q9Q0lEACheVxGenVgIlDIDc0uLUlPjEEigvMSUFyM3Mg3JT8xKTclJTgLySotLU2lgAUEsBAhQDFAAAAAgAO2eDXY7Y5UVHAAAAVgAAAAUAAAAAAAAAAAAAAIABAAAAAGluZGV4UEsBAhQDFAAAAAgAO2eDXVuQPwOFAAAA5AAAAAoAAAAAAAAAAAAAAIABagAAAGNhdGVnb3JpZXNQSwECFAMUAAAACAA7Z4NdkeL2nw8BAADrAQAACgAAAAAAAAAAAAAAgAEXAQAAZmF2b3VyaXRlc1BLAQIUAxQAAAAIADtng13V9tFtIwEAABYCAAAHAAAAAAAAAAAAAACAAU4CAABoaXN0b3J5UEsBAhQDFAAAAAgAO2eDXcWcvYlHAAAAVgAAAAcAAAAAAAAAAAAAAIABlgMAAHNvdXJjZXNQSwUGAAAAAAUABQANAQAAAgQAAAAA"
+}

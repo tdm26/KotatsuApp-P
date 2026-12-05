@@ -42,3 +42,116 @@ The parser library is a separate major workstream. Before sharing it with iOS, i
 ## Immediate next step
 
 Start with a focused feature and data-contract design, then prototype the parser contract against a small representative parser set. Do not scaffold a decorative iOS shell as if it were a conversion. The first shippable slice should be chosen explicitly because parser reuse, feature parity and release target determine the implementation path.
+
+## Milestone 1 delivered on `personal-development`
+
+The first native SwiftUI reading slice is now integrated under `ios/`:
+
+- `ios/Kotatsu.xcodeproj` provides the iPhone app and test target with a minimum deployment target of iOS 17.0.
+- `MangaRepository` defines a source-neutral boundary for search, details and page loading.
+- `MangaDexRepository` uses MangaDex's public API and At-Home endpoint for real browse/search, manga details, English chapters and page URLs.
+- SwiftUI screens provide loading, empty, error and unavailable states across browse, details and the vertical reader.
+- Safe-only content policy is applied during search and rechecked during details loading.
+- MangaDex manga/chapter IDs and At-Home page order are preserved.
+- Fixture-driven tests cover unsafe-result filtering, stable identity, chapter/page order and the view-model search-to-reader flow.
+
+MangaDex is the only supported iPhone source in this milestone. The Android `kotatsu-parsers` Kotlin/JVM library remains Android-only; no claim is made that the Android source catalog works on iPhone.
+
+### Mac verification record
+
+The original iOS commit was built and tested on the Mac with Xcode 26.2. The exact commands and results from that verification were:
+
+```sh
+xcodebuild -quiet -project ios/Kotatsu.xcodeproj -scheme Kotatsu \
+  -sdk iphonesimulator -configuration Debug \
+  -derivedDataPath /private/tmp/kotatsu-ios-build build CODE_SIGNING_ALLOWED=NO
+```
+
+Result: passed.
+
+```sh
+xcodebuild -quiet -project ios/Kotatsu.xcodeproj -scheme Kotatsu \
+  -sdk iphonesimulator -configuration Debug \
+  -derivedDataPath /private/tmp/kotatsu-ios-tests \
+  build-for-testing CODE_SIGNING_ALLOWED=NO
+```
+
+Result: passed.
+
+The four deterministic tests passed on the iPhone 15 simulator (iOS 17.5), and the app installed and launched as `com.kotatsu.reader`. The fixture suite does not scan live sites.
+
+## Milestone 2 delivered: reading history and position
+
+Reading progress is persisted locally in a versioned `UserDefaults` record under `kotatsu.reading-progress.v1`. The stable manga ID keys the latest history entry; each record stores the stable chapter ID, page index, page count, display metadata and update time.
+
+- Added a History tab with the latest chapter/page position per manga and deletion.
+- Added Continue reading to manga details when the saved chapter remains available.
+- Restored the saved page through `ScrollViewReader` when reopening a chapter.
+- Recorded page visibility after the initial restore, clamping indexes to the loaded page count.
+- Added deterministic tests for persistence across reloads, stable IDs, latest-entry replacement and reader restore/update behavior.
+- Kept progress iOS-local; Android Room data and cross-platform backup formats are unchanged.
+
+### Verification record
+
+The private branch was verified with Xcode 26.2 using:
+
+```sh
+xcodebuild -quiet -project ios/Kotatsu.xcodeproj -scheme Kotatsu \
+  -sdk iphonesimulator -configuration Debug \
+  -derivedDataPath /private/tmp/kotatsu-ios-progress-build build CODE_SIGNING_ALLOWED=NO
+
+xcodebuild -quiet -project ios/Kotatsu.xcodeproj -scheme Kotatsu \
+  -sdk iphonesimulator -configuration Debug \
+  -derivedDataPath /private/tmp/kotatsu-ios-progress-tests build-for-testing CODE_SIGNING_ALLOWED=NO
+
+xcodebuild -quiet -project ios/Kotatsu.xcodeproj -scheme Kotatsu \
+  -destination 'platform=iOS Simulator,id=C4E90A38-2CE9-4C77-AE98-D1BB6DA88583' \
+  -derivedDataPath /private/tmp/kotatsu-ios-progress-tests \
+  test-without-building CODE_SIGNING_ALLOWED=NO
+```
+
+The build and test-bundle build passed. The simulator run passed all 7 tests on iPhone 15, iOS 17.5. The built app was installed and launched as `com.kotatsu.reader` on the same simulator.
+
+### Next iOS milestone
+
+Add image caching and reader settings while keeping the provider interface independent for future native source adapters. Preserve the Android source-health, kids-protection and parser-repair behavior as the reference during that expansion.
+
+## Milestone 3: content visibility settings
+
+The iPhone app now has a persisted Settings tab with three explicit content modes:
+
+- **Kids friendly**: MangaDex titles labeled `safe` only; this remains the default.
+- **Adult**: MangaDex `suggestive`, `erotica` and `pornographic` ratings.
+- **Show all**: all known MangaDex ratings plus unclassified titles.
+
+Changing the setting refreshes Browse, and the repository applies the same policy to search results and direct manga-details requests. The selected mode is stored locally under `kotatsu.content-filter.v1`; it does not alter Android preferences or backup data. Fixture tests cover all three filtering outcomes and settings persistence.
+
+The Settings source section is intentionally truthful: MangaDex is the only native iPhone provider currently enabled. The Android catalog contains Kotlin/JVM parser implementations and cannot be loaded by SwiftUI. Each additional source needs a native provider implementing the existing `MangaRepository` browse, details, chapter and page contract before it can be enabled.
+
+### Verification record
+
+With Xcode 26.2, the iPhone simulator test bundle build passed after adding this milestone. An initial simulator attempt stalled during destination startup, but rerunning with the iPhone 15 simulator booted and `-parallel-testing-enabled NO` completed the suite successfully; the updated result is recorded below. The connected iPhone device build remains signed through the Apple Development certificate and team profile after removing the app target's `CODE_SIGNING_ALLOWED = NO` setting.
+
+## Milestone 4: MangaDex chapter and page loading
+
+The reader failure was traced to the chapter-feed request. The iOS client was sending `contentRating[]` to `GET /manga/{id}/feed`. MangaDex applies content-rating filtering to the manga list request; the feed request uses feed parameters such as language and ordering. The unsupported filter caused a real manga's chapter feed to return no chapters, so the reader could never reach page loading.
+
+The provider now keeps the content policy on manga search and direct manga validation, removes the unsupported feed filter, and preserves the existing English chapter ordering. Page URLs remain constructed from the real MangaDex@Home response: `baseUrl/data/{chapter.hash}/{chapter.data filename}`. The reader now shows page loading progress, a visible decode/network failure message, and a retry action for individual page images.
+
+The source-neutral `MangaRepository` contract now also exposes a stable `MangaSource` descriptor. Only a provider with the complete search, details, chapters and page flow is listed as supported; the iPhone catalog currently contains MangaDex only.
+
+### Verification record
+
+The live API trace used a real MangaDex manga and chapter without scanning the catalog broadly:
+
+- The manga feed returned a real English chapter with stable ID `d5431b60-a7c2-49b5-ac5c-872d02ab05c8` and 25 ordered pages after removing `contentRating[]`.
+- `GET /at-home/server/{chapterId}` returned `baseUrl`, a chapter hash and ordered filenames.
+- The first constructed page URL returned HTTP 200 with `image/png` and 1,142,940 bytes.
+- The iPhone 15 simulator ran all 9 deterministic tests with 0 failures.
+- The arm64 device build succeeded with the Apple Development certificate, installed on the connected iPhone 14,3 running iOS 18.6, and launched as `com.kotatsu.reader`.
+
+The request and URL construction follow the official [MangaDex API documentation](https://gitlab.com/mangadex-pub/mangadex-api-docs/-/blob/main/index.md). The app does not use fixture images in its production reader path.
+
+### Android source parity boundary
+
+The Android app resolves parser-backed sources through `MangaParserSource`, creates a parser with `MangaLoaderContext`, calls parser list/details/page methods, and resolves each `MangaPage` URL through the Kotlin/JVM `kotatsu-parsers` dependency. The current Mac checkout does not contain the separate parser repository; the Android app points at JitPack or an optional local composite checkout. That library depends on JVM/Android APIs and is not linkable from this SwiftUI target. No additional iPhone source is advertised until a native provider completes the same end-to-end flow.

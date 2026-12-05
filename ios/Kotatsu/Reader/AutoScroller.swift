@@ -1,0 +1,149 @@
+import SwiftUI
+import UIKit
+
+/// Port of Android's ScrollTimer: scrolls the webtoon strip at a steady speed, pauses while
+/// the reader touches the screen, and reports when the end of the chapter is reached.
+@MainActor
+final class AutoScroller: ObservableObject {
+    @Published private(set) var isRunning = false
+
+    weak var scrollView: UIScrollView?
+    /// Points per second.
+    var speed: Double = 120
+    /// Called once the strip can't scroll further for a moment (the end of the chapter).
+    var onReachedEnd: (() -> Void)?
+    /// Asked every frame; false holds the scroll (a page on screen is still loading).
+    var canAdvance: (@MainActor () -> Bool)?
+
+    private var displayLink: CADisplayLink?
+    private var lastTimestamp: CFTimeInterval = 0
+    private var fractional: Double = 0
+    /// Eases in after a start or a touch, like Android's 0.35 s ramp.
+    private var ramp: Double = 0
+    private var pausedUntil: CFTimeInterval = 0
+    private var blockedSeconds: Double = 0
+    private let resumeDelay: CFTimeInterval = 1.5
+    private let endDwell: Double = 2.0
+
+    func toggle() { isRunning ? stop() : start() }
+
+    func start() {
+        guard !isRunning else { return }
+        isRunning = true
+        lastTimestamp = 0
+        ramp = 0
+        blockedSeconds = 0
+        let link = CADisplayLink(target: DisplayLinkProxy(owner: self), selector: #selector(DisplayLinkProxy.tick(_:)))
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    func stop() {
+        isRunning = false
+        displayLink?.invalidate()
+        displayLink = nil
+    }
+
+    /// Call after the user interacts (tap, slider) so scrolling waits before resuming.
+    func pauseBriefly() {
+        pausedUntil = CACurrentMediaTime() + resumeDelay
+        ramp = 0
+    }
+
+    fileprivate func tick(_ link: CADisplayLink) {
+        guard isRunning, let scrollView else { return }
+        let now = link.timestamp
+        defer { lastTimestamp = now }
+        guard lastTimestamp > 0 else { return }
+        let frame = min(max(now - lastTimestamp, 0), 0.1)
+        if scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating || scrollView.isZooming {
+            pauseBriefly()
+            return
+        }
+        guard now >= pausedUntil else { return }
+        // Wait for pages on screen to load. Scrolling past a loading placeholder made the page
+        // grow above the screen once it loaded, which looked like a jump ahead.
+        if canAdvance?() == false {
+            ramp = 0
+            return
+        }
+        ramp = min(1, ramp + frame / 0.35)
+        fractional += speed * ramp * frame
+        let step = floor(fractional)
+        fractional -= step
+        guard step > 0 else { return }
+        let maxY = max(0, scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom)
+        let current = scrollView.contentOffset.y
+        if current >= maxY - 0.5 {
+            blockedSeconds += frame
+            if blockedSeconds >= endDwell {
+                blockedSeconds = 0
+                onReachedEnd?()
+            }
+            return
+        }
+        blockedSeconds = 0
+        scrollView.contentOffset.y = min(maxY, current + step)
+    }
+}
+
+/// Which webtoon pages are on screen and which have finished loading (or failed),
+/// so auto-scroll waits for a page instead of running past its placeholder.
+@MainActor
+final class WebtoonStripState {
+    private(set) var visible: Set<Int> = []
+    private(set) var settled: Set<Int> = []
+
+    func setVisible(_ page: Int, _ isVisible: Bool) {
+        if isVisible { visible.insert(page) } else { visible.remove(page) }
+    }
+
+    func setSettled(_ page: Int, _ isSettled: Bool) {
+        if isSettled { settled.insert(page) } else { settled.remove(page) }
+    }
+
+    var isWaitingForPages: Bool { !visible.isSubset(of: settled) }
+
+    func reset() {
+        visible = []
+        settled = []
+    }
+}
+
+/// CADisplayLink retains its target; the proxy keeps the scroller from leaking.
+private final class DisplayLinkProxy: NSObject {
+    weak var owner: AutoScroller?
+    init(owner: AutoScroller) { self.owner = owner }
+
+    @MainActor @objc func tick(_ link: CADisplayLink) {
+        guard let owner else {
+            link.invalidate()
+            return
+        }
+        owner.tick(link)
+    }
+}
+
+/// Finds the UIScrollView behind a SwiftUI ScrollView so the auto-scroller can drive it.
+struct ScrollViewLocator: UIViewRepresentable {
+    let onFound: (UIScrollView) -> Void
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView(frame: .zero)
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        DispatchQueue.main.async {
+            var current: UIView? = uiView.superview
+            while let view = current {
+                if let scrollView = view as? UIScrollView {
+                    onFound(scrollView)
+                    return
+                }
+                current = view.superview
+            }
+        }
+    }
+}

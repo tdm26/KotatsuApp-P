@@ -1,0 +1,242 @@
+import Foundation
+import XCTest
+@testable import Kotatsu
+
+final class FeatureTests: XCTestCase {
+    // MARK: Library sorting
+
+    private func entry(_ title: String, source: String = "A", added: TimeInterval, new: Int = 0) -> FavouriteEntry {
+        FavouriteEntry(manga: Manga(id: title, sourceID: source, title: title), categoryIDs: [], addedAt: Date(timeIntervalSince1970: added),
+                       knownChapterIDs: [], newChapterCount: new, lastCheckedAt: nil)
+    }
+
+    func testLibrarySortOrders() {
+        let list = [entry("Beta", source: "B", added: 1, new: 2), entry("alpha", source: "C", added: 3), entry("Gamma", source: "A", added: 2, new: 5)]
+        XCTAssertEqual(LibrarySort.recentlyAdded.apply(list).map(\.manga.title), ["alpha", "Gamma", "Beta"])
+        XCTAssertEqual(LibrarySort.oldestAdded.apply(list).map(\.manga.title), ["Beta", "Gamma", "alpha"])
+        XCTAssertEqual(LibrarySort.title.apply(list).map(\.manga.title), ["alpha", "Beta", "Gamma"])
+        XCTAssertEqual(LibrarySort.newChapters.apply(list).map(\.manga.title), ["Gamma", "Beta", "alpha"])
+        XCTAssertEqual(LibrarySort.source.apply(list).map(\.manga.title), ["Gamma", "Beta", "alpha"])
+        let lastRead: (String) -> Date? = { key in key == list[0].id ? Date(timeIntervalSince1970: 100) : nil }
+        XCTAssertEqual(LibrarySort.lastRead.apply(list, lastRead: lastRead).first?.manga.title, "Beta")
+    }
+
+    @MainActor
+    func testLibraryBulkActions() {
+        let store = LibraryStore(filename: nil)
+        let first = Manga(id: "1", sourceID: "A", title: "One"), second = Manga(id: "2", sourceID: "A", title: "Two")
+        store.add(first)
+        store.add(second)
+        let other = store.createCategory(title: "Later")
+        store.assign(mangaKeys: [first.key], to: other.id, exclusive: false)
+        XCTAssertEqual(store.entry(for: first.key)?.categoryIDs.count, 2)
+        store.assign(mangaKeys: [first.key, second.key], to: other.id, exclusive: true)
+        XCTAssertEqual(store.entries(in: other.id).count, 2)
+        XCTAssertEqual(store.entry(for: second.key)?.categoryIDs, [other.id])
+        store.remove(mangaKeys: [first.key])
+        XCTAssertEqual(store.entries.map(\.manga.title), ["Two"])
+    }
+
+    // MARK: Border cropping
+
+    /// A white page with a black block from (x0, y0) to (x1, y1) inclusive.
+    private func page(width: Int, height: Int, block: (Int, Int, Int, Int), background: UInt8 = 255) -> [UInt8] {
+        var pixels = [UInt8](repeating: background, count: width * height * 4)
+        for y in block.1...block.3 {
+            for x in block.0...block.2 {
+                let i = (y * width + x) * 4
+                pixels[i] = 255 - background; pixels[i + 1] = 255 - background; pixels[i + 2] = 255 - background
+            }
+        }
+        return pixels
+    }
+
+    func testCropsAllSides() {
+        let pixels = page(width: 20, height: 30, block: (5, 6, 14, 24))
+        let box = BorderCropper.contentBox(pixels: pixels, width: 20, height: 30, trim: .allSides)
+        XCTAssertEqual(box, BorderCropper.Box(minX: 4, minY: 5, maxX: 15, maxY: 25))
+    }
+
+    func testTrimsOnlyTopAndBottomForWebtoons() {
+        let pixels = page(width: 20, height: 30, block: (5, 6, 14, 24), background: 0)
+        let box = BorderCropper.contentBox(pixels: pixels, width: 20, height: 30, trim: .topAndBottom)
+        XCTAssertEqual(box, BorderCropper.Box(minX: 0, minY: 5, maxX: 19, maxY: 25))
+    }
+
+    func testLeavesFullPagesAndMostlyBlankPagesAlone() {
+        // Gray margins aren't trimmed: only near-white or near-black counts as a border.
+        XCTAssertNil(BorderCropper.contentBox(pixels: page(width: 10, height: 10, block: (2, 2, 7, 7), background: 128), width: 10, height: 10, trim: .allSides))
+        // A tiny mark on a blank page: never cut more than 40% from a side.
+        let box = BorderCropper.contentBox(pixels: page(width: 20, height: 20, block: (10, 10, 10, 10)), width: 20, height: 20, trim: .allSides)
+        XCTAssertEqual(box?.minY, 7)
+        XCTAssertEqual(box?.maxY, 12)
+        XCTAssertNil(BorderCropper.contentBox(pixels: page(width: 10, height: 10, block: (2, 2, 7, 7)), width: 10, height: 10, trim: .none))
+    }
+
+    // MARK: Volume buttons and PDFs
+
+    func testVolumeRestorePointStaysInRange() {
+        XCTAssertEqual(VolumeButtonCatcher.Coordinator.middle(0), 0.1)
+        XCTAssertEqual(VolumeButtonCatcher.Coordinator.middle(1), 0.9)
+        XCTAssertEqual(VolumeButtonCatcher.Coordinator.middle(0.5), 0.5)
+    }
+
+    func testPDFSupport() {
+        XCTAssertTrue(LocalRepository.isPDF("Book.PDF"))
+        XCTAssertFalse(LocalRepository.isPDF("Book.cbz"))
+        XCTAssertTrue(LocalRepository.fileExtensions.isSuperset(of: ["cbz", "zip", "pdf"]))
+        XCTAssertEqual(LocalRepository.pdfRenderSize(for: CGSize(width: 612, height: 792), width: 1600), CGSize(width: 1600, height: 2071))
+    }
+
+    // MARK: Tachiyomi / Mihon backups
+
+    private func varint(_ value: UInt64) -> [UInt8] {
+        var v = value, out: [UInt8] = []
+        repeat {
+            var byte = UInt8(v & 0x7f)
+            v >>= 7
+            if v != 0 { byte |= 0x80 }
+            out.append(byte)
+        } while v != 0
+        return out
+    }
+    private func field(_ number: Int, _ value: UInt64) -> [UInt8] { varint(UInt64(number << 3)) + varint(value) }
+    private func field(_ number: Int, _ bytes: [UInt8]) -> [UInt8] { varint(UInt64(number << 3 | 2)) + varint(UInt64(bytes.count)) + bytes }
+    private func field(_ number: Int, _ text: String) -> [UInt8] { field(number, Array(text.utf8)) }
+    private func float(_ number: Int, _ value: Float) -> [UInt8] {
+        let bits = value.bitPattern
+        return varint(UInt64(number << 3 | 5)) + (0..<4).map { UInt8((bits >> (8 * $0)) & 0xff) }
+    }
+
+    private var sampleBackup: [UInt8] {
+        let chapter1 = field(1, "/chapter/1") + field(2, "Chapter 1") + field(4, 1) + float(9, 1)
+        let chapter2 = field(1, "/chapter/2") + field(2, "Chapter 2") + field(6, 7) + float(9, 2)
+        let history = field(1, "/chapter/2") + field(2, 1_700_000_000_000)
+        let manga = field(1, 123) + field(2, "/manga/abc") + field(3, "Some Title") + field(7, "Action") + field(7, "Drama")
+            + field(8, 1) + field(13, 1_600_000_000_000) + field(16, chapter1) + field(16, chapter2) + field(17, 2) + field(104, history)
+        let category = field(1, "Reading") + field(2, 2)
+        let source = field(1, "Asura Scans") + field(2, 123)
+        return field(1, manga) + field(2, category) + field(101, source)
+    }
+
+    func testParsesTachiyomiBackup() throws {
+        let backup = try TachiyomiBackup.parse(Data(sampleBackup))
+        XCTAssertEqual(backup.sources[123], "Asura Scans")
+        XCTAssertEqual(backup.categories, [TachiyomiBackup.Category(name: "Reading", order: 2)])
+        let manga = try XCTUnwrap(backup.manga.first)
+        XCTAssertEqual(manga.title, "Some Title")
+        XCTAssertEqual(manga.url, "/manga/abc")
+        XCTAssertEqual(manga.genres, ["Action", "Drama"])
+        XCTAssertEqual(manga.categories, [2])
+        XCTAssertTrue(manga.favorite)
+        XCTAssertEqual(manga.chapters.map(\.read), [true, false])
+        XCTAssertEqual(manga.chapters[1].lastPageRead, 7)
+        XCTAssertEqual(manga.chapters[1].chapterNumber, 2)
+        XCTAssertEqual(manga.history.first?.lastRead, 1_700_000_000_000)
+    }
+
+    func testGunzipsStoredBlock() throws {
+        let body = Array("hello tachiyomi".utf8)
+        let n = UInt16(body.count)
+        var gzip: [UInt8] = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3]
+        gzip += [0x01, UInt8(n & 0xff), UInt8(n >> 8), UInt8(~n & 0xff), UInt8(~n >> 8)] + body
+        gzip += [0, 0, 0, 0] + [UInt8(body.count), 0, 0, 0]
+        XCTAssertTrue(TachiyomiBackup.isGzip(Data(gzip)))
+        XCTAssertEqual(try TachiyomiBackup.gunzip(Data(gzip)), Data(body))
+    }
+
+    func testRejectsOtherFiles() {
+        XCTAssertThrowsError(try TachiyomiBackup.parse(Data(field(5, "nothing"))))
+    }
+
+    func testMatchesSourcesAndChapters() {
+        let sources = [MangaSource(id: "ASURASCANS", name: "AsuraScans", language: "en", coverage: ""),
+                       MangaDexRepository.source]
+        XCTAssertEqual(TachiyomiBackup.sourceID(forName: "Asura Scans", among: sources), "ASURASCANS")
+        XCTAssertEqual(TachiyomiBackup.sourceID(forName: "MangaDex", among: sources), MangaDexRepository.source.id)
+        XCTAssertNil(TachiyomiBackup.sourceID(forName: "Unknown Site", among: sources))
+        XCTAssertEqual(TachiyomiBackup.candidateIDs(url: "/manga/1234-uuid", sourceID: MangaDexRepository.source.id), ["1234-uuid"])
+        XCTAssertEqual(TachiyomiBackup.candidateIDs(url: "/series/x/", sourceID: "ASURASCANS"), ["/series/x/", "/series/x"])
+
+        let chapters = [Chapter(id: "/chapter/1/", title: "1", chapterNumber: "1"), Chapter(id: "/c/two", title: "2", chapterNumber: "2")]
+        XCTAssertEqual(TachiyomiBackup.matchChapter(TachiyomiBackup.ChapterItem(url: "/chapter/1"), in: chapters)?.id, "/chapter/1/")
+        XCTAssertEqual(TachiyomiBackup.matchChapter(TachiyomiBackup.ChapterItem(url: "/other", chapterNumber: 2), in: chapters)?.id, "/c/two")
+        XCTAssertNil(TachiyomiBackup.matchChapter(TachiyomiBackup.ChapterItem(url: "/other"), in: chapters))
+    }
+
+    // MARK: Second batch
+
+    func testDuplicateTitleKeys() {
+        XCTAssertEqual(LibraryStore.titleKey("The Beginning After the End!"), LibraryStore.titleKey("beginning after the end"))
+        XCTAssertEqual(LibraryStore.titleKey("Solo Leveling (Manhwa)"), "solo leveling")
+        XCTAssertNotEqual(LibraryStore.titleKey("Solo Leveling"), LibraryStore.titleKey("Solo Leveling: Ragnarok"))
+        XCTAssertEqual(LibraryStore.titleKey("The"), "the")
+    }
+
+    @MainActor
+    func testFindsDuplicatesOnOtherSites() {
+        let store = LibraryStore(filename: nil)
+        store.add(Manga(id: "/a", sourceID: "SITE1", title: "Omniscient Reader's Viewpoint"))
+        let other = Manga(id: "/b", sourceID: "SITE2", title: "Omniscient Reader’s Viewpoint")
+        XCTAssertEqual(store.duplicates(of: other).count, 1)
+        XCTAssertTrue(store.duplicates(of: Manga(id: "/c", sourceID: "SITE2", title: "Something Else")).isEmpty)
+    }
+
+    @MainActor
+    func testUpdatesFeedRecordsAndFilters() {
+        let feed = UpdatesFeed(filename: nil)
+        let manga = Manga(id: "/m", sourceID: "S1", title: "M")
+        let chapters = [Chapter(id: "c1", title: "1"), Chapter(id: "c2", title: "2")]
+        feed.record([(manga, chapters)], now: Date(timeIntervalSince1970: 1_000_000))
+        feed.record([(manga, chapters)])
+        XCTAssertEqual(feed.items.map(\.chapter.id), ["c2", "c1"])
+        let other = Manga(id: "/n", sourceID: "S2", title: "N")
+        feed.record([(other, [Chapter(id: "x", title: "x")])], now: Date(timeIntervalSince1970: 2_000_000))
+        XCTAssertEqual(UpdatesFeed.filtered(feed.items, sourceID: "S1", hideRead: false) { _ in false }.count, 2)
+        XCTAssertEqual(UpdatesFeed.filtered(feed.items, sourceID: nil, hideRead: true) { $0.chapter.id == "c1" }.count, 2)
+        XCTAssertEqual(UpdatesFeed.byDay(feed.items).count, 2)
+    }
+
+    func testSmartDownloadRules() {
+        XCTAssertTrue(SmartDownloads.shouldAutoDownload(enabled: true, wifiOnly: true, onWiFi: true, chargingOnly: true, charging: true))
+        XCTAssertFalse(SmartDownloads.shouldAutoDownload(enabled: true, wifiOnly: false, onWiFi: false, chargingOnly: true, charging: false))
+        XCTAssertFalse(SmartDownloads.shouldAutoDownload(enabled: true, wifiOnly: true, onWiFi: false))
+        XCTAssertTrue(SmartDownloads.hasRoom(usedBytes: 10_000_000_000, limitMB: 0))
+        XCTAssertTrue(SmartDownloads.hasRoom(usedBytes: 400_000_000, limitMB: 500))
+        XCTAssertFalse(SmartDownloads.hasRoom(usedBytes: 500_000_000, limitMB: 500))
+    }
+
+    func testTapZonesMirrorForLeftHandedUse() {
+        let zones = TapZones.sides
+        XCTAssertEqual(zones.mirrored.cells, [.next, .menu, .previous, .next, .menu, .previous, .next, .menu, .previous])
+        XCTAssertEqual(zones.mirrored.mirrored, zones)
+    }
+
+    func testReadingOrderOfRecognizedText() {
+        let lines: [(text: String, box: CGRect)] = [
+            ("second bubble", CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.05)),
+            ("first line", CGRect(x: 0.1, y: 0.8, width: 0.3, height: 0.05)),
+            ("first bubble end", CGRect(x: 0.1, y: 0.74, width: 0.3, height: 0.05)),
+        ]
+        XCTAssertEqual(PageTextRecognizer.joinedLines(lines), "first line first bubble end\n\nsecond bubble")
+    }
+
+    func testAccessibilityTextForCovers() {
+        XCTAssertEqual(MangaGridCell.accessibilityText(title: "One Piece", badge: 2, progress: 0.5), "One Piece, 2 new chapters, 50 percent through the chapter")
+        XCTAssertEqual(MangaGridCell.accessibilityText(title: "One Piece", badge: 0, progress: nil), "One Piece")
+        XCTAssertGreaterThan(GridLayout.minimumWidth(for: .accessibility3), GridLayout.minimumWidth(for: .large))
+    }
+
+    func testRecommendationsParseAndMerge() throws {
+        let json = try JSONSerialization.jsonObject(with: Data(#"{"data":{"Media":{"recommendations":{"nodes":[{"rating":40,"mediaRecommendation":{"title":{"romaji":"Ore dake","english":"Solo Leveling"},"coverImage":{"large":"https://x/y.jpg"},"genres":["Action"]}},{"rating":5,"mediaRecommendation":{"title":{"romaji":"Tower of God","english":null},"coverImage":{"large":null},"genres":[]}}]}}}}"#.utf8))
+        let first = RecommendationEngine.parse(json, seed: "A")
+        XCTAssertEqual(first.map(\.title), ["Solo Leveling", "Tower of God"])
+        XCTAssertEqual(first[0].coverURL?.absoluteString, "https://x/y.jpg")
+        let second = [Recommendation(title: "Tower of God", coverURL: nil, genres: [], becauseOf: ["B"], score: 5)]
+        let merged = RecommendationEngine.merge([first, second], excluding: [LibraryStore.titleKey("Solo Leveling")])
+        XCTAssertEqual(merged.map(\.title), ["Tower of God"])
+        XCTAssertEqual(merged[0].becauseOf, ["A", "B"])
+        XCTAssertEqual(merged[0].score, 20)
+        XCTAssertEqual(RecommendationsViewModel.seeds(progress: [], library: [entry("X", added: 1), entry("x!", added: 2)]), ["x!"])
+    }
+}
