@@ -107,15 +107,23 @@ enum TrackerHTTP {
         if status == 401 { throw TrackerUnauthorized() }
         let json = (try? JSONSerialization.jsonObject(with: data)) ?? [:]
         if !(200..<300).contains(status) {
-            let object = json as? [String: Any]
-            let message = (object?["message"] as? String)
-                ?? (object?["error_description"] as? String)
-                ?? (object?["error"] as? String)
-                ?? ((object?["errors"] as? [[String: Any]])?.first.flatMap { ($0["message"] as? String) ?? ($0["detail"] as? String) ?? ($0["title"] as? String) })
-                ?? "HTTP \(status)"
+            let message: String = errorMessage(json) ?? "HTTP \(status)"
             throw TrackerError.server(name, message)
         }
         return json
+    }
+
+    /// The first error text a service put in its response, if any.
+    private static func errorMessage(_ json: Any) -> String? {
+        guard let object = json as? [String: Any] else { return nil }
+        for key in ["message", "error_description", "error"] {
+            if let text = object[key] as? String { return text }
+        }
+        guard let errors = object["errors"] as? [[String: Any]], let first = errors.first else { return nil }
+        for key in ["message", "detail", "title"] {
+            if let text = first[key] as? String { return text }
+        }
+        return nil
     }
 
     static func form(_ items: [(String, String)]) -> Data {
