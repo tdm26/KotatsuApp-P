@@ -3,6 +3,44 @@
 > [new sideloading policy](https://f-droid.org/ru/2025/10/28/sideloading.html) — we’ve made the difficult decision to shut down Kotatsu and end its support. We’re deeply grateful
 > to everyone who contributed and to the amazing community that grew around this project.
 
+## What's in this repo
+
+This is a personal fork of Kotatsu that holds **two separate apps side by side**. They share the name and the GPLv3 license, but not code: each one builds on its own.
+
+| Part | Folder | What it is |
+|---|---|---|
+| 📱💻 **iPhone & Mac app** | [`ios/`](ios/) | A native SwiftUI app for iPhone (iOS 17+). The same project also builds a Mac app for Apple-silicon Macs (Mac Catalyst). See [`ios/README.md`](ios/README.md). |
+| 🤖 **Android app** | [`app/`](app/) | The original Kotatsu Android app (Kotlin), built with the Gradle files in the repo root. See [`app/README.md`](app/README.md). |
+
+### Download
+
+Ready-to-install iPhone and Mac builds are on the [**iPhone app (latest)** release](https://github.com/tdm26/KotatsuApp-P/releases/tag/ios-latest):
+
+- **`Kotatsu.ipa`** is the iPhone app. It's unsigned, so install it with Sideloadly or AltStore.
+- **`Kotatsu-Mac.zip`** is the Mac app, for Apple-silicon Macs only. Unzip it and run `xattr -cr Kotatsu.app` in Terminal before opening it the first time.
+
+GitHub Actions rebuilds both files automatically whenever something in `ios/` changes. No Android APK is published here, so build that one yourself (see below).
+
+### How to build
+
+- **iPhone / Mac:** open `ios/Kotatsu.xcodeproj` in Xcode on a Mac and run the `Kotatsu` scheme. From the command line: `xcodebuild -project ios/Kotatsu.xcodeproj -scheme Kotatsu -sdk iphonesimulator build`.
+- **Android:** open the repo root in Android Studio, or run `./gradlew assembleDebug` from the root. More detail is in [`DEVELOPMENT_GUIDE.md`](DEVELOPMENT_GUIDE.md).
+
+### Everything else at the top level
+
+| Path | What it's for |
+|---|---|
+| `build.gradle`, `settings.gradle`, `gradle.properties`, `gradle/`, `gradlew`, `gradlew.bat` | Gradle build setup for the **Android** app only. The iPhone/Mac app doesn't use them. |
+| [`docs/`](docs/) | Notes and plans: the iPhone port plan, site health audits, repair recipes, kids protection and data safety. |
+| [`scripts/`](scripts/) | Helper scripts, such as the PowerShell audit of the parser library's sources. |
+| [`metadata/`](metadata/) | Store listing text and screenshots for the **Android** app (F-Droid format). |
+| [`.github/`](.github/) | The iPhone/Mac build workflow ([`workflows/ios.yml`](.github/workflows/ios.yml)) and issue templates. |
+| [`DEVELOPMENT_GUIDE.md`](DEVELOPMENT_GUIDE.md) | How to set up and build the Android app and its parser library. |
+| [`PROJECT_STATE.md`](PROJECT_STATE.md) | Running log of where the work stands. |
+| `CONTRIBUTING.md`, `LICENSE`, `.editorconfig`, `.weblate`, `.idea/` | Upstream project files: contribution notes, the GPLv3 license, and editor and translation settings. |
+
+Everything below this line is the original upstream Kotatsu README, which describes the Android app.
+
 ---
 
 <div align="center">
@@ -31,9 +69,9 @@ online content sources.**
 
 </div>
 
-### iPhone target
+### iPhone & Mac
 
-This repository also contains a native SwiftUI iPhone reading MVP under `ios/`. The first iOS milestone supports safe-content browse/search, manga details, English chapters, and vertical reading from MangaDex through a source-neutral provider interface. The Android app and its broader parser coverage remain unchanged; the iPhone target does not claim support for all Android sources yet.
+The iPhone and Mac app lives in [`ios/`](ios/). See [What's in this repo](#whats-in-this-repo) at the top of this page.
 
 ### In-App Screenshots
 
