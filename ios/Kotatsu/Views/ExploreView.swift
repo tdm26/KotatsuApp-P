@@ -11,6 +11,10 @@ struct ExploreView: View {
     @State private var importMessage: String?
     /// Language shown in Explore and used by the search across sources ("all" for every language).
     @AppStorage("kotatsu.explore.language.v1") private var language = "all"
+    /// Also search sites that are turned off, to find the best place to read a title.
+    @AppStorage("kotatsu.explore.search-all-sites.v1") private var searchAllSites = false
+    @ObservedObject private var health = SourceHealthChecker.shared
+    @ObservedObject private var router = AppRouter.shared
 
     /// Enabled sources in the chosen language (multilingual sites always count).
     private var sourcesInLanguage: [MangaRepository] {
@@ -18,6 +22,31 @@ struct ExploreView: View {
             repository.source.id != LocalRepository.source.id
                 && (language == "all" || repository.source.language == language || repository.source.language == "multi")
         }
+    }
+
+    /// What a search goes through: turned-on sites, or every site in the language when asked.
+    private var searchSources: [MangaRepository] {
+        guard searchAllSites else { return sourcesInLanguage }
+        let hideAdult = contentSettings.mode == .safe
+        return registry.repositories.filter { repository in
+            let source = repository.source
+            if source.id == LocalRepository.source.id { return false }
+            if hideAdult && source.isAdultOnly { return false }
+            return language == "all" || source.language == language || source.language == "multi"
+        }
+    }
+
+    private func runSearch() {
+        Task { await globalSearch.search(submittedQuery, in: searchSources) }
+    }
+
+    /// "Search" from Shortcuts or Siri.
+    private func searchIfAsked() {
+        guard case let .search(text)? = router.pending else { return }
+        router.pending = nil
+        query = text
+        submittedQuery = text
+        runSearch()
     }
 
     private var enabledLanguages: [String] {
@@ -77,7 +106,11 @@ struct ExploreView: View {
                         }
                         ForEach(sourcesInLanguage, id: \.source.id) { repository in
                             NavigationLink(value: SourceRoute(sourceID: repository.source.id)) {
-                                SourceLabel(source: repository.source)
+                                HStack {
+                                    SourceLabel(source: repository.source)
+                                    Spacer()
+                                    HealthDot(result: health.result(for: repository.source.id))
+                                }
                             }
                         }
                     } header: {
@@ -91,12 +124,17 @@ struct ExploreView: View {
             .searchable(text: $query, prompt: "Search all sources")
             .onSubmit(of: .search) {
                 submittedQuery = query
-                Task { await globalSearch.search(query, in: sourcesInLanguage) }
+                runSearch()
             }
             .onChange(of: language) { _, _ in
                 guard !submittedQuery.isEmpty else { return }
-                Task { await globalSearch.search(submittedQuery, in: sourcesInLanguage) }
+                runSearch()
             }
+            .onChange(of: searchAllSites) { _, _ in
+                guard !submittedQuery.isEmpty else { return }
+                runSearch()
+            }
+            .task(id: router.pending) { searchIfAsked() }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -115,7 +153,7 @@ struct ExploreView: View {
             }
             .onChange(of: contentSettings.mode) { _, _ in
                 guard !submittedQuery.isEmpty else { return }
-                Task { await globalSearch.search(submittedQuery, in: sourcesInLanguage) }
+                runSearch()
             }
             .navigationDestination(for: SourceRoute.self) { route in
                 if let repository = registry.repository(for: route.sourceID) {
@@ -147,14 +185,31 @@ struct ExploreView: View {
     private var globalResults: some View {
         Section {
             languagePicker
+            Toggle("Include sites that are turned off", isOn: $searchAllSites)
         } footer: {
-            Text("Searching \(sourcesInLanguage.count) sites\(language == "all" ? "" : " in " + Self.languageName(language)).")
+            Text(searchFooter)
         }
-        if globalSearch.isSearching && globalSearch.results.isEmpty {
+        if globalSearch.isSearching {
             HStack {
-                Spacer()
-                ProgressView("Searching \(sourcesInLanguage.count) sources")
-                Spacer()
+                ProgressView(value: Double(globalSearch.searched), total: Double(max(globalSearch.total, 1)))
+                Text("\(globalSearch.searched)/\(globalSearch.total)")
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        }
+        if !globalSearch.matches.isEmpty {
+            Section {
+                ForEach(globalSearch.matches) { match in
+                    NavigationLink {
+                        TitleSourcesView(match: match)
+                    } label: {
+                        TitleMatchRow(match: match)
+                    }
+                }
+            } header: {
+                Text("Best matches")
+            } footer: {
+                Text("The same title on several sites. Tap one to pick where to read it; working, fast sites come first.")
             }
         }
         ForEach(globalSearch.results) { result in
@@ -178,6 +233,83 @@ struct ExploreView: View {
                     }
                 }
             }
+        }
+    }
+
+    private var searchFooter: String {
+        let count = searchSources.count
+        let place = language == "all" ? "" : " in " + Self.languageName(language)
+        if searchAllSites {
+            return "Searching all \(count) sites\(place), including ones that are turned off. This takes longer."
+        }
+        return "Searching \(count) turned-on sites\(place)."
+    }
+}
+
+private struct TitleMatchRow: View {
+    let match: GlobalSearchViewModel.TitleMatch
+
+    var body: some View {
+        HStack(spacing: 12) {
+            CoverImage(url: match.coverURL)
+                .frame(width: 44, height: 62)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(match.title)
+                    .font(.headline)
+                    .lineLimit(2)
+                Text(match.hits.count == 1 ? "On 1 site" : "On \(match.hits.count) sites")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if let best = match.best {
+                    Text("Best: \(best.source.name)")
+                        .font(.caption)
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+        }
+    }
+}
+
+/// Every site a title was found on, to pick where to read it.
+private struct TitleSourcesView: View {
+    let match: GlobalSearchViewModel.TitleMatch
+    @ObservedObject private var health = SourceHealthChecker.shared
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(match.hits) { hit in
+                    NavigationLink(value: hit.manga) {
+                        HitRow(hit: hit, health: health.result(for: hit.source.id))
+                    }
+                }
+            } footer: {
+                Text("Sorted by the last site health check, then by how fast each site answered this search.")
+            }
+        }
+        .navigationTitle(match.title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct HitRow: View {
+    let hit: GlobalSearchViewModel.TitleMatch.Hit
+    let health: SiteHealthResult?
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(hit.source.name)
+                Text(hit.manga.title)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            HealthDot(result: health)
+            Text(String(format: "%.1f s", hit.seconds))
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(.secondary)
         }
     }
 }

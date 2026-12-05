@@ -14,6 +14,11 @@ struct KotatsuApp: App {
     @StateObject private var stats = ReadingStatsStore.shared
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        CrashReporter.shared.start()
+        Onboarding.skipForExistingUsers()
+    }
+
     var body: some Scene {
         WindowGroup {
             MainView()
@@ -30,15 +35,24 @@ struct KotatsuApp: App {
                 .appLock(appLock)
                 .modifier(AppearanceModifier())
                 .task { WidgetBridge.update(progress: progressStore, library: library) }
+                .task { await SiteListUpdater.shared.checkIfDue(registry: registry) }
+                .task { await autoSyncLoop() }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
+                    CrashReporter.shared.markRunning(false)
+                }
                 .onChange(of: progressStore.entries) { _, _ in
                     WidgetBridge.update(progress: progressStore, library: library)
                 }
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .background:
+                        CrashReporter.shared.markRunning(false)
+                        FolderSync.shared.appIsActive = false
                         alerts.schedule()
                         syncFolder()
                     case .active:
+                        CrashReporter.shared.markRunning(true)
+                        FolderSync.shared.appIsActive = true
                         SmartDownloads.shared.resumeWaiting(downloads: downloads)
                         Task {
                             await FolderSync.shared.sync(library: library, progress: progressStore, bookmarks: bookmarks, registry: registry)
@@ -57,6 +71,16 @@ struct KotatsuApp: App {
         .backgroundTask(.appRefresh(ChapterAlerts.taskIdentifier)) {
             await ChapterAlerts.shared.schedule()
             await ChapterAlerts.shared.runCheck(library: LibraryStore.shared, registry: SourceRegistry.shared)
+        }
+    }
+
+    /// Syncs every few minutes while the app is open, so a second device sees changes soon.
+    private func autoSyncLoop() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: FolderSync.autoSyncMinutes * 60 * 1_000_000_000)
+            let sync = FolderSync.shared
+            guard sync.isEnabled, sync.appIsActive else { continue }
+            await sync.sync(library: library, progress: progressStore, bookmarks: bookmarks, registry: registry)
         }
     }
 

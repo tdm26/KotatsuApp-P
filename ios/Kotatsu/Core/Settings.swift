@@ -17,6 +17,12 @@ final class ContentSettingsStore: ObservableObject {
         self.key = key
         self.mode = ContentFilterMode(rawValue: defaults.string(forKey: key) ?? "") ?? .safe
     }
+
+    /// Re-reads the saved value (after settings were synced from another device).
+    func reload() {
+        let saved = ContentFilterMode(rawValue: defaults.string(forKey: key) ?? "") ?? .safe
+        if saved != mode { mode = saved }
+    }
 }
 
 /// Reader modes match the Android reader: standard (paged), right-to-left (manga) and webtoon.
@@ -51,13 +57,14 @@ enum ReaderMode: String, CaseIterable, Identifiable, Codable, Sendable {
 }
 
 enum ReaderBackground: String, CaseIterable, Identifiable, Sendable {
-    case black, white, system
+    case black, white, sepia, system
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
     var color: Color {
         switch self {
         case .black: return .black
         case .white: return .white
+        case .sepia: return Color(red: 0.96, green: 0.92, blue: 0.83)
         case .system: return Color(.systemBackground)
         }
     }
@@ -144,6 +151,29 @@ final class ReaderSettingsStore: ObservableObject {
         leftHanded = defaults.bool(forKey: Keys.leftHanded)
         let raw = defaults.dictionary(forKey: Keys.perManga) as? [String: String] ?? [:]
         perManga = raw.compactMapValues(ReaderMode.init(rawValue:))
+    }
+
+    /// Re-reads every value (after settings were synced from another device).
+    func reload() {
+        let fresh = ReaderSettingsStore(defaults: defaults)
+        defaultMode = fresh.defaultMode
+        tapToTurn = fresh.tapToTurn
+        keepScreenOn = fresh.keepScreenOn
+        background = fresh.background
+        webtoonGaps = fresh.webtoonGaps
+        autoScrollSpeed = fresh.autoScrollSpeed
+        showPageNumbers = fresh.showPageNumbers
+        colorFilter = fresh.colorFilter
+        tapZones = fresh.tapZones
+        sharpness = fresh.sharpness
+        doublePages = fresh.doublePages
+        adaptiveLayout = fresh.adaptiveLayout
+        cropBorders = fresh.cropBorders
+        trimWebtoonGaps = fresh.trimWebtoonGaps
+        volumeButtons = fresh.volumeButtons
+        volumeButtonsInverted = fresh.volumeButtonsInverted
+        leftHanded = fresh.leftHanded
+        perManga = fresh.perManga
     }
 
     private func saveColorFilter() {

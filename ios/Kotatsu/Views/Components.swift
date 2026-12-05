@@ -105,9 +105,17 @@ enum GridLayout {
     static let columns = [GridItem(.adaptive(minimum: 104, maximum: 160), spacing: 12, alignment: .top)]
 
     /// Wider tiles (so fewer per row) when the text size is large, so titles stay readable.
+    @MainActor
     static func columns(for size: DynamicTypeSize) -> [GridItem] {
-        let minimum = minimumWidth(for: size)
+        let minimum = minimumWidth(for: size) * bigScreenScale
         return [GridItem(.adaptive(minimum: minimum, maximum: max(160, minimum * 1.5)), spacing: 12, alignment: .top)]
+    }
+
+    /// Bigger covers on iPad and Mac, where there is room for them.
+    @MainActor
+    static var bigScreenScale: CGFloat {
+        let idiom = UIDevice.current.userInterfaceIdiom
+        return idiom == .pad || idiom == .mac ? 1.4 : 1
     }
 
     static func minimumWidth(for size: DynamicTypeSize) -> CGFloat {

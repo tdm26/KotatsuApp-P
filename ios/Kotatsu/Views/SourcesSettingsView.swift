@@ -71,6 +71,14 @@ struct SourcesSettingsView: View {
                 Text("Sites on a supported engine are added right away. Others can be requested on GitHub.")
             }
             Section {
+                NavigationLink {
+                    SourceHealthView()
+                } label: {
+                    Label("Check which sites are working", systemImage: "stethoscope")
+                }
+            }
+            SiteListSection()
+            Section {
                 Picker("Language", selection: $language) {
                     Text("All languages").tag("all")
                     ForEach(languages, id: \.self) { code in
