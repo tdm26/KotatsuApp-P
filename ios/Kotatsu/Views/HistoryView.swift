@@ -5,6 +5,7 @@ struct HistoryView: View {
     @EnvironmentObject private var registry: SourceRegistry
     @State private var readerRoute: ReaderRoute?
     @State private var confirmClear = false
+    @ObservedObject private var router = AppRouter.shared
 
     var body: some View {
         NavigationStack {
@@ -56,7 +57,18 @@ struct HistoryView: View {
                 Button("Clear history", role: .destructive) { progressStore.clearAll() }
             }
             .readerPresenter($readerRoute)
+            .task(id: router.pending) { continueReadingIfAsked() }
         }
+    }
+}
+
+extension HistoryView {
+    /// "Continue reading" from Shortcuts or Siri: opens the most recent chapter.
+    private func continueReadingIfAsked() {
+        guard router.pending == .continueReading else { return }
+        router.pending = nil
+        guard let latest = progressStore.entries.max(by: { $0.updatedAt < $1.updatedAt }) else { return }
+        readerRoute = ReaderRoute(manga: latest.manga, chapter: latest.chapter, chapters: nil)
     }
 }
 

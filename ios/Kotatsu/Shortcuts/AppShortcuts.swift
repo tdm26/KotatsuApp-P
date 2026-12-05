@@ -1,0 +1,111 @@
+import AppIntents
+import Foundation
+
+/// Where a shortcut, Siri or a link asked the app to go.
+enum AppRoute: Equatable {
+    case continueReading
+    case search(String)
+    case library
+}
+
+/// Hands a route from a shortcut to the screens that handle it.
+@MainActor
+final class AppRouter: ObservableObject {
+    static let shared = AppRouter()
+    @Published var pending: AppRoute?
+}
+
+struct ContinueReadingIntent: AppIntent {
+    static let title: LocalizedStringResource = "Continue reading"
+    static let description = IntentDescription("Opens Kotatsu at the chapter you were last reading.")
+    static let openAppWhenRun = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        AppRouter.shared.pending = .continueReading
+        return .result()
+    }
+}
+
+struct SearchMangaIntent: AppIntent {
+    static let title: LocalizedStringResource = "Search manga"
+    static let description = IntentDescription("Searches every site you have turned on in Kotatsu.")
+    static let openAppWhenRun = true
+
+    @Parameter(title: "Title", requestValueDialog: "What do you want to read?")
+    var query: String
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        AppRouter.shared.pending = .search(query)
+        return .result()
+    }
+}
+
+struct CheckForNewChaptersIntent: AppIntent {
+    static let title: LocalizedStringResource = "Check for new chapters"
+    static let description = IntentDescription("Checks the titles in your Kotatsu library for new chapters.")
+    static let openAppWhenRun = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let library = LibraryStore.shared
+        if library.entries.isEmpty {
+            return .result(dialog: "Your library is empty.")
+        }
+        let found = await library.checkForUpdates(using: SourceRegistry.shared)
+        let text = CheckForNewChaptersIntent.summary(found.map(\.newChapters), total: library.totalNewChapters)
+        return .result(dialog: IntentDialog(stringLiteral: text))
+    }
+
+    static func summary(_ newCounts: [Int], total: Int) -> String {
+        let fresh = newCounts.reduce(0, +)
+        if fresh == 0 {
+            return total == 0 ? "No new chapters." : "No new chapters since the last check. You have \(total) unread."
+        }
+        let titles = newCounts.count == 1 ? "1 title" : "\(newCounts.count) titles"
+        let chapters = fresh == 1 ? "1 new chapter" : "\(fresh) new chapters"
+        return "\(chapters) in \(titles)."
+    }
+}
+
+struct OpenLibraryIntent: AppIntent {
+    static let title: LocalizedStringResource = "Open library"
+    static let description = IntentDescription("Opens your Kotatsu library.")
+    static let openAppWhenRun = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        AppRouter.shared.pending = .library
+        return .result()
+    }
+}
+
+struct KotatsuShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: ContinueReadingIntent(),
+            phrases: ["Continue reading in \(.applicationName)", "Resume \(.applicationName)"],
+            shortTitle: "Continue reading",
+            systemImageName: "book"
+        )
+        AppShortcut(
+            intent: CheckForNewChaptersIntent(),
+            phrases: ["Check \(.applicationName) for new chapters", "Any new chapters in \(.applicationName)"],
+            shortTitle: "New chapters",
+            systemImageName: "bell.badge"
+        )
+        AppShortcut(
+            intent: SearchMangaIntent(),
+            phrases: ["Search \(.applicationName)", "Find manga in \(.applicationName)"],
+            shortTitle: "Search",
+            systemImageName: "magnifyingglass"
+        )
+        AppShortcut(
+            intent: OpenLibraryIntent(),
+            phrases: ["Open my \(.applicationName) library"],
+            shortTitle: "Library",
+            systemImageName: "books.vertical"
+        )
+    }
+}

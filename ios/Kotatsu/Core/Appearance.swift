@@ -25,7 +25,7 @@ enum ThemeMode: String, CaseIterable, Identifiable {
 }
 
 enum AccentTheme: String, CaseIterable, Identifiable {
-    case kotatsu, red, orange, yellow, green, teal, blue, purple, pink
+    case kotatsu, red, orange, yellow, green, mint, teal, cyan, blue, indigo, purple, pink, brown
 
     var id: String { rawValue }
     var title: String { self == .kotatsu ? "Kotatsu blue" : rawValue.capitalized }
@@ -37,7 +37,11 @@ enum AccentTheme: String, CaseIterable, Identifiable {
         case .orange: return .orange
         case .yellow: return .yellow
         case .green: return .green
+        case .mint: return .mint
         case .teal: return .teal
+        case .cyan: return .cyan
+        case .indigo: return .indigo
+        case .brown: return .brown
         case .blue: return .blue
         case .purple: return .purple
         case .pink: return .pink
@@ -109,6 +113,7 @@ struct AppearanceSection: View {
                 }
             }
             .pickerStyle(.navigationLink)
+            AppIconPicker()
         }
     }
 }

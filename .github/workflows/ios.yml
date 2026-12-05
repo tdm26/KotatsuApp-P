@@ -93,9 +93,10 @@ jobs:
           NOTES="Latest iPhone build from ${GITHUB_HEAD_REF:-$GITHUB_REF_NAME} (${GITHUB_SHA::7}), build ${{ github.run_number }}. Install with Sideloadly or AltStore."
           if gh release view ios-latest >/dev/null 2>&1; then
             gh release upload ios-latest Kotatsu.ipa --clobber
-            gh release edit ios-latest --notes "$NOTES"
+            # A full (not pre-) release, so it shows in the repo's Releases box and as "Latest".
+            gh release edit ios-latest --notes "$NOTES" --prerelease=false --latest
           else
-            gh release create ios-latest Kotatsu.ipa --prerelease --title "iPhone app (latest)" --notes "$NOTES" --target "$GITHUB_SHA"
+            gh release create ios-latest Kotatsu.ipa --latest --title "iPhone app (latest)" --notes "$NOTES" --target "$GITHUB_SHA"
           fi
 
       - name: Upload logs

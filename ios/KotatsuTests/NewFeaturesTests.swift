@@ -1,0 +1,109 @@
+import Foundation
+import XCTest
+@testable import Kotatsu
+
+final class NewFeaturesTests: XCTestCase {
+    // MARK: Updatable sources
+
+    private func site(_ id: String, domain: String = "a.com") -> WordPressSite {
+        WordPressSite(id: id, name: id, language: "en", domain: domain, engine: .madara)
+    }
+
+    func testSiteListSkipsUnknownEngines() {
+        let json = """
+        [{"id":"A","name":"A","language":"en","domain":"a.com","engine":"madara"},
+         {"id":"B","name":"B","language":"en","domain":"b.com","engine":"some-future-engine"}]
+        """
+        let sites = SiteListUpdater.decodeSites(Data(json.utf8))
+        XCTAssertEqual(sites?.map(\.id), ["A"])
+        XCTAssertNil(SiteListUpdater.decodeSites(Data("not json".utf8)))
+    }
+
+    func testSiteListMustLookComplete() {
+        let ten = (0..<10).map { site("S\($0)") }
+        XCTAssertTrue(SiteListUpdater.isAcceptable(ten, bundledCount: 12))
+        XCTAssertFalse(SiteListUpdater.isAcceptable(Array(ten.prefix(3)), bundledCount: 12))
+        XCTAssertFalse(SiteListUpdater.isAcceptable(ten + [site("S1")], bundledCount: 12))
+    }
+
+    func testSiteListSummary() {
+        let old = [site("A"), site("B"), site("C")]
+        let new = [site("A"), site("B", domain: "new-b.com"), site("D")]
+        XCTAssertEqual(SiteListUpdater.summary(old: old, new: new), "Site list updated: 1 new site, 1 site fixed, 1 site retired.")
+        XCTAssertEqual(SiteListUpdater.summary(old: old, new: old), "The site list is up to date.")
+    }
+
+    // MARK: Site health
+
+    func testHealthClassification() {
+        XCTAssertEqual(SourceHealthChecker.classify(seconds: 1, itemCount: 20, error: nil).0, .working)
+        XCTAssertEqual(SourceHealthChecker.classify(seconds: 9, itemCount: 20, error: nil).0, .slow)
+        XCTAssertEqual(SourceHealthChecker.classify(seconds: 1, itemCount: 0, error: nil).0, .broken)
+        XCTAssertEqual(SourceHealthChecker.classify(seconds: 1, itemCount: 0, error: RepositoryError.decodingFailed).0, .broken)
+        let check = RepositoryError.verificationRequired(source: "X", url: URL(string: "https://x.com")!)
+        XCTAssertEqual(SourceHealthChecker.classify(seconds: 1, itemCount: 0, error: check).0, .needsVerification)
+    }
+
+    // MARK: Global search
+
+    func testTitleNormalizing() {
+        XCTAssertEqual(GlobalSearchViewModel.normalize("Solo Leveling!"), "sololeveling")
+        XCTAssertEqual(GlobalSearchViewModel.normalize("Pokémon: Adventures"), "pokemonadventures")
+        XCTAssertEqual(GlobalSearchViewModel.closeness("Solo Leveling", query: "solo leveling"), 3)
+        XCTAssertEqual(GlobalSearchViewModel.closeness("Solo Leveling: Ragnarok", query: "solo leveling"), 2)
+        XCTAssertEqual(GlobalSearchViewModel.closeness("Unrelated", query: "solo"), 0)
+    }
+
+    func testBestMatchesGroupTitlesAcrossSites() {
+        let fast = MangaSource(id: "FAST", name: "Fast", coverage: "")
+        let slow = MangaSource(id: "SLOW", name: "Slow", coverage: "")
+        let results = [
+            GlobalSearchViewModel.SourceResult(source: slow, items: [Manga(id: "1", sourceID: "SLOW", title: "Solo Leveling")], seconds: 5),
+            GlobalSearchViewModel.SourceResult(source: fast, items: [
+                Manga(id: "9", sourceID: "FAST", title: "solo leveling"),
+                Manga(id: "8", sourceID: "FAST", title: "Another Solo Story")
+            ], seconds: 1)
+        ]
+        let matches = GlobalSearchViewModel.groupMatches(results, query: "Solo Leveling", health: [:])
+        XCTAssertEqual(matches.first?.hits.count, 2)
+        XCTAssertEqual(matches.first?.best?.source.id, "FAST")
+
+        let broken = SiteHealthResult(sourceID: "FAST", status: .broken, seconds: 1, message: nil, checkedAt: Date())
+        let withHealth = GlobalSearchViewModel.groupMatches(results, query: "Solo Leveling", health: ["FAST": broken])
+        XCTAssertEqual(withHealth.first?.best?.source.id, "SLOW")
+    }
+
+    // MARK: Settings sync
+
+    func testSettingsSyncRoundTrip() throws {
+        let suite = "kotatsu.tests.settings-sync"
+        let mine = try XCTUnwrap(UserDefaults(suiteName: suite))
+        mine.removePersistentDomain(forName: suite)
+        defer { mine.removePersistentDomain(forName: suite) }
+
+        mine.set("rightToLeft", forKey: "kotatsu.reader.mode.v1")
+        mine.set("secret", forKey: "kotatsu.sync.folder-bookmark")
+        let snapshot = SettingsSync.snapshot(mine)
+        XCTAssertEqual(snapshot["kotatsu.reader.mode.v1"] as? String, "rightToLeft")
+        XCTAssertNil(snapshot["kotatsu.sync.folder-bookmark"])
+
+        let date = Date(timeIntervalSince1970: 1_000_000)
+        let data = try XCTUnwrap(SettingsSync.encode(values: ["kotatsu.theme.accent": "pink"], changedAt: date))
+        let decoded = try XCTUnwrap(SettingsSync.decode(data))
+        XCTAssertEqual(decoded.changedAt, date)
+        SettingsSync.apply(decoded.values, to: mine, changedAt: decoded.changedAt)
+        XCTAssertEqual(mine.string(forKey: "kotatsu.theme.accent"), "pink")
+        XCTAssertNil(mine.string(forKey: "kotatsu.reader.mode.v1"))
+        XCTAssertEqual(mine.string(forKey: "kotatsu.sync.folder-bookmark"), "secret")
+        XCTAssertEqual(SettingsSync.localChangeDate(mine), date)
+    }
+
+    // MARK: Shortcuts
+
+    func testNewChapterShortcutText() {
+        XCTAssertEqual(CheckForNewChaptersIntent.summary([], total: 0), "No new chapters.")
+        XCTAssertEqual(CheckForNewChaptersIntent.summary([], total: 4), "No new chapters since the last check. You have 4 unread.")
+        XCTAssertEqual(CheckForNewChaptersIntent.summary([2, 1], total: 3), "3 new chapters in 2 titles.")
+        XCTAssertEqual(CheckForNewChaptersIntent.summary([1], total: 1), "1 new chapter in 1 title.")
+    }
+}
