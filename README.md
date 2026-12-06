@@ -1,3 +1,10 @@
+# Kotatsu for iPhone and Mac
+
+[![Download for iPhone](https://img.shields.io/badge/Download-iPhone%20app%20(.ipa)-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/tdm26/KotatsuApp-P/releases/download/ios-latest/Kotatsu.ipa)
+[![Download for Mac](https://img.shields.io/badge/Download-Mac%20app%20(.zip)-555555?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/tdm26/KotatsuApp-P/releases/download/ios-latest/Kotatsu-Mac.zip)
+
+Tap a button to download the newest build. Install the iPhone app with Sideloadly or AltStore. For the Mac app (Apple-silicon Macs only), unzip it and run `xattr -cr Kotatsu.app` in Terminal before opening it the first time. [All release details](https://github.com/tdm26/KotatsuApp-P/releases/tag/ios-latest)
+
 > [!IMPORTANT]
 > In light of recent challenges — including threating actions from Kakao Entertainment Corp and upcoming Google’s
 > [new sideloading policy](https://f-droid.org/ru/2025/10/28/sideloading.html) — we’ve made the difficult decision to shut down Kotatsu and end its support. We’re deeply grateful
