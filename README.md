@@ -1,9 +1,10 @@
-# Kotatsu for iPhone and Mac
+# Kotatsu for iPhone, Mac and Android
 
 [![Download for iPhone](https://img.shields.io/badge/Download-iPhone%20app%20(.ipa)-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/tdm26/KotatsuApp-P/releases/download/ios-latest/Kotatsu.ipa)
 [![Download for Mac](https://img.shields.io/badge/Download-Mac%20app%20(.zip)-555555?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/tdm26/KotatsuApp-P/releases/download/ios-latest/Kotatsu-Mac.zip)
+[![Download for Android](https://img.shields.io/badge/Download-Android%20app%20(.apk)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/tdm26/KotatsuApp-P/releases/download/ios-latest/Kotatsu-Android.apk)
 
-Tap a button to download the newest build. Install the iPhone app with Sideloadly or AltStore. For the Mac app (Apple-silicon Macs only), unzip it and run `xattr -cr Kotatsu.app` in Terminal before opening it the first time. [All release details](https://github.com/tdm26/KotatsuApp-P/releases/tag/ios-latest)
+Tap a button to download the newest build. Install the iPhone app with Sideloadly or AltStore. For the Mac app (Apple-silicon Macs only), unzip it and run `xattr -cr Kotatsu.app` in Terminal before opening it the first time. On Android, open the APK and allow installing from your browser or Files app when asked. [All release details](https://github.com/tdm26/KotatsuApp-P/releases/tag/ios-latest)
 
 > [!IMPORTANT]
 > In light of recent challenges — including threating actions from Kakao Entertainment Corp and upcoming Google’s
@@ -26,7 +27,9 @@ Ready-to-install iPhone and Mac builds are on the [**iPhone app (latest)** relea
 - **`Kotatsu.ipa`** is the iPhone app. It's unsigned, so install it with Sideloadly or AltStore.
 - **`Kotatsu-Mac.zip`** is the Mac app, for Apple-silicon Macs only. Unzip it and run `xattr -cr Kotatsu.app` in Terminal before opening it the first time.
 
-GitHub Actions rebuilds both files automatically whenever something in `ios/` changes. No Android APK is published here, so build that one yourself (see below).
+- **`Kotatsu-Android.apk`** is the Android app.
+
+GitHub Actions rebuilds the iPhone and Mac files whenever something in `ios/` changes, and the Android APK whenever something in `app/` changes.
 
 ### How to build
 
