@@ -125,20 +125,49 @@ final class GlobalSearchViewModel: ObservableObject {
     @Published private(set) var searched = 0
     @Published private(set) var total = 0
 
+    /// Sites that found something, in the order they answered, so the list grows live without jumping around.
+    var sitesWithResults: [SourceResult] { results.filter { $0.error == nil && !$0.items.isEmpty } }
+    /// Sites that answered but don't have the title.
+    var sitesWithNothing: [SourceResult] { results.filter { $0.error == nil && $0.items.isEmpty } }
+    /// Sites that failed or took too long.
+    var sitesWithErrors: [SourceResult] { results.filter { $0.error != nil } }
+
     /// Sites searched at the same time.
     nonisolated static let parallelSites = 8
+    /// A site that hasn't answered by then is skipped, so one slow site can't hold up the rest.
+    nonisolated static let siteTimeout: Double = 20
+
+    /// Bumped on every new search so answers from an older search are thrown away.
+    private var generation = 0
+    private var running: Task<Void, Never>?
+
+    /// Stops the search that is running, keeping what was found so far.
+    func cancel() {
+        generation += 1
+        running?.cancel()
+        running = nil
+        isSearching = false
+    }
+
+    /// Starts a new search, replacing any search still running. Results show up as each site answers.
+    func start(_ query: String, in repositories: [MangaRepository]) {
+        running?.cancel()
+        running = Task { await search(query, in: repositories) }
+    }
 
     func search(_ query: String, in repositories: [MangaRepository]) async {
+        generation += 1
+        let current = generation
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            results = []
-            matches = []
-            return
-        }
-        isSearching = true
         results = []
         matches = []
         searched = 0
+        guard !trimmed.isEmpty else {
+            total = 0
+            isSearching = false
+            return
+        }
+        isSearching = true
         total = repositories.count
         var pending = repositories[...]
         await withTaskGroup(of: SourceResult.self) { group in
@@ -147,25 +176,68 @@ final class GlobalSearchViewModel: ObservableObject {
                 group.addTask { await Self.searchOne(next, query: trimmed) }
             }
             while let result = await group.next() {
+                guard current == generation, !Task.isCancelled else {
+                    group.cancelAll()
+                    break
+                }
                 searched += 1
                 results.append(result)
-                results.sort { $0.items.count > $1.items.count }
                 matches = Self.groupMatches(results, query: trimmed, health: SourceHealthChecker.shared.results)
                 if let next = pending.popFirst() {
                     group.addTask { await Self.searchOne(next, query: trimmed) }
                 }
             }
         }
-        isSearching = false
+        if current == generation { isSearching = false }
     }
 
-    nonisolated static func searchOne(_ repository: MangaRepository, query: String) async -> SourceResult {
+    nonisolated static func searchOne(_ repository: MangaRepository, query: String, timeout: Double = siteTimeout) async -> SourceResult {
         let start = Date()
         do {
-            let items = try await repository.listManga(query: query, order: .popular, page: 0)
+            let found = try await withTimeout(timeout) {
+                try await repository.listManga(query: query, order: .popular, page: 0)
+            }
+            let items = closestFirst(found, query: query)
             return SourceResult(source: repository.source, items: items, seconds: Date().timeIntervalSince(start))
+        } catch is SiteTimeout {
+            return SourceResult(source: repository.source, items: [], error: "Took longer than \(Int(timeout)) seconds, skipped.", seconds: Date().timeIntervalSince(start))
         } catch {
             return SourceResult(source: repository.source, items: [], error: error.userMessage, seconds: Date().timeIntervalSince(start))
+        }
+    }
+
+    struct SiteTimeout: Error {}
+
+    /// Puts the titles that match the words typed at the front, keeping the site's own order otherwise.
+    nonisolated static func closestFirst(_ items: [Manga], query: String) -> [Manga] {
+        items.enumerated()
+            .sorted { lhs, rhs in
+                let left = closeness(lhs.element.title, query: query)
+                let right = closeness(rhs.element.title, query: query)
+                if left != right { return left > right }
+                return lhs.offset < rhs.offset
+            }
+            .map(\.element)
+    }
+
+    /// Runs `work`, but gives up after `seconds` even if the site never answers.
+    nonisolated static func withTimeout<T: Sendable>(_ seconds: Double, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        let box = ResumeOnce<T>()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                box.set(continuation)
+                let worker = Task {
+                    do { box.resume(with: .success(try await work())) } catch { box.resume(with: .failure(error)) }
+                }
+                let timer = Task {
+                    try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                    if !Task.isCancelled { box.resume(with: .failure(SiteTimeout())) }
+                    worker.cancel()
+                }
+                box.onFinish { worker.cancel(); timer.cancel() }
+            }
+        } onCancel: {
+            box.resume(with: .failure(CancellationError()))
         }
     }
 
@@ -220,6 +292,10 @@ final class GlobalSearchViewModel: ObservableObject {
             group.score = group.score * 100 + group.hits.count
             list.append(group)
         }
+        // Once something actually matches the words typed, hide titles that don't.
+        if list.contains(where: { $0.score >= 100 }) {
+            list.removeAll { $0.score < 100 }
+        }
         list.sort { lhs, rhs in
             if lhs.score != rhs.score { return lhs.score > rhs.score }
             return lhs.title < rhs.title
@@ -259,5 +335,51 @@ final class MangaDetailsViewModel: ObservableObject {
             verificationURL = error.verificationURL
         }
         isLoading = false
+    }
+}
+
+/// Hands a result to a continuation exactly once, whichever of the site, the timer or a cancel comes first.
+final class ResumeOnce<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T, Error>?
+    private var early: Result<T, Error>?
+    private var done = false
+    private var finish: (() -> Void)?
+
+    func set(_ continuation: CheckedContinuation<T, Error>) {
+        lock.lock()
+        if let early {
+            self.early = nil
+            lock.unlock()
+            continuation.resume(with: early)
+            return
+        }
+        self.continuation = continuation
+        lock.unlock()
+    }
+
+    func onFinish(_ action: @escaping () -> Void) {
+        lock.lock()
+        if done {
+            lock.unlock()
+            action()
+            return
+        }
+        finish = action
+        lock.unlock()
+    }
+
+    func resume(with result: Result<T, Error>) {
+        lock.lock()
+        if done { lock.unlock(); return }
+        done = true
+        let waiting = continuation
+        continuation = nil
+        if waiting == nil { early = result }
+        let action = finish
+        finish = nil
+        lock.unlock()
+        waiting?.resume(with: result)
+        action?()
     }
 }

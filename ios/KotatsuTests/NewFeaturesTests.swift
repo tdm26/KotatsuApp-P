@@ -73,6 +73,32 @@ final class NewFeaturesTests: XCTestCase {
         XCTAssertEqual(withHealth.first?.best?.source.id, "SLOW")
     }
 
+    func testSearchPutsClosestTitlesFirst() {
+        let items = [
+            Manga(id: "1", sourceID: "A", title: "Kingdom"),
+            Manga(id: "2", sourceID: "A", title: "King Coin"),
+            Manga(id: "3", sourceID: "A", title: "The King Coin Saga")
+        ]
+        let sorted = GlobalSearchViewModel.closestFirst(items, query: "king coin")
+        XCTAssertEqual(sorted.map(\.id), ["2", "3", "1"])
+    }
+
+    func testSlowSiteIsSkippedAfterTimeout() async {
+        let start = Date()
+        do {
+            _ = try await GlobalSearchViewModel.withTimeout(0.2) { () async throws -> Int in
+                try await Task.sleep(nanoseconds: 5_000_000_000)
+                return 1
+            }
+            XCTFail("Expected a timeout")
+        } catch {
+            XCTAssertTrue(error is GlobalSearchViewModel.SiteTimeout)
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
+        let fast = try? await GlobalSearchViewModel.withTimeout(5) { () async throws -> Int in 7 }
+        XCTAssertEqual(fast, 7)
+    }
+
     // MARK: Settings sync
 
     func testSettingsSyncRoundTrip() throws {

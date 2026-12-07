@@ -37,7 +37,7 @@ struct ExploreView: View {
     }
 
     private func runSearch() {
-        Task { await globalSearch.search(submittedQuery, in: searchSources) }
+        globalSearch.start(submittedQuery, in: searchSources)
     }
 
     /// "Search" from Shortcuts or Siri.
@@ -121,7 +121,7 @@ struct ExploreView: View {
                 }
             }
             .navigationTitle("Explore")
-            .searchable(text: $query, prompt: "Search all sources")
+            .searchable(text: $query, prompt: "Search all your sites, e.g. a title")
             .onSubmit(of: .search) {
                 submittedQuery = query
                 runSearch()
@@ -149,7 +149,10 @@ struct ExploreView: View {
                 }
             }
             .onChange(of: query) { _, value in
-                if value.isEmpty { submittedQuery = "" }
+                if value.isEmpty {
+                    submittedQuery = ""
+                    globalSearch.cancel()
+                }
             }
             .onChange(of: contentSettings.mode) { _, _ in
                 guard !submittedQuery.isEmpty else { return }
@@ -189,14 +192,7 @@ struct ExploreView: View {
         } footer: {
             Text(searchFooter)
         }
-        if globalSearch.isSearching {
-            HStack {
-                ProgressView(value: Double(globalSearch.searched), total: Double(max(globalSearch.total, 1)))
-                Text("\(globalSearch.searched)/\(globalSearch.total)")
-                    .font(.footnote.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-        }
+        searchStatus
         if !globalSearch.matches.isEmpty {
             Section {
                 ForEach(globalSearch.matches) { match in
@@ -209,29 +205,84 @@ struct ExploreView: View {
             } header: {
                 Text("Best matches")
             } footer: {
-                Text("The same title on several sites. Tap one to pick where to read it; working, fast sites come first.")
+                Text("The same title on several sites. Tap one to see every site that has it; working, fast sites come first.")
             }
         }
-        ForEach(globalSearch.results) { result in
-            Section(result.source.name) {
-                if let error = result.error {
-                    Text(error).font(.footnote).foregroundStyle(.secondary)
-                } else if result.items.isEmpty {
-                    Text("No results").font(.footnote).foregroundStyle(.secondary)
-                } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(alignment: .top, spacing: 12) {
-                            ForEach(result.items, id: \.key) { manga in
-                                NavigationLink(value: manga) {
-                                    MangaGridCell(manga: manga)
-                                        .frame(width: 104)
-                                }
-                                .buttonStyle(.plain)
+        // Each site appears here the moment it answers.
+        ForEach(globalSearch.sitesWithResults) { result in
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(result.items, id: \.key) { manga in
+                            NavigationLink(value: manga) {
+                                MangaGridCell(manga: manga)
+                                    .frame(width: 104)
                             }
+                            .buttonStyle(.plain)
                         }
-                        .padding(.vertical, 4)
+                    }
+                    .padding(.vertical, 4)
+                }
+            } header: {
+                HStack {
+                    Text(result.source.name)
+                    Spacer()
+                    Text(result.items.count == 1 ? "1 result" : "\(result.items.count) results")
+                        .textCase(nil)
+                }
+            }
+        }
+        if !globalSearch.sitesWithNothing.isEmpty || !globalSearch.sitesWithErrors.isEmpty {
+            Section {
+                if !globalSearch.sitesWithNothing.isEmpty {
+                    DisclosureGroup("Not found on \(globalSearch.sitesWithNothing.count) site(s)") {
+                        ForEach(globalSearch.sitesWithNothing) { result in
+                            Text(result.source.name).foregroundStyle(.secondary)
+                        }
                     }
                 }
+                if !globalSearch.sitesWithErrors.isEmpty {
+                    DisclosureGroup("Couldn't search \(globalSearch.sitesWithErrors.count) site(s)") {
+                        ForEach(globalSearch.sitesWithErrors) { result in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(result.source.name)
+                                Text(result.error ?? "")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// "Searching 12 of 40 sites, found on 3" while it runs, and a summary when done.
+    @ViewBuilder
+    private var searchStatus: some View {
+        let found = globalSearch.sitesWithResults.count
+        Section {
+            if globalSearch.isSearching {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Searched \(globalSearch.searched) of \(globalSearch.total) sites")
+                        Spacer()
+                        Button("Stop") { globalSearch.cancel() }
+                            .buttonStyle(.borderless)
+                    }
+                    ProgressView(value: Double(globalSearch.searched), total: Double(max(globalSearch.total, 1)))
+                    Text(found == 0 ? "Results show up here as each site answers." : "Found on \(found) site(s) so far")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            } else if globalSearch.total == 0 {
+                Text("No sites to search. Turn some on with Find and add sites, or include sites that are turned off.")
+                    .foregroundStyle(.secondary)
+            } else if found == 0 {
+                Text("No site has \u{201C}\(submittedQuery)\u{201D}. Try fewer or different words, or include sites that are turned off.")
+                    .foregroundStyle(.secondary)
+            } else {
+                Label("Found on \(found) of \(globalSearch.searched) sites", systemImage: "checkmark.circle")
             }
         }
     }

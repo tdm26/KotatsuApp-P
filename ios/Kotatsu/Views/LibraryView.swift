@@ -39,6 +39,16 @@ struct LibraryView: View {
                 } else {
                     ScrollView {
                         categoryChips
+                        if !filter.trimmingCharacters(in: .whitespaces).isEmpty {
+                            Button {
+                                AppRouter.shared.pending = .search(filter)
+                            } label: {
+                                Label("Search all sites for \u{201C}\(filter)\u{201D}", systemImage: "magnifyingglass")
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .buttonStyle(.bordered)
+                            .padding(.horizontal)
+                        }
                         if let error = library.lastUpdateError {
                             Text(error)
                                 .font(.footnote)
