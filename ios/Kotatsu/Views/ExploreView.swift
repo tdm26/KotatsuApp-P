@@ -11,8 +11,9 @@ struct ExploreView: View {
     @State private var importMessage: String?
     /// Language shown in Explore and used by the search across sources ("all" for every language).
     @AppStorage("kotatsu.explore.language.v1") private var language = "all"
-    /// Also search sites that are turned off, to find the best place to read a title.
-    @AppStorage("kotatsu.explore.search-all-sites.v1") private var searchAllSites = false
+    /// Also search sites that are turned off, to find the title on sites you haven't added yet.
+    /// On by default; a site found this way can be turned on right from its results.
+    @AppStorage("kotatsu.explore.search-all-sites.v2") private var searchAllSites = true
     @ObservedObject private var health = SourceHealthChecker.shared
     @ObservedObject private var router = AppRouter.shared
 
@@ -224,12 +225,7 @@ struct ExploreView: View {
                     .padding(.vertical, 4)
                 }
             } header: {
-                HStack {
-                    Text(result.source.name)
-                    Spacer()
-                    Text(result.items.count == 1 ? "1 result" : "\(result.items.count) results")
-                        .textCase(nil)
-                }
+                SiteResultsHeader(result: result)
             }
         }
         if !globalSearch.sitesWithNothing.isEmpty || !globalSearch.sitesWithErrors.isEmpty {
@@ -291,9 +287,47 @@ struct ExploreView: View {
         let count = searchSources.count
         let place = language == "all" ? "" : " in " + Self.languageName(language)
         if searchAllSites {
-            return "Searching all \(count) sites\(place), including ones that are turned off. This takes longer."
+            return "Searching all \(count) sites\(place), including ones you haven't turned on. Tap Turn on next to a site to add it to your sites."
         }
         return "Searching \(count) turned-on sites\(place)."
+    }
+}
+
+/// A site's name and result count above its results. Sites that aren't turned on get a
+/// "Turn on" button so a site found by searching can be added straight away.
+private struct SiteResultsHeader: View {
+    let result: GlobalSearchViewModel.SourceResult
+    @EnvironmentObject private var registry: SourceRegistry
+
+    var body: some View {
+        let isOn = registry.isEnabled(result.source.id)
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(result.source.name)
+                Text(isOn
+                     ? (result.items.count == 1 ? "1 result" : "\(result.items.count) results")
+                     : "\(result.items.count) result(s) · not turned on yet")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if isOn {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                    .accessibilityLabel("Turned on")
+            } else {
+                Button {
+                    registry.setEnabled(true, sourceID: result.source.id)
+                } label: {
+                    Label("Turn on", systemImage: "plus.circle.fill")
+                        .font(.caption.bold())
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.mini)
+                .accessibilityLabel("Turn on \(result.source.name)")
+            }
+        }
+        .textCase(nil)
     }
 }
 
@@ -346,11 +380,17 @@ private struct TitleSourcesView: View {
 private struct HitRow: View {
     let hit: GlobalSearchViewModel.TitleMatch.Hit
     let health: SiteHealthResult?
+    @EnvironmentObject private var registry: SourceRegistry
 
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(hit.source.name)
+                if !registry.isEnabled(hit.source.id) {
+                    Text("Not turned on yet")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                }
                 Text(hit.manga.title)
                     .font(.caption)
                     .foregroundStyle(.secondary)
