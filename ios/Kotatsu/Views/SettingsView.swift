@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage(MangaDexRepository.languageKey) private var mangaDexLanguage = "en"
     @AppStorage(MangaDexRepository.dataSaverKey) private var mangaDexDataSaver = false
     @State private var cacheSize = 0
+    @AppStorage(Onboarding.doneKey) private var onboardingDone = true
 
     private let languages: [(String, String)] = [
         ("en", "English"), ("es", "Spanish"), ("es-la", "Spanish (Latin America)"), ("pt-br", "Portuguese (Brazil)"),
@@ -96,8 +97,21 @@ struct SettingsView: View {
                     }
                 }
 
+                Section {
+                    NavigationLink {
+                        CrashReportsView()
+                    } label: {
+                        Label("Crash reports", systemImage: "ladybug")
+                    }
+                } header: {
+                    Text("Help")
+                } footer: {
+                    Text("If the app crashes or freezes, a report is saved here so you can send it.")
+                }
+
                 Section("About") {
                     LabeledContent("Version", value: Bundle.main.versionString)
+                    Button("Show the welcome tour again") { onboardingDone = false }
                     Text("Kotatsu for iPhone is a port of the Kotatsu Android app, distributed under the GPLv3 license.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)

@@ -174,7 +174,7 @@ final class WidgetAndThemeTests: XCTestCase {
     func testThemes() {
         XCTAssertNil(ThemeMode.system.colorScheme)
         XCTAssertEqual(ThemeMode.dark.colorScheme, .dark)
-        XCTAssertEqual(AccentTheme.allCases.count, 9)
+        XCTAssertEqual(AccentTheme.allCases.count, 13)
     }
 }
 

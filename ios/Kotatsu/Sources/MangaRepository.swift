@@ -137,6 +137,24 @@ final class SourceRegistry: ObservableObject {
 
     func isEnabled(_ sourceID: String) -> Bool { enabledIDs.contains(sourceID) }
 
+    /// Swaps in a fresh site list (after a site list update). Switched-on sites stay on.
+    func replaceRepositories(_ fresh: [MangaRepository]) {
+        repositories = fresh
+    }
+
+    /// Picks up the switched-on sites again after another device's settings were synced in.
+    func reloadEnabledFromDefaults() {
+        guard let saved = defaults.stringArray(forKey: key) else { return }
+        let fresh = Set(saved)
+        if fresh != enabledIDs { enabledIDs = fresh }
+    }
+
+    /// Turns sites off in one go (used by the site health check).
+    func disable(_ sourceIDs: [String]) {
+        enabledIDs.subtract(sourceIDs)
+        defaults.set(Array(enabledIDs).sorted(), forKey: key)
+    }
+
     /// Adds (or replaces) a site from "Add a site", saves it and switches it on.
     func addUserSite(_ site: WordPressSite) {
         var saved = UserSites.load(defaults: defaults).filter { $0.id != site.id }
