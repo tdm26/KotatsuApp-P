@@ -11,8 +11,9 @@ struct ExploreView: View {
     @State private var importMessage: String?
     /// Language shown in Explore and used by the search across sources ("all" for every language).
     @AppStorage("kotatsu.explore.language.v1") private var language = "all"
-    /// Also search sites that are turned off, to find the best place to read a title.
-    @AppStorage("kotatsu.explore.search-all-sites.v1") private var searchAllSites = false
+    /// Also search sites that are turned off, to find the title on sites you haven't added yet.
+    /// On by default; a site found this way can be turned on right from its results.
+    @AppStorage("kotatsu.explore.search-all-sites.v2") private var searchAllSites = true
     @ObservedObject private var health = SourceHealthChecker.shared
     @ObservedObject private var router = AppRouter.shared
 
@@ -37,7 +38,7 @@ struct ExploreView: View {
     }
 
     private func runSearch() {
-        Task { await globalSearch.search(submittedQuery, in: searchSources) }
+        globalSearch.start(submittedQuery, in: searchSources)
     }
 
     /// "Search" from Shortcuts or Siri.
@@ -121,7 +122,7 @@ struct ExploreView: View {
                 }
             }
             .navigationTitle("Explore")
-            .searchable(text: $query, prompt: "Search all sources")
+            .searchable(text: $query, prompt: "Search all your sites, e.g. a title")
             .onSubmit(of: .search) {
                 submittedQuery = query
                 runSearch()
@@ -149,7 +150,10 @@ struct ExploreView: View {
                 }
             }
             .onChange(of: query) { _, value in
-                if value.isEmpty { submittedQuery = "" }
+                if value.isEmpty {
+                    submittedQuery = ""
+                    globalSearch.cancel()
+                }
             }
             .onChange(of: contentSettings.mode) { _, _ in
                 guard !submittedQuery.isEmpty else { return }
@@ -189,14 +193,7 @@ struct ExploreView: View {
         } footer: {
             Text(searchFooter)
         }
-        if globalSearch.isSearching {
-            HStack {
-                ProgressView(value: Double(globalSearch.searched), total: Double(max(globalSearch.total, 1)))
-                Text("\(globalSearch.searched)/\(globalSearch.total)")
-                    .font(.footnote.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-        }
+        searchStatus
         if !globalSearch.matches.isEmpty {
             Section {
                 ForEach(globalSearch.matches) { match in
@@ -209,29 +206,79 @@ struct ExploreView: View {
             } header: {
                 Text("Best matches")
             } footer: {
-                Text("The same title on several sites. Tap one to pick where to read it; working, fast sites come first.")
+                Text("The same title on several sites. Tap one to see every site that has it; working, fast sites come first.")
             }
         }
-        ForEach(globalSearch.results) { result in
-            Section(result.source.name) {
-                if let error = result.error {
-                    Text(error).font(.footnote).foregroundStyle(.secondary)
-                } else if result.items.isEmpty {
-                    Text("No results").font(.footnote).foregroundStyle(.secondary)
-                } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(alignment: .top, spacing: 12) {
-                            ForEach(result.items, id: \.key) { manga in
-                                NavigationLink(value: manga) {
-                                    MangaGridCell(manga: manga)
-                                        .frame(width: 104)
-                                }
-                                .buttonStyle(.plain)
+        // Each site appears here the moment it answers.
+        ForEach(globalSearch.sitesWithResults) { result in
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(result.items, id: \.key) { manga in
+                            NavigationLink(value: manga) {
+                                MangaGridCell(manga: manga)
+                                    .frame(width: 104)
                             }
+                            .buttonStyle(.plain)
                         }
-                        .padding(.vertical, 4)
+                    }
+                    .padding(.vertical, 4)
+                }
+            } header: {
+                SiteResultsHeader(result: result)
+            }
+        }
+        if !globalSearch.sitesWithNothing.isEmpty || !globalSearch.sitesWithErrors.isEmpty {
+            Section {
+                if !globalSearch.sitesWithNothing.isEmpty {
+                    DisclosureGroup("Not found on \(globalSearch.sitesWithNothing.count) site(s)") {
+                        ForEach(globalSearch.sitesWithNothing) { result in
+                            Text(result.source.name).foregroundStyle(.secondary)
+                        }
                     }
                 }
+                if !globalSearch.sitesWithErrors.isEmpty {
+                    DisclosureGroup("Couldn't search \(globalSearch.sitesWithErrors.count) site(s)") {
+                        ForEach(globalSearch.sitesWithErrors) { result in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(result.source.name)
+                                Text(result.error ?? "")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// "Searching 12 of 40 sites, found on 3" while it runs, and a summary when done.
+    @ViewBuilder
+    private var searchStatus: some View {
+        let found = globalSearch.sitesWithResults.count
+        Section {
+            if globalSearch.isSearching {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Searched \(globalSearch.searched) of \(globalSearch.total) sites")
+                        Spacer()
+                        Button("Stop") { globalSearch.cancel() }
+                            .buttonStyle(.borderless)
+                    }
+                    ProgressView(value: Double(globalSearch.searched), total: Double(max(globalSearch.total, 1)))
+                    Text(found == 0 ? "Results show up here as each site answers." : "Found on \(found) site(s) so far")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            } else if globalSearch.total == 0 {
+                Text("No sites to search. Turn some on with Find and add sites, or include sites that are turned off.")
+                    .foregroundStyle(.secondary)
+            } else if found == 0 {
+                Text("No site has \u{201C}\(submittedQuery)\u{201D}. Try fewer or different words, or include sites that are turned off.")
+                    .foregroundStyle(.secondary)
+            } else {
+                Label("Found on \(found) of \(globalSearch.searched) sites", systemImage: "checkmark.circle")
             }
         }
     }
@@ -240,9 +287,47 @@ struct ExploreView: View {
         let count = searchSources.count
         let place = language == "all" ? "" : " in " + Self.languageName(language)
         if searchAllSites {
-            return "Searching all \(count) sites\(place), including ones that are turned off. This takes longer."
+            return "Searching all \(count) sites\(place), including ones you haven't turned on. Tap Turn on next to a site to add it to your sites."
         }
         return "Searching \(count) turned-on sites\(place)."
+    }
+}
+
+/// A site's name and result count above its results. Sites that aren't turned on get a
+/// "Turn on" button so a site found by searching can be added straight away.
+private struct SiteResultsHeader: View {
+    let result: GlobalSearchViewModel.SourceResult
+    @EnvironmentObject private var registry: SourceRegistry
+
+    var body: some View {
+        let isOn = registry.isEnabled(result.source.id)
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(result.source.name)
+                Text(isOn
+                     ? (result.items.count == 1 ? "1 result" : "\(result.items.count) results")
+                     : "\(result.items.count) result(s) · not turned on yet")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if isOn {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                    .accessibilityLabel("Turned on")
+            } else {
+                Button {
+                    registry.setEnabled(true, sourceID: result.source.id)
+                } label: {
+                    Label("Turn on", systemImage: "plus.circle.fill")
+                        .font(.caption.bold())
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.mini)
+                .accessibilityLabel("Turn on \(result.source.name)")
+            }
+        }
+        .textCase(nil)
     }
 }
 
@@ -295,11 +380,17 @@ private struct TitleSourcesView: View {
 private struct HitRow: View {
     let hit: GlobalSearchViewModel.TitleMatch.Hit
     let health: SiteHealthResult?
+    @EnvironmentObject private var registry: SourceRegistry
 
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(hit.source.name)
+                if !registry.isEnabled(hit.source.id) {
+                    Text("Not turned on yet")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                }
                 Text(hit.manga.title)
                     .font(.caption)
                     .foregroundStyle(.secondary)
