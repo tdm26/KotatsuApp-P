@@ -93,6 +93,8 @@ final class AutoScroller: ObservableObject {
 final class WebtoonStripState {
     private(set) var visible: Set<Int> = []
     private(set) var settled: Set<Int> = []
+    /// The "End of chapter" panel is on screen.
+    var isEndVisible = false
 
     func setVisible(_ page: Int, _ isVisible: Bool) {
         if isVisible { visible.insert(page) } else { visible.remove(page) }
@@ -104,7 +106,14 @@ final class WebtoonStripState {
 
     var isWaitingForPages: Bool { !visible.isSubset(of: settled) }
 
+    /// The last page has loaded and been scrolled past, so the chapter counts as read. The last page is often
+    /// too short to ever reach the top of the screen, which is where the current page is normally measured.
+    func hasReachedEnd(pageCount: Int) -> Bool {
+        isEndVisible && !isWaitingForPages && settled.contains(pageCount - 1)
+    }
+
     func reset() {
+        isEndVisible = false
         visible = []
         settled = []
     }

@@ -25,8 +25,10 @@ final class BackupManager: ObservableObject {
         progress: ReadingProgressStore,
         bookmarks: BookmarksStore,
         registry: SourceRegistry,
+        notes: NotesStore? = nil,
         now: Date = Date()
     ) throws -> Data {
+        let notes = notes ?? .shared
         let encoder = AndroidBackup.encoder
         let createdAt = Int64(now.timeIntervalSince1970 * 1000)
         var zip = ZipWriter()
@@ -96,7 +98,8 @@ final class BackupManager: ObservableObject {
             progress: progress.entries,
             readChapters: progress.readChapters,
             bookmarks: bookmarks.bookmarks,
-            enabledSources: registry.enabledIDs.sorted()
+            enabledSources: registry.enabledIDs.sorted(),
+            notes: notes.notes
         )
         zip.add(name: IOSBackupState.entryName, data: try JSONEncoder.kotatsu.encode(state), date: now)
         return zip.finish()
@@ -161,6 +164,7 @@ final class BackupManager: ObservableObject {
             summary.categories = merged.categories
             summary.history = progress.mergeBackup(progress: state.progress, readChapters: state.readChapters)
             summary.bookmarks = bookmarks.mergeBackup(state.bookmarks)
+            NotesStore.shared.merge(state.notes ?? [:])
             return summary
         }
 

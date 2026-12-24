@@ -104,6 +104,12 @@ final class ReaderSettingsStore: ObservableObject {
     @Published var volumeButtonsInverted: Bool { didSet { defaults.set(volumeButtonsInverted, forKey: Keys.volumeInverted) } }
     /// Puts the reader's buttons on the left and swaps the tap zones, for left-handed use.
     @Published var leftHanded: Bool { didSet { defaults.set(leftHanded, forKey: Keys.leftHanded) } }
+    /// Next/previous skips the same chapter from another translation group.
+    @Published var skipDuplicates: Bool { didSet { defaults.set(skipDuplicates, forKey: Keys.skipDuplicates) } }
+    /// Load upcoming pages and chapters early only on Wi-Fi.
+    @Published var loadAheadWifiOnly: Bool { didSet { defaults.set(loadAheadWifiOnly, forKey: Keys.loadAheadWifiOnly) } }
+    /// Shows the time and battery level next to the page number.
+    @Published var showClock: Bool { didSet { defaults.set(showClock, forKey: Keys.showClock) } }
     /// Per-manga override, like Android's per-title reader mode.
     @Published private(set) var perManga: [String: ReaderMode]
 
@@ -128,6 +134,9 @@ final class ReaderSettingsStore: ObservableObject {
         static let volumeButtons = "kotatsu.reader.volume-buttons.v1"
         static let volumeInverted = "kotatsu.reader.volume-inverted.v1"
         static let leftHanded = "kotatsu.reader.left-handed.v1"
+        static let skipDuplicates = "kotatsu.reader.skip-duplicates.v1"
+        static let loadAheadWifiOnly = "kotatsu.reader.load-ahead-wifi.v1"
+        static let showClock = "kotatsu.reader.show-clock.v1"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -149,6 +158,9 @@ final class ReaderSettingsStore: ObservableObject {
         volumeButtons = defaults.bool(forKey: Keys.volumeButtons)
         volumeButtonsInverted = defaults.bool(forKey: Keys.volumeInverted)
         leftHanded = defaults.bool(forKey: Keys.leftHanded)
+        skipDuplicates = defaults.object(forKey: Keys.skipDuplicates) as? Bool ?? true
+        loadAheadWifiOnly = defaults.object(forKey: Keys.loadAheadWifiOnly) as? Bool ?? false
+        showClock = defaults.object(forKey: Keys.showClock) as? Bool ?? false
         let raw = defaults.dictionary(forKey: Keys.perManga) as? [String: String] ?? [:]
         perManga = raw.compactMapValues(ReaderMode.init(rawValue:))
     }
@@ -173,6 +185,9 @@ final class ReaderSettingsStore: ObservableObject {
         volumeButtons = fresh.volumeButtons
         volumeButtonsInverted = fresh.volumeButtonsInverted
         leftHanded = fresh.leftHanded
+        skipDuplicates = fresh.skipDuplicates
+        loadAheadWifiOnly = fresh.loadAheadWifiOnly
+        showClock = fresh.showClock
         perManga = fresh.perManga
     }
 

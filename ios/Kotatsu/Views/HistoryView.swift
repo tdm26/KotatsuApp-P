@@ -22,7 +22,7 @@ struct HistoryView: View {
                     List {
                         ForEach(progressStore.entries) { progress in
                             HistoryRow(progress: progress, sourceName: registry.sourceName(progress.sourceID)) {
-                                readerRoute = ReaderRoute(manga: progress.manga, chapter: progress.chapter, chapters: nil)
+                                readerRoute = ReaderRoute(manga: progress.manga, chapter: progress.chapter, chapters: nil, resume: true)
                             }
                             .background(NavigationLink("", value: progress.manga).opacity(0))
                             .swipeActions {
@@ -68,7 +68,7 @@ extension HistoryView {
         guard router.pending == .continueReading else { return }
         router.pending = nil
         guard let latest = progressStore.entries.max(by: { $0.updatedAt < $1.updatedAt }) else { return }
-        readerRoute = ReaderRoute(manga: latest.manga, chapter: latest.chapter, chapters: nil)
+        readerRoute = ReaderRoute(manga: latest.manga, chapter: latest.chapter, chapters: nil, resume: true)
     }
 }
 

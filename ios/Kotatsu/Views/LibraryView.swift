@@ -16,13 +16,39 @@ struct LibraryView: View {
     @State private var bulkStatus: String?
     @State private var bulkMessage: String?
     @State private var confirmRemove = false
+    @AppStorage("kotatsu.library.filter.v1") private var show: LibraryFilter = .all
+    @AppStorage("kotatsu.library.filter-downloaded.v1") private var downloadedOnly = false
+    @AppStorage("kotatsu.library.show-unread.v1") private var showUnread = true
+    @AppStorage("kotatsu.library.show-continue.v1") private var showContinue = true
+    @State private var surprise: Manga?
+    @State private var readerRoute: ReaderRoute?
 
     private var items: [FavouriteEntry] {
         var list = library.entries(in: selectedCategory)
         if !filter.isEmpty {
             list = list.filter { $0.manga.title.localizedCaseInsensitiveContains(filter) }
         }
+        if downloadedOnly {
+            let saved = Set(downloads.library.map(\.id))
+            list = list.filter { saved.contains($0.id) }
+        }
+        if show != .all {
+            let started = Set(progressStore.entries.map(\.mangaKey))
+            list = list.filter { entry in
+                let read = progressStore.readChapters[entry.id] ?? []
+                return show.includes(unread: entry.unreadCount(read: read), newChapters: entry.newChapterCount,
+                                     started: started.contains(entry.id) || !read.isEmpty)
+            }
+        }
         return sort.apply(list) { progressStore.progress(for: $0)?.updatedAt }
+    }
+
+    private var isFiltering: Bool { show != .all || downloadedOnly }
+
+    /// The last titles read, for the row at the top of the library.
+    private var recentlyRead: [ReadingProgress] {
+        guard showContinue, !isSelecting, !isFiltering, filter.isEmpty, selectedCategory == nil else { return [] }
+        return Array(progressStore.entries.prefix(10))
     }
 
     private var selectedEntries: [FavouriteEntry] { library.entries.filter { selection.contains($0.id) } }
@@ -55,8 +81,23 @@ struct LibraryView: View {
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal)
                         }
+                        if library.isCheckingUpdates {
+                            Text("Checking for new chapters: \(library.updateProgress.done) of \(library.updateProgress.total)")
+                                .font(.footnote.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal)
+                        }
+                        continueRow
+                        let shown = items
+                        if shown.isEmpty, isFiltering {
+                            ContentUnavailableView {
+                                Label("Nothing matches your filter", systemImage: "line.3.horizontal.decrease.circle")
+                            } actions: {
+                                Button("Show everything") { clearFilter() }
+                            }
+                        }
                         LazyVGrid(columns: GridLayout.columns(for: typeSize), spacing: 16) {
-                            ForEach(items) { entry in
+                            ForEach(shown) { entry in
                                 cell(for: entry)
                             }
                         }
@@ -68,6 +109,10 @@ struct LibraryView: View {
             }
             .navigationTitle(isSelecting ? "\(selection.count) selected" : "Library")
             .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
+            .navigationDestination(isPresented: Binding(get: { surprise != nil }, set: { if !$0 { surprise = nil } })) {
+                if let surprise { MangaDetailsView(manga: surprise) }
+            }
+            .readerPresenter($readerRoute)
             .toolbar { toolbarContent }
             .overlay {
                 if let bulkStatus {
@@ -93,12 +138,58 @@ struct LibraryView: View {
         }
     }
 
+    private func clearFilter() {
+        show = .all
+        downloadedOnly = false
+    }
+
+    /// Opens a random title from what's on screen, preferring ones with something left to read.
+    private func openSurprise() {
+        let candidates = items
+        let unread = candidates.filter { $0.unreadCount(read: progressStore.readChapters[$0.id] ?? []) != 0 }
+        surprise = (unread.isEmpty ? candidates : unread).randomElement()?.manga
+    }
+
+    @ViewBuilder
+    private var continueRow: some View {
+        let recent = recentlyRead
+        if !recent.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Continue reading").font(.headline).padding(.horizontal)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(recent) { progress in
+                            Button {
+                                readerRoute = ReaderRoute(manga: progress.manga, chapter: progress.chapter, chapters: nil, resume: true)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    CoverImage(url: progress.mangaCoverURL, cornerRadius: 8)
+                                        .frame(width: 84, height: 116)
+                                    Text(progress.mangaTitle).font(.caption.weight(.medium)).lineLimit(1)
+                                    Text(progress.chapter.displayTitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                .frame(width: 84)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityLabel("Continue \(progress.mangaTitle), \(progress.chapter.displayTitle)")
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+            }
+            .padding(.bottom, 12)
+        }
+    }
+
     @ViewBuilder
     private func cell(for entry: FavouriteEntry) -> some View {
         let gridCell = MangaGridCell(
             manga: entry.manga,
             badge: entry.newChapterCount,
-            progress: progressStore.progress(for: entry.id)?.fraction
+            progress: progressStore.progress(for: entry.id)?.fraction,
+            unread: showUnread ? entry.unreadCount(read: progressStore.readChapters[entry.id] ?? []) : nil
         )
         if isSelecting {
             Button {
@@ -205,6 +296,24 @@ struct LibraryView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    Picker("Show", selection: $show) {
+                        ForEach(LibraryFilter.allCases) { Text($0.title).tag($0) }
+                    }
+                    Toggle("Downloaded only", isOn: $downloadedOnly)
+                } label: {
+                    Image(systemName: isFiltering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                }
+                .disabled(library.entries.isEmpty)
+                .accessibilityLabel(isFiltering ? "Filter, on" : "Filter")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        openSurprise()
+                    } label: {
+                        Label("Surprise me", systemImage: "dice")
+                    }
+                    .disabled(library.entries.isEmpty)
                     Picker(selection: $sort) {
                         ForEach(LibrarySort.allCases) { Text($0.title).tag($0) }
                     } label: {
@@ -224,6 +333,8 @@ struct LibraryView: View {
                         Label("Check for new chapters", systemImage: "arrow.clockwise")
                     }
                     .disabled(library.isCheckingUpdates)
+                    Toggle("Show unread counts", isOn: $showUnread)
+                    Toggle("Show Continue reading", isOn: $showContinue)
                     Button {
                         showManageCategories = true
                     } label: {

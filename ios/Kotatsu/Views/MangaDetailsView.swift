@@ -16,6 +16,11 @@ struct MangaDetailsView: View {
     @State private var showCategories = false
     @State private var newestFirst = true
     @State private var showFullDescription = false
+    @ObservedObject private var notes = NotesStore.shared
+    @EnvironmentObject private var readerSettings: ReaderSettingsStore
+    @State private var showNote = false
+    @State private var chapterFilter = ChapterFilter.all
+    @State private var chapterQuery = ""
 
     init(manga: Manga) {
         self.manga = manga
@@ -31,15 +36,49 @@ struct MangaDetailsView: View {
         return downloads.downloadedChapters(mangaKey: manga.key).map(\.chapter)
     }
 
+    /// The chapters to list, after the filter and search.
+    private func visibleChapters() -> [Chapter] {
+        var list = chapters
+        switch chapterFilter {
+        case .all: break
+        case .unread: list = list.filter { !progressStore.isRead(chapterID: $0.id, mangaKey: manga.key) }
+        case .downloaded: list = list.filter { downloads.isDownloaded(mangaKey: manga.key, chapterID: $0.id) }
+        case .bookmarked:
+            let marked = Set(bookmarks.bookmarks(for: manga.key).map(\.chapter.id))
+            list = list.filter { marked.contains($0.id) }
+        }
+        if !chapterQuery.isEmpty { list = list.filter { ChapterFilter.matches($0, query: chapterQuery) } }
+        return newestFirst ? list.reversed() : list
+    }
+
     private var displayManga: Manga { viewModel.details?.manga ?? manga }
 
     private var savedProgress: ReadingProgress? { progressStore.progress(for: manga.key) }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            content(proxy)
+        }
+    }
+
+    private func content(_ proxy: ScrollViewProxy) -> some View {
         List {
             Section {
                 header
                 actionButtons
+            }
+            if !notes.text(for: manga.key).isEmpty {
+                Section("My note") {
+                    Button {
+                        showNote = true
+                    } label: {
+                        Text(notes.text(for: manga.key))
+                            .font(.subheadline)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .tint(.primary)
+                    .accessibilityHint("Edits the note")
+                }
             }
             if viewModel.details == nil, let error = viewModel.errorMessage {
                 Section {
@@ -79,14 +118,43 @@ struct MangaDetailsView: View {
                 }
             }
             if !chapters.isEmpty {
+                if viewModel.details != nil, let message = ChapterGaps.message(for: chapters) {
+                    Section {
+                        NavigationLink {
+                            AlternativesView(manga: displayManga)
+                        } label: {
+                            Label("\(message) Look on other sites", systemImage: "exclamationmark.magnifyingglass")
+                                .font(.footnote)
+                        }
+                    }
+                }
                 Section {
-                    ForEach(newestFirst ? Array(chapters.reversed()) : chapters) { chapter in
+                    if chapters.count > 10 { chapterTools }
+                    let visible = visibleChapters()
+                    if visible.isEmpty {
+                        Text("No chapters match.").foregroundStyle(.secondary)
+                    }
+                    ForEach(visible) { chapter in
                         chapterRow(chapter)
+                            .id(chapter.id)
                     }
                 } header: {
                     HStack {
                         Text("\(chapters.count) chapters")
                         Spacer()
+                        if let current = savedProgress?.chapterID, chapters.count > 10, chapters.contains(where: { $0.id == current }) {
+                            Button {
+                                chapterFilter = .all
+                                chapterQuery = ""
+                                Task {
+                                    // Let the list show every chapter again before scrolling to one of them.
+                                    try? await Task.sleep(for: .milliseconds(150))
+                                    withAnimation { proxy.scrollTo(current, anchor: .center) }
+                                }
+                            } label: {
+                                Label("My chapter", systemImage: "scope").font(.caption)
+                            }
+                        }
                         Button {
                             newestFirst.toggle()
                         } label: {
@@ -122,6 +190,7 @@ struct MangaDetailsView: View {
         .sheet(isPresented: $showTracking) {
             TrackingHubSheet(manga: displayManga, readChapters: highestReadChapter)
         }
+        .sheet(isPresented: $showNote) { NoteEditorSheet(mangaKey: manga.key) }
         .readerPresenter($readerRoute)
         .alert("Already in your library?", isPresented: Binding(get: { duplicateOf != nil }, set: { if !$0 { duplicateOf = nil } })) {
             Button("Add anyway") {
@@ -147,6 +216,30 @@ struct MangaDetailsView: View {
                 editingNote = nil
             }
             Button("Cancel", role: .cancel) { editingNote = nil }
+        }
+    }
+
+    /// Search and filter, shown for titles with more than a few chapters.
+    @ViewBuilder
+    private var chapterTools: some View {
+        Picker("Chapters", selection: $chapterFilter) {
+            ForEach(ChapterFilter.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        HStack {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Find a chapter by number or name", text: $chapterQuery)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+            if !chapterQuery.isEmpty {
+                Button {
+                    chapterQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Clear search")
+            }
         }
     }
 
@@ -279,6 +372,9 @@ struct MangaDetailsView: View {
     }
 
     private var continueRoute: ReaderRoute? {
+        if let nextAfterFinished {
+            return ReaderRoute(manga: displayManga, chapter: nextAfterFinished, chapters: chapters)
+        }
         if let savedProgress, let chapter = chapters.first(where: { $0.id == savedProgress.chapterID }) {
             return ReaderRoute(manga: displayManga, chapter: chapter, chapters: chapters)
         }
@@ -286,7 +382,15 @@ struct MangaDetailsView: View {
         return ReaderRoute(manga: displayManga, chapter: first, chapters: chapters)
     }
 
+    /// The chapter to read next when the last one was read to the end.
+    private var nextAfterFinished: Chapter? {
+        guard let savedProgress, savedProgress.isChapterFinished,
+              let finished = chapters.first(where: { $0.id == savedProgress.chapterID }) else { return nil }
+        return ChapterNavigator.next(after: finished, in: chapters, skipDuplicates: readerSettings.skipDuplicates)
+    }
+
     private var continueTitle: String {
+        if nextAfterFinished != nil { return "Next chapter" }
         if let savedProgress, chapters.contains(where: { $0.id == savedProgress.chapterID }) {
             return "Continue"
         }
@@ -428,6 +532,11 @@ struct MangaDetailsView: View {
                     }
                 }
                 Section {
+                    Button {
+                        showNote = true
+                    } label: {
+                        Label(notes.text(for: manga.key).isEmpty ? "Add a note" : "Edit note", systemImage: "square.and.pencil")
+                    }
                     Button {
                         showTracking = true
                     } label: {

@@ -55,9 +55,10 @@ actor ImageLoader {
         return image
     }
 
-    func prefetch(_ pages: [Page]) {
+    /// `maxWidth` must match what the reader asks for, or the decoded image can't be reused.
+    func prefetch(_ pages: [Page], maxWidth: CGFloat) {
         for page in pages {
-            Task { _ = try? await image(for: page.url, headers: page.headers) }
+            Task { _ = try? await image(for: page.url, headers: page.headers, maxWidth: maxWidth) }
         }
     }
 

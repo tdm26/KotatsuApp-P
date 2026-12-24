@@ -26,14 +26,19 @@ struct ReaderView: View {
     @State private var noteDraft = ""
     @State private var showNoteEditor = false
     @State private var isWorkingOnPage = false
+    @State private var showChapters = false
+    /// Minutes until auto-scroll stops and the screen may lock; 0 is off.
+    @State private var sleepMinutes = 0
+    @State private var isAsleep = false
 
-    init(manga: Manga, chapter: Chapter, chapters: [Chapter]?, startPage: Int? = nil, repository: MangaRepository?, progressStore: ReadingProgressStore, downloads: DownloadManager) {
+    init(manga: Manga, chapter: Chapter, chapters: [Chapter]?, startPage: Int? = nil, resume: Bool = false, repository: MangaRepository?, progressStore: ReadingProgressStore, downloads: DownloadManager) {
         self.manga = manga
         _viewModel = StateObject(wrappedValue: ReaderViewModel(
             manga: manga,
             chapter: chapter,
             chapters: chapters,
             startPage: startPage,
+            resume: resume,
             repository: repository,
             progressStore: progressStore,
             downloads: downloads
@@ -132,10 +137,19 @@ struct ReaderView: View {
             Text("Saves this page as a bookmark with your note.")
         }
         .sheet(isPresented: $showSettings) {
-            ReaderSettingsSheet(mode: modeBinding, autoScrollOn: $autoScrollOn)
+            ReaderSettingsSheet(mode: modeBinding, autoScrollOn: $autoScrollOn, sleepMinutes: $sleepMinutes)
                 .environmentObject(settings)
                 .presentationDetents([.medium, .large])
         }
+        .sheet(isPresented: $showChapters) {
+            ReaderChapterList(mangaKey: manga.key, chapters: viewModel.chapters, currentID: viewModel.chapter.id) { chapter in
+                showChapters = false
+                if chapter.id != viewModel.chapter.id { open(chapter) }
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .task(id: sleepMinutes) { await runSleepTimer() }
+        .onChange(of: pageWidth, initial: true) { _, value in viewModel.pageWidth = value }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = settings.keepScreenOn }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
@@ -144,8 +158,14 @@ struct ReaderView: View {
             viewModel.cleanUpFinishedChapters(includingCurrent: true)
         }
         .onChange(of: settings.keepScreenOn) { _, value in UIApplication.shared.isIdleTimerDisabled = value }
-        .onChange(of: viewModel.currentPage) { _, value in sliderValue = Double(value) }
-        .onChange(of: autoScrollOn) { _, _ in updateAutoScroller() }
+        .onChange(of: viewModel.currentPage) { _, value in
+            sliderValue = Double(value)
+            wakeUp()
+        }
+        .onChange(of: autoScrollOn) { _, isOn in
+            if isOn { wakeUp() }
+            updateAutoScroller()
+        }
         .onChange(of: activeMode) { _, _ in
             // The layout switched (rotate, unfold, split screen): keep the reader on the same page.
             let page = min(viewModel.currentPage, max(viewModel.pages.count - 1, 0))
@@ -162,6 +182,17 @@ struct ReaderView: View {
     }
 
     private var activeMode: ReaderMode { layout.mode }
+
+    /// The pixel width pages are loaded at in the current layout.
+    private var pageWidth: CGFloat {
+        if activeMode == .webtoon { return Self.webtoonWidth }
+        let isSpread = activeMode != .vertical && (layout.book || settings.doublePages.isActive(size: screenSize))
+        return isSpread ? Self.spreadWidth : Self.singleWidth
+    }
+
+    private static let webtoonWidth: CGFloat = 1800
+    private static let spreadWidth: CGFloat = 2000
+    private static let singleWidth: CGFloat = 3000
 
     private var modeBinding: Binding<ReaderMode> {
         Binding(
@@ -202,6 +233,26 @@ struct ReaderView: View {
         }
     }
 
+    // MARK: Sleep timer
+
+    private func runSleepTimer() async {
+        guard sleepMinutes > 0 else { return }
+        try? await Task.sleep(for: .seconds(sleepMinutes * 60))
+        guard !Task.isCancelled else { return }
+        autoScrollOn = false
+        isAsleep = true
+        UIApplication.shared.isIdleTimerDisabled = false
+        showToast("Sleep timer: auto-scroll stopped")
+        sleepMinutes = 0
+    }
+
+    /// Reading on after the sleep timer keeps the screen on again.
+    private func wakeUp() {
+        guard isAsleep else { return }
+        isAsleep = false
+        UIApplication.shared.isIdleTimerDisabled = settings.keepScreenOn
+    }
+
     // MARK: Auto-scroll
 
     private func updateAutoScroller() {
@@ -240,7 +291,10 @@ struct ReaderView: View {
         ScrollView {
             LazyVStack(spacing: settings.webtoonGaps ? 8 : 0) {
                 ForEach(viewModel.pages) { page in
-                    pageImage(page, maxWidth: 1800, zoomable: false, onSettled: { strip.setSettled(page.index, $0) })
+                    pageImage(page, maxWidth: Self.webtoonWidth, zoomable: false, onSettled: {
+                        strip.setSettled(page.index, $0)
+                        recordEndIfReached()
+                    })
                         .id(page.index)
                         .onGeometryChange(for: Bool.self) { proxy in
                             // On screen at all: auto-scroll waits while such a page is still loading.
@@ -255,7 +309,7 @@ struct ReaderView: View {
                         } action: { atTop in
                             // Auto-scroll moves the scroll view directly, which SwiftUI's scroll position
                             // doesn't see, so the page counter follows the strip here instead.
-                            if atTop, autoScroller.isRunning, viewModel.currentPage != page.index {
+                            if atTop, autoScroller.isRunning, viewModel.currentPage != page.index, !hasReachedEnd {
                                 viewModel.recordPage(page.index)
                             }
                         }
@@ -263,6 +317,14 @@ struct ReaderView: View {
                 }
                 chapterEndFooter
                     .id(-1)
+                    .onGeometryChange(for: Bool.self) { proxy in
+                        let height = proxy.bounds(of: .scrollView)?.height ?? 0
+                        return proxy.frame(in: .scrollView).minY < height
+                    } action: { isVisible in
+                        strip.isEndVisible = isVisible
+                        recordEndIfReached()
+                    }
+                    .onDisappear { strip.isEndVisible = false }
             }
             .scrollTargetLayout()
             .background(ScrollViewLocator { scrollView in
@@ -272,9 +334,16 @@ struct ReaderView: View {
         }
         .scrollPosition(id: $webtoonPosition, anchor: .top)
         .onChange(of: webtoonPosition) { _, value in
-            if let value, value >= 0 { viewModel.recordPage(value) }
+            if let value, value >= 0, !hasReachedEnd { viewModel.recordPage(value) }
         }
         .ignoresSafeArea(edges: .horizontal)
+    }
+
+    private var hasReachedEnd: Bool { strip.hasReachedEnd(pageCount: viewModel.pages.count) }
+
+    private func recordEndIfReached() {
+        let last = viewModel.pages.count - 1
+        if last >= 0, hasReachedEnd, viewModel.currentPage != last { viewModel.recordPage(last) }
     }
 
     // MARK: Vertical paged
@@ -283,7 +352,7 @@ struct ReaderView: View {
         ScrollView(.vertical) {
             LazyVStack(spacing: 0) {
                 ForEach(viewModel.pages) { page in
-                    pageImage(page, maxWidth: 3000, zoomable: true)
+                    pageImage(page, maxWidth: Self.singleWidth, zoomable: true)
                         .containerRelativeFrame([.horizontal, .vertical])
                         .id(page.index)
                 }
@@ -365,7 +434,7 @@ struct ReaderView: View {
                     let ordered = activeMode == .rightToLeft ? Array(spread.reversed()) : spread
                     ForEach(Array(ordered.enumerated()), id: \.element) { position, pageIndex in
                         let isLeft = position == 0
-                        pageImage(viewModel.pages[pageIndex], maxWidth: 2000, zoomable: true) { point in
+                        pageImage(viewModel.pages[pageIndex], maxWidth: Self.spreadWidth, zoomable: true) { point in
                             // Report the tap as a position on the whole spread, so tap zones still work.
                             spread.count == 1 ? point : CGPoint(x: (isLeft ? 0 : 0.5) + point.x / 2, y: point.y)
                         }
@@ -388,7 +457,7 @@ struct ReaderView: View {
                 chapterEndFooter.tag(viewModel.pages.count)
             }
             ForEach(ordered) { page in
-                pageImage(page, maxWidth: 3000, zoomable: true)
+                pageImage(page, maxWidth: Self.singleWidth, zoomable: true)
                     .tag(page.index)
             }
             if activeMode != .rightToLeft {
@@ -507,7 +576,10 @@ struct ReaderView: View {
     private var pageNumberBadge: some View {
         VStack {
             Spacer()
-            Text("\(min(viewModel.currentPage, viewModel.pages.count - 1) + 1) / \(viewModel.pages.count)")
+            HStack(spacing: 8) {
+                Text("\(min(viewModel.currentPage, viewModel.pages.count - 1) + 1) / \(viewModel.pages.count)")
+                if settings.showClock { ReaderClock() }
+            }
                 .font(.caption2.monospacedDigit().weight(.semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 8)
@@ -636,17 +708,26 @@ struct ReaderView: View {
                         .frame(width: 36, height: 36)
                 }
                 .accessibilityLabel("Close reader")
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(manga.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    HStack(spacing: 6) {
-                        Text(viewModel.chapter.displayTitle).lineLimit(1)
-                        if viewModel.isOffline {
-                            Image(systemName: "arrow.down.circle.fill").accessibilityLabel("Downloaded")
+                Button {
+                    showChapters = true
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(manga.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            .foregroundStyle(Color.primary)
+                        HStack(spacing: 6) {
+                            Text(viewModel.chapter.displayTitle).lineLimit(1)
+                            Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                            if viewModel.isOffline {
+                                Image(systemName: "arrow.down.circle.fill").accessibilityLabel("Downloaded")
+                            }
                         }
+                        .font(.caption)
+                        .foregroundStyle(Color.secondary)
                     }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows all chapters")
                 Spacer()
                 if !settings.leftHanded { topActions }
             }
@@ -740,6 +821,7 @@ struct ColorFilterModifier: ViewModifier {
 struct ReaderSettingsSheet: View {
     @Binding var mode: ReaderMode
     @Binding var autoScrollOn: Bool
+    @Binding var sleepMinutes: Int
     @EnvironmentObject private var settings: ReaderSettingsStore
     @Environment(\.dismiss) private var dismiss
 
@@ -770,10 +852,14 @@ struct ReaderSettingsSheet: View {
                             Image(systemName: "hare")
                         }
                     }
+                    Picker("Sleep timer", selection: $sleepMinutes) {
+                        Text("Off").tag(0)
+                        ForEach([10, 20, 30, 45, 60], id: \.self) { Text("\($0) minutes").tag($0) }
+                    }
                 } header: {
                     Text("Auto-scroll")
                 } footer: {
-                    Text("Webtoon mode scrolls smoothly; page modes turn the page on a timer. Touching the screen pauses it, and it moves on to the next chapter at the end.")
+                    Text("Webtoon mode scrolls smoothly; page modes turn the page on a timer. Touching the screen pauses it, and it moves on to the next chapter at the end. The sleep timer stops it and lets the screen lock.")
                 }
 
                 Section {
@@ -806,8 +892,20 @@ struct ReaderSettingsSheet: View {
                     Text("When the screen is wide (landscape, an unfolded foldable, or a big split-screen window), manga opens like a book with two pages side by side. When it is tall like a normal iPhone, pages scroll down. Webtoons stay a long strip. It switches by itself when you rotate, unfold or resize.")
                 }
 
+                Section {
+                    Toggle("Skip duplicate chapters", isOn: $settings.skipDuplicates)
+                    Toggle("Load ahead only on Wi-Fi", isOn: $settings.loadAheadWifiOnly)
+                } header: {
+                    Text("Chapters")
+                } footer: {
+                    Text("When several groups translated the same chapter, you only read it once. The next chapter loads while you finish this one, so it opens faster.")
+                }
+
                 Section("Display") {
                     Toggle("Show page numbers", isOn: $settings.showPageNumbers)
+                    if settings.showPageNumbers {
+                        Toggle("Show time and battery", isOn: $settings.showClock)
+                    }
                     Toggle("Keep screen on", isOn: $settings.keepScreenOn)
                     Toggle("Tap to turn pages", isOn: $settings.tapToTurn)
                     if settings.tapToTurn {

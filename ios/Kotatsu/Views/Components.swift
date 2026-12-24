@@ -55,6 +55,8 @@ struct MangaGridCell: View {
     let manga: Manga
     var badge: Int = 0
     var progress: Double?
+    /// Chapters left to read; nil hides the count.
+    var unread: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -69,6 +71,17 @@ struct MangaGridCell: View {
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Capsule().fill(Color.accentColor))
+                            .foregroundStyle(.white)
+                            .padding(6)
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if let unread, unread > 0 {
+                        Text("\(unread) left")
+                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(Color.black.opacity(0.65)))
                             .foregroundStyle(.white)
                             .padding(6)
                     }
@@ -89,13 +102,14 @@ struct MangaGridCell: View {
                 .foregroundStyle(.primary)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Self.accessibilityText(title: manga.title, badge: badge, progress: progress))
+        .accessibilityLabel(Self.accessibilityText(title: manga.title, badge: badge, progress: progress, unread: unread))
     }
 
     /// What VoiceOver reads for a cover: title, new chapters and how far into the chapter you are.
-    static func accessibilityText(title: String, badge: Int, progress: Double?) -> String {
+    static func accessibilityText(title: String, badge: Int, progress: Double?, unread: Int? = nil) -> String {
         var parts = [title]
         if badge > 0 { parts.append(badge == 1 ? "1 new chapter" : "\(badge) new chapters") }
+        if let unread, unread > 0 { parts.append("\(unread) left to read") }
         if let progress, progress > 0 { parts.append("\(Int((min(progress, 1) * 100).rounded())) percent through the chapter") }
         return parts.joined(separator: ", ")
     }
@@ -141,6 +155,8 @@ struct ReaderRoute: Identifiable {
     let chapters: [Chapter]?
     /// Opens at this page instead of the saved position (used by bookmarks).
     var startPage: Int? = nil
+    /// Continue reading: goes on to the next chapter when this one was read to the end.
+    var resume = false
     var id: String { manga.key + "/" + chapter.id + "#" + String(startPage ?? -1) }
 }
 
@@ -162,6 +178,7 @@ struct ReaderPresenter: ViewModifier {
                 chapter: route.chapter,
                 chapters: route.chapters,
                 startPage: route.startPage,
+                resume: route.resume,
                 repository: registry.repository(for: route.manga.sourceID),
                 progressStore: progressStore,
                 downloads: downloads

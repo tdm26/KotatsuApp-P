@@ -56,3 +56,9 @@ The iPhone/Mac app and the Android app are both distributed under the repository
 - **Shortcuts and Siri**: Continue reading, Check for new chapters, Search manga, Open library.
 - **Polish**: first-launch tour, alternative app icons, more colours, sepia reader background.
 - **Crash reports** (Settings › Crash reports): MetricKit crash and hang reports, uncaught exceptions, unexpected exits and an activity log, shareable as a text file.
+
+## Reading and library features added after build 41
+
+- **Reader**: the next chapter's page list and first images load near the end of a chapter; duplicate chapters from other groups are skipped (only when both name a group); tap the title for the chapter list; sleep timer; optional clock and battery.
+- **Library**: filters, unread counts, a Continue reading row and Surprise me. Update checks run up to six sites at once, one request at a time per site.
+- **Manga page**: chapter filter and search, "My chapter", a notice for gaps in the chapter list, and personal notes. Notes are part of the iPhone section of a backup, so they sync too.

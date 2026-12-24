@@ -1,0 +1,88 @@
+import SwiftUI
+import UIKit
+
+/// The chapter list inside the reader: tap the title in the top bar to jump to any chapter.
+struct ReaderChapterList: View {
+    let mangaKey: String
+    let chapters: [Chapter]
+    let currentID: String
+    let onSelect: (Chapter) -> Void
+    @EnvironmentObject private var progressStore: ReadingProgressStore
+    @EnvironmentObject private var downloads: DownloadManager
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    private var visible: [Chapter] {
+        chapters.reversed().filter { ChapterFilter.matches($0, query: query) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollViewReader { proxy in
+                List(visible) { chapter in
+                    row(chapter).id(chapter.id)
+                }
+                .listStyle(.plain)
+                .searchable(text: $query, prompt: "Chapter number or name")
+                .onAppear { proxy.scrollTo(currentID, anchor: .center) }
+            }
+            .navigationTitle("Chapters")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+    }
+
+    private func row(_ chapter: Chapter) -> some View {
+        let isCurrent = chapter.id == currentID
+        let isRead = progressStore.isRead(chapterID: chapter.id, mangaKey: mangaKey)
+        return Button {
+            onSelect(chapter)
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(chapter.displayTitle)
+                        .fontWeight(isCurrent ? .semibold : .regular)
+                        .foregroundStyle(isCurrent ? Color.accentColor : (isRead ? Color.secondary : Color.primary))
+                    if let group = chapter.scanlator {
+                        Text(group).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer()
+                if downloads.isDownloaded(mangaKey: mangaKey, chapterID: chapter.id) {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Downloaded")
+                }
+                if isCurrent {
+                    Image(systemName: "book.fill")
+                        .foregroundStyle(Color.accentColor)
+                        .accessibilityLabel("Reading now")
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Time and battery level, since the status bar is hidden while reading.
+struct ReaderClock: View {
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            HStack(spacing: 8) {
+                Text(context.date, style: .time)
+                if let level = Self.batteryPercent { Text("\(level)%") }
+            }
+        }
+        .onAppear { UIDevice.current.isBatteryMonitoringEnabled = true }
+    }
+
+    /// Nil when the level isn't known, as on the simulator and some Macs.
+    @MainActor
+    private static var batteryPercent: Int? {
+        let level = UIDevice.current.batteryLevel
+        return level < 0 ? nil : Int((level * 100).rounded())
+    }
+}

@@ -23,6 +23,9 @@ struct ReadingProgress: Codable, Hashable, Identifiable, Sendable {
         pageCount <= 1 ? 1 : Double(pageIndex + 1) / Double(pageCount)
     }
 
+    /// Read to the last page. Positions restored from Android have no page count, so they never count.
+    var isChapterFinished: Bool { pageCount > 0 && pageIndex >= pageCount - 1 }
+
     var manga: Manga {
         Manga(id: mangaID, sourceID: sourceID, title: mangaTitle, coverURL: mangaCoverURL, contentRating: contentRating)
     }

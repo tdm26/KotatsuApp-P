@@ -21,6 +21,8 @@ struct FavouriteEntry: Codable, Identifiable, Hashable, Sendable {
     var knownChapterIDs: [String]
     var newChapterCount: Int
     var lastCheckedAt: Date?
+    /// Parallel to `knownChapterIDs`, see `groupKeys(for:)`. Nil in libraries saved by older builds.
+    var chapterKeys: [String]? = nil
 
     var id: String { manga.key }
 }
@@ -76,6 +78,8 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var entries: [FavouriteEntry]
     @Published private(set) var isCheckingUpdates = false
     @Published private(set) var lastUpdateError: String?
+    /// Titles checked so far during an update check.
+    @Published private(set) var updateProgress: (done: Int, total: Int) = (0, 0)
 
     private let file: JSONFileStore<LibrarySnapshot>?
 
@@ -135,7 +139,8 @@ final class LibraryStore: ObservableObject {
                 addedAt: Date(),
                 knownChapterIDs: chapters.map(\.id),
                 newChapterCount: 0,
-                lastCheckedAt: chapters.isEmpty ? nil : Date()
+                lastCheckedAt: chapters.isEmpty ? nil : Date(),
+                chapterKeys: FavouriteEntry.groupKeys(for: chapters)
             ))
         }
         save()
@@ -155,7 +160,8 @@ final class LibraryStore: ObservableObject {
             addedAt: old.addedAt,
             knownChapterIDs: chapters.map(\.id),
             newChapterCount: 0,
-            lastCheckedAt: Date()
+            lastCheckedAt: Date(),
+            chapterKeys: FavouriteEntry.groupKeys(for: chapters)
         ), at: min(index, entries.count))
         save()
     }
@@ -242,6 +248,7 @@ final class LibraryStore: ObservableObject {
     func markSeen(mangaKey: String, chapters: [Chapter]) {
         guard let index = entries.firstIndex(where: { $0.id == mangaKey }) else { return }
         entries[index].knownChapterIDs = chapters.map(\.id)
+        entries[index].chapterKeys = FavouriteEntry.groupKeys(for: chapters)
         entries[index].newChapterCount = 0
         entries[index].lastCheckedAt = Date()
         save()
@@ -252,40 +259,84 @@ final class LibraryStore: ObservableObject {
     @discardableResult
     func checkForUpdates(using registry: SourceRegistry) async -> [(manga: Manga, newChapters: Int)] {
         guard !isCheckingUpdates else { return [] }
-        var found: [(manga: Manga, newChapters: Int)] = []
-        var freshChapters: [(manga: Manga, chapters: [Chapter])] = []
         isCheckingUpdates = true
         lastUpdateError = nil
-        var failures = 0
-        for entry in entries {
-            guard let repository = registry.repository(for: entry.manga.sourceID) else { continue }
-            do {
-                let details = try await repository.mangaDetails(id: entry.manga.id)
-                let known = Set(entry.knownChapterIDs)
-                let isFirstCheck = entry.lastCheckedAt == nil && known.isEmpty
-                let fresh = applyUpdate(mangaKey: entry.id, chapters: details.chapters)
-                if fresh > 0 {
-                    found.append((entry.manga, fresh))
-                    if !isFirstCheck {
-                        freshChapters.append((entry.manga, details.chapters.filter { !known.contains($0.id) }))
-                    }
-                }
-            } catch {
-                failures += 1
+
+        // One lane per site: different sites are checked at the same time, but each site still gets
+        // one request at a time. A slow site only holds up its own titles.
+        let order = Dictionary(entries.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
+        var lanes = Dictionary(grouping: entries, by: \.manga.sourceID)
+            .compactMap { sourceID, titles in registry.repository(for: sourceID).map { (repository: $0, titles: titles) } }
+            .sorted { $0.titles.count > $1.titles.count }
+        updateProgress = (0, lanes.reduce(0) { $0 + $1.titles.count })
+
+        var results: [LaneResult] = []
+        await withTaskGroup(of: LaneResult.self) { group in
+            func startNextLane() {
+                guard !lanes.isEmpty else { return }
+                let lane = lanes.removeFirst()
+                group.addTask { await self.checkLane(lane.titles, repository: lane.repository) }
+            }
+            for _ in 0..<Self.sitesCheckedAtOnce { startNextLane() }
+            for await result in group {
+                results.append(result)
+                startNextLane()
             }
         }
+
+        let failures = results.reduce(0) { $0 + $1.failures }
         if failures > 0 {
             lastUpdateError = "\(failures) title(s) could not be checked."
         }
         isCheckingUpdates = false
-        SmartDownloads.shared.handleNewChapters(freshChapters, downloads: DownloadManager.shared)
-        UpdatesFeed.shared.record(freshChapters)
-        return found
+        let position: (Manga) -> Int = { order[$0.key] ?? .max }
+        let fresh = results.flatMap(\.fresh).sorted { position($0.manga) < position($1.manga) }
+            .map { (manga: $0.manga, chapters: $0.chapters) }
+        SmartDownloads.shared.handleNewChapters(fresh, downloads: DownloadManager.shared)
+        UpdatesFeed.shared.record(fresh)
+        return results.flatMap(\.found).sorted { position($0.manga) < position($1.manga) }
+            .map { (manga: $0.manga, newChapters: $0.newChapters) }
+    }
+
+    private static let sitesCheckedAtOnce = 6
+
+    private struct LaneResult: Sendable {
+        struct Found: Sendable { let manga: Manga; let newChapters: Int }
+        struct Fresh: Sendable { let manga: Manga; let chapters: [Chapter] }
+        var found: [Found] = []
+        var fresh: [Fresh] = []
+        var failures = 0
+    }
+
+    /// Checks one site's titles in turn.
+    private func checkLane(_ titles: [FavouriteEntry], repository: MangaRepository) async -> LaneResult {
+        var result = LaneResult()
+        for entry in titles {
+            // iOS can end a background check early; stop asking the site then.
+            if Task.isCancelled { break }
+            do {
+                let details = try await repository.mangaDetails(id: entry.manga.id)
+                let known = Set(entry.knownChapterIDs)
+                let isFirstCheck = entry.lastCheckedAt == nil && known.isEmpty
+                let count = applyUpdate(mangaKey: entry.id, chapters: details.chapters, saveNow: false)
+                if count > 0 {
+                    result.found.append(.init(manga: entry.manga, newChapters: count))
+                    if !isFirstCheck {
+                        result.fresh.append(.init(manga: entry.manga, chapters: details.chapters.filter { !known.contains($0.id) }))
+                    }
+                }
+            } catch {
+                result.failures += 1
+            }
+            updateProgress.done += 1
+        }
+        save()
+        return result
     }
 
     /// Records the chapters a site lists now and returns how many are new since the last check.
     @discardableResult
-    func applyUpdate(mangaKey: String, chapters: [Chapter]) -> Int {
+    func applyUpdate(mangaKey: String, chapters: [Chapter], saveNow: Bool = true) -> Int {
         guard let index = entries.firstIndex(where: { $0.id == mangaKey }) else { return 0 }
         let known = Set(entries[index].knownChapterIDs)
         var fresh = 0
@@ -296,8 +347,9 @@ final class LibraryStore: ObservableObject {
             entries[index].newChapterCount += fresh
             entries[index].knownChapterIDs = chapters.map(\.id)
         }
+        entries[index].chapterKeys = FavouriteEntry.groupKeys(for: chapters)
         entries[index].lastCheckedAt = Date()
-        save()
+        if saveNow { save() }
         return fresh
     }
 
