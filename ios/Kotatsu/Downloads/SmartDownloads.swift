@@ -5,6 +5,8 @@ import UIKit
 /// Whether the phone is on Wi-Fi (or another connection that isn't mobile data).
 final class NetworkStatus: @unchecked Sendable {
     static let shared = NetworkStatus()
+    /// Posted when the connection is back after being gone.
+    static let didReconnect = Notification.Name("kotatsu.network.reconnected")
 
     private let monitor = NWPathMonitor()
     private let lock = NSLock()
@@ -12,11 +14,23 @@ final class NetworkStatus: @unchecked Sendable {
 
     private init() {
         monitor.pathUpdateHandler = { [weak self] path in
-            self?.lock.lock()
-            self?.path = path
-            self?.lock.unlock()
+            guard let self else { return }
+            self.lock.lock()
+            let wasOffline = self.path.map { $0.status != .satisfied } ?? false
+            self.path = path
+            self.lock.unlock()
+            if wasOffline, path.status == .satisfied {
+                NotificationCenter.default.post(name: Self.didReconnect, object: nil)
+            }
         }
         monitor.start(queue: DispatchQueue(label: "kotatsu.network-status"))
+    }
+
+    /// Known to have no connection at all.
+    var isOffline: Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard let path else { return false }
+        return path.status != .satisfied
     }
 
     /// Connected, and not on mobile data or a hotspot marked as limited.
@@ -39,12 +53,18 @@ final class SmartDownloads: ObservableObject {
         static let wifi = "kotatsu.downloads.wifi-only"
         static let delete = "kotatsu.downloads.delete-read"
         static let charging = "kotatsu.downloads.charging-only"
+        static let ahead = "kotatsu.downloads.ahead"
         static let limit = "kotatsu.downloads.storage-limit-mb"
     }
 
     /// Storage limit choices in megabytes; 0 means no limit.
     static let storageLimits = [0, 500, 1_000, 2_000, 5_000, 10_000, 20_000]
 
+    /// Choices for how many chapters to save ahead while reading; 0 is off.
+    static let aheadChoices = [0, 1, 2, 3, 5, 10]
+
+    /// While reading a library title, keep this many of the next unread chapters downloaded.
+    @Published var downloadAhead: Int { didSet { defaults.set(downloadAhead, forKey: Keys.ahead) } }
     /// Download new chapters of library titles when an update check finds them.
     @Published var autoDownloadNew: Bool { didSet { defaults.set(autoDownloadNew, forKey: Keys.auto) } }
     @Published var wifiOnly: Bool { didSet { defaults.set(wifiOnly, forKey: Keys.wifi) } }
@@ -58,6 +78,7 @@ final class SmartDownloads: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         autoDownloadNew = defaults.bool(forKey: Keys.auto)
+        downloadAhead = defaults.integer(forKey: Keys.ahead)
         wifiOnly = defaults.object(forKey: Keys.wifi) as? Bool ?? true
         deleteAfterReading = defaults.bool(forKey: Keys.delete)
         chargingOnly = defaults.bool(forKey: Keys.charging)
@@ -113,6 +134,28 @@ final class SmartDownloads: ObservableObject {
         chargingObserver = NotificationCenter.default.addObserver(forName: UIDevice.batteryStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.resumeWaiting(downloads: downloads) }
         }
+    }
+
+    /// The next `count` unread chapters after the current one, in reading order.
+    nonisolated static func chaptersAhead(of current: Chapter, in chapters: [Chapter], count: Int, skipDuplicates: Bool, isRead: (String) -> Bool) -> [Chapter] {
+        var result: [Chapter] = []
+        var position = current
+        while result.count < count, let next = ChapterNavigator.next(after: position, in: chapters, skipDuplicates: skipDuplicates) {
+            if !isRead(next.id) { result.append(next) }
+            position = next
+        }
+        return result
+    }
+
+    /// Called when a chapter opens in the reader.
+    func saveAhead(manga: Manga, chapter: Chapter, chapters: [Chapter], skipDuplicates: Bool, progress: ReadingProgressStore, downloads: DownloadManager) {
+        guard downloadAhead > 0, !progress.incognito, !wifiOnly || NetworkStatus.shared.isOnUnmeteredNetwork else { return }
+        let ahead = Self.chaptersAhead(of: chapter, in: chapters, count: downloadAhead, skipDuplicates: skipDuplicates) {
+            progress.isRead(chapterID: $0, mangaKey: manga.key)
+        }
+        // A chapter that failed is left alone, so it isn't tried again on every chapter.
+        let new = ahead.filter { downloads.job(mangaKey: manga.key, chapterID: $0.id) == nil }
+        if !new.isEmpty { downloads.enqueue(manga: manga, chapters: new) }
     }
 
     /// Called when the reader leaves chapters that were read to the end.

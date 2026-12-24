@@ -111,6 +111,15 @@ final class ReaderViewModel: ObservableObject {
         }
         // History doesn't store everything about a chapter (such as its group), so take the full version.
         if let full = chapters.first(where: { $0.id == chapter.id }) { chapter = full }
+        saveAhead()
+    }
+
+    /// Settings > Downloads > Save ahead while reading, for library titles.
+    private func saveAhead() {
+        guard let downloads, repository != nil, manga.sourceID != LocalRepository.source.id,
+              LibraryStore.shared.entry(for: manga.key) != nil else { return }
+        SmartDownloads.shared.saveAhead(manga: manga, chapter: chapter, chapters: chapters, skipDuplicates: settings.skipDuplicates,
+                                        progress: progressStore, downloads: downloads)
     }
 
     private func moveOnIfFinished() async {
@@ -167,6 +176,7 @@ final class ReaderViewModel: ObservableObject {
         guard !pages.isEmpty else { return }
         hasRestoredPosition = true
         recordPage(restoredPageIndex)
+        saveAhead()
     }
 
     func recordPage(_ index: Int) {

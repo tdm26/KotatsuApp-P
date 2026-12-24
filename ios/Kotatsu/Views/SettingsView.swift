@@ -232,8 +232,15 @@ struct SmartDownloadsSection: View {
     var body: some View {
         Section {
             Toggle("Download new chapters", isOn: $smart.autoDownloadNew)
-            if smart.autoDownloadNew {
+            Picker("Save ahead while reading", selection: $smart.downloadAhead) {
+                ForEach(SmartDownloads.aheadChoices, id: \.self) { count in
+                    Text(count == 0 ? "Off" : count == 1 ? "Next chapter" : "Next \(count) chapters").tag(count)
+                }
+            }
+            if smart.autoDownloadNew || smart.downloadAhead > 0 {
                 Toggle("Only on Wi-Fi", isOn: $smart.wifiOnly)
+            }
+            if smart.autoDownloadNew {
                 Toggle("Only while charging", isOn: $smart.chargingOnly)
             }
             Toggle("Delete chapters after reading", isOn: $smart.deleteAfterReading)
@@ -245,7 +252,7 @@ struct SmartDownloadsSection: View {
         } header: {
             Text("Downloads")
         } footer: {
-            Text("New chapters found by the library update check are downloaded automatically; if you're not on Wi-Fi or charging, they wait until you are. Downloads stop at the storage limit. A downloaded chapter you read to the end is removed when you move on to the next one or close the reader.")
+            Text("New chapters found by the library update check are downloaded automatically; if you're not on Wi-Fi or charging, they wait until you are. Saving ahead downloads the next unread chapters when you open a chapter of a title in your library. Downloads stop at the storage limit. A downloaded chapter you read to the end is removed when you move on to the next one or close the reader.")
         }
     }
 }

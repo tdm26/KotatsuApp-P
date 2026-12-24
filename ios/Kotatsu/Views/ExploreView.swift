@@ -16,6 +16,7 @@ struct ExploreView: View {
     @AppStorage("kotatsu.explore.search-all-sites.v2") private var searchAllSites = true
     @ObservedObject private var health = SourceHealthChecker.shared
     @ObservedObject private var router = AppRouter.shared
+    @ObservedObject private var recent = RecentSearches.shared
 
     /// Enabled sources in the chosen language (multilingual sites always count).
     private var sourcesInLanguage: [MangaRepository] {
@@ -41,13 +42,18 @@ struct ExploreView: View {
         globalSearch.start(submittedQuery, in: searchSources)
     }
 
+    private func search(for text: String) {
+        query = text
+        submittedQuery = text
+        if !ReadingProgressStore.shared.incognito { recent.add(text) }
+        runSearch()
+    }
+
     /// "Search" from Shortcuts or Siri.
     private func searchIfAsked() {
         guard case let .search(text)? = router.pending else { return }
         router.pending = nil
-        query = text
-        submittedQuery = text
-        runSearch()
+        search(for: text)
     }
 
     private var enabledLanguages: [String] {
@@ -67,6 +73,7 @@ struct ExploreView: View {
                 if !submittedQuery.isEmpty {
                     globalResults
                 } else {
+                    recentSearches
                     Section {
                         NavigationLink {
                             SourcesSettingsView()
@@ -123,10 +130,7 @@ struct ExploreView: View {
             }
             .navigationTitle("Explore")
             .searchable(text: $query, prompt: "Search all your sites, e.g. a title")
-            .onSubmit(of: .search) {
-                submittedQuery = query
-                runSearch()
-            }
+            .onSubmit(of: .search) { search(for: query) }
             .onChange(of: language) { _, _ in
                 guard !submittedQuery.isEmpty else { return }
                 runSearch()
@@ -172,6 +176,34 @@ struct ExploreView: View {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(importMessage ?? "")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var recentSearches: some View {
+        if !recent.items.isEmpty {
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(recent.items, id: \.self) { text in
+                            Button(text) { search(for: text) }
+                                .buttonStyle(.bordered)
+                                .buttonBorderShape(.capsule)
+                                .lineLimit(1)
+                                .contextMenu {
+                                    Button("Remove", systemImage: "trash", role: .destructive) { recent.remove(text) }
+                                }
+                        }
+                    }
+                }
+            } header: {
+                HStack {
+                    Text("Recent searches")
+                    Spacer()
+                    Button("Clear") { recent.clear() }
+                        .font(.caption)
+                }
             }
         }
     }

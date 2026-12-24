@@ -53,6 +53,7 @@ struct KotatsuApp: App {
                     case .active:
                         CrashReporter.shared.markRunning(true)
                         FolderSync.shared.appIsActive = true
+                        downloads.resumeAfterInterruption()
                         SmartDownloads.shared.resumeWaiting(downloads: downloads)
                         Task {
                             await FolderSync.shared.sync(library: library, progress: progressStore, bookmarks: bookmarks, registry: registry)

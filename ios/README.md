@@ -63,3 +63,4 @@ The iPhone/Mac app and the Android app are both distributed under the repository
 - **Library**: filters, unread counts, a Continue reading row and Surprise me. Update checks run up to six sites at once, one request at a time per site.
 - **Manga page**: chapter filter and search, "My chapter", a notice for gaps in the chapter list, and personal notes. Notes are part of the iPhone section of a backup, so they sync too.
 - **Moving sites**: select titles in the library and use "Move to another site" to find each one elsewhere and move them together. Places, read chapters, categories and notes move along.
+- **Downloads**: the queue is kept when the app closes and can be paused. An interrupted chapter keeps its finished pages, and downloads wait for a lost connection to come back. "Save ahead while reading" keeps the next unread chapters of library titles downloaded.
