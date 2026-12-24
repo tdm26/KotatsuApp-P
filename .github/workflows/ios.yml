@@ -18,7 +18,8 @@ concurrency:
 jobs:
   build:
     name: Build, test and package
-    runs-on: macos-26
+    # Intel, because Apple silicon runners were out of capacity and jobs got cancelled. Same Xcode; the app is still built for arm64.
+    runs-on: macos-26-intel
     timeout-minutes: 60
     defaults:
       run:
@@ -139,7 +140,8 @@ jobs:
   mac:
     name: Mac app (Apple silicon)
     needs: build
-    runs-on: macos-26
+    # Intel, because Apple silicon runners were out of capacity and jobs got cancelled. Same Xcode; the app is still built for arm64.
+    runs-on: macos-26-intel
     timeout-minutes: 45
     # The iPhone app is the main build; a Mac problem must not hold it up.
     continue-on-error: true
