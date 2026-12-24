@@ -126,6 +126,13 @@ struct UpdatesFeedView: View {
         .readerPresenter($readerRoute)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    UpcomingView()
+                } label: {
+                    Label("Upcoming", systemImage: "calendar")
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker("Site", selection: $sourceID) {
                         Text("All sites").tag(String?.none)

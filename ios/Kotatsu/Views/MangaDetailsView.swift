@@ -118,6 +118,17 @@ struct MangaDetailsView: View {
                 }
             }
             if !chapters.isEmpty {
+                if !displayManga.isFinished, let forecast = ReleaseForecast.make(from: ReleaseForecast.recentDates(in: chapters)) {
+                    Section {
+                        LabeledContent {
+                            Text(forecast.dayText())
+                        } label: {
+                            Label("Next chapter expected", systemImage: "calendar")
+                            Text(forecast.intervalText)
+                        }
+                        .font(.subheadline)
+                    }
+                }
                 if viewModel.details != nil, let message = ChapterGaps.message(for: chapters) {
                     Section {
                         NavigationLink {

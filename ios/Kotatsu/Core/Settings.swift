@@ -108,6 +108,8 @@ final class ReaderSettingsStore: ObservableObject {
     @Published var skipDuplicates: Bool { didSet { defaults.set(skipDuplicates, forKey: Keys.skipDuplicates) } }
     /// Load upcoming pages and chapters early only on Wi-Fi.
     @Published var loadAheadWifiOnly: Bool { didSet { defaults.set(loadAheadWifiOnly, forKey: Keys.loadAheadWifiOnly) } }
+    /// Width of the webtoon strip as a part of the screen, so pages aren't huge on an iPad or Mac.
+    @Published var webtoonWidth: Double { didSet { defaults.set(webtoonWidth, forKey: Keys.webtoonWidth) } }
     /// Shows the time and battery level next to the page number.
     @Published var showClock: Bool { didSet { defaults.set(showClock, forKey: Keys.showClock) } }
     /// Per-manga override, like Android's per-title reader mode.
@@ -136,6 +138,7 @@ final class ReaderSettingsStore: ObservableObject {
         static let leftHanded = "kotatsu.reader.left-handed.v1"
         static let skipDuplicates = "kotatsu.reader.skip-duplicates.v1"
         static let loadAheadWifiOnly = "kotatsu.reader.load-ahead-wifi.v1"
+        static let webtoonWidth = "kotatsu.reader.webtoon-width.v1"
         static let showClock = "kotatsu.reader.show-clock.v1"
     }
 
@@ -160,6 +163,7 @@ final class ReaderSettingsStore: ObservableObject {
         leftHanded = defaults.bool(forKey: Keys.leftHanded)
         skipDuplicates = defaults.object(forKey: Keys.skipDuplicates) as? Bool ?? true
         loadAheadWifiOnly = defaults.object(forKey: Keys.loadAheadWifiOnly) as? Bool ?? false
+        webtoonWidth = min(max(defaults.object(forKey: Keys.webtoonWidth) as? Double ?? 1, 0.3), 1)
         showClock = defaults.object(forKey: Keys.showClock) as? Bool ?? false
         let raw = defaults.dictionary(forKey: Keys.perManga) as? [String: String] ?? [:]
         perManga = raw.compactMapValues(ReaderMode.init(rawValue:))
@@ -187,6 +191,7 @@ final class ReaderSettingsStore: ObservableObject {
         leftHanded = fresh.leftHanded
         skipDuplicates = fresh.skipDuplicates
         loadAheadWifiOnly = fresh.loadAheadWifiOnly
+        webtoonWidth = fresh.webtoonWidth
         showClock = fresh.showClock
         perManga = fresh.perManga
     }

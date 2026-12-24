@@ -50,6 +50,20 @@ final class AutoScroller: ObservableObject {
         ramp = 0
     }
 
+    /// Keys move the scroll view directly, so the reader has to follow the page on screen itself.
+    private(set) var wasMovedByKeys = false
+
+    /// Scrolls by a part of the screen's height, for the arrow keys and space.
+    func scroll(byScreens part: Double) {
+        guard let scrollView else { return }
+        pauseBriefly()
+        wasMovedByKeys = true
+        let top = -scrollView.adjustedContentInset.top
+        let bottom = max(top, scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom)
+        let target = min(max(scrollView.contentOffset.y + scrollView.bounds.height * part, top), bottom)
+        scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: target), animated: true)
+    }
+
     fileprivate func tick(_ link: CADisplayLink) {
         guard isRunning, let scrollView else { return }
         let now = link.timestamp

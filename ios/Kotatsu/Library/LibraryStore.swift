@@ -23,8 +23,15 @@ struct FavouriteEntry: Codable, Identifiable, Hashable, Sendable {
     var lastCheckedAt: Date?
     /// Parallel to `knownChapterIDs`, see `groupKeys(for:)`. Nil in libraries saved by older builds.
     var chapterKeys: [String]? = nil
+    /// When the latest chapters came out, newest first; used to guess the next one.
+    var releaseDates: [Date]? = nil
 
     var id: String { manga.key }
+
+    func forecast(now: Date = Date()) -> ReleaseForecast? {
+        guard !manga.isFinished, let releaseDates else { return nil }
+        return ReleaseForecast.make(from: releaseDates, now: now)
+    }
 }
 
 /// How the library grid is ordered (Android's favourites sort orders).
@@ -140,7 +147,8 @@ final class LibraryStore: ObservableObject {
                 knownChapterIDs: chapters.map(\.id),
                 newChapterCount: 0,
                 lastCheckedAt: chapters.isEmpty ? nil : Date(),
-                chapterKeys: FavouriteEntry.groupKeys(for: chapters)
+                chapterKeys: FavouriteEntry.groupKeys(for: chapters),
+                releaseDates: ReleaseForecast.recentDates(in: chapters)
             ))
         }
         save()
@@ -161,7 +169,8 @@ final class LibraryStore: ObservableObject {
             knownChapterIDs: chapters.map(\.id),
             newChapterCount: 0,
             lastCheckedAt: Date(),
-            chapterKeys: FavouriteEntry.groupKeys(for: chapters)
+            chapterKeys: FavouriteEntry.groupKeys(for: chapters),
+            releaseDates: ReleaseForecast.recentDates(in: chapters)
         ), at: min(index, entries.count))
         save()
     }
@@ -249,6 +258,7 @@ final class LibraryStore: ObservableObject {
         guard let index = entries.firstIndex(where: { $0.id == mangaKey }) else { return }
         entries[index].knownChapterIDs = chapters.map(\.id)
         entries[index].chapterKeys = FavouriteEntry.groupKeys(for: chapters)
+        entries[index].releaseDates = ReleaseForecast.recentDates(in: chapters)
         entries[index].newChapterCount = 0
         entries[index].lastCheckedAt = Date()
         save()
@@ -364,6 +374,7 @@ final class LibraryStore: ObservableObject {
             entries[index].knownChapterIDs = chapters.map(\.id)
         }
         entries[index].chapterKeys = FavouriteEntry.groupKeys(for: chapters)
+        entries[index].releaseDates = ReleaseForecast.recentDates(in: chapters)
         entries[index].lastCheckedAt = Date()
         if saveNow { save() }
         return fresh

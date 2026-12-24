@@ -80,6 +80,11 @@ struct ReaderView: View {
             .frame(width: 1, height: 1)
             .allowsHitTesting(false)
 
+            // Off while a sheet or the note field is open, so typing there never turns pages.
+            if !showSettings, !showChapters, !showNoteEditor, sharedPage == nil, translationText == nil {
+                ReaderKeyboard { handleKey($0) }
+            }
+
             if !showControls && settings.showPageNumbers && !viewModel.pages.isEmpty && !viewModel.isLoading {
                 pageNumberBadge
             }
@@ -309,7 +314,7 @@ struct ReaderView: View {
                         } action: { atTop in
                             // Auto-scroll moves the scroll view directly, which SwiftUI's scroll position
                             // doesn't see, so the page counter follows the strip here instead.
-                            if atTop, autoScroller.isRunning, viewModel.currentPage != page.index, !hasReachedEnd {
+                            if atTop, autoScroller.isRunning || autoScroller.wasMovedByKeys, viewModel.currentPage != page.index, !hasReachedEnd {
                                 viewModel.recordPage(page.index)
                             }
                         }
@@ -327,6 +332,7 @@ struct ReaderView: View {
                     .onDisappear { strip.isEndVisible = false }
             }
             .scrollTargetLayout()
+            .padding(.horizontal, max(0, screenSize.width * (1 - settings.webtoonWidth) / 2))
             .background(ScrollViewLocator { scrollView in
                 autoScroller.scrollView = scrollView
                 autoScroller.canAdvance = { [strip] in !strip.isWaitingForPages }
@@ -498,6 +504,23 @@ struct ReaderView: View {
         guard !viewModel.pages.isEmpty, !viewModel.isLoading else { return }
         autoScroller.pauseBriefly()
         turnPage(forward: up == settings.volumeButtonsInverted)
+    }
+
+    private func handleKey(_ key: ReaderKeyAction) {
+        switch key {
+        case .close: dismiss()
+        case .controls: showControls.toggle()
+        case .bookmark: toggleBookmark(viewModel.currentPage)
+        case .nextChapter: if let next = viewModel.nextChapter { open(next) }
+        case .previousChapter: if let previous = viewModel.previousChapter { open(previous) }
+        case .left, .right, .up, .down, .space:
+            guard !viewModel.pages.isEmpty, !viewModel.isLoading else { return }
+            switch key.movement(in: activeMode) {
+            case let .page(forward)?: turnPage(forward: forward)
+            case let .scroll(part)?: autoScroller.scroll(byScreens: part)
+            case nil: break
+            }
+        }
     }
 
     private func turnPage(forward: Bool) {
@@ -913,6 +936,10 @@ struct ReaderSettingsSheet: View {
                     }
                     Toggle("Gaps between webtoon pages", isOn: $settings.webtoonGaps)
                     Toggle("Trim blank space between webtoon pages", isOn: $settings.trimWebtoonGaps)
+                    LabeledContent("Webtoon width: \(Int((settings.webtoonWidth * 100).rounded()))%") {
+                        Slider(value: $settings.webtoonWidth, in: 0.3...1, step: 0.05)
+                            .accessibilityLabel("Webtoon width")
+                    }
                     Toggle("Crop page borders", isOn: $settings.cropBorders)
                 }
 
@@ -924,7 +951,7 @@ struct ReaderSettingsSheet: View {
                 } header: {
                     Text("Buttons")
                 } footer: {
-                    Text("Volume down goes to the next page unless you swap it. The volume stays the same while the reader is open.")
+                    Text("Volume down goes to the next page unless you swap it. The volume stays the same while the reader is open.\n\nWith a keyboard: arrow keys and space move, N and P change chapter, B bookmarks, M shows the menu and Esc closes.")
                 }
 
                 Section {
@@ -961,6 +988,30 @@ struct ReaderSettingsSheet: View {
     }
 }
 
+/// One webtoon page on its own, to pinch or double-tap into small text.
+private struct ZoomedPage: View {
+    let image: UIImage
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ZoomableImageView(image: image, onTap: { _ in dismiss() })
+            .ignoresSafeArea()
+            .background(Color.black.ignoresSafeArea())
+            .overlay(alignment: .topTrailing) {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title)
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(.white)
+                }
+                .padding()
+                .accessibilityLabel("Close")
+            }
+    }
+}
+
 /// Loads one page image with progress, retry and an error message.
 struct ReaderPageImage: View {
     let page: Page
@@ -977,6 +1028,7 @@ struct ReaderPageImage: View {
     @State private var image: UIImage?
     @State private var error: String?
     @State private var attempt = 0
+    @State private var isZoomed = false
 
     var body: some View {
         Group {
@@ -1018,6 +1070,13 @@ struct ReaderPageImage: View {
         }
         .contextMenu {
             if let image {
+                if !zoomable {
+                    Button {
+                        isZoomed = true
+                    } label: {
+                        Label("Zoom in", systemImage: "plus.magnifyingglass")
+                    }
+                }
                 ShareLink(item: Image(uiImage: image), preview: SharePreview("Page \(page.index + 1)", image: Image(uiImage: image))) {
                     Label("Share or save page", systemImage: "square.and.arrow.up")
                 }
@@ -1032,6 +1091,9 @@ struct ReaderPageImage: View {
                     Label(isBookmarked ? "Remove bookmark" : "Bookmark page", systemImage: isBookmarked ? "bookmark.slash" : "bookmark")
                 }
             }
+        }
+        .fullScreenCover(isPresented: $isZoomed) {
+            if let image { ZoomedPage(image: image) }
         }
         .task(id: "\(page.url.absoluteString)#\(attempt)#\(sharpness)#\(trim.rawValue)") {
             error = nil
