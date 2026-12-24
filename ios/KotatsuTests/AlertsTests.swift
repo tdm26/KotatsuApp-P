@@ -52,6 +52,13 @@ final class AppLockTests: XCTestCase {
 final class AlternativesTests: XCTestCase {
     func testTitleSimilarity() {
         XCTAssertEqual(AlternativesViewModel.similarity("Solo Leveling", "solo leveling"), 1)
+        func result(_ site: String, _ score: Double, _ chapters: [String]?) -> AlternativesViewModel.Result {
+            let list = chapters?.map { Chapter(id: $0, title: "", chapterNumber: $0) }
+            return .init(manga: Manga(id: site, sourceID: site, title: "T"), sourceName: site, score: score, chapters: list.map(AlternativesViewModel.ChapterSummary.init))
+        }
+        let ranked = [result("a", 1, nil), result("b", 1, ["1", "2"]), result("c", 1, ["1", "10.5"]), result("d", 0.9, ["99"])].sorted(by: AlternativesViewModel.isBetter)
+        XCTAssertEqual(ranked.map(\.sourceName), ["c", "b", "a", "d"])
+        XCTAssertEqual(ranked[1].chapters?.text, "Up to chapter 2")
         XCTAssertEqual(AlternativesViewModel.similarity("Solo Leveling!", "Solo-Leveling"), 1)
         XCTAssertGreaterThanOrEqual(AlternativesViewModel.similarity("Solo Leveling", "Solo Leveling: Ragnarok"), 0.5)
         XCTAssertLessThan(AlternativesViewModel.similarity("Solo Leveling", "The Beginning After the End"), 0.5)

@@ -8,7 +8,29 @@ final class AlternativesViewModel: ObservableObject {
         let manga: Manga
         let sourceName: String
         let score: Double
+        /// Filled in after the search, for close matches.
+        var chapters: ChapterSummary?
         var id: String { manga.key }
+    }
+
+    /// How far a site is with a title, to pick the best one to read or move to.
+    struct ChapterSummary: Hashable, Sendable {
+        let count: Int
+        let latest: Double
+        let updatedAt: Date?
+
+        init(_ chapters: [Chapter]) {
+            count = chapters.count
+            latest = MoveTitlesViewModel.latestNumber(chapters)
+            updatedAt = chapters.compactMap(\.publishedAt).max()
+        }
+
+        var text: String {
+            if count == 0 { return "No chapters" }
+            var parts = [latest > 0 ? "Up to chapter \(latest.formatted(.number.grouping(.never)))" : count == 1 ? "1 chapter" : "\(count) chapters"]
+            if let updatedAt { parts.append(updatedAt.formatted(date: .abbreviated, time: .omitted)) }
+            return parts.joined(separator: " · ")
+        }
     }
 
     @Published private(set) var results: [Result] = []
@@ -54,9 +76,40 @@ final class AlternativesViewModel: ObservableObject {
                     results.append(contentsOf: matches)
                 }
             }
-            results.sort { $0.score == $1.score ? $0.sourceName < $1.sourceName : $0.score > $1.score }
+            results.sort(by: Self.isBetter)
         }
         isSearching = false
+        await compareChapters(registry: registry)
+    }
+
+    /// Likest title first, then the site that is furthest along.
+    nonisolated static func isBetter(_ a: Result, _ b: Result) -> Bool {
+        if a.score != b.score { return a.score > b.score }
+        let left = a.chapters?.latest ?? -1, right = b.chapters?.latest ?? -1
+        return left == right ? a.sourceName < b.sourceName : left > right
+    }
+
+    /// Opens the closest matches, a few at a time, to show how many chapters each site has.
+    private func compareChapters(registry: SourceRegistry) async {
+        var waiting = results.filter { $0.score >= 0.85 }.prefix(12).map(\.manga)
+        await withTaskGroup(of: (String, ChapterSummary?).self) { group in
+            func startNext() {
+                guard !waiting.isEmpty else { return }
+                let candidate = waiting.removeFirst()
+                guard let repository = registry.repository(for: candidate.sourceID) else { return startNext() }
+                group.addTask {
+                    let details = try? await GlobalSearchViewModel.withTimeout(20) { try await repository.mangaDetails(id: candidate.id) }
+                    return (candidate.key, details.map { ChapterSummary($0.chapters) })
+                }
+            }
+            for _ in 0..<4 { startNext() }
+            for await (key, summary) in group {
+                if let summary, let index = results.firstIndex(where: { $0.id == key }) { results[index].chapters = summary }
+                startNext()
+            }
+        }
+        guard !Task.isCancelled else { return }
+        results.sort(by: Self.isBetter)
     }
 
     /// 0...1 likeness of two titles, ignoring case, punctuation and word order.
@@ -154,7 +207,7 @@ struct AlternativesView: View {
                 Section {
                     ForEach(viewModel.results) { result in
                         NavigationLink(value: result.manga) {
-                            MangaRow(manga: result.manga, subtitle: result.sourceName)
+                            MangaRow(manga: result.manga, subtitle: [result.sourceName, result.chapters?.text].compactMap { $0 }.joined(separator: " · "))
                         }
                         .swipeActions {
                             if library.isFavourite(manga) {
