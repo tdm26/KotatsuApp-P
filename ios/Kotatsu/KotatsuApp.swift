@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct KotatsuApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var contentSettings = ContentSettingsStore.shared
     @StateObject private var readerSettings = ReaderSettingsStore.shared
     @StateObject private var progressStore = ReadingProgressStore.shared

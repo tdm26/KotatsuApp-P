@@ -178,12 +178,17 @@ struct ReaderView: View {
         }
         .task(id: sleepMinutes) { await runSleepTimer() }
         .onChange(of: pageWidth, initial: true) { _, value in viewModel.pageWidth = value }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = settings.keepScreenOn }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = settings.keepScreenOn
+            RotationLock.shared.readerOpened(settings.rotation)
+        }
+        .onChange(of: settings.rotation) { _, value in RotationLock.shared.change(to: value) }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { savePlaceInPage() }
         }
         .onDisappear {
             savePlaceInPage()
+            RotationLock.shared.readerClosed()
             UIApplication.shared.isIdleTimerDisabled = false
             autoScroller.stop()
             ReadingStatsStore.shared.endSession()
@@ -977,6 +982,11 @@ struct ReaderSettingsSheet: View {
 
                 Section {
                     Toggle("Fit layout to screen shape", isOn: $settings.adaptiveLayout)
+                    #if !targetEnvironment(macCatalyst)
+                    Picker("Rotation", selection: $settings.rotation) {
+                        ForEach(ReaderRotation.allCases) { Text($0.title).tag($0) }
+                    }
+                    #endif
                 } header: {
                     Text("Screen shape")
                 } footer: {

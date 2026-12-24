@@ -69,6 +69,20 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(settings.mode(for: "b", tags: ["Manhwa"]), .rightToLeft)
     }
 
+    func testRotationIsOnlyLockedWhileAReaderIsOpen() {
+        let lock = RotationLock()
+        lock.readerOpened(.landscape)
+        XCTAssertEqual(lock.mask, .landscape)
+        lock.readerOpened(.landscape)
+        lock.readerClosed()
+        XCTAssertEqual(lock.mask, .landscape, "Another site's reader took over")
+        lock.change(to: .automatic)
+        XCTAssertNil(lock.mask)
+        lock.change(to: .portrait)
+        lock.readerClosed()
+        XCTAssertNil(lock.mask)
+    }
+
     func testMissingChapters() {
         let list = ["1", "2", "2.5", "5", "7"].map { chapter($0, $0) }
         XCTAssertEqual(ChapterGaps.missing(in: list), [3...4, 6...6])
