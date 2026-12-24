@@ -58,6 +58,17 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertNil(reader.takeRestoredOffset(for: 2))
     }
 
+    func testWebtoonsOpenAsAStripUnlessChosenOtherwise() {
+        let settings = ReaderSettingsStore(defaults: defaults())
+        settings.defaultMode = .rightToLeft
+        XCTAssertEqual(settings.mode(for: "a", tags: ["Action", "Long Strip"]), .webtoon)
+        XCTAssertEqual(settings.mode(for: "a", tags: ["Action"]), .rightToLeft)
+        settings.setMode(.leftToRight, for: "a")
+        XCTAssertEqual(settings.mode(for: "a", tags: ["Manhwa"]), .leftToRight)
+        settings.stripForWebtoons = false
+        XCTAssertEqual(settings.mode(for: "b", tags: ["Manhwa"]), .rightToLeft)
+    }
+
     func testMissingChapters() {
         let list = ["1", "2", "2.5", "5", "7"].map { chapter($0, $0) }
         XCTAssertEqual(ChapterGaps.missing(in: list), [3...4, 6...6])

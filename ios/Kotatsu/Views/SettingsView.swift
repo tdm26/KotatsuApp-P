@@ -41,6 +41,9 @@ struct SettingsView: View {
                     Picker("Default mode", selection: $readerSettings.defaultMode) {
                         ForEach(ReaderMode.allCases) { Text($0.title).tag($0) }
                     }
+                    if readerSettings.defaultMode.isPaged {
+                        Toggle("Open webtoons as a long strip", isOn: $readerSettings.stripForWebtoons)
+                    }
                     Toggle("Tap sides to turn pages", isOn: $readerSettings.tapToTurn)
                     Toggle("Keep screen on while reading", isOn: $readerSettings.keepScreenOn)
                     Toggle("Gaps between webtoon pages", isOn: $readerSettings.webtoonGaps)

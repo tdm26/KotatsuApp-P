@@ -245,6 +245,7 @@ final class SpreadTests: XCTestCase {
         XCTAssertEqual(PageSpreads.make(count: 6), [[0], [1, 2], [3, 4], [5]])
         XCTAssertEqual(PageSpreads.make(count: 4, coverAlone: false), [[0, 1], [2, 3]])
         XCTAssertEqual(PageSpreads.spread(containing: 4, in: PageSpreads.make(count: 6)), [3, 4])
+        XCTAssertEqual(PageSpreads.make(count: 8, wide: [2, 5]), [[0], [1], [2], [3, 4], [5], [6, 7]])
         XCTAssertTrue(DoublePageMode.landscape.isActive(size: CGSize(width: 1180, height: 820)))
         XCTAssertFalse(DoublePageMode.landscape.isActive(size: CGSize(width: 390, height: 844)))
         XCTAssertFalse(DoublePageMode.off.isActive(size: CGSize(width: 1180, height: 820)))

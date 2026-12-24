@@ -46,6 +46,12 @@ enum ReaderMode: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
+    /// Tags sites give to comics drawn as one long strip.
+    static func isLongStrip(tags: [String]) -> Bool {
+        let names: Set<String> = ["webtoon", "webtoons", "long strip", "manhwa", "manhua"]
+        return tags.contains { names.contains($0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) }
+    }
+
     var systemImage: String {
         switch self {
         case .leftToRight: return "arrow.right.square"
@@ -112,6 +118,8 @@ final class ReaderSettingsStore: ObservableObject {
     @Published var webtoonWidth: Double { didSet { defaults.set(webtoonWidth, forKey: Keys.webtoonWidth) } }
     /// Shows the time and battery level next to the page number.
     @Published var showClock: Bool { didSet { defaults.set(showClock, forKey: Keys.showClock) } }
+    /// Webtoons, manhwa and manhua open as a long strip even when the default mode turns pages.
+    @Published var stripForWebtoons: Bool { didSet { defaults.set(stripForWebtoons, forKey: Keys.stripForWebtoons) } }
     /// Per-manga override, like Android's per-title reader mode.
     @Published private(set) var perManga: [String: ReaderMode]
 
@@ -140,6 +148,7 @@ final class ReaderSettingsStore: ObservableObject {
         static let loadAheadWifiOnly = "kotatsu.reader.load-ahead-wifi.v1"
         static let webtoonWidth = "kotatsu.reader.webtoon-width.v1"
         static let showClock = "kotatsu.reader.show-clock.v1"
+        static let stripForWebtoons = "kotatsu.reader.strip-for-webtoons.v1"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -165,6 +174,7 @@ final class ReaderSettingsStore: ObservableObject {
         loadAheadWifiOnly = defaults.object(forKey: Keys.loadAheadWifiOnly) as? Bool ?? false
         webtoonWidth = min(max(defaults.object(forKey: Keys.webtoonWidth) as? Double ?? 1, 0.3), 1)
         showClock = defaults.object(forKey: Keys.showClock) as? Bool ?? false
+        stripForWebtoons = defaults.object(forKey: Keys.stripForWebtoons) as? Bool ?? true
         let raw = defaults.dictionary(forKey: Keys.perManga) as? [String: String] ?? [:]
         perManga = raw.compactMapValues(ReaderMode.init(rawValue:))
     }
@@ -193,6 +203,7 @@ final class ReaderSettingsStore: ObservableObject {
         loadAheadWifiOnly = fresh.loadAheadWifiOnly
         webtoonWidth = fresh.webtoonWidth
         showClock = fresh.showClock
+        stripForWebtoons = fresh.stripForWebtoons
         perManga = fresh.perManga
     }
 
@@ -205,8 +216,10 @@ final class ReaderSettingsStore: ObservableObject {
     /// Seconds to stay on a page in paged modes (45 s … 1.5 s).
     var autoScrollPageSeconds: Double { AutoScrollMath.pageSeconds(autoScrollSpeed) }
 
-    func mode(for mangaKey: String) -> ReaderMode {
-        perManga[mangaKey] ?? defaultMode
+    /// The mode chosen for this title, or the one that suits it.
+    func mode(for mangaKey: String, tags: [String] = []) -> ReaderMode {
+        if let chosen = perManga[mangaKey] { return chosen }
+        return stripForWebtoons && defaultMode.isPaged && ReaderMode.isLongStrip(tags: tags) ? .webtoon : defaultMode
     }
 
     func setMode(_ mode: ReaderMode, for mangaKey: String) {
@@ -264,17 +277,21 @@ enum DoublePageMode: String, CaseIterable, Identifiable, Sendable {
 
 /// Groups pages into two-page spreads. The first page (usually the cover) stays alone, like a book.
 enum PageSpreads {
-    static func make(count: Int, coverAlone: Bool = true) -> [[Int]] {
+    /// `wide` pages are already drawn as two pages, so they stay alone too.
+    static func make(count: Int, coverAlone: Bool = true, wide: Set<Int> = []) -> [[Int]] {
         guard count > 0 else { return [] }
         var result: [[Int]] = []
         var index = 0
         if coverAlone { result.append([0]); index = 1 }
         while index < count {
-            result.append(index + 1 < count ? [index, index + 1] : [index])
-            index += 2
+            let pairs = index + 1 < count && !wide.contains(index) && !wide.contains(index + 1)
+            result.append(pairs ? [index, index + 1] : [index])
+            index += pairs ? 2 : 1
         }
         return result
     }
+
+    static func isWide(_ size: CGSize) -> Bool { size.width > size.height * 1.15 }
 
     static func spread(containing page: Int, in spreads: [[Int]]) -> [Int]? {
         spreads.first { $0.contains(page) }

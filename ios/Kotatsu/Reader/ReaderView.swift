@@ -22,6 +22,8 @@ struct ReaderView: View {
     @State private var autoScrollOn = false
     @State private var toast: String?
     @State private var isShowingSpreads = false
+    /// Pages of this chapter that are drawn as two pages at once.
+    @State private var widePages: Set<Int> = []
     @State private var screenSize: CGSize = .zero
     @State private var strip = WebtoonStripState()
     @State private var sharedPage: SharedPage?
@@ -135,7 +137,9 @@ struct ReaderView: View {
         .task {
             guard !didStart else { return }
             didStart = true
-            mode = settings.mode(for: manga.key)
+            // A title opened from History carries no tags; the library has them.
+            let tags = manga.tags.isEmpty ? LibraryStore.shared.entry(for: manga.key)?.manga.tags ?? [] : manga.tags
+            mode = settings.mode(for: manga.key, tags: tags)
             autoScroller.onReachedEnd = { [weak viewModel] in
                 guard let next = viewModel?.nextChapter else {
                     autoScrollOn = false
@@ -185,6 +189,7 @@ struct ReaderView: View {
             ReadingStatsStore.shared.endSession()
             viewModel.cleanUpFinishedChapters(includingCurrent: true)
         }
+        .onChange(of: viewModel.chapter.id) { _, _ in widePages = [] }
         .onChange(of: settings.keepScreenOn) { _, value in UIApplication.shared.isIdleTimerDisabled = value }
         .onChange(of: viewModel.currentPage) { _, value in
             sliderValue = Double(value)
@@ -456,7 +461,15 @@ struct ReaderView: View {
         .ignoresSafeArea()
     }
 
-    private var spreads: [[Int]] { PageSpreads.make(count: viewModel.pages.count) }
+    private var spreads: [[Int]] { PageSpreads.make(count: viewModel.pages.count, wide: widePages) }
+
+    /// A page turned out to be a double page. If that splits the spread on screen, reading goes on from its first page.
+    private func noteWidePage(_ page: Int) {
+        guard !widePages.contains(page) else { return }
+        let before = PageSpreads.spread(containing: viewModel.currentPage, in: spreads)
+        widePages.insert(page)
+        if isShowingSpreads, let before, before.count > 1, before.contains(page) { viewModel.recordPage(before[0]) }
+    }
 
     /// Selection by spread: the tag is the spread's first page; reading progress records its last page.
     private var spreadSelection: Binding<Int> {
@@ -535,7 +548,8 @@ struct ReaderView: View {
                 if zoomable { handlePagedTap(tapPosition(point)) } else { showControls.toggle() }
             },
             onBookmark: { toggleBookmark(page.index) },
-            onSettled: onSettled
+            onSettled: onSettled,
+            onSize: { if zoomable, PageSpreads.isWide($0) { noteWidePage(page.index) } }
         )
     }
 
@@ -1078,6 +1092,7 @@ struct ReaderPageImage: View {
     var onBookmark: (() -> Void)? = nil
     /// Told when the page has finished loading (or failed), and again if it starts over.
     var onSettled: ((Bool) -> Void)? = nil
+    var onSize: ((CGSize) -> Void)? = nil
 
     @State private var image: UIImage?
     @State private var error: String?
@@ -1165,7 +1180,10 @@ struct ReaderPageImage: View {
                 }
             }
         }
-        .onChange(of: image != nil || error != nil, initial: true) { _, settled in onSettled?(settled) }
+        .onChange(of: image != nil || error != nil, initial: true) { _, settled in
+            onSettled?(settled)
+            if let image { onSize?(image.size) }
+        }
         .accessibilityLabel("Page \(page.index + 1)")
     }
 }
