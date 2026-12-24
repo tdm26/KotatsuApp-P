@@ -91,12 +91,14 @@ final class AlternativesViewModel: ObservableObject {
 
     /// Opens the closest matches, a few at a time, to show how many chapters each site has.
     private func compareChapters(registry: SourceRegistry) async {
-        var waiting = results.filter { $0.score >= 0.85 }.prefix(12).map(\.manga)
+        var waiting: [(manga: Manga, repository: MangaRepository)] = []
+        for result in results.filter({ $0.score >= 0.85 }).prefix(12) {
+            if let repository = registry.repository(for: result.manga.sourceID) { waiting.append((result.manga, repository)) }
+        }
         await withTaskGroup(of: (String, ChapterSummary?).self) { group in
             func startNext() {
                 guard !waiting.isEmpty else { return }
-                let candidate = waiting.removeFirst()
-                guard let repository = registry.repository(for: candidate.sourceID) else { return startNext() }
+                let (candidate, repository) = waiting.removeFirst()
                 group.addTask {
                     let details = try? await GlobalSearchViewModel.withTimeout(20) { try await repository.mangaDetails(id: candidate.id) }
                     return (candidate.key, details.map { ChapterSummary($0.chapters) })
