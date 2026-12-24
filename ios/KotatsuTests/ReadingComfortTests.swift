@@ -183,7 +183,7 @@ final class ReadingComfortTests: XCTestCase {
         let counter = RequestCounter()
         let repository = ComfortRepository(id: "s", counter: counter)
         let settings = ReaderSettingsStore(defaults: defaults())
-        let list = ["1", "2", "3"].map { chapter("c\($0)", $0) }
+        let list = ["1", "2", "3"].map { (number: String) in chapter("c\(number)", number) }
         let reader = ReaderViewModel(manga: Manga(id: "m", sourceID: "s", title: "M"), chapter: list[0], chapters: list,
                                      repository: repository, progressStore: ReadingProgressStore(defaults: defaults(), key: "p"), settings: settings)
         await reader.load()
@@ -236,7 +236,7 @@ private struct ComfortRepository: MangaRepository {
         if fails { throw RepositoryError.invalidResponse }
         return MangaDetails(
             manga: Manga(id: id, sourceID: source.id, title: id),
-            chapters: ["1", "2", "3"].map { Chapter(id: "c\($0)", title: "", chapterNumber: $0) }
+            chapters: ["1", "2", "3"].map { (number: String) in Chapter(id: "c\(number)", title: "", chapterNumber: number) }
         )
     }
 
