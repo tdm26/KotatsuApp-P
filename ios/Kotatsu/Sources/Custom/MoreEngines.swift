@@ -26,7 +26,7 @@ private func trimmedNumber(_ value: Any?) -> String? {
     return number == number.rounded() ? String(Int(number)) : String(number)
 }
 
-// MARK: - Iken (HiveToons, MagusToon, VortexScans)
+// MARK: - Iken (HiveToons, VortexScans)
 
 /// Port of Android's IkenParser. Lists and chapters come from the site's JSON API;
 /// pages are read from the chapter page's reader images.
@@ -39,7 +39,6 @@ struct IkenRepository: MangaRepository, @unchecked Sendable {
 
     static let sites: [Site] = [
         Site(id: "HIVECOMIC", name: "HiveToons", domain: "hivetoons.org"),
-        Site(id: "MAGUSMANGA", name: "MagusToon", domain: "magustoon.org"),
         Site(id: "VORTEXSCANS", name: "VortexScans", domain: "vortexscans.org")
     ]
 

@@ -152,18 +152,35 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         case .madtheme: return try await madthemeList(query: trimmed, order: order, page: page, filter: filter)
         default: break
         }
-        let html: String
-        switch site.engine {
-        case .madara:
-            // Filters go through the theme's search page, which every Madara site has.
-            html = site.withoutAjax || !filter.isEmpty
-                ? try await getHTML(madaraSearchURL(query: trimmed, order: order, page: page, filter: filter))
-                : try await postHTML(url(path: "/wp-admin/admin-ajax.php"), form: madaraAjaxForm(query: trimmed, order: order, page: page))
-        default:
-            html = try await getHTML(mangaReaderListURL(query: trimmed, order: order, page: page, filter: filter))
+        if site.engine == .madara { return try await madaraList(query: trimmed, order: order, page: page, filter: filter) }
+        let html = try await getHTML(mangaReaderListURL(query: trimmed, order: order, page: page, filter: filter))
+        return try parseMangaReaderList(SwiftSoup.parse(html, baseURL.absoluteString))
+    }
+
+    /// Most Madara sites answer the theme's "load more" request. Some have switched it off (HTTP 400 or an
+    /// empty answer); those, and every filtered list, go through the search page, which they all have.
+    private func madaraList(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
+        var loadMoreAnswered = false
+        if !site.withoutAjax && filter.isEmpty {
+            do {
+                let html = try await postHTML(url(path: "/wp-admin/admin-ajax.php"), form: madaraAjaxForm(query: query, order: order, page: page))
+                let found = try parseMadaraList(SwiftSoup.parse(html, baseURL.absoluteString))
+                if !found.isEmpty || page > 0 { return found }
+                loadMoreAnswered = true
+            } catch {
+                if error is CancellationError || error.verificationURL != nil { throw error }
+            }
         }
-        let document = try SwiftSoup.parse(html, baseURL.absoluteString)
-        return try site.engine == .madara ? parseMadaraList(document) : parseMangaReaderList(document)
+        do {
+            let html = try await getHTML(madaraSearchURL(query: query, order: order, page: page, filter: filter))
+            return try parseMadaraList(SwiftSoup.parse(html, baseURL.absoluteString))
+        } catch {
+            if error is CancellationError { throw error }
+            // Nothing found, or past the last page.
+            if loadMoreAnswered && !query.isEmpty { return [] }
+            if page > 0, error.userMessage.contains("HTTP 404") { return [] }
+            throw error
+        }
     }
 
     private func madaraSearchURL(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter = MangaFilter()) -> URL {
@@ -406,23 +423,31 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         let inline = try parseMadaraChapters(document)
         let hasAsyncHolder = try !document.select(site.selectTestAsync ?? "div.listing-chapters_wrap").array().isEmpty
         if hasAsyncHolder && !inline.isEmpty { return inline }
-        do {
-            let html: String
-            if site.postReq {
-                let mangaID = try document.select("div#manga-chapters-holder").attr("data-id")
-                let prefix = site.postDataReq ?? "action=manga_get_chapters&manga="
-                html = try await postHTML(url(path: "/wp-admin/admin-ajax.php"), rawBody: prefix + mangaID)
-            } else {
-                var mangaPath = path
-                while mangaPath.hasSuffix("/") { mangaPath.removeLast() }
-                html = try await postHTML(url(path: mangaPath + "/ajax/chapters/"), form: [])
+        // The theme has two ways to ask for chapters; sites switch between them with updates, so try both.
+        var failure: Error?
+        for byID in [site.postReq, !site.postReq] {
+            do {
+                let html: String
+                if byID {
+                    let mangaID = try document.select("div#manga-chapters-holder").attr("data-id")
+                    if mangaID.isEmpty && !site.postReq { continue }
+                    let prefix = site.postDataReq ?? "action=manga_get_chapters&manga="
+                    html = try await postHTML(url(path: "/wp-admin/admin-ajax.php"), rawBody: prefix + mangaID)
+                } else {
+                    var mangaPath = path
+                    while mangaPath.hasSuffix("/") { mangaPath.removeLast() }
+                    html = try await postHTML(url(path: mangaPath + "/ajax/chapters/"), form: [])
+                }
+                let ajax = try parseMadaraChapters(SwiftSoup.parse(html, baseURL.absoluteString))
+                if !ajax.isEmpty { return ajax }
+            } catch {
+                if error is CancellationError { throw error }
+                failure = failure ?? error
             }
-            let ajax = try parseMadaraChapters(SwiftSoup.parse(html, baseURL.absoluteString))
-            return ajax.isEmpty ? inline : ajax
-        } catch {
             if !inline.isEmpty { return inline }
-            throw error
         }
+        if let failure { throw failure }
+        return inline
     }
 
     func parseMadaraChapters(_ document: Document) throws -> [Chapter] {

@@ -27,11 +27,12 @@ enum SourceCatalog {
         ]
         let mangaBox: [MangaRepository] = MangaBoxRepository.sites.map { MangaBoxRepository(site: $0) }
         let iken: [MangaRepository] = IkenRepository.sites.map { IkenRepository(site: $0) }
+        let ezManhwa: [MangaRepository] = EzManhwaRepository.sites.map { EzManhwaRepository(site: $0) }
         let liliana: [MangaRepository] = LilianaRepository.sites.map { LilianaRepository(site: $0) }
         let pizza: [MangaRepository] = PizzaReaderRepository.sites.map { PizzaReaderRepository(site: $0) }
         let webtoons: [MangaRepository] = WebtoonsRepository.otherEditions.map { WebtoonsRepository(edition: $0) }
         let guya: [MangaRepository] = GuyaRepository.otherSites.map { GuyaRepository(site: $0) }
-        let handWritten = native + mangaBox + iken + liliana + pizza + webtoons + guya
+        let handWritten = native + mangaBox + iken + ezManhwa + liliana + pizza + webtoons + guya
         let generated: [MangaRepository] = GeneratedSites.all.map { WordPressRepository(site: $0) }
         let builtInIDs = Set((handWritten + generated).map(\.source.id))
         let userAdded: [MangaRepository] = UserSites.load().filter { !builtInIDs.contains($0.id) }.map { WordPressRepository(site: $0) }

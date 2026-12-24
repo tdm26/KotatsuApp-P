@@ -26,6 +26,8 @@ def main(results: str, day: str) -> None:
     checked = {}
     for line in open(results, encoding="utf-8"):
         parts = line.rstrip("\n").split("\t") + [""]
+        if parts[0] != "SITE" or len(parts) < 5:
+            continue
         checked[parts[1]] = (parts[3], parts[4])
     with open(TARGET, encoding="utf-8") as fh:
         sites = json.load(fh)
