@@ -1,0 +1,173 @@
+import SwiftUI
+import XCTest
+@testable import Kotatsu
+
+/// Draws the main screens with made-up titles and saves pictures of them, so a change can be looked at
+/// without a device. Only runs when SCREENSHOT_DIR is set (the workflow passes TEST_RUNNER_SCREENSHOT_DIR).
+@MainActor
+final class ScreenshotTests: XCTestCase {
+    private var folder: URL!
+    private var temporary: URL!
+    private var defaults: UserDefaults!
+
+    override func setUp() async throws {
+        guard let path = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"], !path.isEmpty else {
+            throw XCTSkip("SCREENSHOT_DIR isn't set")
+        }
+        folder = URL(fileURLWithPath: path, isDirectory: true)
+        temporary = FileManager.default.temporaryDirectory.appendingPathComponent("shots-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+        defaults = UserDefaults(suiteName: "shots-\(UUID().uuidString)")!
+    }
+
+    override func tearDown() async throws {
+        if let temporary { try? FileManager.default.removeItem(at: temporary) }
+    }
+
+    func testDrawTheMainScreens() async throws {
+        let sample = try SampleLibrary(folder: temporary, defaults: defaults)
+        let manga = sample.titles[0]
+        let entry = try XCTUnwrap(sample.library.entry(for: manga.key))
+
+        try await draw("01-library", LibraryView(), sample)
+        try await draw("02-manga", NavigationStack { MangaDetailsView(manga: manga) }, sample)
+        try await draw("03-updates", NavigationStack { UpdatesFeedView() }, sample)
+        try await draw("04-upcoming", NavigationStack { UpcomingView() }, sample)
+        try await draw("05-downloads", DownloadsView(), sample)
+        try await draw("06-explore", ExploreView(), sample)
+        try await draw("07-history", HistoryView(), sample)
+        try await draw("08-move", MoveTitlesView(entries: [entry]), sample)
+        try await draw("09-settings", SettingsView(), sample)
+        try await draw("10-reader", reader(manga, sample), sample)
+        try await draw("11-reader-settings", ReaderSettingsSheet(mode: .constant(.webtoon), autoScrollOn: .constant(false), sleepMinutes: .constant(0)), sample)
+        sample.readerSettings.webtoonWidth = 0.6
+        try await draw("12-reader-narrow", reader(manga, sample), sample)
+    }
+
+    private func reader(_ manga: Manga, _ sample: SampleLibrary) -> some View {
+        ReaderView(manga: manga, chapter: sample.chapters[0], chapters: sample.chapters, repository: sample.registry.repository(for: manga.sourceID),
+                   progressStore: sample.progress, downloads: sample.downloads)
+    }
+
+    private func draw(_ name: String, _ view: some View, _ sample: SampleLibrary) async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.windowLevel = .alert + 1
+        window.rootViewController = UIHostingController(rootView: sample.environment(view))
+        window.makeKeyAndVisible()
+        // Covers and pages load in the background.
+        try await Task.sleep(nanoseconds: 2_000_000_000)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.5
+        let data = UIGraphicsImageRenderer(bounds: window.bounds, format: format).jpegData(withCompressionQuality: 0.6) { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        try data.write(to: folder.appendingPathComponent(name + ".jpg"))
+        window.isHidden = true
+        window.rootViewController = nil
+    }
+}
+
+/// A small library of made-up titles with generated covers and pages.
+@MainActor
+private final class SampleLibrary {
+    let titles: [Manga]
+    let chapters: [Chapter]
+    let registry: SourceRegistry
+    let library = LibraryStore(filename: nil)
+    let progress: ReadingProgressStore
+    let downloads: DownloadManager
+    let readerSettings: ReaderSettingsStore
+    let bookmarks: BookmarksStore
+    let contentSettings: ContentSettingsStore
+    let stats = ReadingStatsStore(store: nil)
+
+    init(folder: URL, defaults: UserDefaults) throws {
+        let names = ["The Lighthouse Keeper's Apprentice", "Moon Ledger", "Paper Swords", "A Quiet Garden", "Rook and River", "Ninth Bell"]
+        let colors: [UIColor] = [.systemTeal, .systemIndigo, .systemRed, .systemGreen, .systemOrange, .systemPurple]
+        func picture(_ name: String, _ text: String, _ color: UIColor, size: CGSize) throws -> URL {
+            let url = folder.appendingPathComponent(name + ".png")
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let data = UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+                color.setFill()
+                context.fill(CGRect(origin: .zero, size: size))
+                (text as NSString).draw(at: CGPoint(x: 20, y: 20), withAttributes: [.font: UIFont.boldSystemFont(ofSize: size.width / 8), .foregroundColor: UIColor.white])
+            }
+            try data.write(to: url)
+            return url
+        }
+        titles = try names.enumerated().map { (index: Int, name: String) in
+            Manga(id: "t\(index)", sourceID: index == 5 ? "closed" : "sample", title: name, description: "A made-up story used to check how screens look.",
+                  coverURL: try picture("cover\(index)", "\(index + 1)", colors[index], size: CGSize(width: 300, height: 420)),
+                  tags: ["Fantasy", "Slice of life"], authors: ["A. Writer"], status: index == 3 ? "completed" : "ongoing")
+        }
+        let now = Date()
+        chapters = (1...12).map { (number: Int) in
+            Chapter(id: "c\(number)", title: "", chapterNumber: "\(number)", publishedAt: now.addingTimeInterval(Double(number - 12) * 7 * 86_400 - 3 * 86_400))
+        }
+        let pages = try (0..<4).map { (index: Int) in
+            Page(index: index, url: try picture("page\(index)", "Page \(index + 1)", colors[index], size: CGSize(width: 800, height: 1200)))
+        }
+        registry = SourceRegistry(repositories: [SampleRepository(id: "sample", name: "Sample Scans", titles: titles, chapters: chapters, pages: pages),
+                                                 SampleRepository(id: "closed", name: "Closed Site", titles: [], chapters: [], pages: [])], defaults: defaults)
+        progress = ReadingProgressStore(defaults: defaults, key: "progress")
+        downloads = DownloadManager(registry: registry, root: folder.appendingPathComponent("downloads", isDirectory: true))
+        readerSettings = ReaderSettingsStore(defaults: defaults)
+        bookmarks = BookmarksStore(store: JSONFileStore(filename: "bookmarks.json", directory: folder))
+        contentSettings = ContentSettingsStore(defaults: defaults)
+
+        for title in titles { library.add(title, chapters: Array(chapters.prefix(10))) }
+        library.applyUpdate(mangaKey: titles[0].key, chapters: chapters)
+        progress.save(manga: titles[0], chapter: chapters[4], pageIndex: 1, pageCount: 4)
+        progress.save(manga: titles[1], chapter: chapters[2], pageIndex: 3, pageCount: 4, now: now.addingTimeInterval(-90_000))
+        progress.setRead(true, chapterIDs: chapters.prefix(4).map(\.id), mangaKey: titles[0].key)
+        downloads.pause()
+        downloads.enqueue(manga: titles[2], chapters: Array(chapters.prefix(2)))
+        // These screens read the app's shared stores; the simulator's own are empty.
+        for _ in 0..<3 { SiteOutages.shared.record(answered: ["sample"], silent: ["closed"], now: now.addingTimeInterval(-5 * 86_400)) }
+        UpdatesFeed.shared.clear()
+        UpdatesFeed.shared.record([(titles[0], Array(chapters.suffix(2))), (titles[1], [chapters[11]])])
+        RecentSearches.shared.clear()
+        for query in ["Moon", "Paper Swords", "garden story"] { RecentSearches.shared.add(query) }
+    }
+
+    func environment(_ view: some View) -> some View {
+        view
+            .environmentObject(contentSettings)
+            .environmentObject(readerSettings)
+            .environmentObject(progress)
+            .environmentObject(registry)
+            .environmentObject(library)
+            .environmentObject(downloads)
+            .environmentObject(bookmarks)
+            .environmentObject(ChapterAlerts.shared)
+            .environmentObject(AppLock.shared)
+            .environmentObject(stats)
+            .modifier(AppearanceModifier())
+    }
+}
+
+private struct SampleRepository: MangaRepository {
+    let source: MangaSource
+    let titles: [Manga]
+    let chapters: [Chapter]
+    let pages: [Page]
+
+    init(id: String, name: String, titles: [Manga], chapters: [Chapter], pages: [Page]) {
+        source = MangaSource(id: id, name: name, coverage: "Tests")
+        self.titles = titles
+        self.chapters = chapters
+        self.pages = pages
+    }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] { titles }
+
+    func mangaDetails(id: String) async throws -> MangaDetails {
+        guard let manga = titles.first(where: { $0.id == id }) else { throw RepositoryError.invalidResponse }
+        return MangaDetails(manga: manga, chapters: chapters)
+    }
+
+    func chapterPages(chapterID: String) async throws -> [Page] { pages }
+}

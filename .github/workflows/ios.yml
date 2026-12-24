@@ -45,6 +45,9 @@ jobs:
           echo "Simulator: $UDID"
 
       - name: Run tests on the simulator
+        env:
+          # xcodebuild passes TEST_RUNNER_* variables on to the tests without the prefix.
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screens
         run: |
           status=0
           xcodebuild test \
@@ -55,6 +58,17 @@ jobs:
             CODE_SIGNING_ALLOWED=NO > build-test.log 2>&1 || status=$?
           grep -E "error:|Test Case .* (passed|failed)|Executed|\*\* (BUILD|TEST)" build-test.log || true
           exit $status
+
+      # Made-up titles only. In the log as base64 so they can be read where artifact downloads can't.
+      - name: Pictures of the main screens
+        if: always()
+        run: |
+          for file in "$RUNNER_TEMP"/screens/*.jpg; do
+            [ -e "$file" ] || continue
+            echo "SCREEN-BEGIN $(basename "$file")"
+            base64 -b 4000 -i "$file"
+            echo "SCREEN-END"
+          done
 
       - name: Build unsigned iPhone app (.ipa)
         run: |
