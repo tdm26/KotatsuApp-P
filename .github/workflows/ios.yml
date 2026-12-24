@@ -63,8 +63,14 @@ jobs:
             -parallel-testing-enabled NO \
             -only-testing:KotatsuTests/LiveSiteTests \
             CODE_SIGNING_ALLOWED=NO > build-sites.log 2>&1 || status=$?
-          grep -aoE "SITE"$'\t'".*" build-sites.log | sort | tee sites.tsv
+          grep -aoE "SITE"$'\t'".*" build-sites.log | sort -u > sites.tsv || true
           cut -f4 sites.tsv | sort | uniq -c
+          # Hundreds of short lines get lost in the job log, so the list is printed packed.
+          echo "SITES-BEGIN"
+          gzip -c sites.tsv | base64 -b 4000
+          echo "SITES-END"
+          grep -E "Executed|TEST (FAILED|SUCCEEDED)" build-sites.log || true
+          sleep 5
           grep -E "error:" build-sites.log || true
           exit $status
 
