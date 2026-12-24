@@ -93,6 +93,11 @@ struct MangaDetailsView: View {
                     if let url = viewModel.verificationURL {
                         VerifyInBrowserButton(url: url) { await viewModel.load() }
                     }
+                    NavigationLink {
+                        AlternativesView(manga: displayManga)
+                    } label: {
+                        Label("Look on other sites", systemImage: "arrow.triangle.swap")
+                    }
                 }
             }
             if viewModel.isLoading && chapters.isEmpty {

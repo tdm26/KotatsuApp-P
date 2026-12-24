@@ -3,6 +3,8 @@ import UIKit
 
 struct ReaderView: View {
     let manga: Manga
+    /// Opens the same chapter from another site in place of this one.
+    var onSwitchSite: ((ReaderRoute) -> Void)?
     @StateObject private var viewModel: ReaderViewModel
     @StateObject private var autoScroller = AutoScroller()
     @EnvironmentObject private var settings: ReaderSettingsStore
@@ -27,12 +29,15 @@ struct ReaderView: View {
     @State private var showNoteEditor = false
     @State private var isWorkingOnPage = false
     @State private var showChapters = false
+    @State private var showElsewhere = false
     /// Minutes until auto-scroll stops and the screen may lock; 0 is off.
     @State private var sleepMinutes = 0
     @State private var isAsleep = false
 
-    init(manga: Manga, chapter: Chapter, chapters: [Chapter]?, startPage: Int? = nil, resume: Bool = false, repository: MangaRepository?, progressStore: ReadingProgressStore, downloads: DownloadManager) {
+    init(manga: Manga, chapter: Chapter, chapters: [Chapter]?, startPage: Int? = nil, resume: Bool = false, repository: MangaRepository?, progressStore: ReadingProgressStore, downloads: DownloadManager,
+         onSwitchSite: ((ReaderRoute) -> Void)? = nil) {
         self.manga = manga
+        self.onSwitchSite = onSwitchSite
         _viewModel = StateObject(wrappedValue: ReaderViewModel(
             manga: manga,
             chapter: chapter,
@@ -59,6 +64,11 @@ struct ReaderView: View {
                         StateMessage(title: "Could not open chapter", message: errorMessage, actionTitle: "Try again") {
                             await start()
                         }
+                        if onSwitchSite != nil {
+                            Button("Look for this chapter on other sites") { showElsewhere = true }
+                                .buttonStyle(.bordered)
+                                .padding(.bottom, 40)
+                        }
                         if let url = viewModel.verificationURL {
                             VerifyInBrowserButton(url: url) { await start() }
                                 .padding(.bottom, 40)
@@ -81,7 +91,7 @@ struct ReaderView: View {
             .allowsHitTesting(false)
 
             // Off while a sheet or the note field is open, so typing there never turns pages.
-            if !showSettings, !showChapters, !showNoteEditor, sharedPage == nil, translationText == nil {
+            if !showSettings, !showChapters, !showElsewhere, !showNoteEditor, sharedPage == nil, translationText == nil {
                 ReaderKeyboard { handleKey($0) }
             }
 
@@ -152,6 +162,11 @@ struct ReaderView: View {
                 if chapter.id != viewModel.chapter.id { open(chapter) }
             }
             .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showElsewhere) {
+            ChapterElsewhereView(manga: manga, chapter: viewModel.chapter) { match in
+                onSwitchSite?(ReaderRoute(manga: match.details.manga, chapter: match.chapter, chapters: match.details.chapters))
+            }
         }
         .task(id: sleepMinutes) { await runSleepTimer() }
         .onChange(of: pageWidth, initial: true) { _, value in viewModel.pageWidth = value }
@@ -660,6 +675,13 @@ struct ReaderView: View {
                 }
             } label: {
                 Label("Translate page", systemImage: "translate")
+            }
+            if onSwitchSite != nil {
+                Button {
+                    showElsewhere = true
+                } label: {
+                    Label("Read this chapter on another site", systemImage: "arrow.triangle.swap")
+                }
             }
             Button {
                 noteDraft = bookmarks.bookmark(mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: viewModel.currentPage)?.note ?? ""

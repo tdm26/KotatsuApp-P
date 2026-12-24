@@ -80,12 +80,12 @@ final class AlternativesViewModel: ObservableObject {
     }
 
     /// The chapter on the new site that matches the one the user was on, by chapter number.
-    static func matchingChapter(for chapter: Chapter, in chapters: [Chapter]) -> Chapter? {
+    nonisolated static func matchingChapter(for chapter: Chapter, in chapters: [Chapter]) -> Chapter? {
         guard let target = number(of: chapter) else { return nil }
         return chapters.first { number(of: $0) == target }
     }
 
-    static func number(of chapter: Chapter) -> Double? {
+    nonisolated static func number(of chapter: Chapter) -> Double? {
         chapter.chapterNumber.flatMap { Double($0) } ?? SiteClient.chapterNumber(chapter.title).flatMap { Double($0) }
     }
 

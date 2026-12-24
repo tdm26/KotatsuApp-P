@@ -28,6 +28,10 @@ final class ScreenshotTests: XCTestCase {
     func testDrawTheMainScreens() async throws {
         let sample = try SampleLibrary(folder: temporary, defaults: defaults)
         let manga = sample.titles[0]
+        // The manga page looks its site up in the app's own list.
+        let ownSites = SourceRegistry.shared.repositories
+        SourceRegistry.shared.replaceRepositories(ownSites + sample.registry.repositories)
+        defer { SourceRegistry.shared.replaceRepositories(ownSites) }
         let entry = try XCTUnwrap(sample.library.entry(for: manga.key))
 
         try await draw("01-library", LibraryView(), sample)

@@ -160,6 +160,29 @@ struct ReaderRoute: Identifiable {
     var id: String { manga.key + "/" + chapter.id + "#" + String(startPage ?? -1) }
 }
 
+/// Holds the open chapter, so switching to another site swaps the reader in place.
+private struct ReaderHost: View {
+    @State var route: ReaderRoute
+    @EnvironmentObject private var registry: SourceRegistry
+    @EnvironmentObject private var progressStore: ReadingProgressStore
+    @EnvironmentObject private var downloads: DownloadManager
+
+    var body: some View {
+        ReaderView(
+            manga: route.manga,
+            chapter: route.chapter,
+            chapters: route.chapters,
+            startPage: route.startPage,
+            resume: route.resume,
+            repository: registry.repository(for: route.manga.sourceID),
+            progressStore: progressStore,
+            downloads: downloads,
+            onSwitchSite: { route = $0 }
+        )
+        .id(route.id)
+    }
+}
+
 /// Presents the reader full screen from any tab.
 struct ReaderPresenter: ViewModifier {
     @Binding var route: ReaderRoute?
@@ -173,16 +196,7 @@ struct ReaderPresenter: ViewModifier {
 
     func body(content: Content) -> some View {
         content.fullScreenCover(item: $route) { route in
-            ReaderView(
-                manga: route.manga,
-                chapter: route.chapter,
-                chapters: route.chapters,
-                startPage: route.startPage,
-                resume: route.resume,
-                repository: registry.repository(for: route.manga.sourceID),
-                progressStore: progressStore,
-                downloads: downloads
-            )
+            ReaderHost(route: route)
             .environmentObject(registry)
             .environmentObject(progressStore)
             .environmentObject(downloads)

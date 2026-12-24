@@ -261,6 +261,21 @@ final class ReadingComfortTests: XCTestCase {
         strip.reset()
         XCTAssertFalse(strip.hasReachedEnd(pageCount: 3))
     }
+
+    // MARK: Same chapter on another site
+
+    func testFindsTheSameChapterElsewhere() async {
+        let site = ComfortRepository(id: "other", titles: [Manga(id: "x", sourceID: "other", title: "Moon Ledger: Side Story"),
+                                                          Manga(id: "y", sourceID: "other", title: "Moon Ledger")])
+        let manga = Manga(id: "m", sourceID: "s", title: "Moon Ledger")
+        let match = await ChapterElsewhereViewModel.find(manga: manga, chapter: chapter("old", "2"), on: site)
+        XCTAssertEqual(match?.details.manga.id, "y")
+        XCTAssertEqual(match?.chapter.id, "c2")
+        let missing = await ChapterElsewhereViewModel.find(manga: manga, chapter: chapter("old", "9"), on: site)
+        XCTAssertNil(missing)
+        let other = await ChapterElsewhereViewModel.find(manga: Manga(id: "z", title: "Paper Swords"), chapter: chapter("old", "2"), on: site)
+        XCTAssertNil(other)
+    }
 }
 
 private actor RequestCounter {
@@ -273,14 +288,16 @@ private struct ComfortRepository: MangaRepository {
     let source: MangaSource
     var fails = false
     var counter: RequestCounter?
+    var titles: [Manga] = []
 
-    init(id: String, fails: Bool = false, counter: RequestCounter? = nil) {
+    init(id: String, fails: Bool = false, counter: RequestCounter? = nil, titles: [Manga] = []) {
         source = MangaSource(id: id, name: id, coverage: "Tests")
         self.fails = fails
         self.counter = counter
+        self.titles = titles
     }
 
-    func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] { [] }
+    func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] { titles }
 
     func mangaDetails(id: String) async throws -> MangaDetails {
         if fails { throw RepositoryError.invalidResponse }
