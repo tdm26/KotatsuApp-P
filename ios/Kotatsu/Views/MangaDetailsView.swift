@@ -316,6 +316,7 @@ struct MangaDetailsView: View {
                     .frame(width: 112, height: 158)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(displayManga.title).font(.title3.bold())
+                        .fixedSize(horizontal: false, vertical: true)
                     if !displayManga.authors.isEmpty {
                         Text(displayManga.authors.joined(separator: ", "))
                             .font(.subheadline)
@@ -326,7 +327,7 @@ struct MangaDetailsView: View {
                         .foregroundStyle(.secondary)
                     HStack(spacing: 6) {
                         if let status = displayManga.status {
-                            Text(status)
+                            Text(status.capitalized)
                         }
                         Text(displayManga.contentRating.displayName)
                     }
@@ -364,6 +365,8 @@ struct MangaDetailsView: View {
                 if let route = continueRoute { readerRoute = route }
             } label: {
                 Label(continueTitle, systemImage: "book.fill")
+                    // Lists color label icons with the accent, which can't be seen on the button.
+                    .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)

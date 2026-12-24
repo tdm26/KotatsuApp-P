@@ -94,7 +94,7 @@ struct SiteOutageBanner: View {
             Label(message, systemImage: "exclamationmark.triangle")
                 .font(.subheadline)
             HStack {
-                Button("Find them on other sites", action: onMove)
+                Button(notice.titles == 1 ? "Find it on other sites" : "Find them on other sites", action: onMove)
                     .buttonStyle(.borderedProminent)
                 Button("Hide", action: onHide)
                     .buttonStyle(.bordered)

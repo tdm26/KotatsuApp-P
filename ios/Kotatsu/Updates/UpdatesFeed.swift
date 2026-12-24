@@ -90,7 +90,7 @@ struct UpdatesFeedView: View {
             } else {
                 List {
                     ForEach(UpdatesFeed.byDay(visible), id: \.day) { group in
-                        Section(group.day.formatted(.relative(presentation: .named, unitsStyle: .wide)).capitalized) {
+                        Section(HistoryDay(date: group.day, items: []).title()) {
                             ForEach(group.items) { item in
                                 NavigationLink(value: item.manga) {
                                     row(item)
@@ -173,11 +173,11 @@ struct UpdatesFeedView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.manga.title).font(.headline).lineLimit(1)
-                Text(item.chapter.title).font(.subheadline).foregroundStyle(read ? .secondary : .primary).lineLimit(1)
+                Text(item.chapter.displayTitle).font(.subheadline).foregroundStyle(read ? .secondary : .primary).lineLimit(1)
                 Text(registry.sourceName(item.manga.sourceID)).font(.caption).foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(item.manga.title), \(item.chapter.title)\(read ? ", read" : ""), on \(registry.sourceName(item.manga.sourceID))")
+            .accessibilityLabel("\(item.manga.title), \(item.chapter.displayTitle)\(read ? ", read" : ""), on \(registry.sourceName(item.manga.sourceID))")
             Spacer(minLength: 0)
             Button {
                 readerRoute = ReaderRoute(manga: item.manga, chapter: item.chapter, chapters: nil)

@@ -100,7 +100,9 @@ struct ReaderView: View {
             }
 
             if showControls {
+                // Always dark, like the pages' surroundings, so the buttons stay readable over any page.
                 controls
+                    .environment(\.colorScheme, .dark)
             }
 
             if let toast {

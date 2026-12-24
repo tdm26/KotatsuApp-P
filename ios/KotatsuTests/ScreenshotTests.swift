@@ -45,6 +45,7 @@ final class ScreenshotTests: XCTestCase {
         try await draw("09-settings", SettingsView(), sample)
         try await draw("10-reader", reader(manga, sample), sample)
         try await draw("11-reader-settings", ReaderSettingsSheet(mode: .constant(.webtoon), autoScrollOn: .constant(false), sleepMinutes: .constant(0)), sample)
+        try await draw("13-elsewhere", ChapterElsewhereView(manga: sample.elsewhere, chapter: sample.chapters[4]) { _ in }, sample)
         sample.readerSettings.webtoonWidth = 0.6
         try await draw("12-reader-narrow", reader(manga, sample), sample)
     }
@@ -77,6 +78,8 @@ final class ScreenshotTests: XCTestCase {
 @MainActor
 private final class SampleLibrary {
     let titles: [Manga]
+    /// The first title as another site has it.
+    let elsewhere: Manga
     let chapters: [Chapter]
     let registry: SourceRegistry
     let library = LibraryStore(filename: nil)
@@ -107,6 +110,7 @@ private final class SampleLibrary {
                   coverURL: try picture("cover\(index)", "\(index + 1)", colors[index], size: CGSize(width: 300, height: 420)),
                   tags: ["Fantasy", "Slice of life"], authors: ["A. Writer"], status: index == 3 ? "completed" : "ongoing")
         }
+        elsewhere = Manga(id: "x", sourceID: "another", title: names[0])
         let now = Date()
         chapters = (1...12).map { (number: Int) in
             Chapter(id: "c\(number)", title: "", chapterNumber: "\(number)", publishedAt: now.addingTimeInterval(Double(number - 12) * 7 * 86_400 - 3 * 86_400))
@@ -114,6 +118,7 @@ private final class SampleLibrary {
         let pages = try (0..<4).map { (index: Int) in
             Page(index: index, url: try picture("page\(index)", "Page \(index + 1)", colors[index], size: CGSize(width: 800, height: 1200)))
         }
+        defaults.set(["sample"], forKey: "kotatsu.sources.enabled.v1")
         registry = SourceRegistry(repositories: [SampleRepository(id: "sample", name: "Sample Scans", titles: titles, chapters: chapters, pages: pages),
                                                  SampleRepository(id: "closed", name: "Closed Site", titles: [], chapters: [], pages: [])], defaults: defaults)
         progress = ReadingProgressStore(defaults: defaults, key: "progress")
