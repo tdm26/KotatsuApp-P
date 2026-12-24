@@ -1,5 +1,8 @@
 [
 {
+"listVersion": 2026122400
+},
+{
 "domain": "4uscans.com",
 "engine": "keyoapp",
 "id": "SCANS4U",
@@ -3691,7 +3694,10 @@
 "engine": "mangareader",
 "id": "MANGAFLAME",
 "language": "ar",
-"name": "MangaFlame"
+"name": "MangaFlame",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "promanga.pro",
@@ -3776,7 +3782,10 @@
 "engine": "mangareader",
 "id": "CYPHERSCANS",
 "language": "en",
-"name": "CypherScans"
+"name": "CypherScans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "dexhentai.com",
@@ -3992,7 +4001,10 @@
 "engine": "mangareader",
 "id": "REAPERSCANSUNORIGINAL",
 "language": "en",
-"name": "ReaperScansUnoriginal"
+"name": "ReaperScansUnoriginal",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "rokaricomics.com",
@@ -4118,7 +4130,8 @@
 "language": "es",
 "name": "ShadowMangas",
 "options": {
-"datePattern": "MMM d, yyyy"
+"datePattern": "MMM d, yyyy",
+"down": "2026-12-24"
 }
 },
 {

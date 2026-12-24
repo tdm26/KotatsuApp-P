@@ -29,10 +29,16 @@ final class SiteListUpdater: ObservableObject {
         AppPaths.dataDirectory.appendingPathComponent("sites-updated.json")
     }
 
-    /// The downloaded list, if there is one and it is still valid.
-    nonisolated static func cachedSites() -> [WordPressSite]? {
-        guard let data = try? Data(contentsOf: cacheURL) else { return nil }
+    /// The downloaded list, if there is one, it is still valid and it isn't older than the app's own.
+    nonisolated static func cachedSites(notOlderThan bundledVersion: Int) -> [WordPressSite]? {
+        guard let data = try? Data(contentsOf: cacheURL), version(of: data) >= bundledVersion else { return nil }
         return decodeSites(data)
+    }
+
+    /// The list's `listVersion`, an entry of its own that older builds skip. Lists from before it existed count as 0.
+    nonisolated static func version(of data: Data) -> Int {
+        struct Entry: Decodable { let listVersion: Int? }
+        return (try? JSONDecoder().decode([Entry].self, from: data))?.compactMap(\.listVersion).max() ?? 0
     }
 
     /// Decodes a site list, skipping entries this version of the app can't read
@@ -93,11 +99,17 @@ final class SiteListUpdater: ObservableObject {
             guard let sites = Self.decodeSites(data), Self.isAcceptable(sites, bundledCount: GeneratedSites.bundled.count) else {
                 throw RepositoryError.requestFailed("The downloaded site list looked incomplete, so the app kept its current list.")
             }
-            let current = GeneratedSites.all
-            lastMessage = Self.summary(old: current, new: sites)
-            try data.write(to: Self.cacheURL, options: .atomic)
-            if current != sites {
-                registry.replaceRepositories(SourceCatalog.all())
+            if Self.version(of: data) >= GeneratedSites.bundledVersion {
+                let current = GeneratedSites.all
+                lastMessage = Self.summary(old: current, new: sites)
+                try data.write(to: Self.cacheURL, options: .atomic)
+                if current != sites {
+                    registry.replaceRepositories(SourceCatalog.all())
+                }
+            } else {
+                // This build came with a newer list than the published one.
+                try? FileManager.default.removeItem(at: Self.cacheURL)
+                lastMessage = "The site list is up to date."
             }
             let now = Date()
             lastCheck = now

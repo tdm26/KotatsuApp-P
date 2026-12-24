@@ -17,6 +17,11 @@ final class NewFeaturesTests: XCTestCase {
         let sites = SiteListUpdater.decodeSites(Data(json.utf8))
         XCTAssertEqual(sites?.map(\.id), ["A"])
         XCTAssertNil(SiteListUpdater.decodeSites(Data("not json".utf8)))
+        XCTAssertEqual(SiteListUpdater.version(of: Data(json.utf8)), 0)
+        XCTAssertEqual(SiteListUpdater.version(of: Data(#"[{"listVersion":7},{"id":"A"}]"#.utf8)), 7)
+        XCTAssertGreaterThan(GeneratedSites.bundledVersion, 0)
+        let ids = SourceCatalog.all().map(\.source.id)
+        XCTAssertEqual(Set(ids).count, ids.count)
     }
 
     func testSiteListMustLookComplete() {

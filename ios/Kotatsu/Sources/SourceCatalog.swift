@@ -33,7 +33,9 @@ enum SourceCatalog {
         let webtoons: [MangaRepository] = WebtoonsRepository.otherEditions.map { WebtoonsRepository(edition: $0) }
         let guya: [MangaRepository] = GuyaRepository.otherSites.map { GuyaRepository(site: $0) }
         let handWritten = native + mangaBox + iken + ezManhwa + liliana + pizza + webtoons + guya
-        let generated: [MangaRepository] = GeneratedSites.all.map { WordPressRepository(site: $0) }
+        // A site can move from the list to a hand-written source; a downloaded list may still have it.
+        let handWrittenIDs = Set(handWritten.map(\.source.id))
+        let generated: [MangaRepository] = GeneratedSites.all.filter { !handWrittenIDs.contains($0.id) }.map { WordPressRepository(site: $0) }
         let builtInIDs = Set((handWritten + generated).map(\.source.id))
         let userAdded: [MangaRepository] = UserSites.load().filter { !builtInIDs.contains($0.id) }.map { WordPressRepository(site: $0) }
         return handWritten + generated + userAdded

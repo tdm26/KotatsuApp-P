@@ -31,9 +31,13 @@ def main(results: str, day: str) -> None:
         checked[parts[1]] = (parts[3], parts[4])
     with open(TARGET, encoding="utf-8") as fh:
         sites = json.load(fh)
+    # Apps only take a downloaded list that isn't older than their own, so every change needs a higher version.
+    old = max((s.get("listVersion", 0) for s in sites), default=0)
+    version = max(old + 1, int(day.replace("-", "")) * 100)
+    sites = [{"listVersion": version}] + [s for s in sites if "id" in s]
     marked = cleared = 0
     for site in sites:
-        if site["id"] not in checked:
+        if site.get("id") not in checked:
             continue
         result, message = checked[site["id"]]
         options = site.get("options", {})
@@ -49,7 +53,7 @@ def main(results: str, day: str) -> None:
     with open(TARGET, "w", encoding="utf-8") as fh:
         json.dump(sites, fh, ensure_ascii=False, indent=0, sort_keys=True)
         fh.write("\n")
-    print(f"marked {marked}, cleared {cleared}, down now {sum('down' in s.get('options', {}) for s in sites)} of {len(sites)}")
+    print(f"marked {marked}, cleared {cleared}, down now {sum('down' in s.get('options', {}) for s in sites)} of {len(sites) - 1}, list version {version}")
 
 
 if __name__ == "__main__":
