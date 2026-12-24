@@ -197,6 +197,7 @@ struct BackupSection: View {
 /// Settings > New chapter alerts.
 struct ChapterAlertsSection: View {
     @EnvironmentObject private var alerts: ChapterAlerts
+    @AppStorage(LibraryStore.skipFinishedKey) private var skipFinished = false
 
     var body: some View {
         Section {
@@ -211,6 +212,7 @@ struct ChapterAlertsSection: View {
                     LabeledContent("Last check", value: last.formatted(.relative(presentation: .named)))
                 }
             }
+            Toggle("Skip finished series when checking", isOn: $skipFinished)
         } header: {
             Text("Notifications")
         } footer: {

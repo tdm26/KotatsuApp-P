@@ -64,6 +64,27 @@ struct Manga: Identifiable, Hashable, Codable, Sendable {
 
     var key: String { MangaKey.make(sourceID: sourceID, mangaID: id) }
 
+    /// The site says no more chapters are coming.
+    var isFinished: Bool {
+        guard let status = status?.lowercased() else { return false }
+        return ["completed", "complete", "finished", "ended", "end"].contains(status)
+    }
+
+    /// Takes a new cover, description and status from the site, keeping what the site leaves out.
+    /// The title stays, so a title in the library doesn't change its name.
+    func refreshed(from new: Manga) -> Manga {
+        Manga(
+            id: id, sourceID: sourceID, title: title,
+            description: new.description.isEmpty ? description : new.description,
+            coverURL: new.coverURL ?? coverURL,
+            contentRating: new.contentRating == .unknown ? contentRating : new.contentRating,
+            webURL: new.webURL ?? webURL,
+            tags: new.tags.isEmpty ? tags : new.tags,
+            authors: new.authors.isEmpty ? authors : new.authors,
+            status: new.status ?? status
+        )
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, sourceID, title, description, coverURL, contentRating, webURL, tags, authors, status
     }

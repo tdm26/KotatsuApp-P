@@ -1,9 +1,29 @@
 import Foundation
 import SwiftSoup
 
-/// Port of Android's Webtoons English parser.
+/// Port of Android's Webtoons parser. Each language is its own source, as on Android.
 struct WebtoonsRepository: MangaRepository, @unchecked Sendable {
-    static let source = MangaSource(id: "WEBTOONS_EN", name: "Webtoons English", language: "en", coverage: "Official webtoons (ported from Android)")
+    struct Edition: Sendable {
+        let id: String
+        let name: String
+        let language: String
+        /// The language part of the site's addresses.
+        let path: String
+
+        var source: MangaSource {
+            MangaSource(id: id, name: name, language: language, coverage: "Official webtoons (ported from Android)", family: "Webtoons")
+        }
+    }
+
+    static let english = Edition(id: "WEBTOONS_EN", name: "Webtoons English", language: "en", path: "en")
+    static let otherEditions = [
+        Edition(id: "WEBTOONS_ES", name: "Webtoons Spanish", language: "es", path: "es"),
+        Edition(id: "WEBTOONS_FR", name: "Webtoons French", language: "fr", path: "fr"),
+        Edition(id: "WEBTOONS_DE", name: "Webtoons German", language: "de", path: "de"),
+        Edition(id: "WEBTOONS_ID", name: "Webtoons Indonesian", language: "id", path: "id"),
+        Edition(id: "WEBTOONS_TH", name: "Webtoons Thai", language: "th", path: "th"),
+        Edition(id: "WEBTOONS_ZH", name: "Webtoons Chinese", language: "zh", path: "zh-hant")
+    ]
     static let tags: [FilterTag] = [
         ("Action", "action"), ("Comedy", "comedy"), ("Drama", "drama"), ("Fantasy", "fantasy"), ("Horror", "horror"),
         ("Romance", "romance"), ("Sci-Fi", "sf"), ("Slice of Life", "slice_of_life"), ("Sports", "sports"),
@@ -16,13 +36,16 @@ struct WebtoonsRepository: MangaRepository, @unchecked Sendable {
     let client: SiteClient
     let mobileAPI: SiteClient
 
-    init(session: URLSession = .shared) {
-        client = SiteClient(domain: "www.webtoons.com", name: Self.source.name, session: session)
-        mobileAPI = SiteClient(domain: "m.webtoons.com", name: Self.source.name, session: session)
+    let edition: Edition
+
+    init(edition: Edition = Self.english, session: URLSession = .shared) {
+        self.edition = edition
+        client = SiteClient(domain: "www.webtoons.com", name: edition.source.name, session: session)
+        mobileAPI = SiteClient(domain: "m.webtoons.com", name: edition.source.name, session: session)
     }
 
     var source: MangaSource {
-        var value = Self.source
+        var value = edition.source
         value.domain = client.host
         return value
     }
@@ -41,11 +64,11 @@ struct WebtoonsRepository: MangaRepository, @unchecked Sendable {
         guard page == 0 else { return [] }
         let url: URL
         if !query.isEmpty {
-            url = client.url("/en/search", [("keyword", query)])
+            url = client.url("/\(edition.path)/search", [("keyword", query)])
         } else if let tag = filter.tags.sorted().first {
-            url = client.url("/en/genres/\(tag)", [("sortOrder", order == .updated ? "UPDATE" : "MANA")])
+            url = client.url("/\(edition.path)/genres/\(tag)", [("sortOrder", order == .updated ? "UPDATE" : "MANA")])
         } else {
-            url = client.url(order == .updated ? "/en/ranking/originals" : "/en/ranking/popular")
+            url = client.url(order == .updated ? "/\(edition.path)/ranking/originals" : "/\(edition.path)/ranking/popular")
         }
         return try parseList(await client.document(url, headers: Self.desktopHeaders))
     }
@@ -69,7 +92,7 @@ struct WebtoonsRepository: MangaRepository, @unchecked Sendable {
     }
 
     func mangaDetails(id: String) async throws -> MangaDetails {
-        let page = client.url("/en/drama/placeholder/list", [("title_no", id)])
+        let page = client.url("/\(edition.path)/drama/placeholder/list", [("title_no", id)])
         async let documentTask = client.document(page, headers: Self.desktopHeaders)
         async let episodesTask = mobileAPI.json(mobileAPI.url("/api/v1/webtoon/\(id)/episodes", [("pageSize", "99999")]))
         let document = try await documentTask
@@ -86,7 +109,8 @@ struct WebtoonsRepository: MangaRepository, @unchecked Sendable {
         let title = try meta("og:title") ?? document.select("h1.subj, h3.subj").first()?.text() ?? ""
         let genres = SiteClient.texts(try document.select(".detail_header .info .genre, h2.genre"))
         let day = try document.select("#_asideDetail p.day_info, .day_info").first()?.text().uppercased() ?? ""
-        let status = day.contains("COMPLETED") ? "Completed" : (day.contains("HIATUS") ? "Hiatus" : (day.isEmpty ? nil : "Ongoing"))
+        // Only the English wording is known, so other languages leave out what they can't tell.
+        let status = day.contains("COMPLETED") ? "Completed" : (day.contains("HIATUS") ? "Hiatus" : (day.isEmpty || edition.path != "en" ? nil : "Ongoing"))
         return Manga(
             id: id, sourceID: source.id, title: title,
             description: try meta("og:description") ?? "",

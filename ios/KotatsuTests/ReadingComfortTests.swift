@@ -99,6 +99,48 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertFalse(library.isCheckingUpdates)
     }
 
+    func testUpdateCheckRefreshesTheCoverButKeepsTheTitle() {
+        let library = LibraryStore(filename: nil)
+        let old = Manga(id: "m", sourceID: "S", title: "My Title", coverURL: URL(string: "https://a.test/old.jpg"), tags: ["Action"])
+        library.add(old, chapters: [chapter("c1", "1")])
+        let new = Manga(id: "m", sourceID: "S", title: "Renamed", coverURL: URL(string: "https://a.test/new.jpg"), contentRating: .unknown, status: "Completed")
+        library.applyUpdate(mangaKey: old.key, chapters: [chapter("c1", "1")], info: new)
+        let saved = library.entry(for: old.key)?.manga
+        XCTAssertEqual(saved?.title, "My Title")
+        XCTAssertEqual(saved?.coverURL?.lastPathComponent, "new.jpg")
+        XCTAssertEqual(saved?.tags, ["Action"])
+        XCTAssertEqual(saved?.contentRating, .safe)
+        XCTAssertEqual(saved?.isFinished, true)
+        XCTAssertFalse(old.isFinished)
+    }
+
+    func testHistoryGroupsByDayAndSearches() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        func item(_ title: String, _ hours: Double) -> ReadingProgress {
+            ReadingProgress(manga: Manga(id: title, title: title), chapter: chapter("c", "1"), pageIndex: 0, pageCount: 2,
+                            updatedAt: Date(timeIntervalSince1970: hours * 3600))
+        }
+        let days = HistoryDay.group([item("A", 1), item("B", 30), item("C", 25)], calendar: calendar)
+        XCTAssertEqual(days.map { $0.items.map(\.mangaTitle) }, [["B", "C"], ["A"]])
+        XCTAssertEqual(HistoryDay.group([item("Alpha", 1), item("Beta", 2)], matching: "alp", calendar: calendar).flatMap(\.items).count, 1)
+    }
+
+    // MARK: Sites
+
+    func testNewSitesAreInTheCatalogOnce() {
+        let ids = SourceCatalog.all().map(\.source.id)
+        for id in ["WEBTOONS_EN", "WEBTOONS_ES", "WEBTOONS_ZH", "GUYACUBARI", "DANKE", "MAHOUSHOUJOBU", "MANHUAGOLD"] {
+            XCTAssertEqual(ids.filter { $0 == id }.count, 1, id)
+        }
+    }
+
+    func testUnratedSiteIsHiddenInKidsMode() async throws {
+        let danke = GuyaRepository(site: GuyaRepository.otherSites[0], policy: .safeOnly)
+        let hidden = try await danke.listManga(query: "", order: .alphabetical, page: 0)
+        XCTAssertTrue(hidden.isEmpty)
+    }
+
     // MARK: Notes
 
     func testNotesKeepTheNewestVersion() {

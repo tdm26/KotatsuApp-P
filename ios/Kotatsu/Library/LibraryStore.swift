@@ -264,8 +264,10 @@ final class LibraryStore: ObservableObject {
 
         // One lane per site: different sites are checked at the same time, but each site still gets
         // one request at a time. A slow site only holds up its own titles.
+        let skipFinished = UserDefaults.standard.bool(forKey: Self.skipFinishedKey)
+        let toCheck = skipFinished ? entries.filter { !$0.manga.isFinished } : entries
         let order = Dictionary(entries.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
-        var lanes = Dictionary(grouping: entries, by: \.manga.sourceID)
+        var lanes = Dictionary(grouping: toCheck, by: \.manga.sourceID)
             .compactMap { sourceID, titles in registry.repository(for: sourceID).map { (repository: $0, titles: titles) } }
             .sorted { $0.titles.count > $1.titles.count }
         updateProgress = (0, lanes.reduce(0) { $0 + $1.titles.count })
@@ -299,6 +301,7 @@ final class LibraryStore: ObservableObject {
     }
 
     private static let sitesCheckedAtOnce = 6
+    static let skipFinishedKey = "kotatsu.chapter-alerts.skip-finished"
 
     private struct LaneResult: Sendable {
         struct Found: Sendable { let manga: Manga; let newChapters: Int }
@@ -318,7 +321,7 @@ final class LibraryStore: ObservableObject {
                 let details = try await repository.mangaDetails(id: entry.manga.id)
                 let known = Set(entry.knownChapterIDs)
                 let isFirstCheck = entry.lastCheckedAt == nil && known.isEmpty
-                let count = applyUpdate(mangaKey: entry.id, chapters: details.chapters, saveNow: false)
+                let count = applyUpdate(mangaKey: entry.id, chapters: details.chapters, info: details.manga, saveNow: false)
                 if count > 0 {
                     result.found.append(.init(manga: entry.manga, newChapters: count))
                     if !isFirstCheck {
@@ -336,8 +339,9 @@ final class LibraryStore: ObservableObject {
 
     /// Records the chapters a site lists now and returns how many are new since the last check.
     @discardableResult
-    func applyUpdate(mangaKey: String, chapters: [Chapter], saveNow: Bool = true) -> Int {
+    func applyUpdate(mangaKey: String, chapters: [Chapter], info: Manga? = nil, saveNow: Bool = true) -> Int {
         guard let index = entries.firstIndex(where: { $0.id == mangaKey }) else { return 0 }
+        if let info { entries[index].manga = entries[index].manga.refreshed(from: info) }
         let known = Set(entries[index].knownChapterIDs)
         var fresh = 0
         if entries[index].lastCheckedAt == nil && known.isEmpty {

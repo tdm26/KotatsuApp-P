@@ -5,6 +5,7 @@ struct HistoryView: View {
     @EnvironmentObject private var registry: SourceRegistry
     @State private var readerRoute: ReaderRoute?
     @State private var confirmClear = false
+    @State private var query = ""
     @ObservedObject private var router = AppRouter.shared
 
     var body: some View {
@@ -20,20 +21,29 @@ struct HistoryView: View {
                     )
                 } else {
                     List {
-                        ForEach(progressStore.entries) { progress in
-                            HistoryRow(progress: progress, sourceName: registry.sourceName(progress.sourceID)) {
-                                readerRoute = ReaderRoute(manga: progress.manga, chapter: progress.chapter, chapters: nil, resume: true)
-                            }
-                            .background(NavigationLink("", value: progress.manga).opacity(0))
-                            .swipeActions {
-                                Button(role: .destructive) {
-                                    progressStore.remove(mangaKey: progress.mangaKey)
-                                } label: {
-                                    Label("Remove", systemImage: "trash")
+                        let days = HistoryDay.group(progressStore.entries, matching: query)
+                        if days.isEmpty {
+                            Text("Nothing in your history matches.").foregroundStyle(.secondary)
+                        }
+                        ForEach(days) { day in
+                            Section(day.title()) {
+                                ForEach(day.items) { progress in
+                                    HistoryRow(progress: progress, sourceName: registry.sourceName(progress.sourceID)) {
+                                        readerRoute = ReaderRoute(manga: progress.manga, chapter: progress.chapter, chapters: nil, resume: true)
+                                    }
+                                    .background(NavigationLink("", value: progress.manga).opacity(0))
+                                    .swipeActions {
+                                        Button(role: .destructive) {
+                                            progressStore.remove(mangaKey: progress.mangaKey)
+                                        } label: {
+                                            Label("Remove", systemImage: "trash")
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
+                    .searchable(text: $query, prompt: "Search history")
                     .listStyle(.plain)
                 }
             }
@@ -59,6 +69,27 @@ struct HistoryView: View {
             .readerPresenter($readerRoute)
             .task(id: router.pending) { continueReadingIfAsked() }
         }
+    }
+}
+
+/// One day of history, newest first.
+struct HistoryDay: Identifiable {
+    let date: Date
+    var items: [ReadingProgress]
+    var id: Date { date }
+
+    static func group(_ entries: [ReadingProgress], matching query: String = "", calendar: Calendar = .current) -> [HistoryDay] {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        let matching = text.isEmpty ? entries : entries.filter { $0.mangaTitle.localizedCaseInsensitiveContains(text) }
+        return Dictionary(grouping: matching) { calendar.startOfDay(for: $0.updatedAt) }
+            .map { HistoryDay(date: $0.key, items: $0.value.sorted { $0.updatedAt > $1.updatedAt }) }
+            .sorted { $0.date > $1.date }
+    }
+
+    func title(calendar: Calendar = .current) -> String {
+        if calendar.isDateInToday(date) { return "Today" }
+        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        return date.formatted(date: .abbreviated, time: .omitted)
     }
 }
 
