@@ -262,6 +262,12 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertFalse(strip.hasReachedEnd(pageCount: 3))
     }
 
+    func testListRowDetails() {
+        XCTAssertEqual(LibraryListRow.details(chapter: "Chapter 5", unread: 7, siteName: "Site"), "Chapter 5 · 7 left · Site")
+        XCTAssertEqual(LibraryListRow.details(chapter: nil, unread: 0, siteName: "Site"), "Caught up · Site")
+        XCTAssertEqual(LibraryListRow.details(chapter: nil, unread: nil, siteName: "Site"), "Site")
+    }
+
     // MARK: Same chapter on another site
 
     func testFindsTheSameChapterElsewhere() async {

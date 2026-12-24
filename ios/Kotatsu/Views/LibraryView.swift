@@ -20,6 +20,7 @@ struct LibraryView: View {
     @AppStorage("kotatsu.library.filter-downloaded.v1") private var downloadedOnly = false
     @AppStorage("kotatsu.library.show-unread.v1") private var showUnread = true
     @AppStorage("kotatsu.library.show-continue.v1") private var showContinue = true
+    @AppStorage("kotatsu.library.show-layout.v1") private var layout: CoverSize = .medium
     @State private var surprise: Manga?
     @State private var titlesToMove: TitlesToMove?
     @State private var readerRoute: ReaderRoute?
@@ -100,7 +101,10 @@ struct LibraryView: View {
                                 Button("Show everything") { clearFilter() }
                             }
                         }
-                        LazyVGrid(columns: GridLayout.columns(for: typeSize), spacing: 16) {
+                        LazyVGrid(
+                            columns: layout == .list ? [GridItem(.flexible())] : GridLayout.columns(for: typeSize, covers: layout),
+                            spacing: layout == .list ? 12 : 16
+                        ) {
                             ForEach(shown) { entry in
                                 cell(for: entry)
                             }
@@ -190,12 +194,8 @@ struct LibraryView: View {
 
     @ViewBuilder
     private func cell(for entry: FavouriteEntry) -> some View {
-        let gridCell = MangaGridCell(
-            manga: entry.manga,
-            badge: entry.newChapterCount,
-            progress: progressStore.progress(for: entry.id)?.fraction,
-            unread: showUnread ? entry.unreadCount(read: progressStore.readChapters[entry.id] ?? []) : nil
-        )
+        let progress = progressStore.progress(for: entry.id)
+        let gridCell = titleCell(for: entry, progress: progress)
         if isSelecting {
             Button {
                 if selection.contains(entry.id) { selection.remove(entry.id) } else { selection.insert(entry.id) }
@@ -216,6 +216,13 @@ struct LibraryView: View {
             NavigationLink(value: entry.manga) { gridCell }
                 .buttonStyle(.plain)
                 .contextMenu {
+                    if let progress {
+                        Button {
+                            readerRoute = ReaderRoute(manga: entry.manga, chapter: progress.chapter, chapters: nil, resume: true)
+                        } label: {
+                            Label("Continue reading", systemImage: "book")
+                        }
+                    }
                     Button {
                         isSelecting = true
                         selection = [entry.id]
@@ -228,6 +235,17 @@ struct LibraryView: View {
                         Label("Remove from library", systemImage: "heart.slash")
                     }
                 }
+        }
+    }
+
+    @ViewBuilder
+    private func titleCell(for entry: FavouriteEntry, progress: ReadingProgress?) -> some View {
+        let unread = showUnread ? entry.unreadCount(read: progressStore.readChapters[entry.id] ?? []) : nil
+        if layout == .list {
+            LibraryListRow(manga: entry.manga, siteName: registry.sourceName(entry.manga.sourceID),
+                           newChapters: entry.newChapterCount, unread: unread, progress: progress)
+        } else {
+            MangaGridCell(manga: entry.manga, badge: entry.newChapterCount, progress: progress?.fraction, unread: unread)
         }
     }
 
@@ -345,6 +363,10 @@ struct LibraryView: View {
                         Label("Check for new chapters", systemImage: "arrow.clockwise")
                     }
                     .disabled(library.isCheckingUpdates)
+                    Picker("Layout", selection: $layout) {
+                        ForEach(CoverSize.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.menu)
                     Toggle("Show unread counts", isOn: $showUnread)
                     Toggle("Show Continue reading", isOn: $showContinue)
                     Button {

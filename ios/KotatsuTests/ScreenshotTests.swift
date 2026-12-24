@@ -35,6 +35,10 @@ final class ScreenshotTests: XCTestCase {
         let entry = try XCTUnwrap(sample.library.entry(for: manga.key))
 
         try await draw("01-library", LibraryView(), sample)
+        let layoutKey = "kotatsu.library.show-layout.v1"
+        UserDefaults.standard.set(CoverSize.list.rawValue, forKey: layoutKey)
+        try await draw("14-library-list", LibraryView(), sample)
+        UserDefaults.standard.removeObject(forKey: layoutKey)
         try await draw("02-manga", NavigationStack { MangaDetailsView(manga: manga) }, sample)
         try await draw("03-updates", NavigationStack { UpdatesFeedView() }, sample)
         try await draw("04-upcoming", NavigationStack { UpcomingView() }, sample)

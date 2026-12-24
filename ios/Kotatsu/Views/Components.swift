@@ -115,14 +115,78 @@ struct MangaGridCell: View {
     }
 }
 
+/// How the library shows its titles.
+enum CoverSize: String, CaseIterable, Identifiable, Sendable {
+    case small, medium, large, list
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .small: return "Small covers"
+        case .medium: return "Medium covers"
+        case .large: return "Large covers"
+        case .list: return "List"
+        }
+    }
+
+    var scale: CGFloat {
+        switch self {
+        case .small: return 0.72
+        case .medium, .list: return 1
+        case .large: return 1.5
+        }
+    }
+}
+
+/// A library title as a row, with the same details as its cover in the grid.
+struct LibraryListRow: View {
+    let manga: Manga
+    let siteName: String
+    let newChapters: Int
+    let unread: Int?
+    let progress: ReadingProgress?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            CoverImage(url: manga.coverURL, cornerRadius: 6)
+                .frame(width: 48, height: 66)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(manga.title).font(.headline).lineLimit(2)
+                Text(Self.details(chapter: progress?.chapter.displayTitle, unread: unread, siteName: siteName))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if newChapters > 0 {
+                Text("\(newChapters) new")
+                    .font(.caption2.bold())
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(Color.accentColor))
+                    .foregroundStyle(.white)
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "Chapter 5 · 7 left · Site"
+    static func details(chapter: String?, unread: Int?, siteName: String) -> String {
+        var parts = chapter.map { [$0] } ?? []
+        if let unread { parts.append(unread == 0 ? "Caught up" : "\(unread) left") }
+        return (parts + [siteName]).joined(separator: " · ")
+    }
+}
+
 enum GridLayout {
     static let columns = [GridItem(.adaptive(minimum: 104, maximum: 160), spacing: 12, alignment: .top)]
 
     /// Wider tiles (so fewer per row) when the text size is large, so titles stay readable.
     @MainActor
-    static func columns(for size: DynamicTypeSize) -> [GridItem] {
-        let minimum = minimumWidth(for: size) * bigScreenScale
-        return [GridItem(.adaptive(minimum: minimum, maximum: max(160, minimum * 1.5)), spacing: 12, alignment: .top)]
+    static func columns(for size: DynamicTypeSize, covers: CoverSize = .medium) -> [GridItem] {
+        let minimum = minimumWidth(for: size) * bigScreenScale * covers.scale
+        return [GridItem(.adaptive(minimum: minimum, maximum: max(160 * covers.scale, minimum * 1.5)), spacing: 12, alignment: .top)]
     }
 
     /// Bigger covers on iPad and Mac, where there is room for them.
