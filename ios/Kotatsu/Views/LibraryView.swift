@@ -23,11 +23,13 @@ struct LibraryView: View {
     @State private var surprise: Manga?
     @State private var titlesToMove: TitlesToMove?
     @State private var readerRoute: ReaderRoute?
+    @ObservedObject private var outages = SiteOutages.shared
+    @ObservedObject private var notes = NotesStore.shared
 
     private var items: [FavouriteEntry] {
         var list = library.entries(in: selectedCategory)
         if !filter.isEmpty {
-            list = list.filter { $0.manga.title.localizedCaseInsensitiveContains(filter) }
+            list = list.filter { $0.matches(filter, siteName: registry.sourceName($0.manga.sourceID), note: notes.text(for: $0.id)) }
         }
         if downloadedOnly {
             let saved = Set(downloads.library.map(\.id))
@@ -88,6 +90,7 @@ struct LibraryView: View {
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal)
                         }
+                        if !isSelecting, filter.isEmpty { outageBanners }
                         continueRow
                         let shown = items
                         if shown.isEmpty, isFiltering {
@@ -105,7 +108,7 @@ struct LibraryView: View {
                         .padding(.horizontal)
                     }
                     .refreshable { await library.checkForUpdates(using: registry) }
-                    .searchable(text: $filter, prompt: "Filter library")
+                    .searchable(text: $filter, prompt: "Title, author, tag, site or note")
                 }
             }
             .navigationTitle(isSelecting ? "\(selection.count) selected" : "Library")
@@ -417,6 +420,21 @@ struct LibraryView: View {
         var message = queued == 0 ? "Everything unread is already downloaded." : "Queued \(queued) chapter(s) for download."
         if result.failures > 0 { message += " \(result.failures) title(s) could not be reached." }
         return message
+    }
+
+    /// At most two, so they never push the library off the screen.
+    @ViewBuilder
+    private var outageBanners: some View {
+        let notices = outages.notices(for: library.entries, knownSites: Set(registry.repositories.map(\.source.id)))
+        ForEach(notices.prefix(2)) { notice in
+            SiteOutageBanner(
+                notice: notice,
+                siteName: registry.sourceName(notice.sourceID),
+                since: outages.outages[notice.sourceID]?.since,
+                onMove: { titlesToMove = TitlesToMove(entries: library.entries.filter { $0.manga.sourceID == notice.sourceID }) },
+                onHide: { outages.hide(notice.sourceID, isMissing: notice.isMissing) }
+            )
+        }
     }
 
     private var categoryChips: some View {

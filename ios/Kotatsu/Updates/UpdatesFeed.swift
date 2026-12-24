@@ -61,6 +61,8 @@ struct UpdatesFeedView: View {
     @State private var sourceID: String?
     @AppStorage("kotatsu.feed.hide-read.v1") private var hideRead = false
     @State private var confirmClear = false
+    @EnvironmentObject private var downloads: DownloadManager
+    @State private var readerRoute: ReaderRoute?
 
     private var visible: [FeedItem] {
         UpdatesFeed.filtered(feed.items, sourceID: sourceID, hideRead: hideRead) {
@@ -93,6 +95,25 @@ struct UpdatesFeedView: View {
                                 NavigationLink(value: item.manga) {
                                     row(item)
                                 }
+                                .swipeActions(edge: .leading) {
+                                    let read = isRead(item)
+                                    Button {
+                                        progressStore.setRead(!read, chapterIDs: [item.chapter.id], mangaKey: item.manga.key)
+                                    } label: {
+                                        Label(read ? "Mark unread" : "Mark read", systemImage: read ? "circle" : "checkmark.circle")
+                                    }
+                                    .tint(.blue)
+                                }
+                                .swipeActions(edge: .trailing) {
+                                    if !downloads.isDownloaded(mangaKey: item.manga.key, chapterID: item.chapter.id) {
+                                        Button {
+                                            downloads.enqueue(manga: item.manga, chapters: [item.chapter])
+                                        } label: {
+                                            Label("Download", systemImage: "arrow.down.circle")
+                                        }
+                                        .tint(.green)
+                                    }
+                                }
                             }
                         }
                     }
@@ -102,6 +123,7 @@ struct UpdatesFeedView: View {
         }
         .refreshable { await library.checkForUpdates(using: registry) }
         .navigationTitle("Updates")
+        .readerPresenter($readerRoute)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -110,6 +132,8 @@ struct UpdatesFeedView: View {
                         ForEach(sources, id: \.self) { Text(registry.sourceName($0)).tag(String?.some($0)) }
                     }
                     Toggle("Hide read chapters", isOn: $hideRead)
+                    Button { markAllRead() } label: { Label("Mark all as read", systemImage: "checkmark.circle") }
+                        .disabled(visible.isEmpty)
                     Button(role: .destructive) { confirmClear = true } label: { Label("Clear updates", systemImage: "trash") }
                         .disabled(feed.items.isEmpty)
                 } label: {
@@ -122,8 +146,19 @@ struct UpdatesFeedView: View {
         }
     }
 
+    private func isRead(_ item: FeedItem) -> Bool {
+        progressStore.isRead(chapterID: item.chapter.id, mangaKey: item.manga.key)
+    }
+
+    /// Marks what's listed now, so one site's updates can be cleared on its own.
+    private func markAllRead() {
+        for (key, items) in Dictionary(grouping: visible, by: \.manga.key) {
+            progressStore.setRead(true, chapterIDs: items.map(\.chapter.id), mangaKey: key)
+        }
+    }
+
     private func row(_ item: FeedItem) -> some View {
-        let read = progressStore.isRead(chapterID: item.chapter.id, mangaKey: item.manga.key)
+        let read = isRead(item)
         return HStack(spacing: 12) {
             CoverImage(url: item.manga.coverURL)
                 .frame(width: 44, height: 62)
@@ -134,9 +169,17 @@ struct UpdatesFeedView: View {
                 Text(item.chapter.title).font(.subheadline).foregroundStyle(read ? .secondary : .primary).lineLimit(1)
                 Text(registry.sourceName(item.manga.sourceID)).font(.caption).foregroundStyle(.secondary)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(item.manga.title), \(item.chapter.title)\(read ? ", read" : ""), on \(registry.sourceName(item.manga.sourceID))")
+            Spacer(minLength: 0)
+            Button {
+                readerRoute = ReaderRoute(manga: item.manga, chapter: item.chapter, chapters: nil)
+            } label: {
+                Image(systemName: "play.circle.fill").font(.title2)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Read \(item.chapter.displayTitle)")
         }
         .opacity(read ? 0.6 : 1)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(item.manga.title), \(item.chapter.title)\(read ? ", read" : ""), on \(registry.sourceName(item.manga.sourceID))")
     }
 }

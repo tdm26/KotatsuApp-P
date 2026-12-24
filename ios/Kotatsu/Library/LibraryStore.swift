@@ -290,6 +290,10 @@ final class LibraryStore: ObservableObject {
         if failures > 0 {
             lastUpdateError = "\(failures) title(s) could not be checked."
         }
+        if !Task.isCancelled {
+            SiteOutages.shared.record(answered: Set(results.filter(\.answered).map(\.sourceID)),
+                                      silent: Set(results.filter(\.isSilent).map(\.sourceID)).subtracting([LocalRepository.source.id]))
+        }
         isCheckingUpdates = false
         let position: (Manga) -> Int = { order[$0.key] ?? .max }
         let fresh = results.flatMap(\.fresh).sorted { position($0.manga) < position($1.manga) }
@@ -309,16 +313,22 @@ final class LibraryStore: ObservableObject {
         var found: [Found] = []
         var fresh: [Fresh] = []
         var failures = 0
+        var sourceID = ""
+        /// At least one title loaded, or the site asked for its browser check, so it's still there.
+        var answered = false
+        var isSilent: Bool { failures > 0 && !answered }
     }
 
     /// Checks one site's titles in turn.
     private func checkLane(_ titles: [FavouriteEntry], repository: MangaRepository) async -> LaneResult {
         var result = LaneResult()
+        result.sourceID = repository.source.id
         for entry in titles {
             // iOS can end a background check early; stop asking the site then.
             if Task.isCancelled { break }
             do {
                 let details = try await repository.mangaDetails(id: entry.manga.id)
+                result.answered = true
                 let known = Set(entry.knownChapterIDs)
                 let isFirstCheck = entry.lastCheckedAt == nil && known.isEmpty
                 let count = applyUpdate(mangaKey: entry.id, chapters: details.chapters, info: details.manga, saveNow: false)
@@ -329,7 +339,9 @@ final class LibraryStore: ObservableObject {
                     }
                 }
             } catch {
+                if Task.isCancelled { break }
                 result.failures += 1
+                if error.verificationURL != nil { result.answered = true }
             }
             updateProgress.done += 1
         }

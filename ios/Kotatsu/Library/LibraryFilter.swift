@@ -28,6 +28,12 @@ enum LibraryFilter: String, CaseIterable, Identifiable, Sendable {
 }
 
 extension FavouriteEntry {
+    /// Library search: every word has to be somewhere in the title, authors, tags, site name or note.
+    func matches(_ query: String, siteName: String, note: String) -> Bool {
+        let text = ([manga.title, siteName, note] + manga.authors + manga.tags).joined(separator: "\n")
+        return query.split(whereSeparator: \.isWhitespace).allSatisfy { text.localizedStandardContains($0) }
+    }
+
     /// One key per chapter; copies of a chapter from different groups share a key.
     static func groupKeys(for chapters: [Chapter]) -> [String] {
         chapters.map { chapter in
