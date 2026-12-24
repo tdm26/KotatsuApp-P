@@ -26,6 +26,14 @@ final class SiteOutageTests: XCTestCase {
         XCTAssertFalse(store.seemsClosed("gone", now: start + 9 * day), "It answered again")
     }
 
+    func testASiteThatFailedTheCheckOfEverySiteNeedsOnlyOneFailureHere() {
+        let store = SiteOutages(defaults: defaults())
+        XCTAssertFalse(store.seemsClosed("gone", knownDown: ["gone"]), "It may still work on this device")
+        store.record(answered: ["ok"], silent: ["gone"])
+        XCTAssertTrue(store.seemsClosed("gone", knownDown: ["gone"]))
+        XCTAssertFalse(store.seemsClosed("gone"))
+    }
+
     func testBeingOfflineDoesNotCount() {
         let store = SiteOutages(defaults: defaults())
         for _ in 0..<5 { store.record(answered: [], silent: ["a", "b"], now: .distantPast) }

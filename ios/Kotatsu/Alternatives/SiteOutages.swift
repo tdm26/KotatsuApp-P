@@ -40,8 +40,10 @@ final class SiteOutages: ObservableObject {
         save()
     }
 
-    func seemsClosed(_ sourceID: String, now: Date = Date()) -> Bool {
+    /// `knownDown` sites also failed the check of every site, so one failed check on this device is enough.
+    func seemsClosed(_ sourceID: String, knownDown: Set<String> = [], now: Date = Date()) -> Bool {
         guard let outage = outages[sourceID], !outage.isHidden else { return false }
+        if knownDown.contains(sourceID) { return true }
         return outage.failedChecks >= Self.minimumChecks && now.timeIntervalSince(outage.since) >= Self.minimumDays * 86_400
     }
 
@@ -65,13 +67,13 @@ final class SiteOutages: ObservableObject {
     }
 
     /// Sites to warn about, the one with the most titles first.
-    func notices(for entries: [FavouriteEntry], knownSites: Set<String>, now: Date = Date()) -> [Notice] {
+    func notices(for entries: [FavouriteEntry], knownSites: Set<String>, knownDown: Set<String> = [], now: Date = Date()) -> [Notice] {
         Dictionary(entries.map { ($0.manga.sourceID, 1) }, uniquingKeysWith: +)
             .compactMap { id, count -> Notice? in
                 if !knownSites.contains(id) {
                     return hiddenMissing.contains(id) ? nil : Notice(sourceID: id, titles: count, isMissing: true)
                 }
-                return seemsClosed(id, now: now) ? Notice(sourceID: id, titles: count, isMissing: false) : nil
+                return seemsClosed(id, knownDown: knownDown, now: now) ? Notice(sourceID: id, titles: count, isMissing: false) : nil
             }
             .sorted { $0.titles == $1.titles ? $0.sourceID < $1.sourceID : $0.titles > $1.titles }
     }
@@ -110,7 +112,8 @@ struct SiteOutageBanner: View {
     private var message: String {
         let titles = notice.titles == 1 ? "1 title" : "\(notice.titles) titles"
         if notice.isMissing { return "\(siteName) isn't in this app, so \(titles) from it can't be updated." }
-        let days = max(1, Int(Date().timeIntervalSince(since ?? Date()) / 86_400))
+        let days = Int(Date().timeIntervalSince(since ?? Date()) / 86_400)
+        if days < 2 { return "\(siteName) isn't answering and may have closed. You have \(titles) from it." }
         return "\(siteName) hasn't answered for \(days) days and may have closed. You have \(titles) from it."
     }
 }

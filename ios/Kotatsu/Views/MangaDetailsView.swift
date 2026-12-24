@@ -65,6 +65,7 @@ struct MangaDetailsView: View {
         List {
             Section {
                 header
+                    .listRowSeparator(.hidden)
                 actionButtons
             }
             if !notes.text(for: manga.key).isEmpty {
@@ -322,7 +323,11 @@ struct MangaDetailsView: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                    Label(registry.sourceName(manga.sourceID), systemImage: "globe")
+                    // Not a Label: in a list those get a wide column for the icon.
+                    HStack(spacing: 4) {
+                        Image(systemName: "globe").accessibilityHidden(true)
+                        Text(registry.sourceName(manga.sourceID))
+                    }
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     HStack(spacing: 6) {
