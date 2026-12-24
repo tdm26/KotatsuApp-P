@@ -98,6 +98,23 @@ final class ReadingStatsStore: ObservableObject {
         }
     }
 
+    /// Days in a row with reading. Today only counts once something was read, but doesn't break the streak before that.
+    func streak(now: Date = Date(), calendar: Calendar = .current) -> Int {
+        let days = Set(records.filter { $0.pages > 0 }.map(\.day))
+        var date = calendar.startOfDay(for: now)
+        if !days.contains(Self.dayString(date, calendar: calendar)) {
+            guard let yesterday = calendar.date(byAdding: .day, value: -1, to: date) else { return 0 }
+            date = yesterday
+        }
+        var count = 0
+        while days.contains(Self.dayString(date, calendar: calendar)) {
+            count += 1
+            guard let previous = calendar.date(byAdding: .day, value: -1, to: date) else { break }
+            date = previous
+        }
+        return count
+    }
+
     struct TitleTotal: Identifiable, Equatable {
         let mangaKey: String
         let title: String

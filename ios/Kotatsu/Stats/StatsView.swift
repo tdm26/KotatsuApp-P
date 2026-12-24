@@ -31,6 +31,8 @@ struct StatsView: View {
                     let today = stats.totals(since: Date())
                     let week = stats.totals(since: weekStart)
                     let all = stats.totals(since: nil)
+                    let streak = stats.streak()
+                    if streak > 1 { LabeledContent("Reading streak", value: "\(streak) days in a row") }
                     LabeledContent("Today", value: "\(ReadingStatsStore.durationText(today.seconds)) · \(today.pages) pages")
                     LabeledContent("Last 7 days", value: "\(ReadingStatsStore.durationText(week.seconds)) · \(week.pages) pages")
                     LabeledContent("All time", value: "\(ReadingStatsStore.durationText(all.seconds)) · \(all.titles) titles")

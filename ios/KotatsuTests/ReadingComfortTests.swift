@@ -141,6 +141,56 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertTrue(hidden.isEmpty)
     }
 
+    // MARK: Moving titles
+
+    func testMovingKeepsPlaceNoteAndCategories() {
+        let library = LibraryStore(filename: nil), notes = NotesStore(filename: nil)
+        let progress = ReadingProgressStore(defaults: defaults(), key: "p")
+        let old = Manga(id: "m", sourceID: "OLD", title: "T"), new = Manga(id: "n", sourceID: "NEW", title: "T")
+        library.add(old, chapters: [chapter("o1", "1"), chapter("o2", "2")])
+        let categories = library.entry(for: old.key)?.categoryIDs
+        notes.set("Good one", for: old.key)
+        progress.save(manga: old, chapter: chapter("o2", "2"), pageIndex: 4, pageCount: 5)
+
+        let target = MangaDetails(manga: new, chapters: [chapter("n1", "1"), chapter("n2", "2"), chapter("n3", "3")])
+        let place = TitleMover.move(old, to: target, library: library, progress: progress, notes: notes)
+
+        XCTAssertEqual(place?.id, "n2")
+        XCTAssertNil(library.entry(for: old.key))
+        XCTAssertEqual(library.entry(for: new.key)?.categoryIDs, categories)
+        XCTAssertEqual(progress.progress(for: new.key)?.isChapterFinished, true)
+        XCTAssertNil(progress.progress(for: old.key))
+        XCTAssertTrue(progress.isRead(chapterID: "n1", mangaKey: new.key))
+        XCTAssertFalse(progress.isRead(chapterID: "n3", mangaKey: new.key))
+        XCTAssertEqual(notes.text(for: new.key), "Good one")
+        XCTAssertEqual(notes.text(for: old.key), "")
+    }
+
+    func testMoveSearchPrefersTheMostCompleteCopy() {
+        func copy(_ site: String, _ numbers: [String]) -> MoveTitlesViewModel.Candidate {
+            .init(details: MangaDetails(manga: Manga(id: "m", sourceID: site, title: "T"), chapters: numbers.map { chapter($0, $0) }), siteName: site, score: 1)
+        }
+        XCTAssertEqual(MoveTitlesViewModel.ranked([copy("A", ["1", "2"]), copy("B", ["9"]), copy("C", ["9"])]).map(\.siteName), ["B", "C", "A"])
+
+        let sites = ["A", "B", "C"].map { (id: String) in ComfortRepository(id: id) }
+        let library = LibraryStore(filename: nil)
+        library.add(Manga(id: "x", sourceID: "C", title: "X"))
+        XCTAssertEqual(MoveTitlesViewModel.sitesToSearch(enabled: sites, library: library.entries, only: nil).map(\.source.id), ["C", "A", "B"])
+        XCTAssertEqual(MoveTitlesViewModel.sitesToSearch(enabled: sites, library: library.entries, only: "B").map(\.source.id), ["B"])
+    }
+
+    func testReadingStreak() {
+        let stats = ReadingStatsStore(store: nil)
+        let manga = Manga(id: "m", title: "M")
+        let today = Calendar.current.startOfDay(for: Date()).addingTimeInterval(12 * 3600)
+        func day(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, value: offset, to: today)! }
+        XCTAssertEqual(stats.streak(now: today), 0)
+        for offset in [-4, -2, -1] { stats.recordPage(manga: manga, now: day(offset)) }
+        XCTAssertEqual(stats.streak(now: today), 2)
+        stats.recordPage(manga: manga, now: today)
+        XCTAssertEqual(stats.streak(now: today), 3)
+    }
+
     // MARK: Notes
 
     func testNotesKeepTheNewestVersion() {

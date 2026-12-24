@@ -62,3 +62,4 @@ The iPhone/Mac app and the Android app are both distributed under the repository
 - **Reader**: the next chapter's page list and first images load near the end of a chapter; duplicate chapters from other groups are skipped (only when both name a group); tap the title for the chapter list; sleep timer; optional clock and battery.
 - **Library**: filters, unread counts, a Continue reading row and Surprise me. Update checks run up to six sites at once, one request at a time per site.
 - **Manga page**: chapter filter and search, "My chapter", a notice for gaps in the chapter list, and personal notes. Notes are part of the iPhone section of a backup, so they sync too.
+- **Moving sites**: select titles in the library and use "Move to another site" to find each one elsewhere and move them together. Places, read chapters, categories and notes move along.

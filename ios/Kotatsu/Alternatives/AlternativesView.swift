@@ -60,7 +60,7 @@ final class AlternativesViewModel: ObservableObject {
     }
 
     /// 0...1 likeness of two titles, ignoring case, punctuation and word order.
-    static func similarity(_ a: String, _ b: String) -> Double {
+    nonisolated static func similarity(_ a: String, _ b: String) -> Double {
         let left = normalize(a), right = normalize(b)
         if left.isEmpty || right.isEmpty { return 0 }
         if left.joined(separator: " ") == right.joined(separator: " ") { return 1 }
@@ -72,7 +72,7 @@ final class AlternativesViewModel: ObservableObject {
         return max(jaccard, containment * 0.8)
     }
 
-    static func normalize(_ title: String) -> [String] {
+    nonisolated static func normalize(_ title: String) -> [String] {
         let folded = title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
         return folded
             .components(separatedBy: CharacterSet.alphanumerics.inverted)
@@ -104,21 +104,12 @@ final class AlternativesViewModel: ObservableObject {
         } catch {
             return error.userMessage
         }
-        library.replace(oldKey: manga.key, with: details.manga, chapters: details.chapters)
-
+        let hadPlace = progress.progress(for: manga.key) != nil
         var moved = "Moved to \(registry.sourceName(target.sourceID))."
-        if let saved = progress.progress(for: manga.key) {
-            if let chapter = Self.matchingChapter(for: saved.chapter, in: details.chapters) {
-                progress.save(manga: details.manga, chapter: chapter, pageIndex: 0, pageCount: 0, now: saved.updatedAt)
-                // Chapters numbered below the current one count as read, as on the old site.
-                if let current = Self.number(of: chapter) {
-                    let read = details.chapters.filter { (Self.number(of: $0) ?? .infinity) < current }.map(\.id)
-                    progress.setRead(true, chapterIDs: read, mangaKey: details.manga.key)
-                }
-                moved += " Your place is kept at \(chapter.displayTitle)."
-            } else {
-                moved += " Your reading place could not be matched to a chapter there."
-            }
+        if let chapter = TitleMover.move(manga, to: details, library: library, progress: progress) {
+            moved += " Your place is kept at \(chapter.displayTitle)."
+        } else if hadPlace {
+            moved += " Your reading place could not be matched to a chapter there."
         }
         return moved
     }

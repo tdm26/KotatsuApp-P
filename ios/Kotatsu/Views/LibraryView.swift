@@ -21,6 +21,7 @@ struct LibraryView: View {
     @AppStorage("kotatsu.library.show-unread.v1") private var showUnread = true
     @AppStorage("kotatsu.library.show-continue.v1") private var showContinue = true
     @State private var surprise: Manga?
+    @State private var titlesToMove: TitlesToMove?
     @State private var readerRoute: ReaderRoute?
 
     private var items: [FavouriteEntry] {
@@ -132,6 +133,7 @@ struct LibraryView: View {
                     endSelection()
                 }
             }
+            .sheet(item: $titlesToMove, onDismiss: endSelection) { MoveTitlesView(entries: $0.entries) }
             .sheet(isPresented: $showManageCategories) {
                 ManageCategoriesView()
             }
@@ -258,6 +260,13 @@ struct LibraryView: View {
                 } label: {
                     Label("Download unread", systemImage: "arrow.down.circle")
                 }
+                Spacer()
+                Button {
+                    titlesToMove = TitlesToMove(entries: selectedEntries)
+                } label: {
+                    Label("Move to another site", systemImage: "arrow.left.arrow.right")
+                }
+                .disabled(selection.isEmpty)
                 Spacer()
                 Menu {
                     Section("Add to") {
@@ -437,6 +446,11 @@ struct LibraryView: View {
         }
         .buttonStyle(.plain)
     }
+}
+
+private struct TitlesToMove: Identifiable {
+    let id = UUID()
+    let entries: [FavouriteEntry]
 }
 
 struct ManageCategoriesView: View {
