@@ -7,12 +7,17 @@ on:
   pull_request:
     paths: ["ios/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
+    inputs:
+      check_sites:
+        description: Check every site instead of building the app
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}${{ inputs.check_sites && '-sites' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -45,7 +50,26 @@ jobs:
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           echo "Simulator: $UDID"
 
+      - name: Check every site
+        if: inputs.check_sites
+        env:
+          TEST_RUNNER_CHECK_SITES: "1"
+        run: |
+          status=0
+          xcodebuild test \
+            -project Kotatsu.xcodeproj -scheme Kotatsu \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build/tests \
+            -parallel-testing-enabled NO \
+            -only-testing:KotatsuTests/LiveSiteTests \
+            CODE_SIGNING_ALLOWED=NO > build-sites.log 2>&1 || status=$?
+          grep -aoE "SITE"$'\t'".*" build-sites.log | sort | tee sites.tsv
+          cut -f4 sites.tsv | sort | uniq -c
+          grep -E "error:" build-sites.log || true
+          exit $status
+
       - name: Run tests on the simulator
+        if: ${{ !inputs.check_sites }}
         env:
           # xcodebuild passes TEST_RUNNER_* variables on to the tests without the prefix.
           TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screens
@@ -62,7 +86,7 @@ jobs:
 
       # Made-up titles only. In the log as base64 so they can be read where artifact downloads can't.
       - name: Pictures of the main screens
-        if: always()
+        if: ${{ always() && !inputs.check_sites }}
         run: |
           for file in "$RUNNER_TEMP"/screens/*.jpg; do
             [ -e "$file" ] || continue
@@ -72,6 +96,7 @@ jobs:
           done
 
       - name: Build unsigned iPhone app (.ipa)
+        if: ${{ !inputs.check_sites }}
         run: |
           status=0
           xcodebuild build \
@@ -93,6 +118,7 @@ jobs:
           ls -lh Kotatsu-unsigned.ipa
 
       - name: Upload .ipa
+        if: ${{ !inputs.check_sites }}
         uses: actions/upload-artifact@v5
         with:
           name: Kotatsu-iPhone-${{ github.run_number }}
@@ -100,7 +126,7 @@ jobs:
           retention-days: 30
 
       - name: Publish to the "iPhone app (latest)" release
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: ${{ !inputs.check_sites && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -140,6 +166,7 @@ jobs:
   mac:
     name: Mac app (Apple silicon)
     needs: build
+    if: ${{ !inputs.check_sites }}
     # Intel, because Apple silicon runners were out of capacity and jobs got cancelled. Same Xcode; the app is still built for arm64.
     runs-on: macos-26-intel
     timeout-minutes: 45
