@@ -34,6 +34,8 @@ struct ExploreView: View {
             let source = repository.source
             if source.id == LocalRepository.source.id { return false }
             if hideAdult && source.isAdultOnly { return false }
+            // Sites known to be closed only slow the search down.
+            if source.isDown && !registry.isEnabled(source.id) { return false }
             return language == "all" || source.language == language || source.language == "multi"
         }
     }

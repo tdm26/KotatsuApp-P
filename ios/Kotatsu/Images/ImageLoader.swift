@@ -24,7 +24,7 @@ actor ImageLoader {
     func data(for url: URL, headers: [String: String] = [:]) async throws -> Data {
         if url.isFileURL { return try Data(contentsOf: url) }
         var request = URLRequest(url: url)
-        request.setValue(SourceHTTP.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(SourceHTTP.userAgent(for: url), forHTTPHeaderField: "User-Agent")
         request.setValue("image/avif,image/webp,image/png,image/jpeg,*/*", forHTTPHeaderField: "Accept")
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         let (data, response) = try await session.data(for: request)

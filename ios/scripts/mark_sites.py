@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Mark sites in Kotatsu/Resources/sites.json that didn't work in a check of every site.
+
+The check is the "Check every site" option of the iPhone app workflow. Its result is a tab separated
+list: SITE, id, language, result, message. A marked site gets options.down with the day of the check;
+a site that works again loses the mark. Robot checks, blocks and slow answers say nothing about the
+site itself (the check runs in a data center), so those never add a mark.
+
+Usage: python3 ios/scripts/mark_sites.py sites.tsv 2026-12-24
+"""
+import json
+import os
+import re
+import sys
+
+TARGET = os.path.join(os.path.dirname(__file__), "..", "Kotatsu", "Resources", "sites.json")
+# The address is gone or the server behind it is: name not found, 404/410, Cloudflare "origin down" codes.
+GONE = re.compile(r"HTTP (404|410|52[1-6]|530)\b|could not be found|could not be reached")
+
+
+def is_down(result: str, message: str) -> bool:
+    return result == "empty-list" or (result == "error-list" and bool(GONE.search(message)))
+
+
+def main(results: str, day: str) -> None:
+    checked = {}
+    for line in open(results, encoding="utf-8"):
+        parts = line.rstrip("\n").split("\t") + [""]
+        checked[parts[1]] = (parts[3], parts[4])
+    with open(TARGET, encoding="utf-8") as fh:
+        sites = json.load(fh)
+    marked = cleared = 0
+    for site in sites:
+        if site["id"] not in checked:
+            continue
+        result, message = checked[site["id"]]
+        options = site.get("options", {})
+        if is_down(result, message):
+            marked += "down" not in options
+            options.setdefault("down", day)
+        elif result == "ok" and options.pop("down", None):
+            cleared += 1
+        if options:
+            site["options"] = options
+        else:
+            site.pop("options", None)
+    with open(TARGET, "w", encoding="utf-8") as fh:
+        json.dump(sites, fh, ensure_ascii=False, indent=0, sort_keys=True)
+        fh.write("\n")
+    print(f"marked {marked}, cleared {cleared}, down now {sum('down' in s.get('options', {}) for s in sites)} of {len(sites)}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2])

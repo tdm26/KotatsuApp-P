@@ -19,7 +19,12 @@ final class LiveSiteTests: XCTestCase {
             func startNext() {
                 guard !waiting.isEmpty else { return }
                 let site = waiting.removeFirst()
-                group.addTask { await Self.check(site) }
+                group.addTask {
+                    let line = await Self.check(site)
+                    let result = line.split(separator: "\t", omittingEmptySubsequences: false)[2]
+                    guard result != "ok", result != "robot-check" else { return line }
+                    return line + "\t" + (await Self.homePage(site.source.domain))
+                }
             }
             // Different sites at the same time, but only a few requests to each.
             for _ in 0..<24 { startNext() }
@@ -48,6 +53,20 @@ final class LiveSiteTests: XCTestCase {
             if error.verificationURL != nil { return line("robot-check", step.rawValue) }
             return line("error-" + step.rawValue, error.userMessage)
         }
+    }
+
+    /// Where the site's front page ends up and what it calls itself, to spot sites that moved.
+    nonisolated private static func homePage(_ domain: String?) async -> String {
+        guard let domain, let url = URL(string: "https://\(domain)/") else { return "" }
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        request.setValue(SourceHTTP.userAgent(for: url), forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: request) else { return "home: no answer" }
+        let html = String(decoding: data, as: UTF8.self)
+        let title = html.range(of: "(?is)<title[^>]*>.*?</title>", options: .regularExpression)
+            .map { html[$0].replacingOccurrences(of: "<[^>]+>|\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces) } ?? ""
+        let signs = ["wp-manga", "ts-breadcrumb", "bixbox", "book-item", "keyoapp", "__NEXT_DATA__", "_next/", "livewire", "blogspot"].filter { html.contains($0) }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        return "home: \(status) \(response.url?.host ?? "?") [\(title.prefix(80))] \(signs.joined(separator: ","))"
     }
 
     nonisolated private static func limited<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {

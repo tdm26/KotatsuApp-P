@@ -65,6 +65,9 @@ struct WordPressSite: Codable, Sendable {
         options = try c.decodeIfPresent([String: String].self, forKey: .options) ?? [:]
     }
 
+    /// The day a check of every site found this one closed or changed ("2026-12-24"), see ios/scripts/mark_sites.py.
+    var down: String? { options["down"] }
+
     private func flag(_ key: String) -> Bool { options[key] == "true" }
 
     var datePattern: String? { options["datePattern"] }
@@ -116,7 +119,8 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             coverage: UserSites.isUserSite(site.id) ? "Added by you (\(site.engine.label) engine)" : "\(site.engine.label) site (ported from Android)",
             isAdultOnly: site.isAdult,
             domain: site.domain,
-            family: site.engine.label
+            family: site.engine.label,
+            isDown: site.down != nil
         )
     }
 

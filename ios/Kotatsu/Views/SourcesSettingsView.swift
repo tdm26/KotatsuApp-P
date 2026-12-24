@@ -59,7 +59,8 @@ struct SourcesSettingsView: View {
     var body: some View {
         let shown = filtered
         let enabled = shown.filter { registry.isEnabled($0.source.id) }
-        let available = shown.filter { !registry.isEnabled($0.source.id) }
+        let available = shown.filter { !registry.isEnabled($0.source.id) && !$0.source.isDown }
+        let down = shown.filter { !registry.isEnabled($0.source.id) && $0.source.isDown }
         List {
             Section {
                 Button {
@@ -125,6 +126,15 @@ struct SourcesSettingsView: View {
                     ForEach(available, id: \.source.id) { row($0) }
                 }
             }
+            if !down.isEmpty {
+                Section {
+                    DisclosureGroup("Not working lately (\(down.count))") {
+                        ForEach(down, id: \.source.id) { row($0) }
+                    }
+                } footer: {
+                    Text("These sites had closed or changed when all sites were last checked. They're left out of searches, but you can still turn them on.")
+                }
+            }
         }
         .searchable(text: $search, prompt: "Search \(registry.repositories.count) sites by name or address")
         .autocorrectionDisabled()
@@ -156,6 +166,12 @@ struct SourcesSettingsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(repository.source.name)
+                    if repository.source.isDown {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .accessibilityLabel("Not working lately")
+                    }
                     if repository.source.isAdultOnly {
                         Text("18+")
                             .font(.caption2.bold())
