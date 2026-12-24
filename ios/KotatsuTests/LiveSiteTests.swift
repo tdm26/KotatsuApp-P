@@ -42,10 +42,15 @@ final class LiveSiteTests: XCTestCase {
         var step = Step.list
         do {
             let list = try await limited { try await site.listManga(query: "", order: site.sortOrders.first ?? .popular, page: 0) }
-            guard let first = list.first else { return line("empty-list") }
+            guard !list.isEmpty else { return line("empty-list") }
             step = .details
-            let details = try await limited { try await site.mangaDetails(id: first.id) }
-            guard let chapter = details.chapters.first else { return line("no-chapters") }
+            // The most popular title is sometimes licensed or paid and has no chapters here.
+            var found: MangaDetails?
+            for manga in list.prefix(4) where found == nil {
+                let details = try await limited { try await site.mangaDetails(id: manga.id) }
+                if !details.chapters.isEmpty { found = details }
+            }
+            guard let details = found, let chapter = details.chapters.first else { return line("no-chapters") }
             step = .pages
             let pages = try await limited { try await site.chapterPages(chapterID: chapter.id) }
             return pages.isEmpty ? line("no-pages") : line("ok", "\(list.count) titles, \(details.chapters.count) chapters, \(pages.count) pages")

@@ -6,14 +6,16 @@ struct EzManhwaRepository: MangaRepository, @unchecked Sendable {
         let id: String
         let name: String
         let domain: String
+        /// The name the site gives its API's address.
+        var apiPrefix = "vapi"
     }
 
     /// EZMANGA, SURYASCANS and MAGUSMANGA keep the ids they had on their old platforms, so libraries still match.
     static let sites: [Site] = [
         Site(id: "EZMANGA", name: "EzManga", domain: "ezmanga.org"),
         Site(id: "SURYASCANS", name: "GenzToon", domain: "genztoons.net"),
-        Site(id: "MAGUSMANGA", name: "MagusToon", domain: "magustoon.org"),
-        Site(id: "QIMANGA", name: "Qi Manga", domain: "qimanga.com")
+        Site(id: "MAGUSMANGA", name: "MagusToon", domain: "magustoon.org", apiPrefix: "api"),
+        Site(id: "QIMANGA", name: "Qi Manga", domain: "qimanga.com", apiPrefix: "api")
     ]
 
     let site: Site
@@ -24,7 +26,7 @@ struct EzManhwaRepository: MangaRepository, @unchecked Sendable {
     init(site: Site, session: URLSession = .shared, policy: ContentPolicy? = nil) {
         self.site = site
         client = SiteClient(domain: site.domain, name: site.name, session: session)
-        api = SiteClient(domain: "vapi." + site.domain, name: site.name, session: session)
+        api = SiteClient(domain: "\(site.apiPrefix).\(site.domain)", name: site.name, session: session)
         policyOverride = policy
     }
 
