@@ -64,6 +64,12 @@ final class AutoScroller: ObservableObject {
         scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: target), animated: true)
     }
 
+    /// Moves down without an animation, to get back to a place inside a page. Does nothing while a finger is on the screen.
+    func jump(byPoints points: CGFloat) {
+        guard let scrollView, !scrollView.isTracking, !scrollView.isDragging, !scrollView.isDecelerating else { return }
+        scrollView.contentOffset.y += points
+    }
+
     fileprivate func tick(_ link: CADisplayLink) {
         guard isRunning, let scrollView else { return }
         let now = link.timestamp
@@ -126,7 +132,27 @@ final class WebtoonStripState {
         isEndVisible && !isWaitingForPages && settled.contains(pageCount - 1)
     }
 
+    /// The page at the top of the screen, and how much of it is above the screen.
+    struct TopSlice: Equatable {
+        let percent: Int
+        let height: CGFloat
+    }
+
+    private(set) var topPage: Int?
+    private(set) var top = TopSlice(percent: 0, height: 0)
+
+    func setTop(_ page: Int, _ slice: TopSlice) {
+        topPage = page
+        top = slice
+    }
+
+    /// The place inside `page` worth remembering; nil at its top, or when another page is on top.
+    func offset(in page: Int) -> Double? {
+        topPage == page && top.percent >= 3 ? Double(top.percent) / 100 : nil
+    }
+
     func reset() {
+        topPage = nil
         isEndVisible = false
         visible = []
         settled = []

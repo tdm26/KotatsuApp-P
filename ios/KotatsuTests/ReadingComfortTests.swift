@@ -34,6 +34,30 @@ final class ReadingComfortTests: XCTestCase {
 
     // MARK: Missing chapters
 
+    @MainActor
+    func testPlaceInsideAWebtoonPageIsKept() async throws {
+        let defaults = UserDefaults(suiteName: "offset-\(UUID().uuidString)")!
+        let manga = Manga(id: "m", sourceID: "s", title: "M")
+        let chapter = Chapter(id: "c", title: "", chapterNumber: "1")
+        let store = ReadingProgressStore(defaults: defaults, key: "p")
+        store.save(manga: manga, chapter: chapter, pageIndex: 2, pageCount: 8)
+        store.setPageOffset(0.5, mangaKey: manga.key, chapterID: "c", pageIndex: 1)
+        XCTAssertNil(store.progress(for: manga.key)?.pageOffset, "another page's place doesn't count")
+        store.setPageOffset(0.4, mangaKey: manga.key, chapterID: "c", pageIndex: 2)
+        XCTAssertEqual(ReadingProgressStore(defaults: defaults, key: "p").progress(for: manga.key)?.pageOffset, 0.4)
+
+        // Opening the chapter gives the place back once, even though opening it saves the position again.
+        let reader = ReaderViewModel(manga: manga, chapter: chapter, chapters: [chapter], repository: OffsetRepository(), progressStore: store, downloads: nil)
+        await reader.load()
+        reader.finishRestoringPosition()
+        XCTAssertEqual(reader.restoredPageIndex, 2)
+        reader.savePageOffset(nil, page: 2)
+        XCTAssertEqual(store.progress(for: manga.key)?.pageOffset, 0.4, "closed before the page had loaded")
+        XCTAssertNil(reader.takeRestoredOffset(for: 1))
+        XCTAssertEqual(reader.takeRestoredOffset(for: 2), 0.4)
+        XCTAssertNil(reader.takeRestoredOffset(for: 2))
+    }
+
     func testMissingChapters() {
         let list = ["1", "2", "2.5", "5", "7"].map { chapter($0, $0) }
         XCTAssertEqual(ChapterGaps.missing(in: list), [3...4, 6...6])
@@ -316,5 +340,14 @@ private struct ComfortRepository: MangaRepository {
     func chapterPages(chapterID: String) async throws -> [Page] {
         await counter?.add(chapterID)
         return (0..<8).map { Page(index: $0, url: URL(string: "https://example.test/\(chapterID)/\($0).jpg")!) }
+    }
+}
+
+private struct OffsetRepository: MangaRepository {
+    let source = MangaSource(id: "s", name: "S", coverage: "Tests")
+    func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] { [] }
+    func mangaDetails(id: String) async throws -> MangaDetails { throw RepositoryError.invalidResponse }
+    func chapterPages(chapterID: String) async throws -> [Page] {
+        (0..<8).map { Page(index: $0, url: URL(string: "https://example.test/\($0).jpg")!) }
     }
 }

@@ -11,6 +11,7 @@ struct ReaderView: View {
     @EnvironmentObject private var bookmarks: BookmarksStore
     @Environment(\.dismiss) private var dismiss
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showControls = true
     @State private var showSettings = false
     @State private var mode: ReaderMode = .webtoon
@@ -174,7 +175,11 @@ struct ReaderView: View {
         .task(id: sleepMinutes) { await runSleepTimer() }
         .onChange(of: pageWidth, initial: true) { _, value in viewModel.pageWidth = value }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = settings.keepScreenOn }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { savePlaceInPage() }
+        }
         .onDisappear {
+            savePlaceInPage()
             UIApplication.shared.isIdleTimerDisabled = false
             autoScroller.stop()
             ReadingStatsStore.shared.endSession()
@@ -317,8 +322,16 @@ struct ReaderView: View {
                     pageImage(page, maxWidth: Self.webtoonWidth, zoomable: false, onSettled: {
                         strip.setSettled(page.index, $0)
                         recordEndIfReached()
+                        if $0 { returnToPlaceInPage(page.index) }
                     })
                         .id(page.index)
+                        .onGeometryChange(for: WebtoonStripState.TopSlice?.self) { proxy in
+                            let frame = proxy.frame(in: .scrollView)
+                            guard frame.minY <= 1, frame.maxY > 1, frame.height > 0 else { return nil }
+                            return WebtoonStripState.TopSlice(percent: Int(-frame.minY / frame.height * 100), height: frame.height)
+                        } action: { slice in
+                            if let slice { strip.setTop(page.index, slice) }
+                        }
                         .onGeometryChange(for: Bool.self) { proxy in
                             // On screen at all: auto-scroll waits while such a page is still loading.
                             let frame = proxy.frame(in: .scrollView)
@@ -361,6 +374,22 @@ struct ReaderView: View {
             if let value, value >= 0, !hasReachedEnd { viewModel.recordPage(value) }
         }
         .ignoresSafeArea(edges: .horizontal)
+    }
+
+    /// Pages of a webtoon can be many screens tall, so the page number alone isn't enough to continue from.
+    private func savePlaceInPage() {
+        guard activeMode == .webtoon, !viewModel.isLoading, !viewModel.pages.isEmpty else { return }
+        viewModel.savePageOffset(strip.offset(in: viewModel.currentPage), page: viewModel.currentPage)
+    }
+
+    private func returnToPlaceInPage(_ page: Int) {
+        Task {
+            // The page takes its full height a moment after its picture has loaded.
+            try? await Task.sleep(for: .milliseconds(300))
+            guard activeMode == .webtoon, let offset = viewModel.takeRestoredOffset(for: page),
+                  strip.topPage == page, strip.top.percent < 3 else { return }
+            autoScroller.jump(byPoints: strip.top.height * offset)
+        }
     }
 
     private var hasReachedEnd: Bool { strip.hasReachedEnd(pageCount: viewModel.pages.count) }

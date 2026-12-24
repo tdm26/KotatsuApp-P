@@ -14,6 +14,8 @@ struct ReadingProgress: Codable, Hashable, Identifiable, Sendable {
     let pageIndex: Int
     let pageCount: Int
     let updatedAt: Date
+    /// How far into the page the screen was (0...1), for webtoon pages taller than the screen.
+    var pageOffset: Double?
 
     var id: String { mangaKey }
     var mangaKey: String { MangaKey.make(sourceID: sourceID, mangaID: mangaID) }
@@ -52,7 +54,7 @@ struct ReadingProgress: Codable, Hashable, Identifiable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case mangaID, sourceID, mangaTitle, mangaCoverURL, contentRating, chapterID, chapterTitle
-        case chapterNumber, volumeNumber, publishedAt, pageIndex, pageCount, updatedAt
+        case chapterNumber, volumeNumber, publishedAt, pageIndex, pageCount, updatedAt, pageOffset
     }
 
     // Older iPhone builds stored progress without a source; those were all MangaDex.
@@ -71,6 +73,7 @@ struct ReadingProgress: Codable, Hashable, Identifiable, Sendable {
         pageIndex = try c.decode(Int.self, forKey: .pageIndex)
         pageCount = try c.decode(Int.self, forKey: .pageCount)
         updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+        pageOffset = try c.decodeIfPresent(Double.self, forKey: .pageOffset)
     }
 }
 
@@ -126,6 +129,15 @@ final class ReadingProgressStore: ObservableObject {
             readChapters[manga.key, default: []].insert(chapter.id)
             persistRead()
         }
+        persist()
+    }
+
+    /// Remembers the place inside the page that is saved as the current position. Any other page is ignored.
+    func setPageOffset(_ offset: Double?, mangaKey: String, chapterID: String, pageIndex: Int) {
+        guard !incognito, let index = entries.firstIndex(where: { $0.mangaKey == mangaKey }),
+              entries[index].chapterID == chapterID, entries[index].pageIndex == pageIndex,
+              entries[index].pageOffset != offset else { return }
+        entries[index].pageOffset = offset
         persist()
     }
 

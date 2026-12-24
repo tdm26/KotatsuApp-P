@@ -17,6 +17,8 @@ final class ReaderViewModel: ObservableObject {
     private let progressStore: ReadingProgressStore
     private let downloads: DownloadManager?
     private var hasRestoredPosition = false
+    /// How far into the restored page reading stopped, until the reader has gone there.
+    private var restoredPageOffset: Double?
     private var pendingStartPage: Int?
     private var hasRecordedStats = false
     private var finishedChapterID: String?
@@ -65,6 +67,7 @@ final class ReaderViewModel: ObservableObject {
         errorMessage = nil
         pages = []
         restoredPageIndex = 0
+        restoredPageOffset = nil
         currentPage = 0
         hasRestoredPosition = false
         await moveOnIfFinished()
@@ -89,9 +92,11 @@ final class ReaderViewModel: ObservableObject {
                 restoredPageIndex = saved?.chapterID == chapter.id
                     ? min(max(0, saved?.pageIndex ?? 0), pages.count - 1)
                     : 0
+                restoredPageOffset = saved?.chapterID == chapter.id ? saved?.pageOffset : nil
                 if let start = pendingStartPage {
                     restoredPageIndex = min(max(0, start), pages.count - 1)
                     pendingStartPage = nil
+                    restoredPageOffset = nil
                 }
                 currentPage = restoredPageIndex
             }
@@ -177,6 +182,19 @@ final class ReaderViewModel: ObservableObject {
         hasRestoredPosition = true
         recordPage(restoredPageIndex)
         saveAhead()
+    }
+
+    /// The place inside the restored page, once: later visits to that page start at its top.
+    func takeRestoredOffset(for page: Int) -> Double? {
+        guard page == restoredPageIndex else { return nil }
+        defer { restoredPageOffset = nil }
+        return restoredPageOffset
+    }
+
+    func savePageOffset(_ offset: Double?, page: Int) {
+        // Closed before the saved place was reached (the page was still loading): keep it.
+        let kept = page == restoredPageIndex ? restoredPageOffset : nil
+        progressStore.setPageOffset(kept ?? offset, mangaKey: manga.key, chapterID: chapter.id, pageIndex: page)
     }
 
     func recordPage(_ index: Int) {

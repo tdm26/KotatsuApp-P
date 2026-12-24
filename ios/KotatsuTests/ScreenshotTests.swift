@@ -50,6 +50,13 @@ final class ScreenshotTests: XCTestCase {
         try await draw("10-reader", reader(manga, sample), sample)
         try await draw("11-reader-settings", ReaderSettingsSheet(mode: .constant(.webtoon), autoScrollOn: .constant(false), sleepMinutes: .constant(0)), sample)
         try await draw("13-elsewhere", ChapterElsewhereView(manga: sample.elsewhere, chapter: sample.chapters[4]) { _ in }, sample)
+        try await draw("20-dark-library", LibraryView(), sample, dark: true)
+        try await draw("21-dark-manga", NavigationStack { MangaDetailsView(manga: manga) }, sample, dark: true)
+        try await draw("22-dark-explore", ExploreView(), sample, dark: true)
+        let tablet = CGSize(width: 1024, height: 1366)
+        try await draw("30-tablet-library", LibraryView(), sample, size: tablet)
+        try await draw("31-tablet-manga", NavigationStack { MangaDetailsView(manga: manga) }, sample, size: tablet)
+        try await draw("32-tablet-explore", ExploreView(), sample, size: tablet)
         sample.readerSettings.webtoonWidth = 0.6
         try await draw("12-reader-narrow", reader(manga, sample), sample)
     }
@@ -59,16 +66,22 @@ final class ScreenshotTests: XCTestCase {
                    progressStore: sample.progress, downloads: sample.downloads)
     }
 
-    private func draw(_ name: String, _ view: some View, _ sample: SampleLibrary) async throws {
+    private func draw(_ name: String, _ view: some View, _ sample: SampleLibrary, dark: Bool = false, size: CGSize? = nil) async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.windowLevel = .alert + 1
         window.rootViewController = UIHostingController(rootView: sample.environment(view))
+        if dark { window.overrideUserInterfaceStyle = .dark }
+        if let size {
+            // Laid out like a tablet, though the simulator is an iPhone.
+            window.frame = CGRect(origin: .zero, size: size)
+            window.traitOverrides.horizontalSizeClass = .regular
+        }
         window.makeKeyAndVisible()
         // Covers and pages load in the background.
         try await Task.sleep(nanoseconds: 2_000_000_000)
         let format = UIGraphicsImageRendererFormat()
-        format.scale = 1.5
+        format.scale = size == nil ? 1.5 : 1
         let data = UIGraphicsImageRenderer(bounds: window.bounds, format: format).jpegData(withCompressionQuality: 0.6) { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
