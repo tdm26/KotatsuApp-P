@@ -201,10 +201,15 @@ jobs:
             python3 scripts/make_sample_comic.py "$LOCAL/Sample Story.cbz"
             # If the app stops answering, note what it's busy with.
             (
+              set +e
+              # Once while nothing is wrong, so it's known that this works here.
+              until pgrep -x Kotatsu > /dev/null; do sleep 5; done
+              sudo -n sample "$(pgrep -x Kotatsu | tail -1)" 1 -mayDie -file build-sample.log
+              echo "Trial sample: $(wc -l < build-sample.log) lines"
               until grep -q "idle notification not received" build-walk.log; do sleep 5; done
-              pid=$(pgrep -x Kotatsu | tail -1)
-              [ -n "$pid" ] && sample "$pid" 3 -mayDie -file build-hang.log
-            ) > /dev/null 2>&1 &
+              echo "Not answering, processes: $(pgrep -x Kotatsu | tr '\n' ' ')"
+              sudo -n sample "$(pgrep -x Kotatsu | tail -1)" 3 -mayDie -file build-hang.log
+            ) > build-watcher.log 2>&1 &
             watcher=$!
             run test-without-building "${repeat[@]}" >> build-walk.log 2>&1 || status=$?
             kill $watcher 2>/dev/null || true
@@ -216,6 +221,7 @@ jobs:
           # What the test did last, then what was on screen.
           if [ $status -ne 0 ]; then grep -E "^ +t = " build-walk.log | tail -45 || true; fi
           grep -A120 "UI TREE" build-walk.log | head -300 || true
+          tail -15 build-watcher.log 2>/dev/null | cut -c1-300 || true
           if [ -e build-hang.log ]; then
             echo "HANG-BEGIN"
             sed -n '/^Call graph/,/^Total number/p' build-hang.log | head -400 | cut -c1-260
