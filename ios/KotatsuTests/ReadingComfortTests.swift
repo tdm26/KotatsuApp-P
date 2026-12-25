@@ -379,9 +379,35 @@ final class ReadingComfortTests: XCTestCase {
 
     func testNewSitesAreInTheCatalogOnce() {
         let ids = SourceCatalog.all().map(\.source.id)
-        for id in ["WEBTOONS_EN", "WEBTOONS_ES", "WEBTOONS_ZH", "GUYACUBARI", "DANKE", "MAHOUSHOUJOBU", "MANHUAGOLD"] {
+        for id in ["WEBTOONS_EN", "WEBTOONS_ES", "WEBTOONS_ZH", "GUYACUBARI", "DANKE", "MAHOUSHOUJOBU", "MANHUAGOLD", "OTRUYEN", "SHINIGAMI", "HONEYMANGA", "DESUME"] {
             XCTAssertEqual(ids.filter { $0 == id }.count, 1, id)
         }
+    }
+
+    func testJSONSites() throws {
+        func json(_ text: String) throws -> [String: Any] {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+        }
+        let viet = OTruyenRepository(policy: .safeOnly)
+        let listed = viet.parseList(try json(#"{"data":{"items":[{"slug":"a-b","name":"A B","thumb_url":"a.jpg","status":"ongoing","category":[{"name":"Action"}]},{"slug":"c","name":"C","category":[{"name":"Adult"}]}]}}"#))
+        XCTAssertEqual(listed.map(\.id), ["a-b"])
+        XCTAssertEqual(listed.first?.status, "Ongoing")
+        let servers = try json(#"{"chapters":[{"server_data":[{"chapter_name":"1","chapter_title":"","chapter_api_data":"https://x.test/1"}]},{"server_data":[{"chapter_name":"1","chapter_api_data":"https://y.test/1"}]}]}"#)
+        XCTAssertEqual(OTruyenRepository.parseChapters(servers).map(\.id), ["https://x.test/1"])
+        let vietPages = try json(#"{"data":{"domain_cdn":"https://cdn.test","item":{"chapter_path":"up/1","chapter_image":[{"image_file":"p1.jpg"},{"image_file":"p2.jpg"}]}}}"#)
+        XCTAssertEqual(OTruyenRepository.parsePages(vietPages).map(\.absoluteString), ["https://cdn.test/up/1/p1.jpg", "https://cdn.test/up/1/p2.jpg"])
+
+        let honey = try json(#"{"resourceIds":{"10":"k","2":"c","0":"a"}}"#)
+        XCTAssertEqual(HoneyMangaRepository.parsePages(honey).map(\.lastPathComponent), ["a", "c", "k"])
+
+        let desu = try json(#"{"id":7,"russian":"Имя","genres":[{"text":"Drama"}],"status":"released","chapters":{"list":[{"id":2,"ch":1.5,"vol":1,"date":86400},{"id":1,"ch":1,"vol":1}]}}"#)
+        let title = try XCTUnwrap(DesuRepository().parseManga(desu))
+        XCTAssertEqual(title.id, "/manga/api/7")
+        XCTAssertEqual(title.tags, ["Drama"])
+        XCTAssertEqual(DesuRepository.parseChapters(desu, mangaID: title.id).map(\.chapterNumber), ["1", "1.5"])
+
+        let pages = try json(#"{"data":{"chapter":{"path":"/c/1/","data":["1.jpg"]}}}"#)
+        XCTAssertEqual(ShinigamiRepository.parsePages(pages).map(\.absoluteString), ["https://storage.shngm.id/c/1/1.jpg"])
     }
 
     func testUnratedSiteIsHiddenInKidsMode() async throws {
