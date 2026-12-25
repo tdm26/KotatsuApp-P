@@ -21,9 +21,11 @@ struct LibraryView: View {
     @AppStorage("kotatsu.library.show-unread.v1") private var showUnread = true
     @AppStorage("kotatsu.library.show-continue.v1") private var showContinue = true
     @AppStorage("kotatsu.library.show-layout.v1") private var layout: CoverSize = .medium
-    @State private var surprise: Manga?
+    /// Opened by "Surprise me" or a notification.
+    @State private var openedTitle: Manga?
     @State private var titlesToMove: TitlesToMove?
     @State private var readerRoute: ReaderRoute?
+    @ObservedObject private var router = AppRouter.shared
     @ObservedObject private var outages = SiteOutages.shared
     @ObservedObject private var notes = NotesStore.shared
 
@@ -37,11 +39,11 @@ struct LibraryView: View {
             list = list.filter { saved.contains($0.id) }
         }
         if show != .all {
-            let started = Set(progressStore.entries.map(\.mangaKey))
+            let lastRead = Dictionary(progressStore.entries.map { ($0.mangaKey, $0.updatedAt) }, uniquingKeysWith: max)
             list = list.filter { entry in
                 let read = progressStore.readChapters[entry.id] ?? []
                 return show.includes(unread: entry.unreadCount(read: read), newChapters: entry.newChapterCount,
-                                     started: started.contains(entry.id) || !read.isEmpty)
+                                     started: lastRead[entry.id] != nil || !read.isEmpty, lastRead: lastRead[entry.id])
             }
         }
         return sort.apply(list) { progressStore.progress(for: $0)?.updatedAt }
@@ -117,10 +119,11 @@ struct LibraryView: View {
             }
             .navigationTitle(isSelecting ? "\(selection.count) selected" : "Library")
             .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
-            .navigationDestination(isPresented: Binding(get: { surprise != nil }, set: { if !$0 { surprise = nil } })) {
-                if let surprise { MangaDetailsView(manga: surprise) }
+            .navigationDestination(isPresented: Binding(get: { openedTitle != nil }, set: { if !$0 { openedTitle = nil } })) {
+                if let openedTitle { MangaDetailsView(manga: openedTitle) }
             }
             .readerPresenter($readerRoute)
+            .task(id: router.pending) { openTitleIfAsked() }
             .toolbar { toolbarContent }
             .overlay {
                 if let bulkStatus {
@@ -147,6 +150,13 @@ struct LibraryView: View {
         }
     }
 
+    /// A tapped notification.
+    private func openTitleIfAsked() {
+        guard case let .title(key)? = router.pending else { return }
+        router.pending = nil
+        openedTitle = library.entries.first { $0.id == key }?.manga
+    }
+
     private func clearFilter() {
         show = .all
         downloadedOnly = false
@@ -156,7 +166,7 @@ struct LibraryView: View {
     private func openSurprise() {
         let candidates = items
         let unread = candidates.filter { $0.unreadCount(read: progressStore.readChapters[$0.id] ?? []) != 0 }
-        surprise = (unread.isEmpty ? candidates : unread).randomElement()?.manga
+        openedTitle = (unread.isEmpty ? candidates : unread).randomElement()?.manga
     }
 
     @ViewBuilder

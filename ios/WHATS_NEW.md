@@ -1,4 +1,4 @@
-- ManhuaTop: series with hundreds of chapters load much faster
-- Titles you opened before open at once, also without a connection
-- When a site only shows a chapter to members, you can sign in from the reader
-- The app tells you when a new version is out
+- Tap a new-chapter notification to open that title, or its Read button to go straight to the chapter
+- Notifications show the cover, and the widget opens the title you tap
+- Library filter for titles you haven't read for a month
+- ManhuaTop: series with hundreds of chapters load again, and much faster

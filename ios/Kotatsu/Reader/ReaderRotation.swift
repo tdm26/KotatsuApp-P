@@ -1,4 +1,5 @@
 import UIKit
+import UserNotifications
 
 /// Which way the reader may turn, for reading in bed or keeping two-page spreads.
 enum ReaderRotation: String, CaseIterable, Identifiable, Sendable {
@@ -66,7 +67,19 @@ final class RotationLock {
     }
 }
 
-final class AppDelegate: NSObject, UIApplicationDelegate {
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // Set before launch ends, or the tap that started the app is lost.
+        UNUserNotificationCenter.current().delegate = self
+        ChapterAlerts.registerActions()
+        return true
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let route = ChapterAlerts.route(action: response.actionIdentifier, userInfo: response.notification.request.content.userInfo) else { return }
+        await MainActor.run { AppRouter.shared.pending = route }
+    }
+
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         RotationLock.shared.mask ?? (UIDevice.current.userInterfaceIdiom == .phone ? .allButUpsideDown : .all)
     }

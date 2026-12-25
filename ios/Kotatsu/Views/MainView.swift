@@ -23,6 +23,7 @@ struct MainView: View {
             // "Open in Kotatsu" from the Files app or another app.
             .onOpenURL { url in
                 if url.scheme == "kotatsu", url.host == "history" { tab = .history; return }
+                if let route = AppRoute(url: url) { router.pending = route; return }
                 guard url.isFileURL else { return }
                 importMessage = LocalImport.handle(.success([url]))
                 tab = .explore
@@ -72,8 +73,10 @@ struct MainView: View {
     private func handle(_ route: AppRoute?) {
         guard let route else { return }
         switch route {
-        case .continueReading:
+        case .continueReading, .read:
             tab = .history
+        case .title:
+            tab = .library
         case .search:
             tab = .explore
         case .library:

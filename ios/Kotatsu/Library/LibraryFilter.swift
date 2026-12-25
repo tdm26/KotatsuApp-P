@@ -2,7 +2,7 @@ import Foundation
 
 /// Which titles the library shows, like Mihon's library filters.
 enum LibraryFilter: String, CaseIterable, Identifiable, Sendable {
-    case all, unread, newChapters, notStarted, caughtUp
+    case all, unread, newChapters, notStarted, caughtUp, leftOff
 
     var id: String { rawValue }
     var title: String {
@@ -12,17 +12,22 @@ enum LibraryFilter: String, CaseIterable, Identifiable, Sendable {
         case .newChapters: return "New chapters"
         case .notStarted: return "Not started"
         case .caughtUp: return "Caught up"
+        case .leftOff: return "Not read for a month"
         }
     }
 
     /// `unread` is nil until the title's chapters have been loaded once.
-    func includes(unread: Int?, newChapters: Int, started: Bool) -> Bool {
+    func includes(unread: Int?, newChapters: Int, started: Bool, lastRead: Date? = nil, now: Date = Date()) -> Bool {
         switch self {
         case .all: return true
         case .unread: return unread.map { $0 > 0 } ?? true
         case .newChapters: return newChapters > 0
         case .notStarted: return !started
         case .caughtUp: return unread == 0
+        case .leftOff:
+            // Started, with something left, and put down for a while.
+            guard let lastRead, unread != 0 else { return false }
+            return now.timeIntervalSince(lastRead) > 30 * 86_400
         }
     }
 }

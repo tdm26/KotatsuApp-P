@@ -8,6 +8,8 @@ actor ImageLoader {
 
     private let session: URLSession
     private let memory = NSCache<NSString, UIImage>()
+    private var decoding = 0
+    private var decoderQueue: [CheckedContinuation<Void, Never>] = []
     private var running: [String: Task<UIImage, Error>] = [:]
 
     init() {
@@ -42,7 +44,11 @@ actor ImageLoader {
 
         let task = Task<UIImage, Error> {
             let data = try await self.data(for: url, headers: headers)
-            guard let image = Self.decode(data, maxWidth: maxWidth) else {
+            // Off this actor: a tall page takes a while, and everything else would wait for it.
+            await self.waitForDecoder()
+            let decoded = await Task.detached(priority: .userInitiated) { Self.decode(data, maxWidth: maxWidth) }.value
+            self.decoderFinished()
+            guard let image = decoded else {
                 throw RepositoryError.requestFailed("This page image could not be decoded.")
             }
             return image
@@ -53,6 +59,20 @@ actor ImageLoader {
         let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
         memory.setObject(image, forKey: key, cost: cost)
         return image
+    }
+
+    /// At most three pages are decoded at once, because each can take over a hundred megabytes.
+    private func waitForDecoder() async {
+        if decoding < 3 {
+            decoding += 1
+        } else {
+            // The one that finishes hands its place on, so the count stays.
+            await withCheckedContinuation { decoderQueue.append($0) }
+        }
+    }
+
+    private func decoderFinished() {
+        if decoderQueue.isEmpty { decoding -= 1 } else { decoderQueue.removeFirst().resume() }
     }
 
     /// `maxWidth` must match what the reader asks for, or the decoded image can't be reused.

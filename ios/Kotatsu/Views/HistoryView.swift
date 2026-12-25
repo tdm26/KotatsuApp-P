@@ -94,11 +94,24 @@ struct HistoryDay: Identifiable {
 }
 
 extension HistoryView {
-    /// "Continue reading" from Shortcuts or Siri: opens the most recent chapter.
+    /// "Continue reading" from Shortcuts, Siri, the widget or a notification: opens the chapter that was left.
     private func continueReadingIfAsked() {
-        guard router.pending == .continueReading else { return }
+        let latest: ReadingProgress?
+        switch router.pending {
+        case .continueReading:
+            latest = progressStore.entries.max { $0.updatedAt < $1.updatedAt }
+        case let .read(key):
+            latest = progressStore.progress(for: key)
+            if latest == nil {
+                // Never opened before: show its page instead.
+                router.pending = .title(key)
+                return
+            }
+        default:
+            return
+        }
         router.pending = nil
-        guard let latest = progressStore.entries.max(by: { $0.updatedAt < $1.updatedAt }) else { return }
+        guard let latest else { return }
         readerRoute = ReaderRoute(manga: latest.manga, chapter: latest.chapter, chapters: nil, resume: true)
     }
 }

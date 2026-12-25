@@ -66,7 +66,17 @@ struct ContinueReadingView: View {
             }
         }
         .containerBackground(.fill.tertiary, for: .widget)
-        .widgetURL(URL(string: "kotatsu://history"))
+        .widgetURL(family == .systemSmall ? readURL(entry.snapshot?.recent.first) : URL(string: "kotatsu://history"))
+    }
+
+    /// Opens the title where it was left.
+    private func readURL(_ item: WidgetSnapshot.Item?) -> URL? {
+        guard let item else { return URL(string: "kotatsu://history") }
+        var components = URLComponents()
+        components.scheme = "kotatsu"
+        components.host = "read"
+        components.queryItems = [URLQueryItem(name: "key", value: item.mangaKey)]
+        return components.url
     }
 
     private func cover(_ item: WidgetSnapshot.Item) -> some View {
@@ -109,12 +119,14 @@ struct ContinueReadingView: View {
             }
             HStack(alignment: .top, spacing: 10) {
                 ForEach(Array(snapshot.recent.prefix(3).enumerated()), id: \.offset) { _, item in
-                    VStack(alignment: .leading, spacing: 2) {
-                        cover(item).frame(height: 72)
-                        Text(item.title).font(.caption2.bold()).lineLimit(1)
-                        Text(item.chapter).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Link(destination: readURL(item) ?? URL(string: "kotatsu://history")!) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            cover(item).frame(height: 72)
+                            Text(item.title).font(.caption2.bold()).lineLimit(1)
+                            Text(item.chapter).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
