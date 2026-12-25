@@ -145,7 +145,7 @@ private struct DownloadJobRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(job.manga.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+            Text(PersonalLooks.shared.title(for: job.manga.key, original: job.manga.title)).font(.subheadline.weight(.semibold)).lineLimit(1)
             Text(job.chapter.displayTitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             switch job.state {
             case .queued:

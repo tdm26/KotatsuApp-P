@@ -72,6 +72,30 @@ final class BackupTests: XCTestCase {
         XCTAssertFalse(progress.isRead(chapterID: "/manga/solo-leveling/chapter-2/", mangaKey: entry.id))
     }
 
+    func testAutomaticBackupsKeepTheNewest() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let backups = AutoBackup(defaults: UserDefaults(suiteName: UUID().uuidString)!, folder: folder)
+        let today = Date()
+        XCTAssertTrue(backups.isDue(now: today))
+        for day in stride(from: 9.0, through: 0, by: -1) {
+            try backups.save(Data("x".utf8), now: today.addingTimeInterval(-day * 86_400))
+        }
+        XCTAssertEqual(backups.files.count, AutoBackup.keptFiles)
+        XCTAssertFalse(backups.isDue(now: today))
+        XCTAssertTrue(backups.isDue(now: today.addingTimeInterval(86_400)))
+
+        // Nothing to save: no new file, so old backups aren't pushed out.
+        backups.files.forEach(backups.delete)
+        let (library, progress, bookmarks, registry) = makeStores()
+        backups.backUpIfDue(library: library, progress: progress, bookmarks: bookmarks, registry: registry)
+        XCTAssertTrue(backups.files.isEmpty)
+        library.add(Manga(id: "m", sourceID: "MANHUATOP", title: "M"))
+        backups.backUpIfDue(library: library, progress: progress, bookmarks: bookmarks, registry: registry)
+        XCTAssertEqual(backups.files.count, 1)
+        XCTAssertNoThrow(try ZipReader(url: XCTUnwrap(backups.files.first).url))
+    }
+
     func testSyncLeavesOutAndRemovesWhatWasRemoved() async throws {
         let (library, progress, bookmarks, registry) = makeStores()
         let kept = Manga(id: "/manga/kept/", sourceID: "MANHUATOP", title: "Kept")

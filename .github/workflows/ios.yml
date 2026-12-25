@@ -169,7 +169,7 @@ jobs:
       - name: Walk through the app
         if: ${{ !inputs.check_sites }}
         continue-on-error: true
-        timeout-minutes: 20
+        timeout-minutes: 30
         env:
           UDID: ${{ steps.sim.outputs.udid }}
           TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screens

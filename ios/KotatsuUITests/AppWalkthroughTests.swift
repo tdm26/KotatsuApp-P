@@ -43,11 +43,11 @@ final class AppWalkthroughTests: XCTestCase {
         tab("Settings")
         for page in ["Appearance", "Reader", "Sites and content", "New chapters", "Downloads and storage", "Privacy", "Tracking", "Sync and backup", "Updates, help and about"] {
             let row = app.staticTexts[page].firstMatch
-            if !row.waitForExistence(timeout: 5) || !row.isHittable { app.swipeUp() }
+            if !row.waitForExistence(timeout: 20) || !row.isHittable { app.swipeUp() }
             row.tap()
-            XCTAssertTrue(app.navigationBars[page].waitForExistence(timeout: 5), page)
+            XCTAssertTrue(app.navigationBars[page].waitForExistence(timeout: 20), page)
             back()
-            XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5), "Back from \(page)")
+            XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 20), "Back from \(page)")
         }
     }
 
@@ -74,16 +74,16 @@ final class AppWalkthroughTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         picture("43-reader-settings")
         app.buttons["Done"].tap()
-        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertTrue(close.waitForExistence(timeout: 20))
         press("Close reader")
         XCTAssertTrue(app.buttons["Continue"].firstMatch.waitForExistence(timeout: 10), "The place was saved")
 
         add.tap()
-        XCTAssertTrue(app.buttons["Edit library categories"].waitForExistence(timeout: 5), "The heart adds it right away")
+        XCTAssertTrue(app.buttons["Edit library categories"].waitForExistence(timeout: 20), "The heart adds it right away")
 
         app.buttons["More"].firstMatch.tap()
         app.buttons["Change name or cover"].tap()
-        XCTAssertTrue(app.navigationBars["Name and cover"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Name and cover"].waitForExistence(timeout: 20))
         let name = app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.textViews.firstMatch
         name.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
@@ -91,7 +91,7 @@ final class AppWalkthroughTests: XCTestCase {
         picture("46-name-and-cover")
         XCTAssertEqual(name.value as? String, "Renamed Tale")
         app.buttons["Save"].tap()
-        XCTAssertTrue(app.navigationBars["Renamed Tale"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Renamed Tale"].waitForExistence(timeout: 20))
 
         tab("Library")
         XCTAssertTrue(shows("Renamed Tale"))

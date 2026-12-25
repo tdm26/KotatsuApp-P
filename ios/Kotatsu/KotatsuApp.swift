@@ -57,6 +57,8 @@ struct KotatsuApp: App {
                         FolderSync.shared.appIsActive = true
                         downloads.resumeAfterInterruption()
                         SmartDownloads.shared.resumeWaiting(downloads: downloads)
+                        // Before syncing, so a removal that comes from another device can be undone too.
+                        AutoBackup.shared.backUpIfDue(library: library, progress: progressStore, bookmarks: bookmarks, registry: registry)
                         Task {
                             await FolderSync.shared.sync(library: library, progress: progressStore, bookmarks: bookmarks, registry: registry)
                             await alerts.checkIfDue(library: library, registry: registry)
