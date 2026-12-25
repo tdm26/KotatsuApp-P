@@ -25,6 +25,7 @@ The [iPhone app workflow](../.github/workflows/ios.yml) runs the tests and rebui
 | `Kotatsu/Reader/`, `Library/`, `History/`, `Downloads/`, `Updates/` … | Reader, library, reading history, offline downloads, new-chapter updates and the other screens. |
 | `KotatsuWidget/` | The home screen widget and the downloads Live Activity. |
 | `KotatsuTests/` | Unit tests, with saved sample site responses in `Fixtures/`. |
+| `KotatsuUITests/` | A walkthrough of the real app in the simulator, run by the workflow after the unit tests. |
 | `Config/` | `Info.plist` and entitlements for the app and the widget. |
 | `scripts/generate_sites.py` | Regenerates `sites.json` from a checkout of the kotatsu-parsers library. |
 
