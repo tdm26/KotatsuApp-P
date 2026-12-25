@@ -1,3 +1,5 @@
+- Tracking: link many library titles to AniList, MyAnimeList or Kitsu at once in Settings › Tracking
+- Tracking: chapters finished without a connection are sent later, and titles stay linked when you move them to another site
 - Reader: the page slider shows the page you're about to jump to, with a button to go back. Tap the page number to see all pages
 - Automatic daily backups: the last seven are in Settings › Sync and backup, to bring back something removed by mistake
 - Sync: what you remove from your library, history or bookmarks now goes away on your other devices too, instead of coming back

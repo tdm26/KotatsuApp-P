@@ -63,6 +63,7 @@ struct KotatsuApp: App {
                             await FolderSync.shared.sync(library: library, progress: progressStore, bookmarks: bookmarks, registry: registry)
                             await alerts.checkIfDue(library: library, registry: registry)
                         }
+                        Task { await Tracker.sendPendingEverywhere() }
                     default:
                         break
                     }

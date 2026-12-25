@@ -36,6 +36,9 @@ struct TrackMedia: Identifiable, Hashable, Sendable {
     let coverURL: URL?
     let siteURL: URL?
     let chapters: Int?
+    /// Names in other languages, to recognise a title by.
+    var otherTitles: [String] = []
+    var isNovel = false
 }
 
 struct TrackTokens: Sendable {
@@ -73,6 +76,8 @@ protocol TrackerBackend: Sendable {
     var id: String { get }
     var name: String { get }
     var signIn: TrackerSignIn { get }
+    /// Nanoseconds to wait between requests when many titles are looked up.
+    var pause: UInt64 { get }
     /// `verifier` is a fresh PKCE code verifier, for services that use one.
     func authorizeURL(verifier: String) -> URL?
     func exchange(callback: URL, verifier: String, session: URLSession) async throws -> TrackTokens
@@ -85,6 +90,7 @@ protocol TrackerBackend: Sendable {
 }
 
 extension TrackerBackend {
+    var pause: UInt64 { 700_000_000 }
     func authorizeURL(verifier: String) -> URL? { nil }
     func exchange(callback: URL, verifier: String, session: URLSession) async throws -> TrackTokens {
         throw TrackerError.server(name, "web sign-in is not used")
@@ -102,7 +108,13 @@ struct TrackerUnauthorized: Error {}
 
 enum TrackerHTTP {
     static func send(_ request: URLRequest, session: URLSession, name: String) async throws -> Any {
-        let (data, response) = try await session.data(for: request)
+        var (data, response) = try await session.data(for: request)
+        if let http = response as? HTTPURLResponse, http.statusCode == 429 {
+            // Too many requests: wait as long as the service asks, once.
+            let seconds = min(max(http.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init) ?? 30, 1), 65)
+            try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            (data, response) = try await session.data(for: request)
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401 { throw TrackerUnauthorized() }
         let json = (try? JSONSerialization.jsonObject(with: data)) ?? [:]
@@ -158,6 +170,10 @@ final class Tracker: ObservableObject, Identifiable {
     @Published private(set) var links: [String: TrackLink]
     @Published var lastError: String?
     @Published private(set) var isSignedIn: Bool
+    /// Chapters finished while the service couldn't be reached, sent the next time.
+    private(set) var pending: [String: Int] {
+        didSet { UserDefaults.standard.set(pending, forKey: "kotatsu.\(backend.id).pending") }
+    }
 
     private let session: URLSession
     private let store: JSONFileStore<[String: TrackLink]>?
@@ -168,6 +184,7 @@ final class Tracker: ObservableObject, Identifiable {
         self.session = session
         store = linksFile.map { JSONFileStore(filename: $0) }
         links = store?.load() ?? [:]
+        pending = UserDefaults.standard.dictionary(forKey: "kotatsu.\(backend.id).pending") as? [String: Int] ?? [:]
         userName = UserDefaults.standard.string(forKey: "kotatsu.\(backend.id).user")
         isSignedIn = Keychain.get("\(backend.id).token") != nil
     }
@@ -212,6 +229,7 @@ final class Tracker: ObservableObject, Identifiable {
             userName = name
             UserDefaults.standard.set(name, forKey: "kotatsu.\(backend.id).user")
             lastError = nil
+            await sendPending()
         } catch {
             signOut()
             lastError = error.userMessage
@@ -285,11 +303,22 @@ final class Tracker: ObservableObject, Identifiable {
 
     func unlink(mangaKey: String) {
         links[mangaKey] = nil
+        pending[mangaKey] = nil
         persist()
     }
 
-    func update(mangaKey: String, status: TrackStatus? = nil, progress: Int? = nil) async {
-        guard var link = links[mangaKey] else { return }
+    /// Keeps a title linked when it moves to another site.
+    func move(from oldKey: String, to newKey: String) {
+        guard oldKey != newKey, let link = links.removeValue(forKey: oldKey) else { return }
+        if links[newKey] == nil { links[newKey] = link }
+        if let number = pending.removeValue(forKey: oldKey) { pending[newKey] = max(number, pending[newKey] ?? 0) }
+        persist()
+    }
+
+    /// False when the service couldn't be reached or refused it; `lastError` then says why.
+    @discardableResult
+    func update(mangaKey: String, status: TrackStatus? = nil, progress: Int? = nil) async -> Bool {
+        guard var link = links[mangaKey] else { return false }
         do {
             let entry = try await save(mediaID: link.mediaID, entryID: link.entryID, progress: progress, status: status)
             link.entryID = entry.id
@@ -298,17 +327,47 @@ final class Tracker: ObservableObject, Identifiable {
             links[mangaKey] = link
             persist()
             lastError = nil
+            return true
         } catch {
             lastError = error.userMessage
+            return false
         }
     }
 
     /// Called when a chapter is finished in the reader: moves the service's progress forward.
     func chapterFinished(mangaKey: String, chapter: Chapter) async {
-        guard isSignedIn, let link = links[mangaKey], let number = Self.chapterProgress(chapter), number > link.progress else { return }
+        guard let link = links[mangaKey], let number = Self.chapterProgress(chapter), number > link.progress else { return }
+        // Noted first, so it isn't lost when there's no connection or the sign-in expired.
+        pending[mangaKey] = max(number, pending[mangaKey] ?? 0)
+        await send(mangaKey)
+    }
+
+    /// Sends what couldn't be sent before.
+    func sendPending() async {
+        for key in pending.keys.sorted() {
+            // Without a connection the rest would fail too.
+            guard isSignedIn, await send(key) else { return }
+        }
+    }
+
+    @discardableResult
+    private func send(_ mangaKey: String) async -> Bool {
+        guard let number = pending[mangaKey] else { return true }
+        guard let link = links[mangaKey], number > link.progress else {
+            pending[mangaKey] = nil
+            return true
+        }
+        guard isSignedIn else { return false }
         var status: TrackStatus? = link.status == .planning || link.status == .paused ? .current : nil
         if let total = link.totalChapters, total > 0, number >= total { status = .completed }
-        await update(mangaKey: mangaKey, status: status, progress: number)
+        guard await update(mangaKey: mangaKey, status: status, progress: number) else { return false }
+        // A later chapter may have been finished meanwhile.
+        if pending[mangaKey] == number { pending[mangaKey] = nil }
+        return true
+    }
+
+    static func sendPendingEverywhere() async {
+        for tracker in all { await tracker.sendPending() }
     }
 
     /// Tells every service the title is linked to.

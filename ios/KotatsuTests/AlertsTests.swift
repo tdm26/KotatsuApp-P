@@ -208,6 +208,46 @@ final class MALKitsuTests: XCTestCase {
         XCTAssertEqual(KitsuBackend.trackStatus("current"), .current)
     }
 
+    func testBulkLinkingMatchesOtherNamesButNotNovels() {
+        func media(_ id: Int, _ title: String, _ others: [String] = [], novel: Bool = false) -> TrackMedia {
+            TrackMedia(id: id, title: title, nativeTitle: nil, coverURL: nil, siteURL: nil, chapters: nil, otherTitles: others, isNovel: novel)
+        }
+        let results = [
+            media(1, "Solo Leveling", novel: true),
+            media(2, "Solo Leveling: Ragnarok"),
+            media(3, "Na Honjaman Level Up", ["Solo Leveling", "Only I Level Up"])
+        ]
+        XCTAssertEqual(LinkLibraryViewModel.bestMatch(for: "Solo Leveling", in: results)?.id, 3)
+        XCTAssertNil(LinkLibraryViewModel.bestMatch(for: "Solo", in: results), "Only a sure match")
+
+        let parsed = MALBackend.parseNode(["id": 5, "title": "Kimetsu no Yaiba", "media_type": "light_novel",
+                                           "alternative_titles": ["en": "Demon Slayer", "synonyms": ["Blade of Demon Destruction"]] as [String: Any]])
+        XCTAssertEqual(parsed?.otherTitles, ["Demon Slayer", "Blade of Demon Destruction"])
+        XCTAssertEqual(parsed?.isNovel, true)
+    }
+
+    func testFinishedChaptersWaitAndLinksMove() async {
+        let file = "tracking-test-\(UUID().uuidString).json"
+        let link = TrackLink(mediaID: 1, entryID: 2, title: "T", coverURL: nil, siteURL: nil, status: .current, progress: 5, totalChapters: nil)
+        JSONFileStore<[String: TrackLink]>(filename: file).save(["old": link])
+        let tracker = Tracker(backend: OfflineBackend(), linksFile: file)
+        XCTAssertEqual(tracker.links["old"]?.progress, 5)
+
+        // Signed out, for example because the sign-in expired.
+        await tracker.chapterFinished(mangaKey: "old", chapter: Chapter(id: "a", title: "Chapter 5"))
+        XCTAssertTrue(tracker.pending.isEmpty, "Already counted")
+        await tracker.chapterFinished(mangaKey: "old", chapter: Chapter(id: "b", title: "Chapter 7"))
+        await tracker.chapterFinished(mangaKey: "old", chapter: Chapter(id: "c", title: "Chapter 6"))
+        XCTAssertEqual(tracker.pending, ["old": 7])
+
+        tracker.move(from: "old", to: "new")
+        XCTAssertEqual(tracker.pending, ["new": 7])
+        XCTAssertNil(tracker.links["old"])
+        XCTAssertEqual(tracker.links["new"], link)
+        tracker.unlink(mangaKey: "new")
+        XCTAssertTrue(tracker.pending.isEmpty)
+    }
+
     func testFormEncodingKeepsPlus() {
         XCTAssertEqual(String(data: TrackerHTTP.form([("password", "a+b c&d")]), encoding: .utf8), "password=a%2Bb%20c%26d")
         XCTAssertEqual(Tracker.makeVerifier().count, 96)
@@ -302,5 +342,17 @@ final class FolderSyncTests: XCTestCase {
         file.save([.init(manga: Manga(id: "m", sourceID: "S", title: "M"), chapters: [Chapter(id: "c", title: "C")])])
         let defaults = UserDefaults(suiteName: UUID().uuidString)!
         XCTAssertEqual(SmartDownloads(defaults: defaults, waitingFile: file).waiting.first?.chapters.map(\.id), ["c"])
+    }
+}
+
+/// A tracking service that never answers.
+private struct OfflineBackend: TrackerBackend {
+    let id = "offline-test"
+    let name = "Offline"
+    let signIn = TrackerSignIn.password
+    func userName(token: String, session: URLSession) async throws -> String { throw URLError(.notConnectedToInternet) }
+    func search(_ query: String, token: String, session: URLSession) async throws -> [TrackMedia] { throw URLError(.notConnectedToInternet) }
+    func save(mediaID: Int, entryID: Int?, progress: Int?, status: TrackStatus?, token: String, session: URLSession) async throws -> TrackSavedEntry {
+        throw URLError(.notConnectedToInternet)
     }
 }

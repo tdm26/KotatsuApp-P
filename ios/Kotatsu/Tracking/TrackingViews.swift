@@ -11,7 +11,7 @@ struct TrackingSection: View {
         } header: {
             Text("Tracking")
         } footer: {
-            Text("Link titles from a title's ••• menu › Tracking. Finished chapters then update your progress on every linked service, like on Android.")
+            Text("Link titles from a title's ••• menu › Tracking, or many at once with Link library titles. Finished chapters then update your progress on every linked service, like on Android.")
         }
     }
 }
@@ -33,6 +33,8 @@ private struct TrackerAccountRow: View {
                         .font(.caption)
                         .buttonStyle(.borderless)
                 }
+                NavigationLink("Link library titles") { LinkLibraryView(tracker: tracker) }
+                    .font(.subheadline)
             } else {
                 Button {
                     switch tracker.backend.signIn {

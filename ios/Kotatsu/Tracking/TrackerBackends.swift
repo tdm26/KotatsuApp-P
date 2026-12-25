@@ -6,6 +6,8 @@ struct AniListBackend: TrackerBackend {
     let id = "anilist"
     let name = "AniList"
     let signIn = TrackerSignIn.web(callbackScheme: "kotatsu")
+    /// AniList allows 30 requests a minute when it's busy.
+    let pause: UInt64 = 2_200_000_000
     static let clientID = "9887"
     static let clientSecret = "wrMqFosItQWsmB8dtAHfIFPDt15FfQi2ZGiKkJoW"
     static let redirectURI = "kotatsu://anilist-auth"
@@ -47,7 +49,7 @@ struct AniListBackend: TrackerBackend {
     func search(_ query: String, token: String, session: URLSession) async throws -> [TrackMedia] {
         let data = try await graphQL("""
         query ($search: String) { Page(page: 1, perPage: 20) { media(type: MANGA, sort: SEARCH_MATCH, search: $search) {
-          id chapters siteUrl title { userPreferred native } coverImage { medium } } } }
+          id chapters siteUrl format synonyms title { userPreferred native english romaji } coverImage { medium } } } }
         """, variables: ["search": query], token: token, session: session)
         let media = ((data["Page"] as? [String: Any])?["media"] as? [[String: Any]]) ?? []
         return media.compactMap(Self.parseMedia)
@@ -62,7 +64,9 @@ struct AniListBackend: TrackerBackend {
             nativeTitle: title?["native"] as? String,
             coverURL: ((json["coverImage"] as? [String: Any])?["medium"] as? String).flatMap(URL.init(string:)),
             siteURL: (json["siteUrl"] as? String).flatMap(URL.init(string:)),
-            chapters: json["chapters"] as? Int
+            chapters: json["chapters"] as? Int,
+            otherTitles: [title?["english"], title?["romaji"]].compactMap { $0 as? String } + (json["synonyms"] as? [String] ?? []),
+            isNovel: json["format"] as? String == "NOVEL"
         )
     }
 
@@ -153,7 +157,7 @@ struct MALBackend: TrackerBackend {
             URLQueryItem(name: "q", value: String(query.prefix(64))),
             URLQueryItem(name: "limit", value: "20"),
             URLQueryItem(name: "nsfw", value: "true"),
-            URLQueryItem(name: "fields", value: "num_chapters,alternative_titles")
+            URLQueryItem(name: "fields", value: "num_chapters,alternative_titles,media_type")
         ], token: token, session: session)
         return ((json["data"] as? [[String: Any]]) ?? []).compactMap { Self.parseNode($0["node"] as? [String: Any]) }
     }
@@ -162,12 +166,15 @@ struct MALBackend: TrackerBackend {
         guard let node, let id = node["id"] as? Int, let title = node["title"] as? String else { return nil }
         let picture = node["main_picture"] as? [String: Any]
         let chapters = node["num_chapters"] as? Int
+        let names = node["alternative_titles"] as? [String: Any]
         return TrackMedia(
             id: id, title: title,
-            nativeTitle: (node["alternative_titles"] as? [String: Any])?["ja"] as? String,
+            nativeTitle: names?["ja"] as? String,
             coverURL: ((picture?["medium"] ?? picture?["large"]) as? String).flatMap(URL.init(string:)),
             siteURL: URL(string: "https://myanimelist.net/manga/\(id)"),
-            chapters: chapters == 0 ? nil : chapters
+            chapters: chapters == 0 ? nil : chapters,
+            otherTitles: [names?["en"] as? String].compactMap { $0 } + (names?["synonyms"] as? [String] ?? []),
+            isNovel: ["novel", "light_novel"].contains(node["media_type"] as? String ?? "")
         )
     }
 
@@ -276,7 +283,9 @@ struct KitsuBackend: TrackerBackend {
             nativeTitle: titles?["ja_jp"] as? String,
             coverURL: ((attributes["posterImage"] as? [String: Any])?["small"] as? String).flatMap(URL.init(string:)),
             siteURL: (attributes["slug"] as? String).flatMap { URL(string: "\(base)/manga/\($0)") },
-            chapters: attributes["chapterCount"] as? Int
+            chapters: attributes["chapterCount"] as? Int,
+            otherTitles: (titles?.values.compactMap { $0 as? String } ?? []) + (attributes["abbreviatedTitles"] as? [String] ?? []),
+            isNovel: attributes["subtype"] as? String == "novel"
         )
     }
 

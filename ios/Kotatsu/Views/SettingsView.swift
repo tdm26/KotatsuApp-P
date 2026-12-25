@@ -58,7 +58,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
         case .updates: return ["New chapter alerts", "Notifications", "Check every", "Skip finished series when checking"]
         case .downloads: return ["Download new chapters", "Save ahead while reading", "Only on Wi-Fi", "Only while charging", "Delete chapters after reading", "Storage limit", "Clear image cache"]
         case .privacy: return ["Incognito mode", "App lock", "Face ID and passcode", "Lock after"]
-        case .tracking: return ["AniList", "MyAnimeList", "Kitsu", "Reading lists"]
+        case .tracking: return ["AniList", "MyAnimeList", "Kitsu", "Reading lists", "Link library titles"]
         case .sync: return ["Sync between devices", "iCloud Drive", "Sync settings too", "Backup and restore", "Automatic backups", "Restore from Android, Tachiyomi or Mihon"]
         case .about: return ["Tell me about new versions", "AltStore and SideStore", "Crash reports", "Version", "Show the welcome tour again"]
         }

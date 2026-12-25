@@ -3,13 +3,14 @@ import Foundation
 /// Moves a library title to another site's copy of it.
 @MainActor
 enum TitleMover {
-    /// Moves the library entry, note, reading position and read chapters. Returns the chapter the
+    /// Moves the library entry, note, tracking links, reading position and read chapters. Returns the chapter the
     /// reading place moved to, or nil when there was none or it couldn't be matched.
     @discardableResult
     static func move(_ manga: Manga, to target: MangaDetails, library: LibraryStore, progress: ReadingProgressStore,
                      notes: NotesStore = .shared, looks: PersonalLooks = .shared) -> Chapter? {
         library.replace(oldKey: manga.key, with: target.manga, chapters: target.chapters)
         looks.move(from: manga.key, to: target.manga.key)
+        for tracker in Tracker.all { tracker.move(from: manga.key, to: target.manga.key) }
 
         let note = notes.text(for: manga.key)
         if !note.isEmpty, notes.text(for: target.manga.key).isEmpty {
