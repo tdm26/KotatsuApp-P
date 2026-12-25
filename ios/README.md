@@ -48,14 +48,14 @@ The iPhone/Mac app and the Android app are both distributed under the repository
 
 ## Build 41 features
 
-- **Sync between devices** (Settings › Sync): uses a folder the user picks in iCloud Drive, because Apple's CloudKit needs a paid developer account that sideloaded builds don't have. Library, progress, bookmarks and sites sync through backup files; settings sync through `Kotatsu settings - <device>.plist` files (newest change wins). Syncs on open, on close and every 5 minutes while open.
+- **Sync between devices** (Settings › Sync and backup): uses a folder the user picks in iCloud Drive, because Apple's CloudKit needs a paid developer account that sideloaded builds don't have. Library, progress, bookmarks and sites sync through backup files; settings sync through `Kotatsu settings - <device>.plist` files (newest change wins). Syncs on open, on close and every 5 minutes while open.
 - **Updatable sources**: the app downloads `ios/Kotatsu/Resources/sites.json` from the `personal-development` branch once a day (`SiteListUpdater`). Editing that file on GitHub fixes or adds Madara/MangaReader/… sites for everyone without a new build. Entries with an engine the installed build doesn't know are skipped. Raise `listVersion` (the first entry) with every change: an app ignores a published list that is older than the one it came with. `scripts/mark_sites.py` does this itself.
-- **Site health** (Settings › Sources › Check which sites are working): loads each turned-on site's first page and times it.
+- **Site health** (Settings › Sites and content › Sources › Check which sites are working): loads each turned-on site's first page and times it.
 - **iPad and Mac**: sidebar navigation on iOS 18+, bigger covers.
 - **Global search**: groups the same title across sites ("Best matches") and can include turned-off sites.
 - **Shortcuts and Siri**: Continue reading, Check for new chapters, Search manga, Open library.
 - **Polish**: first-launch tour, alternative app icons, more colours, sepia reader background.
-- **Crash reports** (Settings › Crash reports): MetricKit crash and hang reports, uncaught exceptions, unexpected exits and an activity log, shareable as a text file.
+- **Crash reports** (Settings › Updates, help and about): MetricKit crash and hang reports, uncaught exceptions, unexpected exits and an activity log, shareable as a text file.
 
 ## Reading and library features added after build 41
 

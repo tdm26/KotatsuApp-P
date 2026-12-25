@@ -47,6 +47,8 @@ final class ScreenshotTests: XCTestCase {
         try await draw("07-history", HistoryView(), sample)
         try await draw("08-move", MoveTitlesView(entries: [entry]), sample)
         try await draw("09-settings", SettingsView(), sample)
+        try await draw("15-settings-sites", NavigationStack { SettingsPageView(page: .sites) }, sample)
+        try await draw("16-settings-downloads", NavigationStack { SettingsPageView(page: .downloads) }, sample)
         try await draw("10-reader", reader(manga, sample), sample)
         try await draw("11-reader-settings", ReaderSettingsSheet(mode: .constant(.webtoon), autoScrollOn: .constant(false), sleepMinutes: .constant(0)), sample)
         try await draw("13-elsewhere", ChapterElsewhereView(manga: sample.elsewhere, chapter: sample.chapters[4]) { _ in }, sample)

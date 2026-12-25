@@ -195,7 +195,7 @@ struct AlternativesView: View {
                             .foregroundStyle(.secondary)
                     }
                 } else if viewModel.total == 0 {
-                    Text("Turn on more sites in Settings › Sources to search them.")
+                    Text("Turn on more sites in Settings › Sites and content › Sources to search them.")
                         .foregroundStyle(.secondary)
                 } else {
                     Text("Searched \(viewModel.total) sites" + (viewModel.failedSources > 0 ? ", \(viewModel.failedSources) could not be reached." : "."))

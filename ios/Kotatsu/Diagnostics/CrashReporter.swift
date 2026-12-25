@@ -137,7 +137,7 @@ final class CrashReporter: NSObject, ObservableObject {
     /// A prefilled GitHub issue. The body is kept short; the full report is attached by hand.
     func issueURL() -> URL? {
         let latest = reports.first?.summary ?? "No crash saved"
-        let body = "**What happened:** \n\n**Latest report:** \(latest)\n\n```\n\(CrashReporter.deviceInfo())\n```\n\nPlease attach the \"Kotatsu report.txt\" file from Settings › Crash reports."
+        let body = "**What happened:** \n\n**Latest report:** \(latest)\n\n```\n\(CrashReporter.deviceInfo())\n```\n\nPlease attach the \"Kotatsu report.txt\" file from Settings › Updates, help and about › Crash reports."
         var components = URLComponents(string: "https://github.com/\(SiteRequest.repository)/issues/new")
         components?.queryItems = [
             URLQueryItem(name: "title", value: "Problem report: \(latest.prefix(60))"),

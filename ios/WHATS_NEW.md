@@ -1,4 +1,4 @@
+- Settings are split into short pages, and you can search them
 - Tap a new-chapter notification to open that title, or its Read button to go straight to the chapter
-- Notifications show the cover, and the widget opens the title you tap
-- Library filter for titles you haven't read for a month
+- The widget opens the title you tap
 - ManhuaTop: series with hundreds of chapters load again, and much faster

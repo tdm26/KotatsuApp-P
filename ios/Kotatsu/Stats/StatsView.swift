@@ -134,7 +134,7 @@ final class SuggestionsViewModel: ObservableObject {
         // Mix genres and sites instead of showing one site's list first.
         items = Self.interleave(found)
         if items.isEmpty {
-            message = "No suggestions right now. Turn on sites that have genre filters (Settings › Sources) and try again."
+            message = "No suggestions right now. Turn on sites that have genre filters (Settings › Sites and content › Sources) and try again."
         }
     }
 

@@ -168,7 +168,7 @@ private struct SyncPage: View {
             } else {
                 Button("Choose a sync folder") { showPicker = true }
                     .buttonStyle(.bordered)
-                Text("Optional. You can do this later in Settings › Sync between devices.")
+                Text("Optional. You can do this later in Settings › Sync and backup.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

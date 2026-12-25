@@ -189,3 +189,14 @@ final class AppUpdatesTests: XCTestCase {
         XCTAssertEqual(updates.newer?.build, 84, "Settings still offer it")
     }
 }
+
+final class SettingsSearchTests: XCTestCase {
+    func testSettingsAreFoundByNameOnTheirPage() {
+        XCTAssertEqual(SettingsPage.search("wi-fi").map(\.page), [.downloads])
+        XCTAssertEqual(SettingsPage.search("Dark").map(\.page), [.appearance])
+        XCTAssertEqual(SettingsPage.search("restore tachi").map(\.page), [.sync])
+        XCTAssertTrue(SettingsPage.search("  ").isEmpty)
+        XCTAssertTrue(SettingsPage.search("zzz").isEmpty)
+        XCTAssertTrue(SettingsPage.allCases.allSatisfy { !$0.settings.isEmpty })
+    }
+}

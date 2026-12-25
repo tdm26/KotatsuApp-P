@@ -74,7 +74,7 @@ struct ChapterElsewhereView: View {
                         }
                     } else if viewModel.matches.isEmpty {
                         Text(viewModel.total == 0
-                             ? "Turn on more sites in Settings › Sources to search them."
+                             ? "Turn on more sites in Settings › Sites and content › Sources to search them."
                              : "None of your other sites has this chapter.")
                             .foregroundStyle(.secondary)
                     }
