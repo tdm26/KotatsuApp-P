@@ -42,6 +42,7 @@ struct KotatsuApp: App {
                 .task { await autoSyncLoop() }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
                     CrashReporter.shared.markRunning(false)
+                    BackgroundSaver.flushAll()
                 }
                 .onChange(of: progressStore.entries) { _, _ in
                     WidgetBridge.update(progress: progressStore, library: library)
@@ -50,6 +51,8 @@ struct KotatsuApp: App {
                     switch phase {
                     case .background:
                         CrashReporter.shared.markRunning(false)
+                        BackgroundSaver.flushAll()
+                        WidgetBridge.update(progress: progressStore, library: library, isLeaving: true)
                         PhoneSearch.shared.update(library: library, registry: registry, isLocked: appLock.isEnabled)
                         FolderSync.shared.appIsActive = false
                         alerts.schedule()
@@ -79,6 +82,7 @@ struct KotatsuApp: App {
         .backgroundTask(.appRefresh(ChapterAlerts.taskIdentifier)) {
             await ChapterAlerts.shared.schedule()
             await ChapterAlerts.shared.runCheck(library: LibraryStore.shared, registry: SourceRegistry.shared)
+            BackgroundSaver.flushAll()
         }
     }
 
@@ -98,6 +102,7 @@ struct KotatsuApp: App {
         let task = UIApplication.shared.beginBackgroundTask(withName: "kotatsu-sync")
         Task {
             await FolderSync.shared.sync(library: library, progress: progressStore, bookmarks: bookmarks, registry: registry)
+            BackgroundSaver.flushAll()
             UIApplication.shared.endBackgroundTask(task)
         }
     }

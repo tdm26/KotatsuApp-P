@@ -37,8 +37,9 @@ enum WidgetBridge {
         )
     }
 
+    /// Every page turn changes the progress bar, so that alone only counts when the app is left.
     @MainActor
-    static func update(progress: ReadingProgressStore, library: LibraryStore) {
+    static func update(progress: ReadingProgressStore, library: LibraryStore, isLeaving: Bool = false) {
         guard let url = fileURL else { return }
         let value = snapshot(progress: progress.entries, newChapters: library.totalNewChapters) {
             PersonalLooks.shared.title(for: $0.mangaKey, original: $0.mangaTitle)
@@ -47,7 +48,8 @@ enum WidgetBridge {
            old.recent.map(\.mangaKey) == value.recent.map(\.mangaKey),
            old.recent.map(\.title) == value.recent.map(\.title),
            old.recent.map(\.chapter) == value.recent.map(\.chapter),
-           old.newChapters == value.newChapters {
+           old.newChapters == value.newChapters,
+           !isLeaving || old.recent.map(\.progress) == value.recent.map(\.progress) {
             return
         }
         guard let data = try? JSONEncoder.kotatsu.encode(value) else { return }

@@ -45,7 +45,7 @@ struct LibraryView: View {
             let lastRead = Dictionary(progressStore.entries.map { ($0.mangaKey, $0.updatedAt) }, uniquingKeysWith: max)
             list = list.filter { entry in
                 let read = progressStore.readChapters[entry.id] ?? []
-                return show.includes(unread: entry.unreadCount(read: read), newChapters: entry.newChapterCount,
+                return show.includes(unread: UnreadCounts.shared.count(entry, read: read), newChapters: entry.newChapterCount,
                                      started: lastRead[entry.id] != nil || !read.isEmpty, lastRead: lastRead[entry.id])
             }
         }
@@ -173,7 +173,7 @@ struct LibraryView: View {
     /// Opens a random title from what's on screen, preferring ones with something left to read.
     private func openSurprise() {
         let candidates = items
-        let unread = candidates.filter { $0.unreadCount(read: progressStore.readChapters[$0.id] ?? []) != 0 }
+        let unread = candidates.filter { UnreadCounts.shared.count($0, read: progressStore.readChapters[$0.id] ?? []) != 0 }
         openedTitle = (unread.isEmpty ? candidates : unread).randomElement()?.manga
     }
 
@@ -217,7 +217,7 @@ struct LibraryView: View {
         let groups = grouping.groups(
             shown,
             siteName: { registry.sourceName($0) },
-            unread: { $0.unreadCount(read: read[$0.id] ?? []) },
+            unread: { UnreadCounts.shared.count($0, read: read[$0.id] ?? []) },
             started: { opened.contains($0.id) || !(read[$0.id] ?? []).isEmpty }
         )
         return ForEach(groups) { group in
@@ -283,7 +283,7 @@ struct LibraryView: View {
 
     @ViewBuilder
     private func titleCell(for entry: FavouriteEntry, progress: ReadingProgress?) -> some View {
-        let unread = showUnread ? entry.unreadCount(read: progressStore.readChapters[entry.id] ?? []) : nil
+        let unread = showUnread ? UnreadCounts.shared.count(entry, read: progressStore.readChapters[entry.id] ?? []) : nil
         if layout == .list {
             LibraryListRow(manga: looks.apply(entry.manga), siteName: registry.sourceName(entry.manga.sourceID),
                            newChapters: entry.newChapterCount, unread: unread, progress: progress)
@@ -515,7 +515,7 @@ struct LibraryView: View {
             HStack(spacing: 8) {
                 chip(title: "All", count: library.entries.count, id: nil)
                 ForEach(library.categories) { category in
-                    chip(title: category.title, count: library.entries(in: category.id).count, id: category.id)
+                    chip(title: category.title, count: library.count(in: category.id), id: category.id)
                 }
             }
             .padding(.horizontal)
@@ -559,7 +559,7 @@ struct ManageCategoriesView: View {
                         HStack {
                             Text(category.title)
                             Spacer()
-                            Text("\(library.entries(in: category.id).count)")
+                            Text("\(library.count(in: category.id))")
                                 .foregroundStyle(.secondary)
                         }
                         .swipeActions {

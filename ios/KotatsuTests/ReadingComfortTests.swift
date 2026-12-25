@@ -175,6 +175,42 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertTrue(PhoneSearch.names(entries, isOn: true, isLocked: true) { $0.id }.isEmpty)
     }
 
+    func testBackgroundSavingKeepsTheNewest() {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let savers = (places: BackgroundSaver(label: "test-places"), marks: BackgroundSaver(label: "test-marks"))
+        let store = ReadingProgressStore(defaults: defaults, savers: savers)
+        let manga = Manga(id: "m", sourceID: "S", title: "M")
+        for page in 0..<50 {
+            store.save(manga: manga, chapter: Chapter(id: "1", title: "Chapter 1"), pageIndex: page, pageCount: 50)
+        }
+        BackgroundSaver.flushAll()
+        let reopened = ReadingProgressStore(defaults: defaults)
+        XCTAssertEqual(reopened.progress(for: manga.key)?.pageIndex, 49)
+        XCTAssertTrue(reopened.isRead(chapterID: "1", mangaKey: manga.key))
+    }
+
+    func testLookingUpTitlesFollowsChanges() {
+        let library = LibraryStore(filename: nil)
+        let a = Manga(id: "a", sourceID: "S", title: "A"), b = Manga(id: "b", sourceID: "S", title: "B")
+        library.add(a)
+        library.add(b)
+        XCTAssertEqual(library.entry(for: b.key)?.manga.title, "B")
+        library.remove(mangaKey: a.key)
+        XCTAssertNil(library.entry(for: a.key))
+        XCTAssertEqual(library.entry(for: b.key)?.manga.title, "B")
+        XCTAssertEqual(library.count(in: library.categories[0].id), 1)
+
+        let counts = UnreadCounts()
+        var entry = library.entries[0]
+        XCTAssertNil(counts.count(entry, read: []))
+        entry.knownChapterIDs = ["1", "2", "3"]
+        entry.chapterKeys = nil
+        XCTAssertEqual(counts.count(entry, read: ["1"]), 2)
+        XCTAssertEqual(counts.count(entry, read: ["1", "2"]), 1)
+    }
+
     func testEveningRunsPastMidnight() {
         XCTAssertTrue(EveningShade.isEvening(hour: 23, from: 21, to: 7))
         XCTAssertTrue(EveningShade.isEvening(hour: 6, from: 21, to: 7))

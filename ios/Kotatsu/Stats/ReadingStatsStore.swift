@@ -21,6 +21,7 @@ final class ReadingStatsStore: ObservableObject {
 
     @Published private(set) var records: [ReadingStatRecord]
     private let store: JSONFileStore<[ReadingStatRecord]>?
+    private let saver = BackgroundSaver(label: "stats")
     private var lastActivity: (key: String, date: Date)?
 
     init(store: JSONFileStore<[ReadingStatRecord]>? = JSONFileStore(filename: "stats.json")) {
@@ -51,7 +52,13 @@ final class ReadingStatsStore: ObservableObject {
                 tags: manga.tags, day: day, seconds: seconds, pages: 1
             ))
         }
-        store?.save(records)
+        save()
+    }
+
+    private func save() {
+        guard let store else { return }
+        let records = records
+        saver.save { store.save(records) }
     }
 
     /// The reader closed: the next page turn starts a new session.
@@ -61,7 +68,7 @@ final class ReadingStatsStore: ObservableObject {
 
     func clear() {
         records = []
-        store?.save(records)
+        save()
     }
 
     // MARK: Summaries

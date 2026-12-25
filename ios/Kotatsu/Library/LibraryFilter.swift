@@ -61,3 +61,28 @@ extension FavouriteEntry {
         return all.count - finished.count
     }
 }
+
+/// Remembers the unread counts, because the library asks for every title's each time it draws.
+@MainActor
+final class UnreadCounts {
+    static let shared = UnreadCounts()
+
+    private struct Known {
+        let chapters: [String]
+        let keys: [String]?
+        let read: Set<String>
+        let count: Int?
+    }
+
+    private var known: [String: Known] = [:]
+
+    func count(_ entry: FavouriteEntry, read: Set<String>) -> Int? {
+        // Comparing with an unchanged list is quick: Swift sees that it's the same one.
+        if let saved = known[entry.id], saved.chapters == entry.knownChapterIDs, saved.keys == entry.chapterKeys, saved.read == read {
+            return saved.count
+        }
+        let count = entry.unreadCount(read: read)
+        known[entry.id] = Known(chapters: entry.knownChapterIDs, keys: entry.chapterKeys, read: read, count: count)
+        return count
+    }
+}

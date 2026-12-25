@@ -1,3 +1,4 @@
+- Faster with a big library or a long history: turning pages and scrolling the library no longer wait for saving and counting
 - Choose for each title whether you're notified and whether new chapters are downloaded: title page › ⋯ › New chapters
 - Find library titles with the iPhone's own search. Turn it off in Settings › Privacy
 - Undo: a button to take it back after removing a title from your library or history

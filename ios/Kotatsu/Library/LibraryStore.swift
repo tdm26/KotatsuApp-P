@@ -83,7 +83,9 @@ final class LibraryStore: ObservableObject {
     static let shared = LibraryStore()
 
     @Published private(set) var categories: [FavouriteCategory]
-    @Published private(set) var entries: [FavouriteEntry]
+    @Published private(set) var entries: [FavouriteEntry] { didSet { places = nil } }
+    /// Where each title is in `entries`, made when it's needed.
+    private var places: [String: Int]?
     @Published private(set) var isCheckingUpdates = false
     @Published private(set) var lastUpdateError: String?
     /// The titles behind `lastUpdateError`.
@@ -92,6 +94,7 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var updateProgress: (done: Int, total: Int) = (0, 0)
 
     private let file: JSONFileStore<LibrarySnapshot>?
+    private let saver = BackgroundSaver(label: "library")
 
     /// Pass `persist: false` for tests.
     init(filename: String? = "library.json") {
@@ -106,7 +109,18 @@ final class LibraryStore: ObservableObject {
     }
 
     func entry(for mangaKey: String) -> FavouriteEntry? {
-        entries.first { $0.id == mangaKey }
+        let index: [String: Int]
+        if let places {
+            index = places
+        } else {
+            index = Dictionary(entries.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
+            places = index
+        }
+        return index[mangaKey].map { entries[$0] }
+    }
+
+    func count(in categoryID: UUID) -> Int {
+        entries.reduce(0) { $0 + ($1.categoryIDs.contains(categoryID) ? 1 : 0) }
     }
 
     func isFavourite(_ manga: Manga) -> Bool {
@@ -427,6 +441,8 @@ final class LibraryStore: ObservableObject {
     }
 
     private func save() {
-        file?.save(LibrarySnapshot(categories: categories, entries: entries))
+        guard let file else { return }
+        let snapshot = LibrarySnapshot(categories: categories, entries: entries)
+        saver.save { file.save(snapshot) }
     }
 }
