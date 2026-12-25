@@ -147,7 +147,7 @@ struct LibraryView: View {
             }
             .confirmationDialog("Remove \(selection.count) title(s) from your library?", isPresented: $confirmRemove, titleVisibility: .visible) {
                 Button("Remove", role: .destructive) {
-                    library.remove(mangaKeys: selection)
+                    UndoCenter.shared.remove(selection, from: library)
                     endSelection()
                 }
             }
@@ -273,7 +273,7 @@ struct LibraryView: View {
                         Label("Select", systemImage: "checkmark.circle")
                     }
                     Button(role: .destructive) {
-                        library.remove(mangaKey: entry.id)
+                        UndoCenter.shared.remove([entry.id], from: library)
                     } label: {
                         Label("Remove from library", systemImage: "heart.slash")
                     }

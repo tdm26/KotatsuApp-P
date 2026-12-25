@@ -1,3 +1,4 @@
+- Undo: a button to take it back after removing a title from your library or history
 - Lock Screen widget: the title you read last, tap it to read on
 - Four more sites: ManhwaBreakup (Thai), MangaTv and Manhwa-Es (Spanish), YomuComics (Portuguese)
 - Library: group titles by site, by what you've read, or by ongoing and finished (⋯ › Group by)

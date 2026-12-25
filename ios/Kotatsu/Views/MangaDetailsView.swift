@@ -678,7 +678,7 @@ struct CategoryPickerSheet: View {
                 if library.isFavourite(manga) {
                     Section {
                         Button("Remove from library", role: .destructive) {
-                            library.remove(mangaKey: manga.key)
+                            UndoCenter.shared.remove([manga.key], from: library)
                             dismiss()
                         }
                     }

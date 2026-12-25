@@ -122,6 +122,31 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(entry.unreadCount(read: ["a"]), 1)
     }
 
+    @MainActor
+    func testRemovedTitlesCanBePutBack() {
+        let library = LibraryStore(filename: nil)
+        for id in ["a", "b", "c"] { library.add(Manga(id: id, sourceID: "S", title: id)) }
+        let before = library.entries
+        let center = UndoCenter()
+        center.remove([before[0].id, before[2].id], from: library)
+        XCTAssertEqual(library.entries.map(\.id), [before[1].id])
+        XCTAssertEqual(center.current?.message, "Removed 2 titles")
+        center.undo()
+        XCTAssertEqual(library.entries, before)
+        XCTAssertNil(center.current)
+
+        let history = ReadingProgressStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        for (offset, id) in ["x", "y", "z"].enumerated() {
+            history.save(manga: Manga(id: id, sourceID: "S", title: id), chapter: Chapter(id: "1", title: "Chapter 1"), pageIndex: 1, pageCount: 4,
+                         now: Date(timeIntervalSince1970: Double(offset) * 60))
+        }
+        let places = history.entries
+        center.remove(places[1], from: history)
+        XCTAssertEqual(history.entries.count, 2)
+        center.undo()
+        XCTAssertEqual(history.entries.map(\.mangaKey), places.map(\.mangaKey))
+    }
+
     func testEveningRunsPastMidnight() {
         XCTAssertTrue(EveningShade.isEvening(hour: 23, from: 21, to: 7))
         XCTAssertTrue(EveningShade.isEvening(hour: 6, from: 21, to: 7))

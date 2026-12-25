@@ -176,6 +176,14 @@ final class ReadingProgressStore: ObservableObject {
         persist()
     }
 
+    /// Puts a removed title back, unless it was read again since.
+    func restore(_ progress: ReadingProgress) {
+        guard self.progress(for: progress.mangaKey) == nil else { return }
+        entries.append(progress)
+        entries.sort { $0.updatedAt > $1.updatedAt }
+        persist()
+    }
+
     /// Removes several titles' places and read marks at once (sync).
     func remove(history: Set<String>, readMarks: Set<String>) {
         entries.removeAll { history.contains($0.mangaKey) }

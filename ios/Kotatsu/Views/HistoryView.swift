@@ -34,7 +34,7 @@ struct HistoryView: View {
                                     .background(NavigationLink("", value: progress.manga).opacity(0))
                                     .swipeActions {
                                         Button(role: .destructive) {
-                                            progressStore.remove(mangaKey: progress.mangaKey)
+                                            UndoCenter.shared.remove(progress, from: progressStore)
                                         } label: {
                                             Label("Remove", systemImage: "trash")
                                         }

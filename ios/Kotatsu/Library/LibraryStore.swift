@@ -183,6 +183,14 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    /// Puts removed titles back where they were, with their categories and new-chapter counts.
+    func restore(_ removed: [(index: Int, entry: FavouriteEntry)]) {
+        for item in removed where !entries.contains(where: { $0.id == item.entry.id }) {
+            entries.insert(item.entry, at: min(item.index, entries.count))
+        }
+        save()
+    }
+
     /// Removes several titles at once (bulk action).
     func remove(mangaKeys: Set<String>) {
         entries.removeAll { mangaKeys.contains($0.id) }

@@ -20,6 +20,7 @@ struct MainView: View {
 
     var body: some View {
         tabs
+            .modifier(UndoBarModifier())
             // "Open in Kotatsu" from the Files app or another app.
             .onOpenURL { url in
                 if url.scheme == "kotatsu", url.host == "history" { tab = .history; return }
