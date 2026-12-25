@@ -65,5 +65,6 @@ The iPhone/Mac app and the Android app are both distributed under the repository
 - **Moving sites**: select titles in the library and use "Move to another site" to find each one elsewhere and move them together. Places, read chapters, categories and notes move along.
 - **Downloads**: the queue is kept when the app closes and can be paused. An interrupted chapter keeps its finished pages, and downloads wait for a lost connection to come back. "Save ahead while reading" keeps the next unread chapters of library titles downloaded.
 - **Closed sites**: when none of a site's library titles load in three or more update checks over at least three days, the library offers to find them on other sites (`SiteOutages`). Checks where no site answered are ignored.
+- **App updates**: once a day the app looks at the `ios-latest` release and tells the user when its build number is higher. The lines in `WHATS_NEW.md` go into the release text and the app shows them, so keep that file to what's new. The release also has `altstore.json`, a source for AltStore and SideStore.
 - **Upcoming**: `ReleaseForecast` guesses the next chapter's day from the median gap between recent release days.
 - **Keyboard** (Mac, or iPad with a keyboard): arrows and space move, N/P change chapter, B bookmarks, M shows the menu, Esc closes the reader.

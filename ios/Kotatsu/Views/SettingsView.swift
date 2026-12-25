@@ -112,6 +112,8 @@ struct SettingsView: View {
                     Text("If the app crashes or freezes, a report is saved here so you can send it.")
                 }
 
+                AppUpdatesSection()
+
                 Section("About") {
                     LabeledContent("Version", value: Bundle.main.versionString)
                     Button("Show the welcome tour again") { onboardingDone = false }

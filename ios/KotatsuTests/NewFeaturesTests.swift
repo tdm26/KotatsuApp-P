@@ -159,3 +159,33 @@ final class LongChapterListTests: XCTestCase {
         XCTAssertNotNil(chapters.first?.publishedAt)
     }
 }
+
+@MainActor
+final class AppUpdatesTests: XCTestCase {
+    private func answer(ipa: String, mac: String) -> Data {
+        Data(#"""
+        {"body":"Latest iPhone build from x (abc1234), build 84. Install.\n\nWhat's new:\n- One thing\n- Another","assets":[{"name":"Kotatsu.ipa","updated_at":"\#(ipa)"},{"name":"Kotatsu-Mac.zip","updated_at":"\#(mac)"}]}
+        """#.utf8)
+    }
+
+    func testReleaseIsRead() {
+        let data = answer(ipa: "2026-12-25T00:24:20Z", mac: "2026-12-24T23:45:00Z")
+        XCTAssertEqual(AppUpdates.parse(data, forMac: false), AppUpdates.Release(build: 84, notes: ["One thing", "Another"]))
+        XCTAssertNil(AppUpdates.parse(data, forMac: true), "The Mac file is still the old one")
+        XCTAssertEqual(AppUpdates.parse(answer(ipa: "2026-12-25T00:24:20Z", mac: "2026-12-25T00:34:54Z"), forMac: true)?.build, 84)
+    }
+
+    func testOnlyNewerBuildsAreAnnouncedUntilHidden() throws {
+        let suite = "app-updates-test"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(try JSONEncoder().encode(AppUpdates.Release(build: 84, notes: [])), forKey: "kotatsu.app-updates.latest")
+        XCTAssertNil(AppUpdates(defaults: defaults, installedBuild: 84).announced)
+        XCTAssertNil(AppUpdates(defaults: defaults, installedBuild: 2).announced, "Built in Xcode")
+        let updates = AppUpdates(defaults: defaults, installedBuild: 80)
+        XCTAssertEqual(updates.announced?.build, 84)
+        updates.hide()
+        XCTAssertNil(updates.announced)
+        XCTAssertEqual(updates.newer?.build, 84, "Settings still offer it")
+    }
+}

@@ -37,6 +37,7 @@ struct KotatsuApp: App {
                 .modifier(AppearanceModifier())
                 .task { WidgetBridge.update(progress: progressStore, library: library) }
                 .task { await SiteListUpdater.shared.checkIfDue(registry: registry) }
+                .task { await AppUpdates.shared.checkIfDue() }
                 .task { await autoSyncLoop() }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
                     CrashReporter.shared.markRunning(false)

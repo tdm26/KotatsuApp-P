@@ -1,0 +1,4 @@
+- Find and add sites: sites that opened a chapter in the last check come first
+- More sites work, including some with a design of their own
+- Look on other sites: see how far each site is with a title
+- The app tells you when a new version is out

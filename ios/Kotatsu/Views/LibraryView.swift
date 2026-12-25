@@ -447,6 +447,7 @@ struct LibraryView: View {
     /// At most two, so they never push the library off the screen.
     @ViewBuilder
     private var outageBanners: some View {
+        AppUpdateBanner(updates: .shared)
         let sources = registry.repositories.map(\.source)
         let notices = outages.notices(for: library.entries, knownSites: Set(sources.map(\.id)), knownDown: Set(sources.filter(\.isDown).map(\.id)))
         ForEach(notices.prefix(2)) { notice in
