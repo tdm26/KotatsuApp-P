@@ -72,6 +72,38 @@ final class BackupTests: XCTestCase {
         XCTAssertFalse(progress.isRead(chapterID: "/manga/solo-leveling/chapter-2/", mangaKey: entry.id))
     }
 
+    func testSyncLeavesOutAndRemovesWhatWasRemoved() async throws {
+        let (library, progress, bookmarks, registry) = makeStores()
+        let kept = Manga(id: "/manga/kept/", sourceID: "MANHUATOP", title: "Kept")
+        let gone = Manga(id: "/manga/gone/", sourceID: "MANHUATOP", title: "Gone")
+        let chapter = Chapter(id: "c1", title: "Chapter 1")
+        for manga in [kept, gone] {
+            library.add(manga)
+            progress.save(manga: manga, chapter: chapter, pageIndex: 4, pageCount: 5)
+            bookmarks.toggle(manga: manga, chapter: chapter, pageIndex: 1, imageURL: nil)
+        }
+        var removals = SyncRemovals()
+        removals.finish(current: SyncRemovals.current(library: library, progress: progress, bookmarks: bookmarks))
+        let remaining = removals.known.filter { !$0.contains("gone") }
+        removals.update(current: remaining, now: Date().addingTimeInterval(60))
+
+        // This device removed it: another device's file doesn't bring it back.
+        let zip = try ZipReader(data: BackupManager.makeBackup(library: library, progress: progress, bookmarks: bookmarks, registry: registry, removals: removals))
+        let (library2, progress2, bookmarks2, registry2) = makeStores()
+        _ = try await BackupManager.shared.restore(zip: zip, library: library2, progress: progress2, bookmarks: bookmarks2, registry: registry2) { state in
+            XCTAssertEqual(state.removed?.count, 4)
+            removals.filter(&state)
+        }
+        XCTAssertEqual(library2.entries.map(\.id), [kept.key])
+        XCTAssertEqual(progress2.entries.map(\.mangaKey), [kept.key])
+        XCTAssertFalse(progress2.isRead(chapterID: "c1", mangaKey: gone.key))
+        XCTAssertEqual(bookmarks2.bookmarks.map(\.manga.key), [kept.key])
+
+        // Another device removed it: it goes away here too.
+        removals.apply(library: library, progress: progress, bookmarks: bookmarks)
+        XCTAssertEqual(SyncRemovals.current(library: library, progress: progress, bookmarks: bookmarks), remaining)
+    }
+
     func testBackupRoundTripKeepsEverything() async throws {
         let (library, progress, bookmarks, registry) = makeStores()
         let manga = Manga(id: "/manga/solo-leveling/", sourceID: "MANHUATOP", title: "Solo Leveling", tags: ["Action"], status: "Ongoing")

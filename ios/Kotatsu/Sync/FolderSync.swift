@@ -16,6 +16,8 @@ final class FolderSync: ObservableObject {
     @Published private(set) var isSyncing = false
 
     private let defaults: UserDefaults
+    private let removalsFile = JSONFileStore<SyncRemovals>(filename: "sync-removals.json")
+    private var removals = SyncRemovals()
     private enum Keys {
         static let bookmark = "kotatsu.sync.folder-bookmark"
         static let lastSync = "kotatsu.sync.last"
@@ -73,6 +75,8 @@ final class FolderSync: ObservableObject {
     func stop() {
         defaults.removeObject(forKey: Keys.bookmark)
         defaults.removeObject(forKey: Keys.seen)
+        // What's removed while sync is off says nothing about the other devices.
+        removalsFile.save(SyncRemovals())
         folderName = nil
     }
 
@@ -96,8 +100,13 @@ final class FolderSync: ObservableObject {
         let accessing = folder.startAccessingSecurityScopedResource()
         defer { if accessing { folder.stopAccessingSecurityScopedResource() } }
         do {
+            removals = removalsFile.load() ?? SyncRemovals()
+            removals.update(current: SyncRemovals.current(library: library, progress: progress, bookmarks: bookmarks))
             try await mergeOthers(in: folder, library: library, progress: progress, bookmarks: bookmarks, registry: registry)
-            let data = try BackupManager.makeBackup(library: library, progress: progress, bookmarks: bookmarks, registry: registry)
+            removals.apply(library: library, progress: progress, bookmarks: bookmarks)
+            removals.finish(current: SyncRemovals.current(library: library, progress: progress, bookmarks: bookmarks))
+            removalsFile.save(removals)
+            let data = try BackupManager.makeBackup(library: library, progress: progress, bookmarks: bookmarks, registry: registry, removals: removals)
             try coordinatedWrite(data, to: folder.appendingPathComponent(deviceFileName))
             if includeSettings {
                 try syncSettings(in: folder, registry: registry)
@@ -148,7 +157,10 @@ final class FolderSync: ObservableObject {
             let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)?.timeIntervalSince1970 ?? 0
             guard modified > (seen[file.lastPathComponent] ?? 0) else { continue }
             guard let data = coordinatedRead(file), let zip = try? ZipReader(data: data) else { continue }
-            _ = try await BackupManager.shared.restore(zip: zip, library: library, progress: progress, bookmarks: bookmarks, registry: registry)
+            _ = try await BackupManager.shared.restore(zip: zip, library: library, progress: progress, bookmarks: bookmarks, registry: registry) { state in
+                self.removals.merge(removed: state.removed ?? [:], revived: state.revived ?? [:])
+                self.removals.filter(&state)
+            }
             seen[file.lastPathComponent] = modified
         }
         defaults.set(seen, forKey: Keys.seen)
@@ -213,7 +225,7 @@ struct FolderSyncSection: View {
             if let error = sync.lastError {
                 Text(error)
             } else {
-                Text("Pick the same folder in iCloud Drive (or another cloud drive in Files) on each iPhone or iPad. Your library, reading progress, bookmarks, sites and settings sync when the app opens and closes, and every few minutes while it's open. Works on Mac too. Removing a title on one device doesn't remove it on the others.")
+                Text("Pick the same folder in iCloud Drive (or another cloud drive in Files) on each iPhone or iPad. Your library, reading progress, bookmarks, sites and settings sync when the app opens and closes, and every few minutes while it's open. Works on Mac too. What you remove from your library, history or bookmarks goes away on your other devices too.")
             }
         }
         .fileImporter(isPresented: $showPicker, allowedContentTypes: [.folder]) { result in

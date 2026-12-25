@@ -26,6 +26,7 @@ final class BackupManager: ObservableObject {
         bookmarks: BookmarksStore,
         registry: SourceRegistry,
         notes: NotesStore? = nil,
+        removals: SyncRemovals? = nil,
         now: Date = Date()
     ) throws -> Data {
         let notes = notes ?? .shared
@@ -100,7 +101,9 @@ final class BackupManager: ObservableObject {
             bookmarks: bookmarks.bookmarks,
             enabledSources: registry.enabledIDs.sorted(),
             notes: notes.notes,
-            names: PersonalLooks.shared.names
+            names: PersonalLooks.shared.names,
+            removed: removals?.removed,
+            revived: removals?.revived
         )
         zip.add(name: IOSBackupState.entryName, data: try JSONEncoder.kotatsu.encode(state), date: now)
         return zip.finish()
@@ -149,15 +152,18 @@ final class BackupManager: ObservableObject {
         return try await restore(zip: zip, library: library, progress: progress, bookmarks: bookmarks, registry: registry)
     }
 
+    /// `prepare` can change an iPhone backup's contents before they're added (sync leaves out removed titles).
     func restore(
         zip: ZipReader,
         library: LibraryStore,
         progress: ReadingProgressStore,
         bookmarks: BookmarksStore,
-        registry: SourceRegistry
+        registry: SourceRegistry,
+        prepare: ((inout IOSBackupState) -> Void)? = nil
     ) async throws -> RestoreSummary {
         if let entry = zip.entry(named: IOSBackupState.entryName),
-           let state = try? JSONDecoder.kotatsu.decode(IOSBackupState.self, from: zip.contents(of: entry)) {
+           var state = try? JSONDecoder.kotatsu.decode(IOSBackupState.self, from: zip.contents(of: entry)) {
+            prepare?(&state)
             var summary = RestoreSummary()
             summary.sources = registry.enable(state.enabledSources)
             let merged = library.mergeBackup(categories: state.categories, entries: state.entries)

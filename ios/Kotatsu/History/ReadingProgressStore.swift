@@ -176,6 +176,14 @@ final class ReadingProgressStore: ObservableObject {
         persist()
     }
 
+    /// Removes several titles' places and read marks at once (sync).
+    func remove(history: Set<String>, readMarks: Set<String>) {
+        entries.removeAll { history.contains($0.mangaKey) }
+        for key in readMarks { readChapters[key] = nil }
+        persist()
+        persistRead()
+    }
+
     func clearAll() {
         entries = []
         readChapters = [:]

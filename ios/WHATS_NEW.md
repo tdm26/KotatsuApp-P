@@ -1,3 +1,5 @@
+- Sync: what you remove from your library, history or bookmarks now goes away on your other devices too, instead of coming back
+- New chapters that wait for Wi-Fi or charging are no longer forgotten when the app closes
 - Give a title your own name and cover: title page › ⋯ › Change name or cover, or Use as cover in the reader
 - Covers keep their shape everywhere, and no longer run into the text next to them
 - Explore › New on your sites shows what every site you use updated last, in one place

@@ -265,4 +265,42 @@ final class FolderSyncTests: XCTestCase {
         XCTAssertFalse(FolderSync.isOtherDeviceFile("Kotatsu sync - 11112222.bk.zip", mine: "Kotatsu sync - 11112222.bk.zip"))
         XCTAssertFalse(FolderSync.isOtherDeviceFile("notes.txt", mine: "Kotatsu sync - 11112222.bk.zip"))
     }
+
+    private func day(_ number: Double) -> Date { Date(timeIntervalSince1970: number * 86_400) }
+
+    func testRemovedTitlesStayRemoved() {
+        var phone = SyncRemovals()
+        phone.finish(current: ["library|a", "library|b", "history|a"])
+        phone.update(current: ["library|b"], now: day(10))
+        XCTAssertTrue(phone.isRemoved(.library, "a", date: day(1)))
+        XCTAssertTrue(phone.isRemoved(.history, "a", date: day(9)))
+        XCTAssertFalse(phone.isRemoved(.history, "a", date: day(11)), "Read again on another device later")
+        XCTAssertFalse(phone.isRemoved(.library, "b", date: day(1)))
+
+        // The other device learns about it, and adding the title again anywhere wins.
+        var tablet = SyncRemovals()
+        tablet.merge(removed: phone.removed, revived: phone.revived)
+        XCTAssertTrue(tablet.isRemoved(.library, "a", date: day(1)))
+        phone.update(current: ["library|a", "library|b"], now: day(12))
+        tablet.merge(removed: phone.removed, revived: phone.revived)
+        XCTAssertFalse(tablet.isRemoved(.library, "a", date: day(1)), "Back with its old date, like after moving there and back")
+    }
+
+    func testALostLibraryDoesNotEmptyOtherDevices() {
+        var removals = SyncRemovals()
+        removals.finish(current: ["library|a", "library|b", "library|c", "history|a"])
+        removals.update(current: [], now: day(10))
+        XCTAssertFalse(removals.isRemoved(.library, "a"))
+        XCTAssertTrue(removals.isRemoved(.history, "a"), "Clearing the history is a normal thing to do")
+    }
+
+    @MainActor
+    func testWaitingDownloadsAreKept() {
+        let folder = FileManager.default.temporaryDirectory
+        let file = JSONFileStore<[SmartDownloads.Waiting]>(filename: UUID().uuidString + ".json", directory: folder)
+        defer { try? FileManager.default.removeItem(at: file.url) }
+        file.save([.init(manga: Manga(id: "m", sourceID: "S", title: "M"), chapters: [Chapter(id: "c", title: "C")])])
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        XCTAssertEqual(SmartDownloads(defaults: defaults, waitingFile: file).waiting.first?.chapters.map(\.id), ["c"])
+    }
 }

@@ -7,6 +7,8 @@ final class NetworkStatus: @unchecked Sendable {
     static let shared = NetworkStatus()
     /// Posted when the connection is back after being gone.
     static let didReconnect = Notification.Name("kotatsu.network.reconnected")
+    /// Posted when Wi-Fi (or another connection without a data limit) is there and wasn't before.
+    static let didBecomeUnmetered = Notification.Name("kotatsu.network.unmetered")
 
     private let monitor = NWPathMonitor()
     private let lock = NSLock()
@@ -17,8 +19,12 @@ final class NetworkStatus: @unchecked Sendable {
             guard let self else { return }
             self.lock.lock()
             let wasOffline = self.path.map { $0.status != .satisfied } ?? false
+            let wasUnmetered = self.path.map(Self.isUnmetered) ?? false
             self.path = path
             self.lock.unlock()
+            if !wasUnmetered, Self.isUnmetered(path) {
+                NotificationCenter.default.post(name: Self.didBecomeUnmetered, object: nil)
+            }
             if wasOffline, path.status == .satisfied {
                 NotificationCenter.default.post(name: Self.didReconnect, object: nil)
             }
@@ -36,8 +42,11 @@ final class NetworkStatus: @unchecked Sendable {
     /// Connected, and not on mobile data or a hotspot marked as limited.
     var isOnUnmeteredNetwork: Bool {
         lock.lock(); defer { lock.unlock() }
-        guard let path, path.status == .satisfied else { return false }
-        return !path.isExpensive && !path.isConstrained
+        return path.map(Self.isUnmetered) ?? false
+    }
+
+    private static func isUnmetered(_ path: NWPath) -> Bool {
+        path.status == .satisfied && !path.isExpensive && !path.isConstrained
     }
 }
 
@@ -45,7 +54,7 @@ final class NetworkStatus: @unchecked Sendable {
 /// once they are read.
 @MainActor
 final class SmartDownloads: ObservableObject {
-    static let shared = SmartDownloads()
+    static let shared = SmartDownloads(waitingFile: JSONFileStore(filename: "waiting-downloads.json"))
 
     private let defaults: UserDefaults
     private enum Keys {
@@ -75,8 +84,11 @@ final class SmartDownloads: ObservableObject {
     /// Remove a downloaded chapter after it has been read to the end.
     @Published var deleteAfterReading: Bool { didSet { defaults.set(deleteAfterReading, forKey: Keys.delete) } }
 
-    init(defaults: UserDefaults = .standard) {
+    /// Without a `waitingFile`, waiting chapters are only kept in memory (tests).
+    init(defaults: UserDefaults = .standard, waitingFile: JSONFileStore<[Waiting]>? = nil) {
         self.defaults = defaults
+        self.waitingFile = waitingFile
+        waiting = waitingFile?.load() ?? []
         autoDownloadNew = defaults.bool(forKey: Keys.auto)
         downloadAhead = defaults.integer(forKey: Keys.ahead)
         wifiOnly = defaults.object(forKey: Keys.wifi) as? Bool ?? true
@@ -100,16 +112,23 @@ final class SmartDownloads: ObservableObject {
         return state == .charging || state == .full
     }
 
-    /// New chapters that waited for Wi-Fi or charging; they are queued when both are fine.
-    private var waiting: [(manga: Manga, chapters: [Chapter])] = []
+    struct Waiting: Codable, Sendable {
+        let manga: Manga
+        let chapters: [Chapter]
+    }
+
+    /// New chapters that waited for Wi-Fi or charging; they are queued when both are fine. Kept on disk,
+    /// because the check that found them usually ran in the background, long before the app is opened again.
+    private(set) var waiting: [Waiting] { didSet { waitingFile?.save(waiting) } }
+    private let waitingFile: JSONFileStore<[Waiting]>?
 
     /// Queues chapters that were waiting, if the conditions are met now. Called when the app becomes active
-    /// and when charging starts.
+    /// and when charging starts or Wi-Fi is back.
     func resumeWaiting(downloads: DownloadManager) {
         guard !waiting.isEmpty else { return }
         let items = waiting
         waiting = []
-        handleNewChapters(items, downloads: downloads)
+        handleNewChapters(items.map { (manga: $0.manga, chapters: $0.chapters) }, downloads: downloads)
     }
 
     /// Called after every update check with the chapters that are new.
@@ -117,8 +136,8 @@ final class SmartDownloads: ObservableObject {
         guard autoDownloadNew else { return }
         guard Self.shouldAutoDownload(enabled: true, wifiOnly: wifiOnly, onWiFi: NetworkStatus.shared.isOnUnmeteredNetwork,
                                       chargingOnly: chargingOnly, charging: isCharging) else {
-            waiting += items.filter { !$0.chapters.isEmpty }
-            observeCharging(downloads: downloads)
+            waiting += items.filter { !$0.chapters.isEmpty }.map { Waiting(manga: $0.manga, chapters: $0.chapters) }
+            observeConditions(downloads: downloads)
             return
         }
         for item in items where !item.chapters.isEmpty {
@@ -126,13 +145,15 @@ final class SmartDownloads: ObservableObject {
         }
     }
 
-    private var chargingObserver: NSObjectProtocol?
+    private var observers: [NSObjectProtocol] = []
 
-    private func observeCharging(downloads: DownloadManager) {
-        guard chargingObserver == nil else { return }
+    private func observeConditions(downloads: DownloadManager) {
+        guard observers.isEmpty else { return }
         UIDevice.current.isBatteryMonitoringEnabled = true
-        chargingObserver = NotificationCenter.default.addObserver(forName: UIDevice.batteryStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.resumeWaiting(downloads: downloads) }
+        observers = [UIDevice.batteryStateDidChangeNotification, NetworkStatus.didBecomeUnmetered].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.resumeWaiting(downloads: downloads) }
+            }
         }
     }
 
