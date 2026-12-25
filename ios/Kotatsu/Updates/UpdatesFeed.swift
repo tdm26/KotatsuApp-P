@@ -63,6 +63,7 @@ struct UpdatesFeedView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var registry: SourceRegistry
     @EnvironmentObject private var progressStore: ReadingProgressStore
+    @ObservedObject private var looks = PersonalLooks.shared
     @State private var sourceID: String?
     @State private var categoryID: UUID?
     @AppStorage("kotatsu.feed.hide-read.v1") private var hideRead = false
@@ -193,18 +194,19 @@ struct UpdatesFeedView: View {
 
     private func row(_ item: FeedItem) -> some View {
         let read = isRead(item)
+        let shown = looks.apply(item.manga)
         return HStack(spacing: 12) {
-            CoverImage(url: item.manga.coverURL)
+            CoverImage(url: shown.coverURL)
                 .frame(width: 44, height: 62)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(item.manga.title).font(.headline).lineLimit(1)
+                Text(shown.title).font(.headline).lineLimit(1)
                 Text(item.chapter.displayTitle).font(.subheadline).foregroundStyle(read ? .secondary : .primary).lineLimit(1)
                 Text(registry.sourceName(item.manga.sourceID)).font(.caption).foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(item.manga.title), \(item.chapter.displayTitle)\(read ? ", read" : ""), on \(registry.sourceName(item.manga.sourceID))")
+            .accessibilityLabel("\(shown.title), \(item.chapter.displayTitle)\(read ? ", read" : ""), on \(registry.sourceName(item.manga.sourceID))")
             Spacer(minLength: 0)
             Button {
                 readerRoute = ReaderRoute(manga: item.manga, chapter: item.chapter, chapters: nil)

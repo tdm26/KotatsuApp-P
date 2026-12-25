@@ -80,11 +80,22 @@ final class AppWalkthroughTests: XCTestCase {
 
         add.tap()
         XCTAssertTrue(app.buttons["Edit library categories"].waitForExistence(timeout: 5), "The heart adds it right away")
+
+        app.buttons["More"].firstMatch.tap()
+        app.buttons["Change name or cover"].tap()
+        XCTAssertTrue(app.navigationBars["Name and cover"].waitForExistence(timeout: 5))
+        let name = app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.textViews.firstMatch
+        name.tap()
+        name.typeText("Renamed Tale")
+        picture("46-name-and-cover")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.navigationBars["Renamed Tale"].waitForExistence(timeout: 5))
+
         tab("Library")
-        XCTAssertTrue(shows("Sample Story"))
+        XCTAssertTrue(shows("Renamed Tale"))
         picture("44-library")
         tab("History")
-        XCTAssertTrue(shows("Sample Story"))
+        XCTAssertTrue(shows("Renamed Tale"))
         picture("45-history")
     }
 

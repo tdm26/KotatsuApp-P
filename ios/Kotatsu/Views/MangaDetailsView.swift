@@ -19,6 +19,8 @@ struct MangaDetailsView: View {
     @ObservedObject private var notes = NotesStore.shared
     @EnvironmentObject private var readerSettings: ReaderSettingsStore
     @State private var showNote = false
+    @State private var showLooks = false
+    @ObservedObject private var looks = PersonalLooks.shared
     @State private var chapterFilter = ChapterFilter.all
     @State private var chapterQuery = ""
 
@@ -200,7 +202,7 @@ struct MangaDetailsView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(displayManga.title)
+        .navigationTitle(looks.title(for: manga.key, original: displayManga.title))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .refreshable { await viewModel.load() }
@@ -220,6 +222,7 @@ struct MangaDetailsView: View {
         .sheet(isPresented: $showTracking) {
             TrackingHubSheet(manga: displayManga, readChapters: highestReadChapter)
         }
+        .sheet(isPresented: $showLooks) { EditLooksSheet(manga: displayManga) }
         .sheet(isPresented: $showNote) { NoteEditorSheet(mangaKey: manga.key) }
         .readerPresenter($readerRoute)
         .alert("Already in your library?", isPresented: Binding(get: { duplicateOf != nil }, set: { if !$0 { duplicateOf = nil } })) {
@@ -326,11 +329,14 @@ struct MangaDetailsView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 16) {
-                CoverImage(url: displayManga.coverURL, cornerRadius: 8)
+                CoverImage(url: looks.coverURL(for: manga.key) ?? displayManga.coverURL, cornerRadius: 8)
                     .frame(width: 112, height: 158)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(displayManga.title).font(.title3.bold())
+                    Text(looks.title(for: manga.key, original: displayManga.title)).font(.title3.bold())
                         .fixedSize(horizontal: false, vertical: true)
+                    if !looks.name(for: manga.key).isEmpty {
+                        Text(displayManga.title).font(.caption).foregroundStyle(.secondary)
+                    }
                     if !displayManga.authors.isEmpty {
                         Text(displayManga.authors.joined(separator: ", "))
                             .font(.subheadline)
@@ -573,6 +579,11 @@ struct MangaDetailsView: View {
                         showNote = true
                     } label: {
                         Label(notes.text(for: manga.key).isEmpty ? "Add a note" : "Edit note", systemImage: "square.and.pencil")
+                    }
+                    Button {
+                        showLooks = true
+                    } label: {
+                        Label("Change name or cover", systemImage: "pencil")
                     }
                     Button {
                         showTracking = true

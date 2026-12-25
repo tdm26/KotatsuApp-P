@@ -1,3 +1,4 @@
+- Give a title your own name and cover: title page › ⋯ › Change name or cover, or Use as cover in the reader
 - Covers keep their shape everywhere, and no longer run into the text next to them
 - Explore › New on your sites shows what every site you use updated last, in one place
 - When titles can't be checked for new chapters, the library now shows which ones and why

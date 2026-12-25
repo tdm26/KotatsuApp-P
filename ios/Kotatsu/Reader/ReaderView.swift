@@ -719,6 +719,13 @@ struct ReaderView: View {
             }
             Button {
                 withCurrentPage { image in
+                    showToast(PersonalLooks.shared.setCover(image, for: manga.key) ? "This page is now the cover" : "The cover couldn't be saved")
+                }
+            } label: {
+                Label("Use as cover", systemImage: "book.closed")
+            }
+            Button {
+                withCurrentPage { image in
                     Task {
                         let text = (try? await PageTextRecognizer.text(in: image)) ?? ""
                         if text.isEmpty { showToast("No text found on this page") } else { translationText = text }
@@ -808,7 +815,7 @@ struct ReaderView: View {
                     showChapters = true
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(manga.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(PersonalLooks.shared.title(for: manga.key, original: manga.title)).font(.subheadline.weight(.semibold)).lineLimit(1)
                             .foregroundStyle(Color.primary)
                         HStack(spacing: 6) {
                             Text(viewModel.chapter.displayTitle).lineLimit(1)

@@ -21,7 +21,7 @@ struct HistoryView: View {
                     )
                 } else {
                     List {
-                        let days = HistoryDay.group(progressStore.entries, matching: query)
+                        let days = HistoryDay.group(progressStore.entries, matching: query) { PersonalLooks.shared.name(for: $0.mangaKey) }
                         if days.isEmpty {
                             Text("Nothing in your history matches.").foregroundStyle(.secondary)
                         }
@@ -78,9 +78,12 @@ struct HistoryDay: Identifiable {
     var items: [ReadingProgress]
     var id: Date { date }
 
-    static func group(_ entries: [ReadingProgress], matching query: String = "", calendar: Calendar = .current) -> [HistoryDay] {
+    static func group(_ entries: [ReadingProgress], matching query: String = "", calendar: Calendar = .current,
+                      ownName: (ReadingProgress) -> String = { _ in "" }) -> [HistoryDay] {
         let text = query.trimmingCharacters(in: .whitespaces)
-        let matching = text.isEmpty ? entries : entries.filter { $0.mangaTitle.localizedCaseInsensitiveContains(text) }
+        let matching = text.isEmpty ? entries : entries.filter {
+            $0.mangaTitle.localizedCaseInsensitiveContains(text) || ownName($0).localizedCaseInsensitiveContains(text)
+        }
         return Dictionary(grouping: matching) { calendar.startOfDay(for: $0.updatedAt) }
             .map { HistoryDay(date: $0.key, items: $0.value.sorted { $0.updatedAt > $1.updatedAt }) }
             .sorted { $0.date > $1.date }
@@ -120,13 +123,15 @@ private struct HistoryRow: View {
     let progress: ReadingProgress
     let sourceName: String
     let onContinue: () -> Void
+    @ObservedObject private var looks = PersonalLooks.shared
 
     var body: some View {
+        let shown = looks.apply(progress.manga)
         HStack(spacing: 12) {
-            CoverImage(url: progress.mangaCoverURL)
+            CoverImage(url: shown.coverURL)
                 .frame(width: 52, height: 72)
             VStack(alignment: .leading, spacing: 4) {
-                Text(progress.mangaTitle)
+                Text(shown.title)
                     .font(.headline)
                     .lineLimit(2)
                 Text(progress.chapter.displayTitle)

@@ -90,7 +90,8 @@ final class ChapterAlerts: ObservableObject {
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
-        for (manga, count) in items.prefix(20) {
+        for (found, count) in items.prefix(20) {
+            let manga = PersonalLooks.shared.apply(found)
             let content = UNMutableNotificationContent()
             content.title = manga.title
             content.body = Self.notificationText(title: manga.title, newChapters: count)

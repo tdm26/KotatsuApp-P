@@ -7,8 +7,9 @@ enum TitleMover {
     /// reading place moved to, or nil when there was none or it couldn't be matched.
     @discardableResult
     static func move(_ manga: Manga, to target: MangaDetails, library: LibraryStore, progress: ReadingProgressStore,
-                     notes: NotesStore = .shared) -> Chapter? {
+                     notes: NotesStore = .shared, looks: PersonalLooks = .shared) -> Chapter? {
         library.replace(oldKey: manga.key, with: target.manga, chapters: target.chapters)
+        looks.move(from: manga.key, to: target.manga.key)
 
         let note = notes.text(for: manga.key)
         if !note.isEmpty, notes.text(for: target.manga.key).isEmpty {

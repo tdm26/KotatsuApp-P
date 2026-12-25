@@ -28,11 +28,12 @@ struct LibraryView: View {
     @ObservedObject private var router = AppRouter.shared
     @ObservedObject private var outages = SiteOutages.shared
     @ObservedObject private var notes = NotesStore.shared
+    @ObservedObject private var looks = PersonalLooks.shared
 
     private var items: [FavouriteEntry] {
         var list = library.entries(in: selectedCategory)
         if !filter.isEmpty {
-            list = list.filter { $0.matches(filter, siteName: registry.sourceName($0.manga.sourceID), note: notes.text(for: $0.id)) }
+            list = list.filter { $0.matches(filter, siteName: registry.sourceName($0.manga.sourceID), note: notes.text(for: $0.id) + "\n" + looks.name(for: $0.id)) }
         }
         if downloadedOnly {
             let saved = Set(downloads.library.map(\.id))
@@ -46,7 +47,7 @@ struct LibraryView: View {
                                      started: lastRead[entry.id] != nil || !read.isEmpty, lastRead: lastRead[entry.id])
             }
         }
-        return sort.apply(list) { progressStore.progress(for: $0)?.updatedAt }
+        return sort.apply(list, title: { looks.title(for: $0.id, original: $0.manga.title) }) { progressStore.progress(for: $0)?.updatedAt }
     }
 
     private var isFiltering: Bool { show != .all || downloadedOnly }
@@ -181,13 +182,14 @@ struct LibraryView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(recent) { progress in
+                            let shown = looks.apply(progress.manga)
                             Button {
                                 readerRoute = ReaderRoute(manga: progress.manga, chapter: progress.chapter, chapters: nil, resume: true)
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    CoverImage(url: progress.mangaCoverURL, cornerRadius: 8)
+                                    CoverImage(url: shown.coverURL, cornerRadius: 8)
                                         .frame(width: 84, height: 116)
-                                    Text(progress.mangaTitle).font(.caption.weight(.medium)).lineLimit(1)
+                                    Text(shown.title).font(.caption.weight(.medium)).lineLimit(1)
                                     Text(progress.chapter.displayTitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 .frame(width: 84)
@@ -195,7 +197,7 @@ struct LibraryView: View {
                             .buttonStyle(.plain)
                             .accessibilityElement(children: .ignore)
                             .accessibilityAddTraits(.isButton)
-                            .accessibilityLabel("Continue \(progress.mangaTitle), \(progress.chapter.displayTitle)")
+                            .accessibilityLabel("Continue \(shown.title), \(progress.chapter.displayTitle)")
                         }
                     }
                     .padding(.horizontal)
@@ -255,7 +257,7 @@ struct LibraryView: View {
     private func titleCell(for entry: FavouriteEntry, progress: ReadingProgress?) -> some View {
         let unread = showUnread ? entry.unreadCount(read: progressStore.readChapters[entry.id] ?? []) : nil
         if layout == .list {
-            LibraryListRow(manga: entry.manga, siteName: registry.sourceName(entry.manga.sourceID),
+            LibraryListRow(manga: looks.apply(entry.manga), siteName: registry.sourceName(entry.manga.sourceID),
                            newChapters: entry.newChapterCount, unread: unread, progress: progress)
         } else {
             MangaGridCell(manga: entry.manga, badge: entry.newChapterCount, progress: progress?.fraction, unread: unread)

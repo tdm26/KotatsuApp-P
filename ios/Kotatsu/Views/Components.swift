@@ -32,8 +32,10 @@ struct StateMessage: View {
 struct MangaRow: View {
     let manga: Manga
     var subtitle: String?
+    @ObservedObject private var looks = PersonalLooks.shared
 
     var body: some View {
+        let manga = looks.apply(self.manga)
         HStack(spacing: 12) {
             CoverImage(url: manga.coverURL)
                 .frame(width: 60, height: 84)
@@ -57,8 +59,10 @@ struct MangaGridCell: View {
     var progress: Double?
     /// Chapters left to read; nil hides the count.
     var unread: Int?
+    @ObservedObject private var looks = PersonalLooks.shared
 
     var body: some View {
+        let manga = looks.apply(self.manga)
         VStack(alignment: .leading, spacing: 6) {
             CoverImage(url: manga.coverURL, cornerRadius: 8)
                 .aspectRatio(13.0 / 18.0, contentMode: .fit)

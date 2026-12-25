@@ -25,10 +25,11 @@ enum WidgetBridge {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?.appendingPathComponent(fileName)
     }
 
-    static func snapshot(progress: [ReadingProgress], newChapters: Int, now: Date = Date()) -> WidgetSnapshot {
+    static func snapshot(progress: [ReadingProgress], newChapters: Int, now: Date = Date(),
+                         title: (ReadingProgress) -> String = { $0.mangaTitle }) -> WidgetSnapshot {
         WidgetSnapshot(
             recent: progress.prefix(4).map {
-                WidgetSnapshot.Item(mangaKey: $0.mangaKey, title: $0.mangaTitle, chapter: $0.chapter.displayTitle,
+                WidgetSnapshot.Item(mangaKey: $0.mangaKey, title: title($0), chapter: $0.chapter.displayTitle,
                                     coverURL: $0.mangaCoverURL, progress: $0.pageCount > 1 ? $0.fraction : 0)
             },
             newChapters: newChapters,
@@ -39,9 +40,12 @@ enum WidgetBridge {
     @MainActor
     static func update(progress: ReadingProgressStore, library: LibraryStore) {
         guard let url = fileURL else { return }
-        let value = snapshot(progress: progress.entries, newChapters: library.totalNewChapters)
+        let value = snapshot(progress: progress.entries, newChapters: library.totalNewChapters) {
+            PersonalLooks.shared.title(for: $0.mangaKey, original: $0.mangaTitle)
+        }
         if let old = try? JSONDecoder.kotatsu.decode(WidgetSnapshot.self, from: Data(contentsOf: url)),
            old.recent.map(\.mangaKey) == value.recent.map(\.mangaKey),
+           old.recent.map(\.title) == value.recent.map(\.title),
            old.recent.map(\.chapter) == value.recent.map(\.chapter),
            old.newChapters == value.newChapters {
             return

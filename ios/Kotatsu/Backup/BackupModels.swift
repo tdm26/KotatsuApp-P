@@ -224,6 +224,8 @@ struct IOSBackupState: Codable {
     var enabledSources: [String]
     /// Missing in backups made before notes existed.
     var notes: [String: MangaNote]?
+    /// Your own names for titles; missing in older backups.
+    var names: [String: MangaNote]?
 }
 
 struct RestoreSummary: Equatable {

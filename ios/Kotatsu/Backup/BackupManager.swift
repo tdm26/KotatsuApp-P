@@ -99,7 +99,8 @@ final class BackupManager: ObservableObject {
             readChapters: progress.readChapters,
             bookmarks: bookmarks.bookmarks,
             enabledSources: registry.enabledIDs.sorted(),
-            notes: notes.notes
+            notes: notes.notes,
+            names: PersonalLooks.shared.names
         )
         zip.add(name: IOSBackupState.entryName, data: try JSONEncoder.kotatsu.encode(state), date: now)
         return zip.finish()
@@ -165,6 +166,7 @@ final class BackupManager: ObservableObject {
             summary.history = progress.mergeBackup(progress: state.progress, readChapters: state.readChapters)
             summary.bookmarks = bookmarks.mergeBackup(state.bookmarks)
             NotesStore.shared.merge(state.notes ?? [:])
+            PersonalLooks.shared.mergeNames(state.names ?? [:])
             return summary
         }
 

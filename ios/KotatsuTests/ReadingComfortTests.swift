@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import XCTest
 @testable import Kotatsu
 
@@ -210,6 +211,41 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertTrue(hidden.isEmpty)
     }
 
+    // MARK: Own names and covers
+
+    func testOwnNameAndCoverOnlyChangeWhatIsShown() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let looks = PersonalLooks(inMemory: true, folder: folder)
+        let manga = Manga(id: "m", sourceID: "S", title: "Long Site Name", tags: ["Action"])
+        XCTAssertEqual(looks.apply(manga), manga)
+
+        looks.setName(" Mine ", for: manga.key)
+        XCTAssertEqual(looks.apply(manga).title, "Mine")
+        XCTAssertEqual(looks.apply(manga).key, manga.key)
+        XCTAssertEqual(looks.apply(manga).tags, ["Action"])
+
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: 30, height: 40)).image { $0.fill(CGRect(x: 0, y: 0, width: 30, height: 40)) }
+        XCTAssertTrue(looks.setCover(picture, for: manga.key))
+        let first = try XCTUnwrap(looks.apply(manga).coverURL)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first.path))
+        XCTAssertTrue(looks.setCover(picture, for: manga.key))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: first.path), "The old picture is removed")
+
+        looks.move(from: manga.key, to: "T:n")
+        XCTAssertEqual(looks.name(for: "T:n"), "Mine")
+        XCTAssertNotNil(looks.coverURL(for: "T:n"))
+        XCTAssertEqual(looks.apply(manga), manga)
+
+        looks.setCover(nil, for: "T:n")
+        XCTAssertNil(looks.coverURL(for: "T:n"))
+    }
+
+    func testCoverFromALongPageIsItsTop() {
+        XCTAssertEqual(PersonalLooks.coverRect(for: CGSize(width: 800, height: 9000)), CGRect(x: 0, y: 0, width: 800, height: 1120))
+        XCTAssertEqual(PersonalLooks.coverRect(for: CGSize(width: 800, height: 1200)).height, 1200)
+    }
+
     // MARK: Moving titles
 
     func testMovingKeepsPlaceNoteAndCategories() {
@@ -222,7 +258,7 @@ final class ReadingComfortTests: XCTestCase {
         progress.save(manga: old, chapter: chapter("o2", "2"), pageIndex: 4, pageCount: 5)
 
         let target = MangaDetails(manga: new, chapters: [chapter("n1", "1"), chapter("n2", "2"), chapter("n3", "3")])
-        let place = TitleMover.move(old, to: target, library: library, progress: progress, notes: notes)
+        let place = TitleMover.move(old, to: target, library: library, progress: progress, notes: notes, looks: PersonalLooks(inMemory: true))
 
         XCTAssertEqual(place?.id, "n2")
         XCTAssertNil(library.entry(for: old.key))

@@ -51,9 +51,10 @@ enum LibrarySort: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Orders entries; `lastRead` gives the time a title was last opened in the reader.
-    func apply(_ entries: [FavouriteEntry], lastRead: (String) -> Date? = { _ in nil }) -> [FavouriteEntry] {
+    /// `title` is the name shown, when it isn't the site's.
+    func apply(_ entries: [FavouriteEntry], title: (FavouriteEntry) -> String = { $0.manga.title }, lastRead: (String) -> Date? = { _ in nil }) -> [FavouriteEntry] {
         let byTitle: (FavouriteEntry, FavouriteEntry) -> Bool = {
-            $0.manga.title.localizedStandardCompare($1.manga.title) == .orderedAscending
+            title($0).localizedStandardCompare(title($1)) == .orderedAscending
         }
         switch self {
         case .recentlyAdded: return entries.sorted { $0.addedAt > $1.addedAt }
