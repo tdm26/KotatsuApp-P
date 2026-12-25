@@ -186,6 +186,9 @@ jobs:
               ${ONLY_WALK:+"-only-testing:KotatsuUITests/AppWalkthroughTests/$ONLY_WALK"} "${@:2}"
           }
           status=0
+          repeat=()
+          # Xcode refuses "once".
+          if [ "${WALK_TIMES:-1}" -gt 1 ]; then repeat=(-test-iterations "$WALK_TIMES"); fi
           mkdir -p "$TEST_RUNNER_SCREENSHOT_DIR"
           run build-for-testing > build-walk.log 2>&1 || status=$?
           if [ $status -eq 0 ]; then
@@ -203,7 +206,7 @@ jobs:
               [ -n "$pid" ] && sample "$pid" 3 -mayDie -file build-hang.log
             ) > /dev/null 2>&1 &
             watcher=$!
-            run test-without-building -test-iterations "${WALK_TIMES:-1}" >> build-walk.log 2>&1 || status=$?
+            run test-without-building "${repeat[@]}" >> build-walk.log 2>&1 || status=$?
             kill $watcher 2>/dev/null || true
           fi
           echo "WALK-BEGIN"
