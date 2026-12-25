@@ -103,6 +103,7 @@ final class BackupManager: ObservableObject {
             notes: notes.notes,
             names: PersonalLooks.shared.names,
             savedSearches: SavedSearches.shared.items,
+            hidden: HiddenTitles.shared.rules,
             removed: removals?.removed,
             revived: removals?.revived
         )
@@ -174,7 +175,10 @@ final class BackupManager: ObservableObject {
             summary.bookmarks = bookmarks.mergeBackup(state.bookmarks)
             NotesStore.shared.merge(state.notes ?? [:])
             PersonalLooks.shared.mergeNames(state.names ?? [:])
-            if prepare == nil { SavedSearches.shared.merge(state.savedSearches ?? []) }
+            if prepare == nil {
+                SavedSearches.shared.merge(state.savedSearches ?? [])
+                HiddenTitles.shared.merge(state.hidden ?? .init())
+            }
             return summary
         }
 

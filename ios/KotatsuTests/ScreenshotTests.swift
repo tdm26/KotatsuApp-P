@@ -61,6 +61,7 @@ final class ScreenshotTests: XCTestCase {
         try await draw("09-settings", SettingsView(), sample)
         try await draw("15-settings-sites", NavigationStack { SettingsPageView(page: .sites) }, sample)
         try await draw("16-settings-downloads", NavigationStack { SettingsPageView(page: .downloads) }, sample)
+        try await draw("25-hidden", NavigationStack { HiddenTitlesView() }, sample)
         try await draw("10-reader", reader(manga, sample), sample)
         let eveningKeys = [EveningShade.isOnKey, EveningShade.fromKey, EveningShade.toKey]
         UserDefaults.standard.set(true, forKey: EveningShade.isOnKey)

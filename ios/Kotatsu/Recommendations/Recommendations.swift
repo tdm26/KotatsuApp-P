@@ -115,6 +115,7 @@ struct RecommendationsView: View {
     @EnvironmentObject private var progressStore: ReadingProgressStore
     @EnvironmentObject private var library: LibraryStore
     @StateObject private var viewModel = RecommendationsViewModel()
+    @ObservedObject private var hidden = HiddenTitles.shared
 
     var body: some View {
         List {
@@ -127,7 +128,7 @@ struct RecommendationsView: View {
             if let message = viewModel.message {
                 Text(message).foregroundStyle(.secondary)
             }
-            ForEach(viewModel.items) { item in
+            ForEach(viewModel.items.filter { !hidden.rules.hides(title: $0.title, tags: $0.genres) }) { item in
                 NavigationLink {
                     AlternativesView(manga: Manga(id: item.id, sourceID: "RECOMMENDATION", title: item.title, coverURL: item.coverURL))
                         .navigationTitle(item.title)
@@ -146,6 +147,10 @@ struct RecommendationsView: View {
                                 .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
                         }
                     }
+                }
+                .swipeActions {
+                    Button("Not interested", systemImage: "eye.slash") { hidden.hide(item.title) }
+                        .tint(.gray)
                 }
             }
         }

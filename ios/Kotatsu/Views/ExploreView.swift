@@ -263,7 +263,7 @@ struct ExploreView: View {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(result.items, id: \.key) { manga in
                             NavigationLink(value: manga) {
-                                MangaGridCell(manga: manga)
+                                BrowseCell(manga: manga)
                                     .frame(width: 104)
                             }
                             .buttonStyle(.plain)
@@ -482,6 +482,14 @@ struct SourceBrowseView: View {
     @StateObject private var viewModel: SearchViewModel
     @State private var searchText: String
     @State private var showFilters = false
+    @EnvironmentObject private var library: LibraryStore
+    @ObservedObject private var hidden = HiddenTitles.shared
+
+    /// Without what the reader hid. A search on the site shows everything it finds, and so do comics on the phone.
+    private var shown: [Manga] {
+        guard viewModel.query.isEmpty, viewModel.repository.source.id != LocalRepository.source.id else { return viewModel.results }
+        return hidden.visible(viewModel.results, owned: Set(library.entries.map(\.id)))
+    }
 
     init(repository: MangaRepository, saved: SavedSearch? = nil) {
         _viewModel = StateObject(wrappedValue: SearchViewModel(repository: repository, saved: saved))
@@ -516,17 +524,28 @@ struct SourceBrowseView: View {
             } else if viewModel.hasLoaded && viewModel.results.isEmpty {
                 StateMessage(title: "No manga found", message: "Try a different title, or check your content setting.", systemImage: "magnifyingglass")
             } else {
+                let shown = self.shown
+                let last = shown.last?.key
                 ScrollView {
                     LazyVGrid(columns: GridLayout.columns(for: typeSize), spacing: 16) {
-                        ForEach(viewModel.results, id: \.key) { manga in
+                        ForEach(shown, id: \.key) { manga in
                             NavigationLink(value: manga) {
-                                MangaGridCell(manga: manga)
+                                BrowseCell(manga: manga)
                             }
                             .buttonStyle(.plain)
-                            .task { await viewModel.loadMoreIfNeeded(current: manga) }
+                            // Runs again when a new page brought only hidden titles.
+                            .task(id: manga.key == last ? viewModel.results.count : 0) {
+                                if manga.key == last { await viewModel.loadMore() }
+                            }
                         }
                     }
                     .padding(.horizontal)
+                    if shown.isEmpty {
+                        StateMessage(title: "Everything here is hidden", message: "You chose to hide these titles in Settings › Sites and content › Hidden titles.",
+                                     systemImage: "eye.slash", actionTitle: viewModel.canLoadMore ? "Load more" : nil) {
+                            await viewModel.loadMore()
+                        }
+                    }
                     if viewModel.isLoadingMore {
                         ProgressView().padding()
                     }

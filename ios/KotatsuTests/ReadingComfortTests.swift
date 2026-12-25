@@ -319,6 +319,24 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(HistoryDay.filtered(list, sourceID: "X", onlyUnfinished: false).map(\.mangaTitle), ["A", "B"])
     }
 
+    func testHiddenTitles() {
+        let hidden = HiddenTitles(filename: nil)
+        func manga(_ title: String, tags: [String] = []) -> Manga { Manga(id: title, sourceID: "S", title: title, tags: tags) }
+        let list = [manga("Heart Song"), manga("The Art Club"), manga("Night Walk", tags: ["Slice of Life"]), manga("Moon Ledger")]
+        XCTAssertEqual(hidden.visible(list, owned: [list[0].key]).count, 4)
+        hidden.addWord("art")
+        hidden.addWord("Art ")
+        XCTAssertEqual(hidden.rules.words, ["art"])
+        XCTAssertEqual(hidden.visible(list, owned: []).map(\.title), ["Heart Song", "Night Walk", "Moon Ledger"])
+        hidden.addWord("slice-of-life")
+        hidden.hide("MOON ledger")
+        XCTAssertEqual(hidden.visible(list, owned: []).map(\.title), ["Heart Song"])
+        hidden.setHidesLibrary(true)
+        XCTAssertEqual(hidden.visible(list, owned: [list[0].key]), [])
+        UndoCenter.shared.undo()
+        XCTAssertEqual(hidden.visible(list, owned: []).map(\.title), ["Heart Song", "Moon Ledger"])
+    }
+
     func testSavedSearches() {
         let saved = SavedSearches(filename: nil)
         let filter = MangaFilter(tags: ["b", "a"], status: .completed)

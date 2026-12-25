@@ -69,8 +69,8 @@ final class SearchViewModel: ObservableObject {
         if ticket == reloadCount { isLoading = false }
     }
 
-    func loadMoreIfNeeded(current manga: Manga) async {
-        guard canLoadMore, !isLoading, !isLoadingMore, manga.id == results.last?.id else { return }
+    func loadMore() async {
+        guard canLoadMore, !isLoading, !isLoadingMore else { return }
         isLoadingMore = true
         let ticket = reloadCount
         defer { isLoadingMore = false }
@@ -82,7 +82,8 @@ final class SearchViewModel: ObservableObject {
             results = Self.unique(results + next)
             canLoadMore = results.count > before
         } catch {
-            if ticket == reloadCount { canLoadMore = false }
+            // Scrolling away cancels the request; that says nothing about the site.
+            if ticket == reloadCount, !Task.isCancelled { canLoadMore = false }
         }
     }
 

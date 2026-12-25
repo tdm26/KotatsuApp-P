@@ -71,6 +71,7 @@ struct NewOnSitesView: View {
     let repositories: [MangaRepository]
     @StateObject private var viewModel = NewOnSitesViewModel()
     @EnvironmentObject private var library: LibraryStore
+    @ObservedObject private var hidden = HiddenTitles.shared
     @State private var hasLoaded = false
 
     var body: some View {
@@ -87,16 +88,12 @@ struct NewOnSitesView: View {
                 Section {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(alignment: .top, spacing: 12) {
-                            ForEach(row.items, id: \.key) { manga in
+                            ForEach(hidden.visible(row.items, owned: saved), id: \.key) { manga in
                                 NavigationLink(value: manga) {
-                                    MangaGridCell(manga: manga)
+                                    BrowseCell(manga: manga)
                                         .frame(width: 104)
-                                        .overlay(alignment: .topLeading) {
-                                            if saved.contains(manga.key) { inLibraryMark }
-                                        }
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityHint(saved.contains(manga.key) ? "In your library" : "")
                             }
                         }
                         .padding(.vertical, 4)
@@ -142,15 +139,5 @@ struct NewOnSitesView: View {
             await viewModel.load(repositories, onlyMissing: true)
             hasLoaded = !Task.isCancelled
         }
-    }
-
-    private var inLibraryMark: some View {
-        Image(systemName: "heart.fill")
-            .font(.caption2)
-            .padding(5)
-            .background(Circle().fill(Color.black.opacity(0.65)))
-            .foregroundStyle(.white)
-            .padding(6)
-            .accessibilityHidden(true)
     }
 }

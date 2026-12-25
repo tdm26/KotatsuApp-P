@@ -1,3 +1,5 @@
+- Hide what you don't want to see while browsing: touch and hold a cover, or add words and genres in Settings › Sites and content › Hidden titles
+- Touch and hold a cover to add it to your library. Titles you already have show a heart
 - Save a search on a site with its genres, status and sort order: open the site and tap the bookmark. Saved searches are in Explore and in backups
 - History: show only chapters you didn't finish or one site, and select several titles to remove
 - Faster with a big library or a long history: turning pages and scrolling the library no longer wait for saving and counting

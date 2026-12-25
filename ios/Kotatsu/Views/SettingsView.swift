@@ -54,7 +54,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .appearance: return ["Theme", "Dark mode", "Pure black (AMOLED)", "Colour", "App icon"]
         case .reader: return ["Default mode", "Open webtoons as a long strip", "Tap sides to turn pages", "Keep screen on while reading", "Gaps between webtoon pages", "Background"]
-        case .sites: return ["Sources", "Find and add sites", "Kids friendly", "Adult titles (18+)", "MangaDex chapter language", "Data saver (smaller images)"]
+        case .sites: return ["Sources", "Find and add sites", "Kids friendly", "Adult titles (18+)", "Hidden titles", "MangaDex chapter language", "Data saver (smaller images)"]
         case .updates: return ["New chapter alerts", "Notifications", "Check every", "Skip finished series when checking"]
         case .downloads: return ["Download new chapters", "Save ahead while reading", "Only on Wi-Fi", "Only while charging", "Delete chapters after reading", "Storage limit", "Clear image cache"]
         case .privacy: return ["Incognito mode", "App lock", "Face ID and passcode", "Lock after", "Show my library in iPhone search"]
@@ -261,6 +261,9 @@ private struct SitesAndContentSections: View {
             Text("Titles to show")
         } footer: {
             Text(contentSettings.mode.detail)
+        }
+        Section {
+            NavigationLink("Hidden titles") { HiddenTitlesView() }
         }
         Section("MangaDex") {
             Picker("Chapter language", selection: $mangaDexLanguage) {
