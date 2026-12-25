@@ -12,6 +12,10 @@ on:
         description: Check every site instead of building the app
         type: boolean
         default: false
+      only_sites:
+        description: "With the option above: only these site ids, separated by commas"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -54,6 +58,7 @@ jobs:
         if: inputs.check_sites
         env:
           TEST_RUNNER_CHECK_SITES: "1"
+          TEST_RUNNER_ONLY_SITES: ${{ inputs.only_sites }}
         run: |
           status=0
           xcodebuild test \

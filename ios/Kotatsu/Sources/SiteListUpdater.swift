@@ -31,14 +31,25 @@ final class SiteListUpdater: ObservableObject {
 
     /// The downloaded list, if there is one, it is still valid and it isn't older than the app's own.
     nonisolated static func cachedSites(notOlderThan bundledVersion: Int) -> [WordPressSite]? {
+        cachedData(notOlderThan: bundledVersion).flatMap(decodeSites)
+    }
+
+    nonisolated static func cachedData(notOlderThan bundledVersion: Int) -> Data? {
         guard let data = try? Data(contentsOf: cacheURL), version(of: data) >= bundledVersion else { return nil }
-        return decodeSites(data)
+        return data
     }
 
     /// The list's `listVersion`, an entry of its own that older builds skip. Lists from before it existed count as 0.
     nonisolated static func version(of data: Data) -> Int {
         struct Entry: Decodable { let listVersion: Int? }
         return (try? JSONDecoder().decode([Entry].self, from: data))?.compactMap(\.listVersion).max() ?? 0
+    }
+
+    /// The ids of the sites where a chapter opened in the last check of every site, hand-written sites included.
+    nonisolated static func workingIDs(in data: Data) -> Set<String> {
+        struct Entry: Decodable { let working: [String]? }
+        let entries = (try? JSONDecoder().decode([Entry].self, from: data)) ?? []
+        return Set(entries.compactMap(\.working).joined())
     }
 
     /// Decodes a site list, skipping entries this version of the app can't read
@@ -106,6 +117,7 @@ final class SiteListUpdater: ObservableObject {
                 if current != sites {
                     registry.replaceRepositories(SourceCatalog.all())
                 }
+                registry.workingIDs = GeneratedSites.workingIDs
             } else {
                 // This build came with a newer list than the published one.
                 try? FileManager.default.removeItem(at: Self.cacheURL)

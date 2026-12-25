@@ -9,6 +9,12 @@ enum GeneratedSites {
         SiteListUpdater.cachedSites(notOlderThan: bundledVersion) ?? bundled
     }
 
+    /// Sites where a chapter opened in the last check of every site.
+    static var workingIDs: Set<String> {
+        let data = SiteListUpdater.cachedData(notOlderThan: bundledVersion) ?? bundledData
+        return data.map(SiteListUpdater.workingIDs) ?? []
+    }
+
     private static let bundledData = Bundle.main.url(forResource: "sites", withExtension: "json").flatMap { try? Data(contentsOf: $0) }
 
     /// A new build can carry a newer list than the one downloaded or published.

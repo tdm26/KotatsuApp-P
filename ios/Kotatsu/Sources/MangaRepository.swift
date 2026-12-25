@@ -107,10 +107,16 @@ extension MangaRepository {
 /// All sites the iPhone app knows about, plus which ones the user turned on.
 @MainActor
 final class SourceRegistry: ObservableObject {
-    static let shared = SourceRegistry(repositories: SourceCatalog.all())
+    static let shared = {
+        let registry = SourceRegistry(repositories: SourceCatalog.all())
+        registry.workingIDs = GeneratedSites.workingIDs
+        return registry
+    }()
 
     @Published private(set) var repositories: [MangaRepository]
     @Published private(set) var enabledIDs: Set<String>
+    /// Sites where a chapter opened in the last check of every site.
+    @Published var workingIDs: Set<String> = []
 
     private let defaults: UserDefaults
     private let key = "kotatsu.sources.enabled.v1"
@@ -127,6 +133,11 @@ final class SourceRegistry: ObservableObject {
 
     var enabled: [MangaRepository] {
         repositories.filter { enabledIDs.contains($0.source.id) }
+    }
+
+    /// The same sites with those that worked in the last check first.
+    func workingFirst(_ list: [MangaRepository]) -> [MangaRepository] {
+        list.filter { workingIDs.contains($0.source.id) } + list.filter { !workingIDs.contains($0.source.id) }
     }
 
     func repository(for sourceID: String) -> MangaRepository? {

@@ -15,6 +15,9 @@ final class LiveSiteTests: XCTestCase {
         defer { UserDefaults.standard.set(oldMode, forKey: modeKey) }
 
         var waiting = SourceRegistry.shared.repositories.filter { $0.source.id != LocalRepository.source.id }
+        // "Only these sites", to try a fix quickly.
+        let only = (ProcessInfo.processInfo.environment["ONLY_SITES"] ?? "").split(whereSeparator: { ", ".contains($0) }).map(String.init)
+        if !only.isEmpty { waiting = waiting.filter { only.contains($0.source.id) } }
         await withTaskGroup(of: String.self) { group in
             func startNext() {
                 guard !waiting.isEmpty else { return }

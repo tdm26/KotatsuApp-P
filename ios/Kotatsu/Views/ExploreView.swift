@@ -30,7 +30,7 @@ struct ExploreView: View {
     private var searchSources: [MangaRepository] {
         guard searchAllSites else { return sourcesInLanguage }
         let hideAdult = contentSettings.mode == .safe
-        return registry.repositories.filter { repository in
+        return registry.workingFirst(registry.repositories).filter { repository in
             let source = repository.source
             if source.id == LocalRepository.source.id { return false }
             if hideAdult && source.isAdultOnly { return false }

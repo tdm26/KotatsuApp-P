@@ -1,4 +1,5 @@
 import Foundation
+import SwiftSoup
 import XCTest
 @testable import Kotatsu
 
@@ -20,6 +21,10 @@ final class NewFeaturesTests: XCTestCase {
         XCTAssertEqual(SiteListUpdater.version(of: Data(json.utf8)), 0)
         XCTAssertEqual(SiteListUpdater.version(of: Data(#"[{"listVersion":7},{"id":"A"}]"#.utf8)), 7)
         XCTAssertGreaterThan(GeneratedSites.bundledVersion, 0)
+        XCTAssertEqual(SiteListUpdater.workingIDs(in: Data(#"[{"listVersion":7,"working":["A","mangadex"]},{"id":"A"}]"#.utf8)), ["A", "mangadex"])
+        XCTAssertGreaterThan(GeneratedSites.workingIDs.count, 50)
+        // The mark must belong to a site the app has, or it helps nobody.
+        XCTAssertTrue(GeneratedSites.workingIDs.isSubset(of: SourceCatalog.all().map(\.source.id)))
         let ids = SourceCatalog.all().map(\.source.id)
         XCTAssertEqual(Set(ids).count, ids.count)
     }
@@ -136,5 +141,21 @@ final class NewFeaturesTests: XCTestCase {
         XCTAssertEqual(CheckForNewChaptersIntent.summary([], total: 4), "No new chapters since the last check. You have 4 unread.")
         XCTAssertEqual(CheckForNewChaptersIntent.summary([2, 1], total: 3), "3 new chapters in 2 titles.")
         XCTAssertEqual(CheckForNewChaptersIntent.summary([1], total: 1), "1 new chapter in 1 title.")
+    }
+}
+
+final class LongChapterListTests: XCTestCase {
+    /// Prints how long a very long chapter list takes, to tell a slow app from a slow site.
+    func testFourThousandChaptersAreRead() throws {
+        let rows = (1...4000).map {
+            #"<div x-data="{}"><a href="/chapters/ID\#($0)"><span class="flex"><span>Chapter \#($0)</span></span><time datetime="2026-12-01T10:00:00.000Z"></time></a></div>"#
+        }.joined()
+        let start = Date()
+        let document = try SwiftSoup.parse("<html><body>\(rows)</body></html>", "https://weebcentral.com/series/A")
+        let parsed = Date()
+        let chapters = try WeebCentralRepository(policy: .all).parseChapters(document)
+        print("LONG LIST: html \(parsed.timeIntervalSince(start)) s, chapters \(Date().timeIntervalSince(parsed)) s")
+        XCTAssertEqual(chapters.count, 4000)
+        XCTAssertNotNil(chapters.first?.publishedAt)
     }
 }

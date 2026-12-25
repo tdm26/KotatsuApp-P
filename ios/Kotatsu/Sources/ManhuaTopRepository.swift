@@ -250,11 +250,16 @@ struct ManhuaTopRepository: MangaRepository, @unchecked Sendable {
 
     static func parseDate(_ value: String) -> Date? {
         guard !value.isEmpty else { return nil }
-        let formatter = ISO8601DateFormatter()
-        if let date = formatter.date(from: value) { return date }
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.date(from: value)
+        return isoPlain.date(from: value) ?? isoFractional.date(from: value)
     }
+
+    // Made once: a new formatter for every chapter is slow on titles with thousands of them.
+    private static let isoPlain = ISO8601DateFormatter()
+    private static let isoFractional: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
 }
 
 private struct ChapterPage: Decodable {
