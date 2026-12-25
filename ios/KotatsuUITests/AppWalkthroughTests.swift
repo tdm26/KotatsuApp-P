@@ -68,6 +68,17 @@ final class AppWalkthroughTests: XCTestCase {
         XCTAssertTrue(close.waitForExistence(timeout: 15))
         Thread.sleep(forTimeInterval: 1.5)
         picture("42-reader")
+
+        press("Page 1 of 5")
+        XCTAssertTrue(app.navigationBars["Pages"].waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1.5)
+        picture("47-pages")
+        press("Page 4")
+        XCTAssertTrue(app.buttons["Back to page 1"].waitForExistence(timeout: 20))
+        picture("48-back-to-page")
+        press("Back to page 1")
+        XCTAssertTrue(app.buttons["Page 1 of 5"].waitForExistence(timeout: 20))
+
         press("Next chapter")
         XCTAssertTrue(shows("Sample Story, Chapter 2"))
         press("Reader settings")

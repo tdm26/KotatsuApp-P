@@ -16,6 +16,10 @@ struct ReaderView: View {
     @State private var showSettings = false
     @State private var mode: ReaderMode = .webtoon
     @State private var webtoonPosition: Int?
+    @State private var isSliding = false
+    @State private var showPages = false
+    /// Where the reader was before the slider or the page overview moved it, to go back.
+    @State private var jumpedFrom: Int?
     @State private var verticalPosition: Int?
     @State private var sliderValue: Double = 0
     @State private var didStart = false
@@ -94,7 +98,7 @@ struct ReaderView: View {
             .allowsHitTesting(false)
 
             // Off while a sheet or the note field is open, so typing there never turns pages.
-            if !showSettings, !showChapters, !showElsewhere, !showNoteEditor, sharedPage == nil, translationText == nil {
+            if !showSettings, !showChapters, !showElsewhere, !showPages, !showNoteEditor, sharedPage == nil, translationText == nil {
                 ReaderKeyboard { handleKey($0) }
             }
 
@@ -107,6 +111,7 @@ struct ReaderView: View {
                 controls
                     .environment(\.colorScheme, .dark)
                     .tint(.white)
+                    .onDisappear { jumpedFrom = nil }
             }
 
             if let toast {
@@ -171,6 +176,7 @@ struct ReaderView: View {
             }
             .presentationDetents([.medium, .large])
         }
+        .sheet(isPresented: $showPages) { pageOverview }
         .sheet(isPresented: $showElsewhere) {
             ChapterElsewhereView(manga: manga, chapter: viewModel.chapter) { match in
                 onSwitchSite?(ReaderRoute(manga: match.details.manga, chapter: match.chapter, chapters: match.details.chapters))
@@ -194,7 +200,10 @@ struct ReaderView: View {
             ReadingStatsStore.shared.endSession()
             viewModel.cleanUpFinishedChapters(includingCurrent: true)
         }
-        .onChange(of: viewModel.chapter.id) { _, _ in widePages = [] }
+        .onChange(of: viewModel.chapter.id) { _, _ in
+            widePages = []
+            jumpedFrom = nil
+        }
         .onChange(of: settings.keepScreenOn) { _, value in UIApplication.shared.isIdleTimerDisabled = value }
         .onChange(of: viewModel.currentPage) { _, value in
             sliderValue = Double(value)
@@ -840,6 +849,8 @@ struct ReaderView: View {
 
             Spacer()
 
+            aboveSlider
+
             HStack(spacing: 12) {
                 Button {
                     autoScrollOn.toggle()
@@ -869,6 +880,7 @@ struct ReaderView: View {
                         step: 1
                     ) { editing in
                         autoScroller.pauseBriefly()
+                        isSliding = editing
                         if !editing { jump(to: Int(sliderValue)) }
                     }
                     .environment(\.layoutDirection, activeMode == .rightToLeft ? .rightToLeft : .leftToRight)
@@ -876,9 +888,16 @@ struct ReaderView: View {
                     Spacer()
                 }
 
-                Text("\(min(viewModel.currentPage, max(viewModel.pages.count - 1, 0)) + 1)/\(max(viewModel.pages.count, 1))")
-                    .font(.caption.monospacedDigit())
-                    .frame(minWidth: 52)
+                Button { showPages = true } label: {
+                    Text("\(shownPage + 1)/\(max(viewModel.pages.count, 1))")
+                        .font(.caption.monospacedDigit())
+                        .underline()
+                        .frame(minWidth: 52, minHeight: 32)
+                        .contentShape(Rectangle())
+                }
+                .disabled(viewModel.pages.count < 2)
+                .accessibilityLabel("Page \(shownPage + 1) of \(max(viewModel.pages.count, 1))")
+                .accessibilityHint("Shows all pages")
 
                 Button {
                     if let next = viewModel.nextChapter { open(next) }
@@ -895,7 +914,43 @@ struct ReaderView: View {
         .transition(.opacity)
     }
 
+    /// The page the slider is on while it's being dragged, otherwise the one being read.
+    private var shownPage: Int {
+        min(isSliding ? Int(sliderValue) : viewModel.currentPage, max(viewModel.pages.count - 1, 0))
+    }
+
+    @ViewBuilder
+    private var aboveSlider: some View {
+        if isSliding, viewModel.pages.indices.contains(shownPage) {
+            PagePreview(page: viewModel.pages[shownPage], count: viewModel.pages.count)
+                .id(shownPage)
+                .padding(.bottom, 8)
+        } else if let from = jumpedFrom, from != viewModel.currentPage {
+            Button {
+                jump(to: from)
+                jumpedFrom = nil
+            } label: {
+                Label("Back to page \(from + 1)", systemImage: "arrow.uturn.backward")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(.ultraThinMaterial, in: Capsule())
+            }
+            .padding(.bottom, 8)
+        }
+    }
+
+    private var pageOverview: some View {
+        let marked = viewModel.pages.indices.filter {
+            bookmarks.contains(mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: $0)
+        }
+        return PageOverview(pages: viewModel.pages, currentPage: shownPage, bookmarked: Set(marked)) { jump(to: $0) }
+            .presentationDetents([.medium, .large])
+    }
+
     private func jump(to page: Int) {
+        // One page over is easy to undo by hand.
+        if abs(page - viewModel.currentPage) > 1 { jumpedFrom = min(viewModel.currentPage, viewModel.pages.count - 1) }
         goToPage(page)
         viewModel.recordPage(page)
     }
