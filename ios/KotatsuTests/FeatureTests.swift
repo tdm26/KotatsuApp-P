@@ -194,6 +194,8 @@ final class FeatureTests: XCTestCase {
         feed.record([(other, [Chapter(id: "x", title: "x")])], now: Date(timeIntervalSince1970: 2_000_000))
         XCTAssertEqual(UpdatesFeed.filtered(feed.items, sourceID: "S1", hideRead: false) { _ in false }.count, 2)
         XCTAssertEqual(UpdatesFeed.filtered(feed.items, sourceID: nil, hideRead: true) { $0.chapter.id == "c1" }.count, 2)
+        XCTAssertEqual(UpdatesFeed.filtered(feed.items, sourceID: nil, titles: [feed.items[0].manga.key], hideRead: false) { _ in false }.map(\.manga.key).first, feed.items[0].manga.key)
+        XCTAssertTrue(UpdatesFeed.filtered(feed.items, sourceID: nil, titles: [], hideRead: false) { _ in false }.isEmpty)
         XCTAssertEqual(UpdatesFeed.byDay(feed.items).count, 2)
     }
 

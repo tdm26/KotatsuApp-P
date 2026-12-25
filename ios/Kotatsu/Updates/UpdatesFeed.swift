@@ -39,10 +39,15 @@ final class UpdatesFeed: ObservableObject {
         file?.save(items)
     }
 
-    /// Filters by site and read state, as the feed screen does.
-    static func filtered(_ items: [FeedItem], sourceID: String?, hideRead: Bool, isRead: (FeedItem) -> Bool) -> [FeedItem] {
+    /// Filters by site, library category and read state, as the feed screen does.
+    /// `titles` holds the keys of the titles in the chosen category, or nil for every category.
+    static func filtered(
+        _ items: [FeedItem], sourceID: String?, titles: Set<String>? = nil, hideRead: Bool, isRead: (FeedItem) -> Bool
+    ) -> [FeedItem] {
         items.filter { item in
-            (sourceID == nil || item.manga.sourceID == sourceID) && (!hideRead || !isRead(item))
+            (sourceID == nil || item.manga.sourceID == sourceID)
+                && (titles?.contains(item.manga.key) ?? true)
+                && (!hideRead || !isRead(item))
         }
     }
 
@@ -59,13 +64,15 @@ struct UpdatesFeedView: View {
     @EnvironmentObject private var registry: SourceRegistry
     @EnvironmentObject private var progressStore: ReadingProgressStore
     @State private var sourceID: String?
+    @State private var categoryID: UUID?
     @AppStorage("kotatsu.feed.hide-read.v1") private var hideRead = false
     @State private var confirmClear = false
     @EnvironmentObject private var downloads: DownloadManager
     @State private var readerRoute: ReaderRoute?
 
     private var visible: [FeedItem] {
-        UpdatesFeed.filtered(feed.items, sourceID: sourceID, hideRead: hideRead) {
+        let titles = categoryID.map { Set(library.entries(in: $0).map(\.manga.key)) }
+        return UpdatesFeed.filtered(feed.items, sourceID: sourceID, titles: titles, hideRead: hideRead) {
             progressStore.isRead(chapterID: $0.chapter.id, mangaKey: $0.manga.key)
         }
     }
@@ -138,13 +145,21 @@ struct UpdatesFeedView: View {
                         Text("All sites").tag(String?.none)
                         ForEach(sources, id: \.self) { Text(registry.sourceName($0)).tag(String?.some($0)) }
                     }
+                    if library.categories.count > 1 {
+                        Picker("Category", selection: $categoryID) {
+                            Text("All categories").tag(UUID?.none)
+                            ForEach(library.categories) { Text($0.title).tag(UUID?.some($0.id)) }
+                        }
+                    }
                     Toggle("Hide read chapters", isOn: $hideRead)
+                    Button { downloadUnread() } label: { Label("Download unread chapters", systemImage: "arrow.down.circle") }
+                        .disabled(!visible.contains { !isRead($0) && !isDownloaded($0) })
                     Button { markAllRead() } label: { Label("Mark all as read", systemImage: "checkmark.circle") }
                         .disabled(visible.isEmpty)
                     Button(role: .destructive) { confirmClear = true } label: { Label("Clear updates", systemImage: "trash") }
                         .disabled(feed.items.isEmpty)
                 } label: {
-                    Label("Filter", systemImage: sourceID != nil || hideRead ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                    Label("Filter", systemImage: sourceID != nil || categoryID != nil || hideRead ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                 }
             }
         }
@@ -155,6 +170,18 @@ struct UpdatesFeedView: View {
 
     private func isRead(_ item: FeedItem) -> Bool {
         progressStore.isRead(chapterID: item.chapter.id, mangaKey: item.manga.key)
+    }
+
+    private func isDownloaded(_ item: FeedItem) -> Bool {
+        downloads.isDownloaded(mangaKey: item.manga.key, chapterID: item.chapter.id)
+    }
+
+    /// Downloads what's listed now, each title's oldest chapter first.
+    private func downloadUnread() {
+        let wanted = visible.filter { !isRead($0) && !isDownloaded($0) }
+        for items in Dictionary(grouping: wanted, by: \.manga.key).values {
+            downloads.enqueue(manga: items[0].manga, chapters: items.reversed().map(\.chapter))
+        }
     }
 
     /// Marks what's listed now, so one site's updates can be cleared on its own.

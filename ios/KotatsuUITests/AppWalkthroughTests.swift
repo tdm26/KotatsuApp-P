@@ -58,7 +58,7 @@ final class AppWalkthroughTests: XCTestCase {
         title.tap()
         let add = app.buttons["Add to library"].firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts["Chapter 2"].waitForExistence(timeout: 10))
+        XCTAssertTrue(shows("Chapter 2"))
         picture("41-title")
 
         app.buttons["Start reading"].firstMatch.tap()
@@ -67,24 +67,22 @@ final class AppWalkthroughTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.5)
         picture("42-reader")
         app.buttons["Next chapter"].tap()
-        XCTAssertTrue(app.staticTexts["Chapter 2"].waitForExistence(timeout: 10))
+        XCTAssertTrue(shows("Sample Story, Chapter 2"))
         app.buttons["Reader settings"].tap()
         Thread.sleep(forTimeInterval: 1)
         picture("43-reader-settings")
-        app.swipeDown(velocity: .fast)
-        if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+        app.buttons["Done"].tap()
         XCTAssertTrue(close.waitForExistence(timeout: 5))
         close.tap()
         XCTAssertTrue(app.buttons["Continue"].firstMatch.waitForExistence(timeout: 10), "The place was saved")
 
         add.tap()
-        XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 5))
-        app.buttons["Save"].tap()
+        XCTAssertTrue(app.buttons["Edit library categories"].waitForExistence(timeout: 5), "The heart adds it right away")
         tab("Library")
-        XCTAssertTrue(app.staticTexts["Sample Story"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(shows("Sample Story"))
         picture("44-library")
         tab("History")
-        XCTAssertTrue(app.staticTexts["Sample Story"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(shows("Sample Story"))
         picture("45-history")
     }
 
@@ -101,6 +99,11 @@ final class AppWalkthroughTests: XCTestCase {
         let button = app.tabBars.buttons[name].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 15), "Tab \(name)")
         button.tap()
+    }
+
+    /// Rows and cards are read out as one element, so the text can be part of a longer label on any kind of element.
+    private func shows(_ text: String) -> Bool {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.waitForExistence(timeout: 10)
     }
 
     private func back() {

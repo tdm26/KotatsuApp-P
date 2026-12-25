@@ -1,3 +1,4 @@
+- Updates: show one library category at a time, and download every unread chapter listed
 - Settings are split into short pages, and you can search them
 - Tap a new-chapter notification to open that title, or its Read button to go straight to the chapter
 - The widget opens the title you tap
