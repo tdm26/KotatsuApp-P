@@ -187,7 +187,7 @@ struct ManhuaTopRepository: MangaRepository, @unchecked Sendable {
         let html = try await fetchHTML(makeURL(chapterID, query: []))
         let pages = try Self.parsePages(html: html, baseURL: baseURL)
         if pages.isEmpty {
-            throw RepositoryError.unavailable("ManhuaTop did not return any images for this chapter. It may need a sign-in on the website.")
+            throw RepositoryError.signInRequired(message: "ManhuaTop did not return any images for this chapter. It may only be shown to members.", url: makeURL(chapterID, query: []))
         }
         return pages
     }

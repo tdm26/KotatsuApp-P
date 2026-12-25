@@ -58,7 +58,7 @@ final class LiveSiteTests: XCTestCase {
             let pages = try await limited { try await site.chapterPages(chapterID: chapter.id) }
             return pages.isEmpty ? line("no-pages") : line("ok", "\(list.count) titles, \(details.chapters.count) chapters, \(pages.count) pages")
         } catch {
-            if error.verificationURL != nil { return line("robot-check", step.rawValue) }
+            if error.verificationURL != nil, !error.needsSignIn { return line("robot-check", step.rawValue) }
             return line("error-" + step.rawValue, error.userMessage)
         }
     }

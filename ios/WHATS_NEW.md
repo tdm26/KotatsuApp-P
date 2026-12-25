@@ -1,4 +1,4 @@
-- Find and add sites: sites that opened a chapter in the last check come first
-- More sites work, including some with a design of their own
-- Look on other sites: see how far each site is with a title
+- Titles you opened before open at once, also without a connection
+- When a site only shows a chapter to members, you can sign in from the reader
+- Six more sites open chapters, including 3asq and Tarot Scans
 - The app tells you when a new version is out

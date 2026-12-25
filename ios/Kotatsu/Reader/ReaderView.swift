@@ -73,7 +73,7 @@ struct ReaderView: View {
                                 .padding(.bottom, 40)
                         }
                         if let url = viewModel.verificationURL {
-                            VerifyInBrowserButton(url: url) { await start() }
+                            VerifyInBrowserButton(url: url, signIn: viewModel.needsSignIn) { await start() }
                                 .padding(.bottom, 40)
                         }
                     }

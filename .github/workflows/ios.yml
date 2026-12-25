@@ -69,6 +69,8 @@ jobs:
             -derivedDataPath build/tests \
             -parallel-testing-enabled NO \
             -only-testing:KotatsuTests/LiveSiteTests \
+            -only-testing:KotatsuTests/LongChapterListTests \
+            SWIFT_OPTIMIZATION_LEVEL=-O \
             CODE_SIGNING_ALLOWED=NO > build-sites.log 2>&1 || status=$?
           grep -aoE "SITE"$'\t'".*" build-sites.log | sort -u > sites.tsv || true
           cut -f4 sites.tsv | sort | uniq -c
@@ -76,7 +78,7 @@ jobs:
           echo "SITES-BEGIN"
           gzip -c sites.tsv | base64 -b 4000
           echo "SITES-END"
-          grep -E "Executed|TEST (FAILED|SUCCEEDED)" build-sites.log || true
+          grep -E "LONG LIST|Executed|TEST (FAILED|SUCCEEDED)" build-sites.log || true
           sleep 5
           grep -E "error:" build-sites.log || true
           exit $status

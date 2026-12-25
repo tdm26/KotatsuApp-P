@@ -339,6 +339,7 @@ final class LibraryStore: ObservableObject {
             do {
                 let details = try await repository.mangaDetails(id: entry.manga.id)
                 result.answered = true
+                await DetailsCache.shared.save(details, key: entry.id)
                 let known = Set(entry.knownChapterIDs)
                 let isFirstCheck = entry.lastCheckedAt == nil && known.isEmpty
                 let count = applyUpdate(mangaKey: entry.id, chapters: details.chapters, info: details.manga, saveNow: false)

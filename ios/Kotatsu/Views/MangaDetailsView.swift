@@ -81,6 +81,18 @@ struct MangaDetailsView: View {
                     .accessibilityHint("Edits the note")
                 }
             }
+            if let date = viewModel.savedCopyDate, let error = viewModel.errorMessage {
+                Section {
+                    Label("Showing the chapters saved \(date.formatted(.relative(presentation: .named))).", systemImage: "wifi.exclamationmark")
+                    Text(error)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Button("Try again") { Task { await viewModel.load() } }
+                    if let url = viewModel.verificationURL {
+                        VerifyInBrowserButton(url: url) { await viewModel.load() }
+                    }
+                }
+            }
             if viewModel.details == nil, let error = viewModel.errorMessage {
                 Section {
                     Label(error, systemImage: "wifi.exclamationmark")
@@ -195,8 +207,9 @@ struct MangaDetailsView: View {
         .task {
             if viewModel.details == nil { await viewModel.load() }
         }
-        .onChange(of: viewModel.details) { _, details in
-            guard let details else { return }
+        .onChange(of: viewModel.refreshCount) { _, _ in
+            // Only what the site says now counts as seen, not the saved copy.
+            guard let details = viewModel.details else { return }
             if library.isFavourite(details.manga) {
                 library.markSeen(mangaKey: manga.key, chapters: details.chapters)
             }

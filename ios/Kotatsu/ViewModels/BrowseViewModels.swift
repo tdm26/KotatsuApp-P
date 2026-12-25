@@ -311,12 +311,19 @@ final class MangaDetailsViewModel: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var verificationURL: URL?
 
+    /// When the shown chapters were saved, while they come from the saved copy and not from the site.
+    @Published private(set) var savedCopyDate: Date?
+    /// Goes up each time the site answers, also when nothing changed.
+    @Published private(set) var refreshCount = 0
+
     private let repository: MangaRepository?
+    private let cache: DetailsCache
     let mangaID: String
 
-    init(mangaID: String, repository: MangaRepository?) {
+    init(mangaID: String, repository: MangaRepository?, cache: DetailsCache = .shared) {
         self.mangaID = mangaID
         self.repository = repository
+        self.cache = cache
     }
 
     func load() async {
@@ -327,8 +334,21 @@ final class MangaDetailsViewModel: ObservableObject {
         isLoading = details == nil
         errorMessage = nil
         verificationURL = nil
+        let key = MangaKey.make(sourceID: repository.source.id, mangaID: mangaID)
+        if details == nil, let saved = await cache.load(key: key) {
+            savedCopyDate = saved.date
+            details = saved.details
+            isLoading = false
+        }
         do {
-            details = try await repository.mangaDetails(id: mangaID)
+            let fresh = try await repository.mangaDetails(id: mangaID)
+            // A site that has trouble sometimes answers with an empty page; keep the saved chapters then.
+            if !(fresh.chapters.isEmpty && savedCopyDate != nil) {
+                details = fresh
+                savedCopyDate = nil
+                refreshCount += 1
+                if !ReadingProgressStore.shared.incognito { await cache.save(fresh, key: key) }
+            }
         } catch is CancellationError {
         } catch {
             errorMessage = error.userMessage

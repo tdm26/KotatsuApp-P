@@ -546,7 +546,12 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         let document = try SwiftSoup.parse(html, pageURL.absoluteString)
         let urls: [URL]
         switch site.engine {
-        case .madara: urls = try madaraPageURLs(document)
+        case .madara:
+            if try document.select(".content-blocked, .login-required").first() != nil,
+               try document.select("#chapter-protector-data").first() == nil {
+                throw RepositoryError.signInRequired(message: "\(site.name) only shows this chapter to members.", url: pageURL)
+            }
+            urls = try madaraPageURLs(document)
         case .mangareader: urls = try mangaReaderPageURLs(document)
         case .zeistmanga: urls = try zeistPageURLs(document)
         case .onemanga: urls = try oneMangaPageURLs(document)
@@ -554,7 +559,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         case .madtheme: urls = try madthemePageURLs(document)
         }
         guard !urls.isEmpty else {
-            throw RepositoryError.unavailable("No images were found. This chapter may need a sign-in on the website.")
+            throw RepositoryError.signInRequired(message: "No pictures were found. \(site.name) may only show this chapter to members.", url: pageURL)
         }
         return urls.enumerated().map { Page(index: $0.offset, url: $0.element, headers: imageHeaders) }
     }
@@ -562,9 +567,6 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
     func madaraPageURLs(_ document: Document) throws -> [URL] {
         if let protector = try document.select("#chapter-protector-data").first() {
             return try Self.decryptProtectedChapter(protector)
-        }
-        if try document.select(".content-blocked, .login-required").first() != nil {
-            throw RepositoryError.unavailable("This chapter needs a sign-in on the website.")
         }
         var root = try document.select(site.selectBodyPage ?? "div.main-col-inner div.reading-content").first()
         if root == nil { root = try document.select("div.reading-content").first() }

@@ -9,6 +9,7 @@ final class ReaderViewModel: ObservableObject {
     @Published private(set) var restoredPageIndex = 0
     @Published private(set) var isOffline = false
     @Published private(set) var verificationURL: URL?
+    @Published private(set) var needsSignIn = false
     @Published var currentPage = 0
 
     let manga: Manga
@@ -103,11 +104,17 @@ final class ReaderViewModel: ObservableObject {
         } catch {
             errorMessage = error.userMessage
             verificationURL = error.verificationURL
+            needsSignIn = error.needsSignIn
         }
         isLoading = false
     }
 
     private func loadChapterList() async {
+        // The saved list makes next and previous work at once; the site's own list replaces it below.
+        if let saved = await DetailsCache.shared.load(key: manga.key)?.details.chapters, let full = saved.first(where: { $0.id == chapter.id }) {
+            chapters = saved
+            chapter = full
+        }
         if let repository, let details = try? await repository.mangaDetails(id: manga.id), !details.chapters.isEmpty {
             chapters = details.chapters
         } else if let saved = downloads?.downloadedChapters(mangaKey: manga.key).map(\.chapter), saved.contains(where: { $0.id == chapter.id }) {

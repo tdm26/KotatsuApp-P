@@ -95,6 +95,7 @@ struct SettingsView: View {
                     Button("Clear image cache") {
                         Task {
                             await ImageLoader.shared.clearCache()
+                            await DetailsCache.shared.clear()
                             cacheSize = await ImageLoader.shared.diskUsage()
                         }
                     }
