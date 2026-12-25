@@ -39,6 +39,10 @@ final class ScreenshotTests: XCTestCase {
         UserDefaults.standard.set(CoverSize.list.rawValue, forKey: layoutKey)
         try await draw("14-library-list", LibraryView(), sample)
         UserDefaults.standard.removeObject(forKey: layoutKey)
+        let groupingKey = "kotatsu.library.show-grouping.v1"
+        UserDefaults.standard.set(LibraryGrouping.reading.rawValue, forKey: groupingKey)
+        try await draw("19-library-groups", LibraryView(), sample)
+        UserDefaults.standard.removeObject(forKey: groupingKey)
         try await draw("02-manga", NavigationStack { MangaDetailsView(manga: manga) }, sample)
         try await draw("03-updates", NavigationStack { UpdatesFeedView() }, sample)
         try await draw("04-upcoming", NavigationStack { UpcomingView() }, sample)
@@ -52,6 +56,13 @@ final class ScreenshotTests: XCTestCase {
         try await draw("15-settings-sites", NavigationStack { SettingsPageView(page: .sites) }, sample)
         try await draw("16-settings-downloads", NavigationStack { SettingsPageView(page: .downloads) }, sample)
         try await draw("10-reader", reader(manga, sample), sample)
+        let eveningKeys = [EveningShade.isOnKey, EveningShade.fromKey, EveningShade.toKey]
+        UserDefaults.standard.set(true, forKey: EveningShade.isOnKey)
+        // The same hour twice: all day.
+        UserDefaults.standard.set(0, forKey: EveningShade.fromKey)
+        UserDefaults.standard.set(0, forKey: EveningShade.toKey)
+        try await draw("23-reader-evening", reader(manga, sample), sample)
+        eveningKeys.forEach(UserDefaults.standard.removeObject(forKey:))
         try await draw("11-reader-settings", ReaderSettingsSheet(mode: .constant(.webtoon), autoScrollOn: .constant(false), sleepMinutes: .constant(0)), sample)
         try await draw("13-elsewhere", ChapterElsewhereView(manga: sample.elsewhere, chapter: sample.chapters[4]) { _ in }, sample)
         try await draw("20-dark-library", LibraryView(), sample, dark: true)

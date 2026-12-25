@@ -28,6 +28,8 @@ struct ReaderView: View {
     @State private var isShowingSpreads = false
     /// Pages of this chapter that are drawn as two pages at once.
     @State private var widePages: Set<Int> = []
+    /// Pairs pages 1 and 2 instead of leaving the first alone, for chapters where the halves of a picture end up apart.
+    @State private var pairsFromFirstPage = false
     @State private var screenSize: CGSize = .zero
     @State private var strip = WebtoonStripState()
     @State private var sharedPage: SharedPage?
@@ -90,6 +92,7 @@ struct ReaderView: View {
                 }
             }
             .modifier(ColorFilterModifier(filter: settings.colorFilter))
+            .modifier(EveningShadeModifier())
 
             VolumeButtonCatcher(isEnabled: settings.volumeButtons && !showSettings) { up in
                 handleVolumeButton(up: up)
@@ -202,6 +205,7 @@ struct ReaderView: View {
         }
         .onChange(of: viewModel.chapter.id) { _, _ in
             widePages = []
+            pairsFromFirstPage = false
             jumpedFrom = nil
         }
         .onChange(of: settings.keepScreenOn) { _, value in UIApplication.shared.isIdleTimerDisabled = value }
@@ -475,7 +479,7 @@ struct ReaderView: View {
         .ignoresSafeArea()
     }
 
-    private var spreads: [[Int]] { PageSpreads.make(count: viewModel.pages.count, wide: widePages) }
+    private var spreads: [[Int]] { PageSpreads.make(count: viewModel.pages.count, coverAlone: !pairsFromFirstPage, wide: widePages) }
 
     /// A page turned out to be a double page. If that splits the spread on screen, reading goes on from its first page.
     private func noteWidePage(_ page: Int) {
@@ -483,6 +487,13 @@ struct ReaderView: View {
         let before = PageSpreads.spread(containing: viewModel.currentPage, in: spreads)
         widePages.insert(page)
         if isShowingSpreads, let before, before.count > 1, before.contains(page) { viewModel.recordPage(before[0]) }
+    }
+
+    private func shiftPairs() {
+        let current = min(viewModel.currentPage, viewModel.pages.count - 1)
+        pairsFromFirstPage.toggle()
+        // The spreads have other first pages now, so select the one that holds this page.
+        goToPage(PageSpreads.spread(containing: current, in: spreads)?.first ?? current)
     }
 
     /// Selection by spread: the tag is the spread's first page; reading progress records its last page.
@@ -742,6 +753,11 @@ struct ReaderView: View {
                 }
             } label: {
                 Label("Translate page", systemImage: "translate")
+            }
+            if isShowingSpreads {
+                Button { shiftPairs() } label: {
+                    Label("Pair pages differently", systemImage: "book.pages")
+                }
             }
             if onSwitchSite != nil {
                 Button {
@@ -1041,6 +1057,8 @@ struct ReaderSettingsSheet: View {
                 } header: {
                     Text("Color filter")
                 }
+
+                EveningShadeSettings()
 
                 Section {
                     Toggle("Fit layout to screen shape", isOn: $settings.adaptiveLayout)

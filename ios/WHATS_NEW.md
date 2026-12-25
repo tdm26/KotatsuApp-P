@@ -1,3 +1,5 @@
+- Library: group titles by site, by what you've read, or by ongoing and finished (⋯ › Group by)
+- Reader: warmer, darker pages in the evening, in the reader settings. In two-page view, pair the pages differently when a picture is split
 - Tracking: link many library titles to AniList, MyAnimeList or Kitsu at once in Settings › Tracking
 - Tracking: chapters finished without a connection are sent later, and titles stay linked when you move them to another site
 - Reader: the page slider shows the page you're about to jump to, with a button to go back. Tap the page number to see all pages

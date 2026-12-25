@@ -21,6 +21,8 @@ struct LibraryView: View {
     @AppStorage("kotatsu.library.show-unread.v1") private var showUnread = true
     @AppStorage("kotatsu.library.show-continue.v1") private var showContinue = true
     @AppStorage("kotatsu.library.show-layout.v1") private var layout: CoverSize = .medium
+    @AppStorage("kotatsu.library.show-grouping.v1") private var grouping: LibraryGrouping = .none
+    @State private var closedGroups = Set<String>()
     /// Opened by "Surprise me" or a notification.
     @State private var openedTitle: Manga?
     @State private var titlesToMove: TitlesToMove?
@@ -111,8 +113,10 @@ struct LibraryView: View {
                             columns: layout == .list ? [GridItem(.flexible())] : GridLayout.columns(for: typeSize, covers: layout),
                             spacing: layout == .list ? 12 : 16
                         ) {
-                            ForEach(shown) { entry in
-                                cell(for: entry)
+                            if grouping == .none {
+                                ForEach(shown) { entry in cell(for: entry) }
+                            } else {
+                                groupedCells(shown)
                             }
                         }
                         .padding(.horizontal)
@@ -204,6 +208,30 @@ struct LibraryView: View {
                 }
             }
             .padding(.bottom, 12)
+        }
+    }
+
+    private func groupedCells(_ shown: [FavouriteEntry]) -> some View {
+        let read = progressStore.readChapters
+        let opened = Set(progressStore.entries.map(\.mangaKey))
+        let groups = grouping.groups(
+            shown,
+            siteName: { registry.sourceName($0) },
+            unread: { $0.unreadCount(read: read[$0.id] ?? []) },
+            started: { opened.contains($0.id) || !(read[$0.id] ?? []).isEmpty }
+        )
+        return ForEach(groups) { group in
+            // Everything stays visible while selecting, so nothing hidden gets changed.
+            let isOpen = isSelecting || !closedGroups.contains(group.id)
+            Section {
+                if isOpen {
+                    ForEach(group.entries) { entry in cell(for: entry) }
+                }
+            } header: {
+                LibraryGroupHeader(title: group.title, count: group.entries.count, isOpen: isOpen) {
+                    if closedGroups.remove(group.id) == nil { closedGroups.insert(group.id) }
+                }
+            }
         }
     }
 
@@ -363,6 +391,12 @@ struct LibraryView: View {
                         ForEach(LibrarySort.allCases) { Text($0.title).tag($0) }
                     } label: {
                         Label("Sort by", systemImage: "arrow.up.arrow.down")
+                    }
+                    .pickerStyle(.menu)
+                    Picker(selection: $grouping) {
+                        ForEach(LibraryGrouping.allCases) { Text($0.title).tag($0) }
+                    } label: {
+                        Label("Group by", systemImage: "rectangle.3.group")
                     }
                     .pickerStyle(.menu)
                     Button {

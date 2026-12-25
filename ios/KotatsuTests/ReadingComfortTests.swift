@@ -122,6 +122,31 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(entry.unreadCount(read: ["a"]), 1)
     }
 
+    func testEveningRunsPastMidnight() {
+        XCTAssertTrue(EveningShade.isEvening(hour: 23, from: 21, to: 7))
+        XCTAssertTrue(EveningShade.isEvening(hour: 6, from: 21, to: 7))
+        XCTAssertFalse(EveningShade.isEvening(hour: 7, from: 21, to: 7))
+        XCTAssertFalse(EveningShade.isEvening(hour: 20, from: 21, to: 7))
+        XCTAssertTrue(EveningShade.isEvening(hour: 2, from: 1, to: 5))
+        XCTAssertFalse(EveningShade.isEvening(hour: 5, from: 1, to: 5))
+        XCTAssertTrue(EveningShade.isEvening(hour: 12, from: 8, to: 8))
+    }
+
+    func testLibraryGroups() {
+        func entry(_ id: String, _ site: String, status: String? = nil) -> FavouriteEntry {
+            FavouriteEntry(manga: Manga(id: id, sourceID: site, title: id, status: status), categoryIDs: [], addedAt: Date(), knownChapterIDs: [], newChapterCount: 0)
+        }
+        let entries = [entry("a", "Z"), entry("b", "A", status: "Completed"), entry("c", "Z"), entry("d", "A")]
+        func names(_ grouping: LibraryGrouping) -> [String] {
+            grouping.groups(entries, siteName: { "Site " + $0 }, unread: { $0.manga.id == "a" ? 0 : 3 }, started: { $0.manga.id != "d" })
+                .map { $0.title + ": " + $0.entries.map(\.manga.id).joined(separator: ",") }
+        }
+        XCTAssertEqual(names(.none), [": a,b,c,d"])
+        XCTAssertEqual(names(.site), ["Site A: b,d", "Site Z: a,c"])
+        XCTAssertEqual(names(.reading), ["Reading: b,c", "Not started: d", "Caught up: a"])
+        XCTAssertEqual(names(.series), ["Ongoing or not known: a,c,d", "Finished: b"])
+    }
+
     func testLibraryFilters() {
         XCTAssertTrue(LibraryFilter.unread.includes(unread: nil, newChapters: 0, started: false))
         XCTAssertFalse(LibraryFilter.unread.includes(unread: 0, newChapters: 0, started: true))
