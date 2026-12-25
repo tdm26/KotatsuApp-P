@@ -6,6 +6,7 @@ struct DownloadsView: View {
     @EnvironmentObject private var progress: ReadingProgressStore
     @AppStorage("kotatsu.downloads.sort") private var sort = DownloadSort.title
     @State private var confirmDeleteRead = false
+    @State private var exporting: Manga?
 
     /// Downloaded chapters already read to the end.
     private var readChapters: [DownloadedChapter] {
@@ -71,6 +72,12 @@ struct DownloadsView: View {
                                 } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
+                                Button { exporting = item.manga } label: { Label("Save as files", systemImage: "square.and.arrow.up") }
+                                    .tint(.blue)
+                            }
+                            .contextMenu {
+                                Button("Save as comic files", systemImage: "square.and.arrow.up") { exporting = item.manga }
+                                Button("Delete", systemImage: "trash", role: .destructive) { downloads.deleteManga(item.manga) }
                             }
                         }
                     } header: {
@@ -90,6 +97,7 @@ struct DownloadsView: View {
                 }
             }
             .navigationTitle("Downloads")
+            .sheet(item: $exporting) { ComicExportView(manga: $0) }
             .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
             .refreshable { downloads.reloadFromDisk() }
             .toolbar {

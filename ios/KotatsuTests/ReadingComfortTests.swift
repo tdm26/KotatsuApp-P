@@ -319,6 +319,28 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(HistoryDay.filtered(list, sourceID: "X", onlyUnfinished: false).map(\.mangaTitle), ["A", "B"])
     }
 
+    func testComicFilesOpenAgain() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("export-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let page = folder.appendingPathComponent("1.png")
+        try Data([1, 2, 3]).write(to: page)
+        let manga = Manga(id: "m", sourceID: "S", title: "Original", description: "Cats & dogs", tags: ["Drama", "Comedy"], authors: ["A. Writer"])
+        let item = ComicExport.Item(manga: manga, title: "What/If: <Two>?", chapter: Chapter(id: "c", title: "Rain", chapterNumber: "12.5"), pages: [page, page])
+        XCTAssertEqual(ComicExport.fileName(title: item.title, chapter: item.chapter), "What If Two - Chapter 012.5.cbz")
+        let file = try ComicExport.write(item, to: folder)
+        let second = try ComicExport.write(item, to: folder)
+        XCTAssertNotEqual(file, second)
+        let zip = try ZipReader(url: file)
+        XCTAssertEqual(zip.entries.map(\.name), ["0001.png", "0002.png", "ComicInfo.xml"])
+        XCTAssertEqual(try zip.contents(of: zip.entries[1]), Data([1, 2, 3]))
+        let xml = String(decoding: try zip.contents(of: zip.entries[2]), as: UTF8.self)
+        let read = LocalRepository.applyComicInfo(xml, to: Manga(id: "x", title: "x"))
+        XCTAssertEqual(read.title, item.title)
+        XCTAssertEqual(read.description, "Cats & dogs")
+        XCTAssertEqual(read.tags, ["Drama", "Comedy"])
+    }
+
     func testHiddenTitles() {
         let hidden = HiddenTitles(filename: nil)
         func manga(_ title: String, tags: [String] = []) -> Manga { Manga(id: title, sourceID: "S", title: title, tags: tags) }

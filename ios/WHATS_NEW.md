@@ -1,3 +1,4 @@
+- Save downloaded chapters as comic files (CBZ) for other apps, a computer or an e-reader: Downloads › hold a title, or title page › ⋯
 - Hide what you don't want to see while browsing: touch and hold a cover, or add words and genres in Settings › Sites and content › Hidden titles
 - Touch and hold a cover to add it to your library. Titles you already have show a heart
 - Save a search on a site with its genres, status and sort order: open the site and tap the bookmark. Saved searches are in Explore and in backups

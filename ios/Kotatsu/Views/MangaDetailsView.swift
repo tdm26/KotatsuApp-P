@@ -19,6 +19,7 @@ struct MangaDetailsView: View {
     @ObservedObject private var notes = NotesStore.shared
     @EnvironmentObject private var readerSettings: ReaderSettingsStore
     @State private var showNote = false
+    @State private var showExport = false
     @State private var showLooks = false
     @ObservedObject private var looks = PersonalLooks.shared
     @State private var chapterFilter = ChapterFilter.all
@@ -223,6 +224,7 @@ struct MangaDetailsView: View {
             TrackingHubSheet(manga: displayManga, readChapters: highestReadChapter)
         }
         .sheet(isPresented: $showLooks) { EditLooksSheet(manga: displayManga) }
+        .sheet(isPresented: $showExport) { ComicExportView(manga: displayManga) }
         .sheet(isPresented: $showNote) { NoteEditorSheet(mangaKey: manga.key) }
         .readerPresenter($readerRoute)
         .alert("Already in your library?", isPresented: Binding(get: { duplicateOf != nil }, set: { if !$0 { duplicateOf = nil } })) {
@@ -572,6 +574,13 @@ struct MangaDetailsView: View {
                         downloads.enqueue(manga: displayManga, chapters: chapters)
                     } label: {
                         Label("Download all", systemImage: "square.and.arrow.down.on.square")
+                    }
+                    if !downloads.downloadedChapters(mangaKey: manga.key).isEmpty {
+                        Button {
+                            showExport = true
+                        } label: {
+                            Label("Save as comic files", systemImage: "square.and.arrow.up")
+                        }
                     }
                 }
                 if library.isFavourite(manga) {

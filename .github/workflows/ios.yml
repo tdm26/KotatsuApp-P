@@ -211,6 +211,8 @@ jobs:
               sudo -n sample "$(pgrep -x Kotatsu | tail -1)" 3 -mayDie -file build-hang.log
             ) > build-watcher.log 2>&1 &
             watcher=$!
+            # Stops before the step's own limit, so what happened up to then is still printed.
+            ( sleep 1440; pkill xcodebuild ) > /dev/null 2>&1 &
             run test-without-building "${repeat[@]}" >> build-walk.log 2>&1 || status=$?
             kill $watcher 2>/dev/null || true
           fi
