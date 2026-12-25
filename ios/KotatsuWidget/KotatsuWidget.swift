@@ -66,11 +66,11 @@ struct ContinueReadingView: View {
             }
         }
         .containerBackground(.fill.tertiary, for: .widget)
-        .widgetURL(family == .systemSmall ? readURL(entry.snapshot?.recent.first) : URL(string: "kotatsu://history"))
+        .widgetURL(family == .systemSmall ? Self.readURL(entry.snapshot?.recent.first) : URL(string: "kotatsu://history"))
     }
 
     /// Opens the title where it was left.
-    private func readURL(_ item: WidgetSnapshot.Item?) -> URL? {
+    static func readURL(_ item: WidgetSnapshot.Item?) -> URL? {
         guard let item else { return URL(string: "kotatsu://history") }
         var components = URLComponents()
         components.scheme = "kotatsu"
@@ -119,7 +119,7 @@ struct ContinueReadingView: View {
             }
             HStack(alignment: .top, spacing: 10) {
                 ForEach(Array(snapshot.recent.prefix(3).enumerated()), id: \.offset) { _, item in
-                    Link(destination: readURL(item) ?? URL(string: "kotatsu://history")!) {
+                    Link(destination: Self.readURL(item) ?? URL(string: "kotatsu://history")!) {
                         VStack(alignment: .leading, spacing: 2) {
                             cover(item).frame(height: 72)
                             Text(item.title).font(.caption2.bold()).lineLimit(1)
@@ -149,6 +149,7 @@ struct KotatsuWidgetBundle: WidgetBundle {
     var body: some Widget {
         ContinueReadingWidget()
         #if !targetEnvironment(macCatalyst)
+        LockScreenWidget()
         DownloadActivityWidget()
         #endif
     }

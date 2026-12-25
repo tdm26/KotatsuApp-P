@@ -1,6 +1,6 @@
 [
 {
-"listVersion": 2026122501,
+"listVersion": 2026122502,
 "working": [
 "ALLPORN_COMIC",
 "APOLL_COMICS",
@@ -78,6 +78,7 @@
 "MANHUABUG",
 "MANHUAPLUS",
 "MANHUAPLUSORG",
+"MANHWABREAKUP",
 "MANHWADEN",
 "MANHWAINDOICU",
 "MANHWATOON",
@@ -5751,92 +5752,6 @@
 }
 },
 {
-"domain": "darkscans.net",
-"engine": "madara",
-"id": "DARK_SCANS",
-"language": "en",
-"name": "DarkScans",
-"options": {
-"listUrl": "mangas/",
-"tagPrefix": "mangas-genre/"
-}
-},
-{
-"domain": "shibamanga.com",
-"engine": "madara",
-"id": "SHIBAMANGA",
-"language": "en",
-"name": "ShibaManga",
-"options": {
-"datePattern": "MM/dd/yyyy"
-}
-},
-{
-"domain": "paragonscans.com",
-"engine": "madara",
-"id": "ISEKAISCAN_EU",
-"language": "en",
-"name": "ParagonScans",
-"options": {
-"datePattern": "MM/dd/yyyy",
-"listUrl": "mangax/",
-"withoutAjax": "true"
-}
-},
-{
-"domain": "firescans.xyz",
-"engine": "madara",
-"id": "FIRESCANS",
-"language": "en",
-"name": "FireScans"
-},
-{
-"domain": "freemangatop.com",
-"engine": "madara",
-"id": "FREEMANGATOP",
-"language": "en",
-"name": "FreeMangaTop",
-"options": {
-"datePattern": "MM/dd/yyyy"
-}
-},
-{
-"domain": "manhwaz.com",
-"engine": "madara",
-"id": "MANHWAZ",
-"language": "en",
-"name": "ManhwaZ",
-"options": {
-"listUrl": "genre/manhwa",
-"selectTestAsync": "div.list-chapter",
-"tagPrefix": "genre/",
-"withoutAjax": "true"
-}
-},
-{
-"domain": "www.isekaiscan.top",
-"engine": "madara",
-"id": "ISEKAISCAN",
-"language": "en",
-"name": "IsekaiScan.top",
-"options": {
-"datePattern": "MMMM d, HH:mm",
-"listUrl": "latest-manga/",
-"tagPrefix": "mangas/"
-}
-},
-{
-"domain": "manhwa-latino.com",
-"engine": "madara",
-"id": "MANHWALATINO",
-"language": "es",
-"name": "ManhwaLatino",
-"options": {
-"datePattern": "MM/dd",
-"selectPage": "div.page-break img.wp-manga-chapter-img"
-}
-},
-{
 "domain": "manhwa-es.com",
 "engine": "madara",
 "id": "MANHWA_ES",
@@ -5844,26 +5759,6 @@
 "name": "Manhwa-Es",
 "options": {
 "datePattern": "MM/dd"
-}
-},
-{
-"domain": "mangasnosekai.com",
-"engine": "madara",
-"id": "MANGASNOSEKAI",
-"language": "es",
-"name": "MangasNoSekai"
-},
-{
-"domain": "id.mgkomik.cc",
-"engine": "madara",
-"id": "MGKOMIK",
-"language": "id",
-"name": "MgKomik",
-"options": {
-"datePattern": "dd MMM yy",
-"listUrl": "komik/",
-"stylePage": "",
-"tagPrefix": "genres/"
 }
 },
 {
@@ -5881,45 +5776,6 @@
 }
 },
 {
-"domain": "manhastro.net",
-"engine": "madara",
-"id": "MANHASTRO",
-"language": "pt",
-"name": "Manhastro",
-"options": {
-"listUrl": "lermanga/",
-"tagPrefix": "genre/"
-}
-},
-{
-"domain": "readhunters.xyz",
-"engine": "madara",
-"id": "HUNTERSSCAN",
-"language": "pt",
-"name": "HuntersScan",
-"options": {
-"datePattern": "dd/MM/yyyy",
-"listUrl": "series/",
-"tagPrefix": "series-genre/"
-}
-},
-{
-"domain": "rockscans.org",
-"engine": "madara",
-"id": "ROCKSMANGA",
-"language": "ar",
-"name": "RocksManga",
-"options": {
-"datePattern": "d MMMM yyyy",
-"selectBodyPage": "div.reading-content",
-"selectChapter": "ul.scroll-sm li.item",
-"selectDesc": ".description",
-"selectGenre": "div.genres-content a",
-"selectPage": "img",
-"withoutAjax": "false"
-}
-},
-{
 "domain": "www.mangatv.net",
 "engine": "mangareader",
 "id": "MANGATV",
@@ -5931,85 +5787,10 @@
 }
 },
 {
-"domain": "tumanhwas.com",
-"engine": "mangareader",
-"id": "TU_MANHWAS",
-"language": "es",
-"name": "TuManhwas.com",
-"options": {
-"listUrl": "/biblioteca",
-"selectPage": "div#readerarea img"
-}
-},
-{
-"domain": "manhwaindo.one",
-"engine": "mangareader",
-"id": "MANHWAINDO",
-"language": "id",
-"name": "ManhwaIndo",
-"options": {
-"datePattern": "MMM d, yyyy",
-"listUrl": "/series"
-}
-},
-{
-"domain": "komikcast.li",
-"engine": "mangareader",
-"id": "KOMIKCAST",
-"language": "id",
-"name": "KomikCast",
-"options": {
-"datePattern": "MMM d, yyyy",
-"listUrl": "/daftar-komik"
-}
-},
-{
-"domain": "comicaso.xyz",
-"engine": "mangareader",
-"id": "COMICASO",
-"language": "id",
-"name": "Comicaso",
-"options": {
-"encodedSrc": "true"
-}
-},
-{
-"domain": "komiku.org",
-"engine": "mangareader",
-"id": "KOMIKU",
-"language": "id",
-"name": "Komiku",
-"options": {
-"datePattern": "dd/MM/yyyy",
-"detailsDescriptionSelector": "#Sinopsis > p",
-"listUrl": "/manga/",
-"selectChapter": "#Daftar_Chapter tr:has(td.judulseries)",
-"selectMangaList": "div.bge",
-"selectMangaListImg": "img",
-"selectMangaListTitle": "h3",
-"selectPage": "#Baca_Komik img",
-"selectTestScript": "script:containsData(thisIsNeverFound)"
-}
-},
-{
-"domain": "pointzerotoons.com",
-"engine": "mangareader",
-"id": "POINTZEROTOONS",
-"language": "pt",
-"name": "PointZero Toons"
-},
-{
 "domain": "yomucomics.com",
 "engine": "mangareader",
 "id": "SSSSCANLATOR",
 "language": "pt",
 "name": "YomuComics"
-},
-{
-"domain": "vrnoin.site",
-"engine": "mangareader",
-"id": "MANJANOON",
-"language": "ar",
-"name": "Manjanoon"
 }
 ]

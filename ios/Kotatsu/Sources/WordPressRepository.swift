@@ -593,7 +593,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             }
         }
         if let script, let images = Self.tsReaderImages(script), !images.isEmpty {
-            return uniqueURLs(images.compactMap { URL(string: $0) })
+            return uniqueURLs(images.compactMap { URL(string: $0.hasPrefix("//") ? "https:" + $0 : $0) })
         }
         let images = try document.select(site.selectPage ?? "div#readerarea img").array()
         return uniqueURLs(images.compactMap(Self.imageURL))
@@ -601,7 +601,9 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
 
     static func tsReaderImages(_ script: String) -> [String]? {
         guard let open = script.firstIndex(of: "("), let close = script.lastIndex(of: ")"), open < close else { return nil }
+        // Some sites leave a comma after the last picture, which isn't allowed in JSON.
         let json = String(script[script.index(after: open)..<close])
+            .replacingOccurrences(of: #",\s*([\]}])"#, with: "$1", options: .regularExpression)
         guard let data = json.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let sources = object["sources"] as? [[String: Any]],

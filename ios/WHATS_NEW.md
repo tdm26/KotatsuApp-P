@@ -1,3 +1,5 @@
+- Lock Screen widget: the title you read last, tap it to read on
+- Four more sites: ManhwaBreakup (Thai), MangaTv and Manhwa-Es (Spanish), YomuComics (Portuguese)
 - Library: group titles by site, by what you've read, or by ongoing and finished (⋯ › Group by)
 - Reader: warmer, darker pages in the evening, in the reader settings. In two-page view, pair the pages differently when a picture is split
 - Tracking: link many library titles to AniList, MyAnimeList or Kitsu at once in Settings › Tracking

@@ -117,6 +117,13 @@ final class WordPressParserTests: XCTestCase {
         """
         let urls = try reader.mangaReaderPageURLs(SwiftSoup.parse(page, "https://reader.example.test"))
         XCTAssertEqual(urls.map(\.lastPathComponent), ["a.jpg", "b.jpg"])
+
+        // MangaTv leaves a comma after the last picture and leaves out "https:".
+        let loose = """
+        <script>ts_reader.run({"sources":[{"source":"1","images":["//cdn.example.test/a.jpg","//cdn.example.test/b.jpg", ] }]});</script>
+        """
+        let looseURLs = try reader.mangaReaderPageURLs(SwiftSoup.parse(loose, "https://reader.example.test"))
+        XCTAssertEqual(looseURLs.map(\.absoluteString), ["https://cdn.example.test/a.jpg", "https://cdn.example.test/b.jpg"])
     }
 
     func testRelativeDates() {
