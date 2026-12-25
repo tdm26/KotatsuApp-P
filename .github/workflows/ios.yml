@@ -33,7 +33,7 @@ jobs:
     name: Build, test and package
     # Intel, because Apple silicon runners were out of capacity and jobs got cancelled. Same Xcode; the app is still built for arm64.
     runs-on: macos-26-intel
-    timeout-minutes: 60
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: ios
@@ -191,13 +191,26 @@ jobs:
             LOCAL="$(xcrun simctl get_app_container "$UDID" com.kotatsu.reader data)/Documents/Local"
             mkdir -p "$LOCAL"
             python3 scripts/make_sample_comic.py "$LOCAL/Sample Story.cbz"
+            # If the app stops answering, note what it's busy with.
+            (
+              until grep -q "idle notification not received" build-walk.log; do sleep 5; done
+              pid=$(pgrep -x Kotatsu | tail -1)
+              [ -n "$pid" ] && sample "$pid" 3 -mayDie -file build-hang.log
+            ) > /dev/null 2>&1 &
+            watcher=$!
             run test-without-building >> build-walk.log 2>&1 || status=$?
+            kill $watcher 2>/dev/null || true
           fi
           echo "WALK-BEGIN"
           grep -E "error:|Test Case .* (passed|failed)|Executed" build-walk.log || true
           # What the test did last, then what was on screen.
           if [ $status -ne 0 ]; then grep -E "^ +t = " build-walk.log | tail -45 || true; fi
           grep -A120 "UI TREE" build-walk.log | head -300 || true
+          if [ -e build-hang.log ]; then
+            echo "HANG-BEGIN"
+            sed -n '/^Call graph/,/^Total number/p' build-hang.log | head -400 | cut -c1-260
+            echo "HANG-END"
+          fi
           echo "WALK-END status $status"
           for file in "$RUNNER_TEMP"/screens/4*.jpg; do
             [ -e "$file" ] || continue
