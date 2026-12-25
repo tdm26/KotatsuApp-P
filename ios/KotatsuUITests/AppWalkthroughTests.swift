@@ -86,8 +86,10 @@ final class AppWalkthroughTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Name and cover"].waitForExistence(timeout: 5))
         let name = app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.textViews.firstMatch
         name.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
         name.typeText("Renamed Tale")
         picture("46-name-and-cover")
+        XCTAssertEqual(name.value as? String, "Renamed Tale")
         app.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Renamed Tale"].waitForExistence(timeout: 5))
 

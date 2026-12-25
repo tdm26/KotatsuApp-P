@@ -115,13 +115,18 @@ final class PersonalLooks: ObservableObject {
 
 struct EditLooksSheet: View {
     let manga: Manga
-    @State private var name = ""
+    @State private var name: String
     @State private var picked: PhotosPickerItem?
     @State private var newCover: UIImage?
     @State private var usesOriginalCover = false
     @State private var problem: String?
     @Environment(\.dismiss) private var dismiss
     private let looks = PersonalLooks.shared
+
+    init(manga: Manga) {
+        self.manga = manga
+        _name = State(initialValue: PersonalLooks.shared.name(for: manga.key))
+    }
 
     private var hasOwnCover: Bool { newCover != nil || (looks.covers[manga.key] != nil && !usesOriginalCover) }
 
@@ -168,7 +173,6 @@ struct EditLooksSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { save() } }
             }
-            .onAppear { name = looks.name(for: manga.key) }
             .task(id: picked) {
                 guard let picked else { return }
                 problem = nil

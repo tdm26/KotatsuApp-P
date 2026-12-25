@@ -41,8 +41,13 @@ final class NotesStore: ObservableObject {
 
 struct NoteEditorSheet: View {
     let mangaKey: String
-    @State private var text = ""
+    @State private var text: String
     @Environment(\.dismiss) private var dismiss
+
+    init(mangaKey: String) {
+        self.mangaKey = mangaKey
+        _text = State(initialValue: NotesStore.shared.text(for: mangaKey))
+    }
 
     var body: some View {
         NavigationStack {
@@ -65,7 +70,6 @@ struct NoteEditorSheet: View {
                     }
                 }
             }
-            .onAppear { text = NotesStore.shared.text(for: mangaKey) }
         }
         .presentationDetents([.medium, .large])
     }

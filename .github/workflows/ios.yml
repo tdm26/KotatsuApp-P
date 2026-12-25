@@ -16,12 +16,16 @@ on:
         description: "With the option above: only these site ids, separated by commas"
         type: string
         default: ""
+      only_walk:
+        description: "Only build the app and tap through this test in the simulator, e.g. test3ReadAComicAndContinueIt"
+        type: string
+        default: ""
 
 permissions:
   contents: write
 
 concurrency:
-  group: ios-${{ github.ref }}${{ inputs.check_sites && '-sites' || '' }}
+  group: ios-${{ github.ref }}${{ inputs.check_sites && '-sites' || inputs.only_walk && '-walk' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -84,7 +88,7 @@ jobs:
           exit $status
 
       - name: Run tests on the simulator
-        if: ${{ !inputs.check_sites }}
+        if: ${{ !inputs.check_sites && !inputs.only_walk }}
         env:
           # xcodebuild passes TEST_RUNNER_* variables on to the tests without the prefix.
           TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screens
@@ -101,7 +105,7 @@ jobs:
 
       # Made-up titles only. In the log as base64 so they can be read where artifact downloads can't.
       - name: Pictures of the main screens
-        if: ${{ always() && !inputs.check_sites }}
+        if: ${{ always() && !inputs.check_sites && !inputs.only_walk }}
         run: |
           for file in "$RUNNER_TEMP"/screens/*.jpg; do
             [ -e "$file" ] || continue
@@ -111,7 +115,7 @@ jobs:
           done
 
       - name: Build unsigned iPhone app (.ipa)
-        if: ${{ !inputs.check_sites }}
+        if: ${{ !inputs.check_sites && !inputs.only_walk }}
         run: |
           status=0
           xcodebuild build \
@@ -133,7 +137,7 @@ jobs:
           ls -lh Kotatsu-unsigned.ipa
 
       - name: Upload .ipa
-        if: ${{ !inputs.check_sites }}
+        if: ${{ !inputs.check_sites && !inputs.only_walk }}
         uses: actions/upload-artifact@v5
         with:
           name: Kotatsu-iPhone-${{ github.run_number }}
@@ -141,7 +145,7 @@ jobs:
           retention-days: 30
 
       - name: Publish to the "iPhone app (latest)" release
-        if: ${{ !inputs.check_sites && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        if: ${{ !inputs.check_sites && !inputs.only_walk && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -169,12 +173,15 @@ jobs:
         env:
           UDID: ${{ steps.sim.outputs.udid }}
           TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screens
+          ONLY_WALK: ${{ inputs.only_walk }}
         run: |
           run() {
             xcodebuild "$1" -project Kotatsu.xcodeproj -scheme KotatsuUITests -destination "id=$UDID" \
-              -derivedDataPath build/tests -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
+              -derivedDataPath build/tests -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO \
+              ${ONLY_WALK:+"-only-testing:KotatsuUITests/AppWalkthroughTests/$ONLY_WALK"}
           }
           status=0
+          mkdir -p "$TEST_RUNNER_SCREENSHOT_DIR"
           run build-for-testing > build-walk.log 2>&1 || status=$?
           if [ $status -eq 0 ]; then
             # A fresh install, so the first-launch tour shows.
@@ -188,6 +195,8 @@ jobs:
           fi
           echo "WALK-BEGIN"
           grep -E "error:|Test Case .* (passed|failed)|Executed" build-walk.log || true
+          # What the test did last, then what was on screen.
+          if [ $status -ne 0 ]; then grep -E "^ +t = " build-walk.log | tail -45 || true; fi
           grep -A120 "UI TREE" build-walk.log | head -300 || true
           echo "WALK-END status $status"
           for file in "$RUNNER_TEMP"/screens/4*.jpg; do
@@ -224,7 +233,7 @@ jobs:
   mac:
     name: Mac app (Apple silicon)
     needs: build
-    if: ${{ !inputs.check_sites }}
+    if: ${{ !inputs.check_sites && !inputs.only_walk }}
     # Intel, because Apple silicon runners were out of capacity and jobs got cancelled. Same Xcode; the app is still built for arm64.
     runs-on: macos-26-intel
     timeout-minutes: 45
