@@ -1,4 +1,4 @@
+- ManhuaTop: series with hundreds of chapters load much faster
 - Titles you opened before open at once, also without a connection
 - When a site only shows a chapter to members, you can sign in from the reader
-- Six more sites open chapters, including 3asq and Tarot Scans
 - The app tells you when a new version is out

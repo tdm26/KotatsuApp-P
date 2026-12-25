@@ -93,15 +93,22 @@ struct ManhuaTopRepository: MangaRepository, @unchecked Sendable {
     // MARK: Details
 
     func mangaDetails(id: String) async throws -> MangaDetails {
+        // Asked for together: long series have dozens of pages of chapters.
+        async let list = fetchChapters(path: id)
         let html = try await fetchHTML(makeURL(id, query: []))
         var manga = try Self.parseDetails(html: html, path: id, baseURL: baseURL)
         guard policy.allows(manga.contentRating) else {
             throw RepositoryError.unavailable("This manga is hidden by your content setting.")
         }
-        var chapters = (try? await fetchChapters(path: id)) ?? []
-        if chapters.isEmpty {
+        var chapters: [Chapter] = []
+        do {
+            chapters = try await list
+        } catch {
             chapters = try Self.parseChapterList(html: html)
+            // "No chapters" would be wrong when the list just didn't load.
+            if chapters.isEmpty { throw error }
         }
+        if chapters.isEmpty { chapters = try Self.parseChapterList(html: html) }
         manga.webURL = URL(string: id, relativeTo: baseURL)?.absoluteURL
         return MangaDetails(manga: manga, chapters: chapters)
     }
@@ -144,15 +151,21 @@ struct ManhuaTopRepository: MangaRepository, @unchecked Sendable {
     // MARK: Chapters
 
     private func fetchChapters(path: String) async throws -> [Chapter] {
-        var collected: [ChapterItem] = []
-        var page = 1
-        while page <= 200 {
-            let pagePath = page == 1 ? "\(path)?tab=chapters" : "\(path)?tab=chapters&chapter_page=\(page)"
-            let url = makeURL("/api/reader", query: [("resource", "chapters"), ("path", pagePath)])
-            let response = try await http.decode(ChapterPage.self, from: url, headers: ["Accept": "application/json", "Referer": makeURL(path, query: []).absoluteString])
-            collected += response.items
-            guard response.hasMore == true, !response.items.isEmpty else { break }
-            page += 1
+        let first = try await fetchChapterPage(path: path, page: 1)
+        var collected = first.items
+        if first.hasMore == true, !first.items.isEmpty {
+            if let total = first.total {
+                let last = min(200, (total + first.items.count - 1) / first.items.count)
+                collected += try await fetchChapterPages(path: path, pages: Array(2...max(2, last)))
+            } else {
+                var page = 2
+                while page <= 200 {
+                    let response = try await fetchChapterPage(path: path, page: page)
+                    collected += response.items
+                    guard response.hasMore == true, !response.items.isEmpty else { break }
+                    page += 1
+                }
+            }
         }
         var seen = Set<String>()
         let chapters: [Chapter] = collected
@@ -166,6 +179,37 @@ struct ManhuaTopRepository: MangaRepository, @unchecked Sendable {
                 )
             }
         return Array(chapters.reversed())
+    }
+
+    private func fetchChapterPage(path: String, page: Int) async throws -> ChapterPage {
+        let pagePath = page == 1 ? "\(path)?tab=chapters" : "\(path)?tab=chapters&chapter_page=\(page)"
+        let url = makeURL("/api/reader", query: [("resource", "chapters"), ("path", pagePath)])
+        return try await http.decode(ChapterPage.self, from: url, headers: ["Accept": "application/json", "Referer": makeURL(path, query: []).absoluteString])
+    }
+
+    /// Six pages at a time, returned in page order. A page that fails is tried once more.
+    private func fetchChapterPages(path: String, pages: [Int]) async throws -> [ChapterItem] {
+        var waiting = pages[...]
+        var results: [Int: [ChapterItem]] = [:]
+        try await withThrowingTaskGroup(of: (Int, [ChapterItem]).self) { group in
+            func startNext() {
+                guard let page = waiting.popFirst() else { return }
+                group.addTask {
+                    do {
+                        return (page, try await fetchChapterPage(path: path, page: page).items)
+                    } catch let error where !(error is CancellationError) && error.verificationURL == nil {
+                        try await Task.sleep(nanoseconds: 500_000_000)
+                        return (page, try await fetchChapterPage(path: path, page: page).items)
+                    }
+                }
+            }
+            for _ in 0..<6 { startNext() }
+            while let (page, items) = try await group.next() {
+                results[page] = items
+                startNext()
+            }
+        }
+        return pages.flatMap { results[$0] ?? [] }
     }
 
     static func parseChapterList(html: String) throws -> [Chapter] {
@@ -265,6 +309,7 @@ struct ManhuaTopRepository: MangaRepository, @unchecked Sendable {
 private struct ChapterPage: Decodable {
     let items: [ChapterItem]
     let hasMore: Bool?
+    let total: Int?
 }
 
 private struct ChapterItem: Decodable {

@@ -68,3 +68,49 @@ final class ManhuaTopParserTests: XCTestCase {
         XCTAssertEqual(ManhuaTopRepository.chapterNumber("Chapter 12.5"), "12.5")
     }
 }
+
+/// 120 chapters over three pages; page 3 fails the first time it's asked for.
+private final class ChapterPagesURLProtocol: URLProtocol {
+    private static let lock = NSLock()
+    private static var hasFailed = false
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        var status = 200
+        var body = "<h1 id=\"manga-title\">Long One</h1>"
+        if url.path == "/api/reader" {
+            let path = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "path" }?.value ?? ""
+            let page = path.components(separatedBy: "chapter_page=").last.flatMap(Int.init) ?? 1
+            if page == 3 {
+                Self.lock.lock()
+                if !Self.hasFailed { status = 500 }
+                Self.hasFailed = true
+                Self.lock.unlock()
+            }
+            let newest = 120 - (page - 1) * 50
+            let items = stride(from: newest, to: max(0, newest - 50), by: -1).map {
+                "{\"title\":\"Chapter \($0)\",\"path\":\"/manhua/long/chapter-\($0)/\"}"
+            }
+            body = "{\"page\":\(page),\"hasMore\":\(page < 3),\"total\":120,\"items\":[\(items.joined(separator: ","))]}"
+        }
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+final class ManhuaTopChapterPagesTests: XCTestCase {
+    func testAllPagesAreReadInOrder() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [ChapterPagesURLProtocol.self]
+        let repository = ManhuaTopRepository(session: URLSession(configuration: configuration), policy: .all)
+        let details = try await repository.mangaDetails(id: "/manhua/long/")
+        XCTAssertEqual(details.manga.title, "Long One")
+        XCTAssertEqual(details.chapters.map(\.chapterNumber), (1...120).map(String.init))
+    }
+}
