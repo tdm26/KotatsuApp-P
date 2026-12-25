@@ -7,6 +7,7 @@ struct ExploreView: View {
     @StateObject private var globalSearch = GlobalSearchViewModel()
     @State private var query = ""
     @State private var submittedQuery = ""
+    @State private var renamingSearch: SavedSearch?
     @State private var showImporter = false
     @State private var importMessage: String?
     /// Language shown in Explore and used by the search across sources ("all" for every language).
@@ -76,6 +77,7 @@ struct ExploreView: View {
                     globalResults
                 } else {
                     recentSearches
+                    SavedSearchesSection(renaming: $renamingSearch)
                     Section {
                         NavigationLink {
                             SourcesSettingsView()
@@ -136,6 +138,7 @@ struct ExploreView: View {
                 }
             }
             .navigationTitle("Explore")
+            .modifier(RenameSavedSearch(search: $renamingSearch))
             .searchable(text: $query, prompt: "Search all your sites, e.g. a title")
             .onSubmit(of: .search) { search(for: query) }
             .onChange(of: language) { _, _ in
@@ -173,6 +176,11 @@ struct ExploreView: View {
             .navigationDestination(for: SourceRoute.self) { route in
                 if let repository = registry.repository(for: route.sourceID) {
                     SourceBrowseView(repository: repository)
+                }
+            }
+            .navigationDestination(for: SavedSearch.self) { search in
+                if let repository = registry.repository(for: search.sourceID) {
+                    SourceBrowseView(repository: repository, saved: search)
                 }
             }
             .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
@@ -472,11 +480,22 @@ struct SourceBrowseView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var contentSettings: ContentSettingsStore
     @StateObject private var viewModel: SearchViewModel
-    @State private var searchText = ""
+    @State private var searchText: String
     @State private var showFilters = false
 
-    init(repository: MangaRepository) {
-        _viewModel = StateObject(wrappedValue: SearchViewModel(repository: repository))
+    init(repository: MangaRepository, saved: SavedSearch? = nil) {
+        _viewModel = StateObject(wrappedValue: SearchViewModel(repository: repository, saved: saved))
+        _searchText = State(initialValue: saved?.query ?? "")
+    }
+
+    private func open(_ search: SavedSearch) {
+        let before = (viewModel.order, viewModel.filter)
+        viewModel.fill(from: search)
+        searchText = search.query
+        // A new order or filter reloads by itself.
+        if before == (viewModel.order, viewModel.filter) {
+            Task { await viewModel.reload() }
+        }
     }
 
     var body: some View {
@@ -531,6 +550,9 @@ struct SourceBrowseView: View {
             Task { await viewModel.reload() }
         }
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                SavedSearchMenu(viewModel: viewModel, onOpen: open)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showFilters = true

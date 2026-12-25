@@ -6,7 +6,27 @@ struct HistoryView: View {
     @State private var readerRoute: ReaderRoute?
     @State private var confirmClear = false
     @State private var query = ""
+    @State private var onlyUnfinished = false
+    @State private var sourceID: String?
+    @State private var editMode = EditMode.inactive
+    @State private var selected: Set<String> = []
     @ObservedObject private var router = AppRouter.shared
+
+    private var isSelecting: Bool { editMode.isEditing }
+
+    private var days: [HistoryDay] {
+        let entries = HistoryDay.filtered(progressStore.entries, sourceID: sourceID, onlyUnfinished: onlyUnfinished)
+        return HistoryDay.group(entries, matching: query) { PersonalLooks.shared.name(for: $0.mangaKey) }
+    }
+
+    private var sources: [String] {
+        Set(progressStore.entries.map(\.sourceID)).sorted { registry.sourceName($0) < registry.sourceName($1) }
+    }
+
+    private func stopSelecting() {
+        selected = []
+        withAnimation { editMode = .inactive }
+    }
 
     var body: some View {
         NavigationStack {
@@ -20,8 +40,8 @@ struct HistoryView: View {
                             : "Open a chapter to start tracking your reading progress.")
                     )
                 } else {
-                    List {
-                        let days = HistoryDay.group(progressStore.entries, matching: query) { PersonalLooks.shared.name(for: $0.mangaKey) }
+                    let days = self.days
+                    List(selection: $selected) {
                         if days.isEmpty {
                             Text("Nothing in your history matches.").foregroundStyle(.secondary)
                         }
@@ -31,7 +51,10 @@ struct HistoryView: View {
                                     HistoryRow(progress: progress, sourceName: registry.sourceName(progress.sourceID)) {
                                         readerRoute = ReaderRoute(manga: progress.manga, chapter: progress.chapter, chapters: nil, resume: true)
                                     }
-                                    .background(NavigationLink("", value: progress.manga).opacity(0))
+                                    .background {
+                                        if !isSelecting { NavigationLink("", value: progress.manga).opacity(0) }
+                                    }
+                                    .tag(progress.mangaKey)
                                     .swipeActions {
                                         Button(role: .destructive) {
                                             UndoCenter.shared.remove(progress, from: progressStore)
@@ -45,9 +68,10 @@ struct HistoryView: View {
                     }
                     .searchable(text: $query, prompt: "Search history")
                     .listStyle(.plain)
+                    .environment(\.editMode, $editMode)
                 }
             }
-            .navigationTitle("History")
+            .navigationTitle(isSelecting && !selected.isEmpty ? "\(selected.count) selected" : "History")
             .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -57,9 +81,34 @@ struct HistoryView: View {
                         Label("Statistics", systemImage: "chart.bar")
                     }
                 }
-                if !progressStore.entries.isEmpty {
+                if isSelecting {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Clear", role: .destructive) { confirmClear = true }
+                        Button(role: .destructive) {
+                            UndoCenter.shared.remove(selected, from: progressStore)
+                            stopSelecting()
+                        } label: {
+                            Label("Remove selected", systemImage: "trash")
+                        }
+                        .disabled(selected.isEmpty)
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") { stopSelecting() }
+                    }
+                } else if !progressStore.entries.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Toggle("Only chapters I didn't finish", isOn: $onlyUnfinished)
+                            Picker("Site", selection: $sourceID) {
+                                Text("All sites").tag(String?.none)
+                                ForEach(sources, id: \.self) { Text(registry.sourceName($0)).tag(String?.some($0)) }
+                            }
+                            .pickerStyle(.menu)
+                            Divider()
+                            Button("Select", systemImage: "checkmark.circle") { withAnimation { editMode = .active } }
+                            Button("Clear history", systemImage: "trash", role: .destructive) { confirmClear = true }
+                        } label: {
+                            Label("History options", systemImage: onlyUnfinished || sourceID != nil ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                        }
                     }
                 }
             }
@@ -77,6 +126,10 @@ struct HistoryDay: Identifiable {
     let date: Date
     var items: [ReadingProgress]
     var id: Date { date }
+
+    static func filtered(_ entries: [ReadingProgress], sourceID: String?, onlyUnfinished: Bool) -> [ReadingProgress] {
+        entries.filter { (sourceID == nil || $0.sourceID == sourceID) && (!onlyUnfinished || !$0.isChapterFinished) }
+    }
 
     static func group(_ entries: [ReadingProgress], matching query: String = "", calendar: Calendar = .current,
                       ownName: (ReadingProgress) -> String = { _ in "" }) -> [HistoryDay] {

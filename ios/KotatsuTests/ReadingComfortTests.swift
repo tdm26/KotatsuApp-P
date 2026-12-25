@@ -310,6 +310,31 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(HistoryDay.group([item("Alpha", 1), item("Beta", 2)], matching: "alp", calendar: calendar).flatMap(\.items).count, 1)
     }
 
+    func testHistoryFilters() {
+        func item(_ title: String, site: String, page: Int) -> ReadingProgress {
+            ReadingProgress(manga: Manga(id: title, sourceID: site, title: title), chapter: chapter("c", "1"), pageIndex: page, pageCount: 5, updatedAt: Date())
+        }
+        let list = [item("A", site: "X", page: 4), item("B", site: "X", page: 1), item("C", site: "Y", page: 1)]
+        XCTAssertEqual(HistoryDay.filtered(list, sourceID: nil, onlyUnfinished: true).map(\.mangaTitle), ["B", "C"])
+        XCTAssertEqual(HistoryDay.filtered(list, sourceID: "X", onlyUnfinished: false).map(\.mangaTitle), ["A", "B"])
+    }
+
+    func testSavedSearches() {
+        let saved = SavedSearches(filename: nil)
+        let filter = MangaFilter(tags: ["b", "a"], status: .completed)
+        let search = SavedSearch(name: "Mine", sourceID: "S", query: " hero ", order: .newest, filter: filter)
+        XCTAssertEqual(search.filter, filter)
+        saved.add(search)
+        saved.add(SavedSearch(name: "Renamed", sourceID: "S", query: "Hero", order: .newest, filter: filter))
+        XCTAssertEqual(saved.items.map(\.name), ["Renamed"])
+        saved.merge([search, SavedSearch(name: "Other", sourceID: "T", query: "", order: .popular, filter: MangaFilter())])
+        XCTAssertEqual(saved.items(for: "T").count, 1)
+        XCTAssertEqual(saved.items.count, 2)
+        let options = FilterOptions(tags: [FilterTag(key: "a", title: "Action"), FilterTag(key: "b", title: "Drama")])
+        XCTAssertEqual(SavedSearch.suggestedName(query: "", order: .newest, filter: filter, options: options), "Action, Drama, Completed")
+        XCTAssertEqual(SavedSearch.suggestedName(query: "", order: .newest, filter: MangaFilter(), options: nil), "Newest")
+    }
+
     // MARK: Sites
 
     func testNewSitesAreInTheCatalogOnce() {

@@ -47,7 +47,13 @@ final class ScreenshotTests: XCTestCase {
         try await draw("03-updates", NavigationStack { UpdatesFeedView() }, sample)
         try await draw("04-upcoming", NavigationStack { UpcomingView() }, sample)
         try await draw("05-downloads", DownloadsView(), sample)
+        let search = SavedSearch(name: "Finished adventures", sourceID: "sample", query: "", order: .popular, filter: MangaFilter())
+        SavedSearches.shared.add(search)
         try await draw("06-explore", ExploreView(), sample)
+        if let site = sample.registry.repository(for: "sample") {
+            try await draw("24-site", NavigationStack { SourceBrowseView(repository: site, saved: search) }, sample)
+        }
+        SavedSearches.shared.remove(search.id)
         try await draw("07-history", HistoryView(), sample)
         try await draw("18-name-and-cover", EditLooksSheet(manga: manga), sample)
         try await draw("17-new-on-sites", NavigationStack { NewOnSitesView(repositories: sample.registry.repositories) }, sample)

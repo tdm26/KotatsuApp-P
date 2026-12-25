@@ -226,6 +226,8 @@ struct IOSBackupState: Codable {
     var notes: [String: MangaNote]?
     /// Your own names for titles; missing in older backups.
     var names: [String: MangaNote]?
+    /// Missing in older backups. Sync leaves them alone: a removed one would come back.
+    var savedSearches: [SavedSearch]?
     /// Only in sync files, see `SyncRemovals`.
     var removed: [String: Date]?
     var revived: [String: Date]?

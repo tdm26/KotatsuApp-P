@@ -1,3 +1,5 @@
+- Save a search on a site with its genres, status and sort order: open the site and tap the bookmark. Saved searches are in Explore and in backups
+- History: show only chapters you didn't finish or one site, and select several titles to remove
 - Faster with a big library or a long history: turning pages and scrolling the library no longer wait for saving and counting
 - Choose for each title whether you're notified and whether new chapters are downloaded: title page › ⋯ › New chapters
 - Find library titles with the iPhone's own search. Turn it off in Settings › Privacy

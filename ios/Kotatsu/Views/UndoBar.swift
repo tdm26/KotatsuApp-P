@@ -43,9 +43,16 @@ extension UndoCenter {
     }
 
     func remove(_ progress: ReadingProgress, from history: ReadingProgressStore) {
-        history.remove(mangaKey: progress.mangaKey)
-        offer("Removed \(PersonalLooks.shared.title(for: progress.mangaKey, original: progress.mangaTitle)) from History") {
-            history.restore(progress)
+        remove([progress.mangaKey], from: history)
+    }
+
+    func remove(_ keys: Set<String>, from history: ReadingProgressStore) {
+        let removed = history.entries.filter { keys.contains($0.mangaKey) }
+        guard let first = removed.first else { return }
+        history.remove(history: keys, readMarks: [])
+        let name = PersonalLooks.shared.title(for: first.mangaKey, original: first.mangaTitle)
+        offer(removed.count == 1 ? "Removed \(name) from History" : "Removed \(removed.count) titles from History") {
+            removed.forEach { history.restore($0) }
         }
     }
 }
