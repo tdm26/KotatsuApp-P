@@ -61,6 +61,8 @@ jobs:
           TEST_RUNNER_ONLY_SITES: ${{ inputs.only_sites }}
         run: |
           status=0
+          # Stops a check that hangs, so the results up to then are still printed.
+          ( sleep 2400; pkill xcodebuild ) &
           xcodebuild test \
             -project Kotatsu.xcodeproj -scheme Kotatsu \
             -destination "id=${{ steps.sim.outputs.udid }}" \
@@ -92,7 +94,7 @@ jobs:
             -derivedDataPath build/tests \
             -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO > build-test.log 2>&1 || status=$?
-          grep -E "error:|Test Case .* (passed|failed)|Executed|\*\* (BUILD|TEST)" build-test.log || true
+          grep -E "error:|LONG LIST|Test Case .* (passed|failed)|Executed|\*\* (BUILD|TEST)" build-test.log || true
           exit $status
 
       # Made-up titles only. In the log as base64 so they can be read where artifact downloads can't.
