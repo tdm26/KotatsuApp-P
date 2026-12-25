@@ -1,6 +1,6 @@
 [
 {
-"listVersion": 2026122502,
+"listVersion": 2026122503,
 "working": [
 "ALLPORN_COMIC",
 "APOLL_COMICS",
@@ -5773,17 +5773,6 @@
 "selectBodyPage": ".reading-content",
 "selectPage": "img, div.displayImage + script:containsData(p,a,c,k,e,d)",
 "withoutAjax": "true"
-}
-},
-{
-"domain": "www.mangatv.net",
-"engine": "mangareader",
-"id": "MANGATV",
-"language": "es",
-"name": "MangaTv",
-"options": {
-"datePattern": "yyyy-MM-dd",
-"listUrl": "/lista"
 }
 },
 {
