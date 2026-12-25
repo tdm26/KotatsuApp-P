@@ -20,6 +20,10 @@ on:
         description: "Only build the app and tap through this test in the simulator, e.g. test3ReadAComicAndContinueIt"
         type: string
         default: ""
+      walk_times:
+        description: "How often to repeat the test in only_walk, to catch what goes wrong only sometimes"
+        type: string
+        default: "1"
 
 permissions:
   contents: write
@@ -174,11 +178,12 @@ jobs:
           UDID: ${{ steps.sim.outputs.udid }}
           TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screens
           ONLY_WALK: ${{ inputs.only_walk }}
+          WALK_TIMES: ${{ inputs.walk_times }}
         run: |
           run() {
             xcodebuild "$1" -project Kotatsu.xcodeproj -scheme KotatsuUITests -destination "id=$UDID" \
               -derivedDataPath build/tests -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO \
-              ${ONLY_WALK:+"-only-testing:KotatsuUITests/AppWalkthroughTests/$ONLY_WALK"}
+              ${ONLY_WALK:+"-only-testing:KotatsuUITests/AppWalkthroughTests/$ONLY_WALK"} "${@:2}"
           }
           status=0
           mkdir -p "$TEST_RUNNER_SCREENSHOT_DIR"
@@ -198,11 +203,13 @@ jobs:
               [ -n "$pid" ] && sample "$pid" 3 -mayDie -file build-hang.log
             ) > /dev/null 2>&1 &
             watcher=$!
-            run test-without-building >> build-walk.log 2>&1 || status=$?
+            run test-without-building -test-iterations "${WALK_TIMES:-1}" >> build-walk.log 2>&1 || status=$?
             kill $watcher 2>/dev/null || true
           fi
           echo "WALK-BEGIN"
           grep -E "error:|Test Case .* (passed|failed)|Executed" build-walk.log || true
+          # The tests didn't even start.
+          grep -q "Test Case .* started" build-walk.log || tail -30 build-walk.log | cut -c1-400
           # What the test did last, then what was on screen.
           if [ $status -ne 0 ]; then grep -E "^ +t = " build-walk.log | tail -45 || true; fi
           grep -A120 "UI TREE" build-walk.log | head -300 || true
