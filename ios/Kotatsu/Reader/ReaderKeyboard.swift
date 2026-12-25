@@ -66,6 +66,7 @@ struct ReaderKeyboard: View {
             ForEach(ReaderKeyAction.allCases, id: \.self) { action in
                 Button(action.title) { onAction(action) }
                     .keyboardShortcut(action.shortcut)
+                    .accessibilityHidden(true)
             }
         }
         .frame(width: 1, height: 1)

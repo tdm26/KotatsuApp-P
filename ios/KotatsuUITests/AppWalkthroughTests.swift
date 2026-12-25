@@ -14,7 +14,9 @@ final class AppWalkthroughTests: XCTestCase {
     override func tearDown() {
         if let run = testRun, run.totalFailureCount > 0 {
             picture("49-failed-\(name.filter(\.isLetter).suffix(20))")
-            print("UI TREE\n" + app.debugDescription.prefix(6000))
+            // Only what can be read or pressed; the full tree is mostly unnamed containers.
+            let named = app.debugDescription.split(separator: "\n").filter { $0.contains("label:") }
+            print("UI TREE\n" + named.prefix(110).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n"))
         }
     }
 
@@ -62,18 +64,18 @@ final class AppWalkthroughTests: XCTestCase {
         picture("41-title")
 
         app.buttons["Start reading"].firstMatch.tap()
-        let close = app.buttons["Close reader"]
+        let close = app.buttons["Close reader"].firstMatch
         XCTAssertTrue(close.waitForExistence(timeout: 15))
         Thread.sleep(forTimeInterval: 1.5)
         picture("42-reader")
-        app.buttons["Next chapter"].tap()
+        press("Next chapter")
         XCTAssertTrue(shows("Sample Story, Chapter 2"))
-        app.buttons["Reader settings"].tap()
+        press("Reader settings")
         Thread.sleep(forTimeInterval: 1)
         picture("43-reader-settings")
         app.buttons["Done"].tap()
         XCTAssertTrue(close.waitForExistence(timeout: 5))
-        close.tap()
+        press("Close reader")
         XCTAssertTrue(app.buttons["Continue"].firstMatch.waitForExistence(timeout: 10), "The place was saved")
 
         add.tap()
@@ -104,6 +106,13 @@ final class AppWalkthroughTests: XCTestCase {
     /// Rows and cards are read out as one element, so the text can be part of a longer label on any kind of element.
     private func shows(_ text: String) -> Bool {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.waitForExistence(timeout: 10)
+    }
+
+    /// The reader also has invisible buttons with the same names, for keyboard shortcuts.
+    private func press(_ name: String) {
+        let button = app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex.first(where: \.isHittable)
+        XCTAssertNotNil(button, "Button \(name)")
+        button?.tap()
     }
 
     private func back() {
