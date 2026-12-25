@@ -82,10 +82,13 @@ struct LibraryView: View {
                             .padding(.horizontal)
                         }
                         if let error = library.lastUpdateError {
-                            Text(error)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal)
+                            NavigationLink {
+                                UpdateProblemsView()
+                            } label: {
+                                Label("\(error) See why", systemImage: "exclamationmark.circle")
+                                    .font(.footnote)
+                            }
+                            .padding(.horizontal)
                         }
                         if library.isCheckingUpdates {
                             Text("Checking for new chapters: \(library.updateProgress.done) of \(library.updateProgress.total)")

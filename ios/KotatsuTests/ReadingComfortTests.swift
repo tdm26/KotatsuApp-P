@@ -146,6 +146,26 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(library.updateProgress.done, 16)
         XCTAssertEqual(library.lastUpdateError, "2 title(s) could not be checked.")
         XCTAssertFalse(library.isCheckingUpdates)
+        XCTAssertEqual(library.updateProblems.map(\.id), ["site-3:x", "site-3:y"])
+        XCTAssertFalse(library.updateProblems[0].reason.isEmpty)
+        let groups = UpdateProblemsView.bySite(library.updateProblems + [UpdateProblem(manga: Manga(id: "z", sourceID: "a", title: "Z"), reason: "")])
+        XCTAssertEqual(groups.map(\.sourceID), ["site-3", "a"])
+    }
+
+    func testNewOnSitesListsEachSiteOnce() async {
+        let title = Manga(id: "x", sourceID: "one", title: "X")
+        let one = ComfortRepository(id: "one", titles: [title, title])
+        let empty = ComfortRepository(id: "empty")
+        let viewModel = NewOnSitesViewModel()
+        await viewModel.load([one, empty])
+        XCTAssertEqual(viewModel.sitesWithTitles.map(\.id), ["one"])
+        XCTAssertEqual(viewModel.sitesWithTitles.first?.items.count, 1)
+        XCTAssertEqual(viewModel.sitesWithout.map(\.id), ["empty"])
+        await viewModel.load([one, empty], onlyMissing: true)
+        XCTAssertEqual(viewModel.rows.count, 2)
+        await viewModel.load([one])
+        XCTAssertEqual(viewModel.rows.map(\.id), ["one"])
+        XCTAssertFalse(viewModel.isLoading)
     }
 
     func testUpdateCheckRefreshesTheCoverButKeepsTheTitle() {

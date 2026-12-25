@@ -1,3 +1,6 @@
+- Covers keep their shape everywhere, and no longer run into the text next to them
+- Explore › New on your sites shows what every site you use updated last, in one place
+- When titles can't be checked for new chapters, the library now shows which ones and why
 - Updates: show one library category at a time, and download every unread chapter listed
 - Settings are split into short pages, and you can search them
 - Tap a new-chapter notification to open that title, or its Read button to go straight to the chapter

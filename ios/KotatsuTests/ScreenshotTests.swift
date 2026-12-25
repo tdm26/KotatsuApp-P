@@ -45,6 +45,7 @@ final class ScreenshotTests: XCTestCase {
         try await draw("05-downloads", DownloadsView(), sample)
         try await draw("06-explore", ExploreView(), sample)
         try await draw("07-history", HistoryView(), sample)
+        try await draw("17-new-on-sites", NavigationStack { NewOnSitesView(repositories: sample.registry.repositories) }, sample)
         try await draw("08-move", MoveTitlesView(entries: [entry]), sample)
         try await draw("09-settings", SettingsView(), sample)
         try await draw("15-settings-sites", NavigationStack { SettingsPageView(page: .sites) }, sample)

@@ -85,6 +85,8 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var entries: [FavouriteEntry]
     @Published private(set) var isCheckingUpdates = false
     @Published private(set) var lastUpdateError: String?
+    /// The titles behind `lastUpdateError`.
+    @Published private(set) var updateProblems: [UpdateProblem] = []
     /// Titles checked so far during an update check.
     @Published private(set) var updateProgress: (done: Int, total: Int) = (0, 0)
 
@@ -296,9 +298,9 @@ final class LibraryStore: ObservableObject {
             }
         }
 
-        let failures = results.reduce(0) { $0 + $1.failures }
-        if failures > 0 {
-            lastUpdateError = "\(failures) title(s) could not be checked."
+        updateProblems = results.flatMap(\.problems)
+        if !updateProblems.isEmpty {
+            lastUpdateError = "\(updateProblems.count) title(s) could not be checked."
         }
         if !Task.isCancelled {
             SiteOutages.shared.record(answered: Set(results.filter(\.answered).map(\.sourceID)),
@@ -322,11 +324,11 @@ final class LibraryStore: ObservableObject {
         struct Fresh: Sendable { let manga: Manga; let chapters: [Chapter] }
         var found: [Found] = []
         var fresh: [Fresh] = []
-        var failures = 0
+        var problems: [UpdateProblem] = []
         var sourceID = ""
         /// At least one title loaded, or the site asked for its browser check, so it's still there.
         var answered = false
-        var isSilent: Bool { failures > 0 && !answered }
+        var isSilent: Bool { !problems.isEmpty && !answered }
     }
 
     /// Checks one site's titles in turn.
@@ -351,7 +353,7 @@ final class LibraryStore: ObservableObject {
                 }
             } catch {
                 if Task.isCancelled { break }
-                result.failures += 1
+                result.problems.append(.init(manga: entry.manga, reason: error.userMessage))
                 if error.verificationURL != nil { result.answered = true }
             }
             updateProgress.done += 1

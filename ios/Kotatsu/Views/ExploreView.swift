@@ -85,6 +85,11 @@ struct ExploreView: View {
                     }
                     Section {
                         NavigationLink {
+                            NewOnSitesView(repositories: sourcesInLanguage)
+                        } label: {
+                            Label("New on your sites", systemImage: "clock.arrow.circlepath")
+                        }
+                        NavigationLink {
                             RecommendationsView()
                         } label: {
                             Label("Recommended for you", systemImage: "sparkles")

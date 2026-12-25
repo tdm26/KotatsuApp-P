@@ -135,7 +135,8 @@ private struct HistoryRow: View {
                 HStack(spacing: 6) {
                     Text("Page \(progress.pageIndex + 1)/\(max(progress.pageCount, 1))")
                     Text("·")
-                    Text(progress.updatedAt, style: .relative)
+                    // The day is in the section header.
+                    Text(progress.updatedAt.formatted(date: .omitted, time: .shortened))
                     Text("·")
                     Text(sourceName)
                 }

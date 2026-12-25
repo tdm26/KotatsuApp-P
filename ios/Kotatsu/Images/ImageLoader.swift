@@ -154,7 +154,11 @@ struct CoverImage: View {
     var cornerRadius: CGFloat = 6
 
     var body: some View {
-        RemoteImage(url: url)
+        // Takes exactly the space it's given. A filled picture alone spills over it, so covers
+        // with another shape ran into the text next to them and lost their rounded corners.
+        Color.clear
+            .overlay { RemoteImage(url: url) }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+            .contentShape(Rectangle())
     }
 }
