@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 
 /// Bottom tabs, mirroring the Android app's main navigation. On iPad and Mac the tabs
@@ -28,6 +29,11 @@ struct MainView: View {
                 guard url.isFileURL else { return }
                 importMessage = LocalImport.handle(.success([url]))
                 tab = .explore
+            }
+            // A library title found with the iPhone's search.
+            .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                guard let key = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return }
+                router.pending = .title(key)
             }
             .onChange(of: router.pending) { _, route in
                 handle(route)

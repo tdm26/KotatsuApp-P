@@ -574,6 +574,9 @@ struct MangaDetailsView: View {
                         Label("Download all", systemImage: "square.and.arrow.down.on.square")
                     }
                 }
+                if library.isFavourite(manga) {
+                    TitleRulesMenu(mangaKey: manga.key)
+                }
                 Section {
                     Button {
                         showNote = true

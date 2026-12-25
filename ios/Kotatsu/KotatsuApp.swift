@@ -36,6 +36,7 @@ struct KotatsuApp: App {
                 .appLock(appLock)
                 .modifier(AppearanceModifier())
                 .task { WidgetBridge.update(progress: progressStore, library: library) }
+                .task { PhoneSearch.shared.update(library: library, registry: registry, isLocked: appLock.isEnabled) }
                 .task { await SiteListUpdater.shared.checkIfDue(registry: registry) }
                 .task { await AppUpdates.shared.checkIfDue() }
                 .task { await autoSyncLoop() }
@@ -49,6 +50,7 @@ struct KotatsuApp: App {
                     switch phase {
                     case .background:
                         CrashReporter.shared.markRunning(false)
+                        PhoneSearch.shared.update(library: library, registry: registry, isLocked: appLock.isEnabled)
                         FolderSync.shared.appIsActive = false
                         alerts.schedule()
                         syncFolder()

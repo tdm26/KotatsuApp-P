@@ -10,6 +10,7 @@ enum TitleMover {
                      notes: NotesStore = .shared, looks: PersonalLooks = .shared) -> Chapter? {
         library.replace(oldKey: manga.key, with: target.manga, chapters: target.chapters)
         looks.move(from: manga.key, to: target.manga.key)
+        TitleRules.shared.move(from: manga.key, to: target.manga.key)
         for tracker in Tracker.all { tracker.move(from: manga.key, to: target.manga.key) }
 
         let note = notes.text(for: manga.key)

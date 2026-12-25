@@ -1,3 +1,5 @@
+- Choose for each title whether you're notified and whether new chapters are downloaded: title page › ⋯ › New chapters
+- Find library titles with the iPhone's own search. Turn it off in Settings › Privacy
 - Undo: a button to take it back after removing a title from your library or history
 - Lock Screen widget: the title you read last, tap it to read on
 - Four more sites: ManhwaBreakup (Thai), MangaTv and Manhwa-Es (Spanish), YomuComics (Portuguese)

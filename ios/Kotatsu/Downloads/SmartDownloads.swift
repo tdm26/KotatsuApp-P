@@ -132,8 +132,9 @@ final class SmartDownloads: ObservableObject {
     }
 
     /// Called after every update check with the chapters that are new.
-    func handleNewChapters(_ items: [(manga: Manga, chapters: [Chapter])], downloads: DownloadManager) {
-        guard autoDownloadNew else { return }
+    func handleNewChapters(_ found: [(manga: Manga, chapters: [Chapter])], downloads: DownloadManager, rules: TitleRules = .shared) {
+        let items = found.filter { rules[$0.manga.key].downloads(usually: autoDownloadNew) }
+        guard !items.isEmpty else { return }
         guard Self.shouldAutoDownload(enabled: true, wifiOnly: wifiOnly, onWiFi: NetworkStatus.shared.isOnUnmeteredNetwork,
                                       chargingOnly: chargingOnly, charging: isCharging) else {
             waiting += items.filter { !$0.chapters.isEmpty }.map { Waiting(manga: $0.manga, chapters: $0.chapters) }

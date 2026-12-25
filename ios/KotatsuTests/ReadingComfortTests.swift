@@ -147,6 +147,34 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(history.entries.map(\.mangaKey), places.map(\.mangaKey))
     }
 
+    func testRulesForOneTitle() {
+        let rules = TitleRules(filename: nil)
+        rules["a"].download = .always
+        rules["b"].download = .never
+        rules["b"].isMuted = true
+        XCTAssertTrue(rules["a"].downloads(usually: false))
+        XCTAssertFalse(rules["b"].downloads(usually: true))
+        XCTAssertTrue(rules["c"].downloads(usually: true))
+        XCTAssertFalse(rules["c"].downloads(usually: false))
+        rules.move(from: "b", to: "d")
+        XCTAssertTrue(rules["d"].isMuted)
+        XCTAssertEqual(rules["b"], TitleRule())
+        rules["d"] = TitleRule()
+        XCTAssertEqual(Array(rules.rules.keys), ["a"], "Usual rules aren't kept")
+    }
+
+    func testPhoneSearchLeavesOutAdultTitles() {
+        func entry(_ id: String, _ rating: ContentRating) -> FavouriteEntry {
+            FavouriteEntry(manga: Manga(id: id, sourceID: "S", title: id, contentRating: rating), categoryIDs: [], addedAt: Date(), knownChapterIDs: [], newChapterCount: 0)
+        }
+        let entries = [entry("a", .safe), entry("b", .pornographic), entry("c", .erotica), entry("d", .unknown)]
+        let names = PhoneSearch.names(entries, isOn: true, isLocked: false) { "My " + $0.manga.title }
+        XCTAssertEqual(Set(names.values), ["My a", "My d"])
+        XCTAssertTrue(PhoneSearch.names(entries, isOn: true, isLocked: false, adultSites: ["S"]) { $0.id }.isEmpty)
+        XCTAssertTrue(PhoneSearch.names(entries, isOn: false, isLocked: false) { $0.id }.isEmpty)
+        XCTAssertTrue(PhoneSearch.names(entries, isOn: true, isLocked: true) { $0.id }.isEmpty)
+    }
+
     func testEveningRunsPastMidnight() {
         XCTAssertTrue(EveningShade.isEvening(hour: 23, from: 21, to: 7))
         XCTAssertTrue(EveningShade.isEvening(hour: 6, from: 21, to: 7))
