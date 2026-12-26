@@ -222,6 +222,43 @@ final class MALKitsuTests: XCTestCase {
         XCTAssertNil(MangaUpdatesBackend.trackStatus(list: 101), "A list people made themselves")
     }
 
+    func testListsFromTrackers() throws {
+        func json(_ text: String) throws -> [String: Any] {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+        }
+        let anilist = AniListBackend.parseList(try json("""
+        {"MediaListCollection": {"lists": [
+          {"entries": [{"id": 7, "status": "CURRENT", "progress": 12, "media": {"id": 1, "title": {"userPreferred": "A", "english": "The A"}}}]},
+          {"entries": [{"id": 7, "status": "CURRENT", "progress": 12, "media": {"id": 1}}]}]}}
+        """))
+        XCTAssertEqual(anilist.map(\.progress), [12], "Once, also when it's in two lists")
+        XCTAssertEqual(anilist.first.map { ImportListViewModel.names(of: $0.media) }, ["A", "The A"])
+        let mal = MALBackend.parseList(try json(#"{"data": [{"node": {"id": 2, "title": "B"}, "list_status": {"status": "on_hold", "num_chapters_read": 3}}]}"#))
+        XCTAssertEqual(mal.first?.status, .paused)
+        XCTAssertEqual(mal.first?.progress, 3)
+        let kitsu = KitsuBackend.parseList(try json("""
+        {"data": [{"id": "9", "attributes": {"status": "completed", "progress": 5}, "relationships": {"manga": {"data": {"type": "manga", "id": "3"}}}}],
+         "included": [{"id": "3", "type": "manga", "attributes": {"canonicalTitle": "C"}}]}
+        """))
+        XCTAssertEqual(kitsu.first?.entryID, 9)
+        XCTAssertEqual(kitsu.first?.media.title, "C")
+
+        let owned = FavouriteEntry(manga: Manga(id: "x", sourceID: "S", title: "A!"), categoryIDs: [], addedAt: Date(), knownChapterIDs: [], newChapterCount: 0, lastCheckedAt: nil)
+        XCTAssertEqual(ImportListViewModel.missing(anilist + mal + kitsu, linked: [3], library: [owned]).map(\.media.title), ["B"])
+    }
+
+    func testAddingFromAListKeepsThePlace() {
+        let library = LibraryStore(filename: nil)
+        let progress = ReadingProgressStore(defaults: UserDefaults(suiteName: "import-\(UUID().uuidString)")!, key: "p")
+        let manga = Manga(id: "m", sourceID: "S", title: "T")
+        let chapters = ["1", "2", "2.5", "3"].map { Chapter(id: $0, title: "", chapterNumber: $0) }
+        ImportListViewModel.add(MangaDetails(manga: manga, chapters: chapters), read: 2, library: library, progress: progress)
+        XCTAssertTrue(library.isFavourite(manga))
+        XCTAssertEqual(progress.progress(for: manga.key)?.chapterID, "2.5")
+        XCTAssertEqual(progress.progress(for: manga.key)?.isChapterFinished, true)
+        XCTAssertFalse(progress.isRead(chapterID: "3", mangaKey: manga.key))
+    }
+
     func testBulkLinkingMatchesOtherNamesButNotNovels() {
         func media(_ id: Int, _ title: String, _ others: [String] = [], novel: Bool = false) -> TrackMedia {
             TrackMedia(id: id, title: title, nativeTitle: nil, coverURL: nil, siteURL: nil, chapters: nil, otherTitles: others, isNovel: novel)

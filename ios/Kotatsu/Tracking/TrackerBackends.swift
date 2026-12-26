@@ -84,6 +84,29 @@ struct AniListBackend: TrackerBackend {
         return TrackSavedEntry(id: id, progress: entry["progress"] as? Int ?? 0, status: (entry["status"] as? String).flatMap(TrackStatus.init(rawValue:)))
     }
 
+    var canList: Bool { true }
+
+    func list(token: String, session: URLSession) async throws -> [TrackListEntry] {
+        let viewer = try await graphQL("query { Viewer { id } }", token: token, session: session)
+        guard let user = (viewer["Viewer"] as? [String: Any])?["id"] as? Int else { throw TrackerError.server(name, "could not read your account") }
+        let data = try await graphQL("""
+        query ($user: Int) { MediaListCollection(userId: $user, type: MANGA) { lists { entries { id status progress media {
+          id chapters siteUrl format synonyms title { userPreferred native english romaji } coverImage { medium } } } } } }
+        """, variables: ["user": user], token: token, session: session)
+        return Self.parseList(data)
+    }
+
+    static func parseList(_ data: [String: Any]) -> [TrackListEntry] {
+        let lists = (data["MediaListCollection"] as? [String: Any])?["lists"] as? [[String: Any]] ?? []
+        // A title can also be in lists people made themselves.
+        var seen = Set<Int>()
+        return lists.flatMap { $0["entries"] as? [[String: Any]] ?? [] }.compactMap { entry in
+            guard let id = entry["id"] as? Int, let media = (entry["media"] as? [String: Any]).flatMap(parseMedia),
+                  let status = (entry["status"] as? String).flatMap(TrackStatus.init(rawValue:)), seen.insert(media.id).inserted else { return nil }
+            return TrackListEntry(media: media, entryID: id, progress: entry["progress"] as? Int ?? 0, status: status)
+        }
+    }
+
     private func graphQL(_ query: String, variables: [String: Any] = [:], token: String, session: URLSession) async throws -> [String: Any] {
         var request = URLRequest(url: Self.endpoint)
         request.httpMethod = "POST"
@@ -176,6 +199,33 @@ struct MALBackend: TrackerBackend {
             otherTitles: [names?["en"] as? String].compactMap { $0 } + (names?["synonyms"] as? [String] ?? []),
             isNovel: ["novel", "light_novel"].contains(node["media_type"] as? String ?? "")
         )
+    }
+
+    var canList: Bool { true }
+
+    func list(token: String, session: URLSession) async throws -> [TrackListEntry] {
+        var found: [TrackListEntry] = []
+        let size = 500
+        // More pages than anyone's list has; it only stops a service that never says it's done.
+        for page in 0..<40 {
+            let json = try await get("/users/@me/mangalist", [
+                URLQueryItem(name: "limit", value: String(size)),
+                URLQueryItem(name: "offset", value: String(page * size)),
+                URLQueryItem(name: "nsfw", value: "true"),
+                URLQueryItem(name: "fields", value: "list_status,num_chapters,alternative_titles,media_type")
+            ], token: token, session: session)
+            found += Self.parseList(json)
+            guard (json["paging"] as? [String: Any])?["next"] is String else { break }
+        }
+        return found
+    }
+
+    static func parseList(_ json: [String: Any]) -> [TrackListEntry] {
+        (json["data"] as? [[String: Any]] ?? []).compactMap { item in
+            let place = item["list_status"] as? [String: Any]
+            guard let media = parseNode(item["node"] as? [String: Any]), let status = trackStatus(place?["status"] as? String) else { return nil }
+            return TrackListEntry(media: media, entryID: media.id, progress: place?["num_chapters_read"] as? Int ?? 0, status: status)
+        }
     }
 
     static func malStatus(_ status: TrackStatus) -> String {
@@ -287,6 +337,34 @@ struct KitsuBackend: TrackerBackend {
             otherTitles: (titles?.values.compactMap { $0 as? String } ?? []) + (attributes["abbreviatedTitles"] as? [String] ?? []),
             isNovel: attributes["subtype"] as? String == "novel"
         )
+    }
+
+    var canList: Bool { true }
+
+    func list(token: String, session: URLSession) async throws -> [TrackListEntry] {
+        let account = try await user(token: token, session: session)
+        var found: [TrackListEntry] = []
+        let size = 200
+        for page in 0..<100 {
+            let json = try await call("GET", "/api/edge/library-entries?filter%5BuserId%5D=\(account.id)&filter%5Bkind%5D=manga&include=manga&page%5Blimit%5D=\(size)&page%5Boffset%5D=\(page * size)",
+                                      token: token, session: session)
+            found += Self.parseList(json)
+            guard (json["links"] as? [String: Any])?["next"] is String else { break }
+        }
+        return found
+    }
+
+    /// The titles come in a list of their own, next to the entries.
+    static func parseList(_ json: [String: Any]) -> [TrackListEntry] {
+        let titles = (json["included"] as? [[String: Any]] ?? []).filter { $0["type"] as? String == "manga" }.compactMap(parseManga)
+        let media = Dictionary(titles.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return (json["data"] as? [[String: Any]] ?? []).compactMap { entry in
+            let attributes = entry["attributes"] as? [String: Any]
+            let manga = ((entry["relationships"] as? [String: Any])?["manga"] as? [String: Any])?["data"] as? [String: Any]
+            guard let id = (entry["id"] as? String).flatMap({ Int($0) }), let title = (manga?["id"] as? String).flatMap({ Int($0) }).flatMap({ media[$0] }),
+                  let status = trackStatus(attributes?["status"] as? String) else { return nil }
+            return TrackListEntry(media: title, entryID: id, progress: attributes?["progress"] as? Int ?? 0, status: status)
+        }
     }
 
     static func kitsuStatus(_ status: TrackStatus) -> String {

@@ -52,6 +52,14 @@ struct TrackSavedEntry: Sendable {
     let status: TrackStatus?
 }
 
+/// A title on the user's list on a service.
+struct TrackListEntry: Sendable {
+    let media: TrackMedia
+    let entryID: Int
+    let progress: Int
+    let status: TrackStatus
+}
+
 enum TrackerError: LocalizedError {
     case notSignedIn(String)
     case server(String, String)
@@ -87,9 +95,15 @@ protocol TrackerBackend: Sendable {
     func search(_ query: String, token: String, session: URLSession) async throws -> [TrackMedia]
     /// Creates or updates the list entry. `progress` or `status` nil means "leave as it is".
     func save(mediaID: Int, entryID: Int?, progress: Int?, status: TrackStatus?, token: String, session: URLSession) async throws -> TrackSavedEntry
+    /// Whether `list` works for this service.
+    var canList: Bool { get }
+    /// Every title on the user's list.
+    func list(token: String, session: URLSession) async throws -> [TrackListEntry]
 }
 
 extension TrackerBackend {
+    var canList: Bool { false }
+    func list(token: String, session: URLSession) async throws -> [TrackListEntry] { [] }
     var pause: UInt64 { 700_000_000 }
     func authorizeURL(verifier: String) -> URL? { nil }
     func exchange(callback: URL, verifier: String, session: URLSession) async throws -> TrackTokens {
@@ -271,6 +285,19 @@ final class Tracker: ObservableObject, Identifiable {
 
     func search(_ query: String) async throws -> [TrackMedia] {
         try await authorized { [backend, session] token in try await backend.search(query, token: token, session: session) }
+    }
+
+    func list() async throws -> [TrackListEntry] {
+        try await authorized { [backend, session] token in try await backend.list(token: token, session: session) }
+    }
+
+    /// Links a title to an entry that's on the user's list already, without changing anything there.
+    func adopt(_ entry: TrackListEntry, for mangaKey: String) {
+        links[mangaKey] = TrackLink(
+            mediaID: entry.media.id, entryID: entry.entryID, title: entry.media.title, coverURL: entry.media.coverURL,
+            siteURL: entry.media.siteURL, status: entry.status, progress: entry.progress, totalChapters: entry.media.chapters
+        )
+        persist()
     }
 
     private func save(mediaID: Int, entryID: Int?, progress: Int?, status: TrackStatus?) async throws -> TrackSavedEntry {

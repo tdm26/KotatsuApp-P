@@ -35,6 +35,10 @@ private struct TrackerAccountRow: View {
                 }
                 NavigationLink("Link library titles") { LinkLibraryView(tracker: tracker) }
                     .font(.subheadline)
+                if tracker.backend.canList {
+                    NavigationLink("Add titles from my list") { ImportListView(tracker: tracker) }
+                        .font(.subheadline)
+                }
             } else {
                 Button {
                     switch tracker.backend.signIn {
