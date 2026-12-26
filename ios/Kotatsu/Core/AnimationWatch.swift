@@ -33,7 +33,9 @@ enum AnimationWatch {
             let owner = layer.delegate.map { String(describing: type(of: $0)) } ?? String(describing: type(of: layer))
             let path = path + [String(owner.prefix(60))]
             for key in layer.animationKeys() ?? [] {
-                guard let animation = layer.animation(forKey: key) else { continue }
+                // The system's glass effects and idle refresh controls always have some that don't move anything.
+                guard let animation = layer.animation(forKey: key), animation.duration.isFinite,
+                      !path.contains(where: { $0.contains("RefreshControl") }) else { continue }
                 lines.append("  \(key) \(animation.duration) s x\(animation.repeatCount) \(layer.frame.integral) in \(path.suffix(5).joined(separator: " > "))")
             }
             layer.sublayers?.forEach { visit($0, path) }
