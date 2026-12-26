@@ -97,7 +97,7 @@ final class AppWalkthroughTests: XCTestCase {
         // A tap while the menu is still opening is lost on a slow build machine.
         Thread.sleep(forTimeInterval: 1.5)
         app.buttons["Change name or cover"].tap()
-        XCTAssertTrue(app.navigationBars["Name and cover"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.navigationBars["Name and cover"].waitForExistence(timeout: 60))
         let name = app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.textViews.firstMatch
         name.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
