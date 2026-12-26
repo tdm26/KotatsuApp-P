@@ -1,3 +1,4 @@
+- New chapter alerts: check a title only around the day its next chapter is expected, to save battery and data (Settings › New chapters)
 - A "Reading goal" widget for the Home Screen and Lock Screen: what you read today, your goal and your streak
 - Statistics: a daily reminder to read, at the time you pick. It stays quiet on days you've already read enough
 - Tap a genre on a title's page for more titles like it on that site or in your library. Tap the author to search all sites for them

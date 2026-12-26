@@ -51,10 +51,4 @@ final class MangaParkTests: XCTestCase {
         XCTAssertEqual(list.map(\.id), ["/title/77-en-story"])
         XCTAssertEqual(list.first?.title, "Story")
     }
-
-    func testMangaKawaiiBuildsPageAddresses() {
-        let html = #"var chapter_slug = "12"; var oeuvre_slug = "story"; var chapter_server = "cdn1"; [{"page_image":"01.jpg"},{"page_image":"02.jpg"}]"#
-        XCTAssertEqual(MangaKawaiiRepository(language: "fr").images(in: html).map(\.absoluteString),
-                       ["https://cdn1.mangakawaii.io/uploads/manga/story/chapters_fr/12/01.jpg", "https://cdn1.mangakawaii.io/uploads/manga/story/chapters_fr/12/02.jpg"])
-    }
 }

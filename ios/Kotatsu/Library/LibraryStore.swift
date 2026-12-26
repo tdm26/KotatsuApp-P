@@ -32,6 +32,13 @@ struct FavouriteEntry: Codable, Identifiable, Hashable, Sendable {
         guard !manga.isFinished, let releaseDates else { return nil }
         return ReleaseForecast.make(from: releaseDates, now: now)
     }
+
+    /// Whether an automatic check can leave this title out: its next chapter is expected later, and it was checked
+    /// in the last three days, so an early chapter is still found soon.
+    func canWait(now: Date = Date()) -> Bool {
+        guard let lastCheckedAt, now.timeIntervalSince(lastCheckedAt) < 3 * 86_400, let expected = forecast(now: now)?.expected else { return false }
+        return expected.timeIntervalSince(now) > 86_400
+    }
 }
 
 /// How the library grid is ordered (Android's favourites sort orders).
@@ -306,7 +313,7 @@ final class LibraryStore: ObservableObject {
     /// Checks every favourite for new chapters, like Android's "Check for new chapters".
     /// Returns the titles that got new chapters in this check and how many.
     @discardableResult
-    func checkForUpdates(using registry: SourceRegistry) async -> [(manga: Manga, newChapters: Int)] {
+    func checkForUpdates(using registry: SourceRegistry, isAutomatic: Bool = false) async -> [(manga: Manga, newChapters: Int)] {
         guard !isCheckingUpdates else { return [] }
         isCheckingUpdates = true
         lastUpdateError = nil
@@ -314,7 +321,8 @@ final class LibraryStore: ObservableObject {
         // One lane per site: different sites are checked at the same time, but each site still gets
         // one request at a time. A slow site only holds up its own titles.
         let skipFinished = UserDefaults.standard.bool(forKey: Self.skipFinishedKey)
-        let toCheck = skipFinished ? entries.filter { !$0.manga.isFinished } : entries
+        let onlyExpected = isAutomatic && UserDefaults.standard.bool(forKey: Self.onlyExpectedKey)
+        let toCheck = entries.filter { !(skipFinished && $0.manga.isFinished) && !(onlyExpected && $0.canWait()) }
         let order = Dictionary(entries.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
         var lanes = Dictionary(grouping: toCheck, by: \.manga.sourceID)
             .compactMap { sourceID, titles in registry.filledRepository(for: sourceID).map { (repository: $0, titles: titles) } }
@@ -354,6 +362,7 @@ final class LibraryStore: ObservableObject {
     }
 
     private static let sitesCheckedAtOnce = 6
+    static let onlyExpectedKey = "kotatsu.chapter-alerts.only-expected"
     static let skipFinishedKey = "kotatsu.chapter-alerts.skip-finished"
 
     private struct LaneResult: Sendable {

@@ -51,6 +51,25 @@ final class ReleaseForecastTests: XCTestCase {
         XCTAssertNil(library.entry(for: finished.key)?.forecast())
     }
 
+    func testOnlyTitlesExpectedLaterCanWait() {
+        let library = LibraryStore(filename: nil)
+        let now = Date()
+        func weekly(_ id: String, lastDaysAgo: Double) -> Manga {
+            let manga = Manga(id: id, title: id, status: "ongoing")
+            library.add(manga, chapters: (0..<6).map { (index: Int) in
+                Chapter(id: "\(index)", title: "", chapterNumber: "\(index)", publishedAt: now.addingTimeInterval((Double(index - 5) * 7 - lastDaysAgo) * 86_400))
+            })
+            return manga
+        }
+        let early = weekly("early", lastDaysAgo: 1), due = weekly("due", lastDaysAgo: 7)
+        let unknown = Manga(id: "unknown", title: "unknown")
+        library.add(unknown)
+        XCTAssertEqual(library.entry(for: early.key)?.canWait(now: now), true)
+        XCTAssertEqual(library.entry(for: early.key)?.canWait(now: now.addingTimeInterval(3.1 * 86_400)), false, "Not checked for three days")
+        XCTAssertEqual(library.entry(for: due.key)?.canWait(now: now), false)
+        XCTAssertEqual(library.entry(for: unknown.key)?.canWait(now: now), false)
+    }
+
     func testKeysFollowTheReadingDirection() {
         XCTAssertEqual(ReaderKeyAction.right.movement(in: .leftToRight), .page(forward: true))
         XCTAssertEqual(ReaderKeyAction.right.movement(in: .rightToLeft), .page(forward: false))

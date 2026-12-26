@@ -6,17 +6,17 @@ struct MangaParkRepository: MangaRepository, @unchecked Sendable {
     static let source = MangaSource(id: "MANGAPARK", name: "MangaPark", language: "en", coverage: "Manga (ported from Android)")
     private static let adultGenres = ["gore", "bloody", "violence", "ecchi", "adult", "mature", "smut", "hentai"]
     let client: SiteClient
+    let id: String
     private let policyOverride: ContentPolicy?
 
-    init(session: URLSession = .shared, policy: ContentPolicy? = nil) {
-        client = SiteClient(domain: "mangapark.net", name: Self.source.name, session: session)
+    init(domain: String = "mangapark.net", id: String = "MANGAPARK", session: URLSession = .shared, policy: ContentPolicy? = nil) {
+        self.id = id
+        client = SiteClient(domain: domain, name: Self.source.name, session: session)
         policyOverride = policy
     }
 
     var source: MangaSource {
-        var value = Self.source
-        value.domain = client.host
-        return value
+        MangaSource(id: id, name: Self.source.name, language: "en", coverage: Self.source.coverage, domain: client.host)
     }
     var sortOrders: [MangaSortOrder] { [.popular, .updated, .newest, .alphabetical] }
 
@@ -120,93 +120,5 @@ struct MangaParkRepository: MangaRepository, @unchecked Sendable {
         let endings = [".jpg", ".jpeg", ".jfif", ".png", ".webp", ".avif", ".gif"]
         return text.components(separatedBy: "\"").filter { part in part.hasPrefix("http") && endings.contains { part.contains($0) } }
             .compactMap { URL(string: $0) }
-    }
-}
-
-/// Port of Android's two MangaKawaii parsers: one site, in French and English.
-struct MangaKawaiiRepository: MangaRepository, @unchecked Sendable {
-    let source: MangaSource
-    let client: SiteClient
-    private let policyOverride: ContentPolicy?
-
-    init(language: String, session: URLSession = .shared, policy: ContentPolicy? = nil) {
-        let isFrench = language == "fr"
-        source = MangaSource(id: isFrench ? "MANGAKAWAII" : "MANGAKAWAII_EN", name: isFrench ? "MangaKawaii" : "MangaKawaii (English)",
-                             language: language, coverage: "Manga (ported from Android)", domain: "www.mangakawaii.io")
-        client = SiteClient(domain: "www.mangakawaii.io", name: "MangaKawaii", session: session)
-        policyOverride = policy
-    }
-
-    var sortOrders: [MangaSortOrder] { [.updated, .alphabetical] }
-    private var headers: [String: String] { ["Accept-Language": source.language] }
-
-    func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
-        // Only a search has more than one page.
-        guard SiteClient.currentPolicy(policyOverride).allows(.unknown), page == 0 || !query.isEmpty else { return [] }
-        let address = !query.isEmpty ? client.url("/search", [("query", query), ("search_type", "manga"), ("page", String(page + 1))])
-            : client.url(order == .alphabetical ? "/manga-list" : "/")
-        return try parseList(await client.document(address, headers: headers))
-    }
-
-    func parseList(_ document: Document) throws -> [Manga] {
-        var rows = try document.select("li.section__list-group-item").array()
-        if rows.isEmpty { rows = try document.select("div.media-thumbnail").array() }
-        return SiteClient.uniqueManga(try rows.compactMap { row -> Manga? in
-            guard let link = try row.select("a").first(), let path = client.relativePath(try link.attr("href")),
-                  let title = try row.select("h4, .media-thumbnail__name").first()?.text(), !title.isEmpty else { return nil }
-            let background = try link.attr("data-bg")
-            let cover = try row.select("img").first().flatMap(SiteClient.imageURL) ?? (background.isEmpty ? nil : client.absoluteURL(background))
-            return Manga(id: path, sourceID: source.id, title: title, coverURL: cover, contentRating: .unknown, webURL: client.absoluteURL(path))
-        })
-    }
-
-    func mangaDetails(id: String) async throws -> MangaDetails {
-        let document = try await client.document(client.url(id), headers: headers)
-        let tags = SiteClient.texts(try document.select("a[href*=category]"))
-        let status = try document.select("span.badge.bg-success.text-uppercase").first()?.text().lowercased()
-        let picture = try document.select("meta[property=og:image]").first()?.attr("content") ?? ""
-        let manga = Manga(
-            id: id, sourceID: source.id, title: try document.select("h1").first()?.text() ?? "",
-            description: try document.select("dd.text-justify.text-break").first()?.text() ?? "",
-            coverURL: picture.isEmpty ? nil : client.absoluteURL(picture),
-            contentRating: WordPressRepository.rating(for: tags), webURL: client.absoluteURL(id), tags: tags,
-            authors: SiteClient.texts(try document.select("a[href*=author]")),
-            status: status == "ongoing" || status == "en cours" ? "Ongoing" : status == "terminé" ? "Completed" : nil
-        )
-        guard SiteClient.currentPolicy(policyOverride).allows(manga.contentRating) else {
-            throw RepositoryError.unavailable("This manga is hidden by your content setting.")
-        }
-        // The whole list is only in the menu on a chapter's page.
-        guard let first = client.relativePath(try document.select("tr[class*=volume-] a").first()?.attr("href")) else {
-            return MangaDetails(manga: manga, chapters: [])
-        }
-        return MangaDetails(manga: manga, chapters: try parseChapters(await client.document(client.url(first), headers: headers)))
-    }
-
-    func parseChapters(_ document: Document) throws -> [Chapter] {
-        var seen = Set<String>()
-        let chapters = try document.select("#dropdownMenuOffset + ul li a").array().compactMap { link -> Chapter? in
-            guard let id = client.relativePath(try link.attr("href")), seen.insert(id).inserted else { return nil }
-            let name = try link.text()
-            return Chapter(id: id, title: name, chapterNumber: SiteClient.chapterNumber(name))
-        }
-        return chapters.reversed()
-    }
-
-    func chapterPages(chapterID: String) async throws -> [Page] {
-        let data = try await client.http.data(for: client.url(chapterID), headers: client.referer.merging(headers) { $1 })
-        let urls = images(in: String(decoding: data, as: UTF8.self))
-        guard !urls.isEmpty else { throw RepositoryError.unavailable("No images were found for this chapter.") }
-        return SiteClient.pages(urls, headers: client.referer)
-    }
-
-    func images(in html: String) -> [URL] {
-        func value(_ name: String) -> String? {
-            guard let start = html.range(of: "var \(name) = \"") else { return nil }
-            return String(html[start.upperBound...].prefix { $0 != "\"" })
-        }
-        guard let chapter = value("chapter_slug"), let title = value("oeuvre_slug"), let server = value("chapter_server") else { return [] }
-        let folder = "https://\(server)\(client.host.replacingOccurrences(of: "www", with: ""))/uploads/manga/\(title)/chapters_\(source.language)/\(chapter)/"
-        return html.components(separatedBy: "\"page_image\":\"").dropFirst().compactMap { URL(string: folder + String($0.prefix { $0 != "\"" })) }
     }
 }
