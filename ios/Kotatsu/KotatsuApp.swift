@@ -40,6 +40,9 @@ struct KotatsuApp: App {
                 .task { await SiteListUpdater.shared.checkIfDue(registry: registry) }
                 .task { await AppUpdates.shared.checkIfDue() }
                 .task { await autoSyncLoop() }
+                #if DEBUG
+                .task { AnimationWatch.startIfAsked() }
+                #endif
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
                     CrashReporter.shared.markRunning(false)
                     BackgroundSaver.flushAll()

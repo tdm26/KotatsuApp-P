@@ -117,6 +117,7 @@ final class AppWalkthroughTests: XCTestCase {
     /// Without the tour, also when test1 didn't run.
     private func launch() {
         app.launchArguments = ["-kotatsu.onboarding.done.v1", "YES"]
+        if let log = ProcessInfo.processInfo.environment["ANIMATION_LOG"] { app.launchEnvironment["ANIMATION_LOG"] = log }
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
     }
