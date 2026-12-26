@@ -18,6 +18,7 @@ struct MangaDetailsView: View {
     @ObservedObject private var notes = NotesStore.shared
     @EnvironmentObject private var readerSettings: ReaderSettingsStore
     @State private var showNote = false
+    @State private var showSimilar = false
     @State private var showExport = false
     @State private var showLooks = false
     @ObservedObject private var looks = PersonalLooks.shared
@@ -239,6 +240,7 @@ struct MangaDetailsView: View {
         }
         .sheet(isPresented: $showLooks) { EditLooksSheet(manga: displayManga) }
         .sheet(isPresented: $showExport) { ComicExportView(manga: displayManga) }
+        .navigationDestination(isPresented: $showSimilar) { SimilarTitlesView(manga: displayManga) }
         .sheet(isPresented: $showNote) { NoteEditorSheet(mangaKey: manga.key) }
         .readerPresenter($readerRoute)
         .alert("Already in your library?", isPresented: Binding(get: { duplicateOf != nil }, set: { if !$0 { duplicateOf = nil } })) {
@@ -571,6 +573,13 @@ struct MangaDetailsView: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
+                if manga.sourceID != LocalRepository.source.id {
+                    Button {
+                        showSimilar = true
+                    } label: {
+                        Label("Similar titles", systemImage: "sparkles")
+                    }
+                }
                 Section("Download") {
                     Button {
                         let unread = chapters.filter { !progressStore.isRead(chapterID: $0.id, mangaKey: manga.key) }

@@ -20,20 +20,20 @@ enum RecommendationEngine {
     query ($search: String) {
       Media(search: $search, type: MANGA) {
         recommendations(sort: RATING_DESC, perPage: 12) {
-          nodes { rating mediaRecommendation { title { romaji english } coverImage { large } genres } }
+          nodes { rating mediaRecommendation { title { romaji english } coverImage { large } genres isAdult } }
         }
       }
     }
     """
 
     /// Parses one AniList answer into suggestions for `seed`.
-    static func parse(_ json: Any, seed: String) -> [Recommendation] {
+    static func parse(_ json: Any, seed: String, allowsAdult: Bool = false) -> [Recommendation] {
         guard let root = json as? [String: Any], let data = root["data"] as? [String: Any],
               let media = data["Media"] as? [String: Any],
               let recommendations = media["recommendations"] as? [String: Any],
               let nodes = recommendations["nodes"] as? [[String: Any]] else { return [] }
         return nodes.compactMap { node in
-            guard let item = node["mediaRecommendation"] as? [String: Any],
+            guard let item = node["mediaRecommendation"] as? [String: Any], allowsAdult || item["isAdult"] as? Bool != true,
                   let titles = item["title"] as? [String: Any],
                   let title = (titles["english"] as? String) ?? (titles["romaji"] as? String), !title.isEmpty else { return nil }
             let cover = ((item["coverImage"] as? [String: Any])?["large"] as? String).flatMap(URL.init(string:))
@@ -70,7 +70,8 @@ enum RecommendationEngine {
         request.httpBody = try JSONSerialization.data(withJSONObject: ["query": query, "variables": ["search": seed]])
         let (data, response) = try await session.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { return [] }
-        return parse(try JSONSerialization.jsonObject(with: data), seed: seed)
+        return parse(try JSONSerialization.jsonObject(with: data), seed: seed,
+                         allowsAdult: ContentFilterMode.current(.standard).policy.allows(.pornographic))
     }
 }
 
@@ -129,29 +130,7 @@ struct RecommendationsView: View {
                 Text(message).foregroundStyle(.secondary)
             }
             ForEach(viewModel.items.filter { !hidden.rules.hides(title: $0.title, tags: $0.genres) }) { item in
-                NavigationLink {
-                    AlternativesView(manga: Manga(id: item.id, sourceID: "RECOMMENDATION", title: item.title, coverURL: item.coverURL))
-                        .navigationTitle(item.title)
-                } label: {
-                    HStack(spacing: 12) {
-                        CoverImage(url: item.coverURL)
-                            .frame(width: 52, height: 74)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(item.title).font(.headline).lineLimit(2)
-                            if !item.genres.isEmpty {
-                                Text(item.genres.prefix(3).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Text("Because you read \(item.becauseOf.prefix(2).joined(separator: " and "))")
-                                .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-                        }
-                    }
-                }
-                .swipeActions {
-                    Button("Not interested", systemImage: "eye.slash") { hidden.hide(item.title) }
-                        .tint(.gray)
-                }
+                RecommendationRow(item: item, showsReason: true)
             }
         }
         .navigationTitle("Recommended for you")

@@ -251,6 +251,12 @@ final class FeatureTests: XCTestCase {
         XCTAssertGreaterThan(GridLayout.minimumWidth(for: .accessibility3), GridLayout.minimumWidth(for: .large))
     }
 
+    func testAdultRecommendationsAreLeftOut() throws {
+        let json = try JSONSerialization.jsonObject(with: Data(#"{"data":{"Media":{"recommendations":{"nodes":[{"rating":4,"mediaRecommendation":{"title":{"romaji":"One"},"isAdult":true}},{"rating":3,"mediaRecommendation":{"title":{"romaji":"Two"},"isAdult":false}}]}}}}"#.utf8))
+        XCTAssertEqual(RecommendationEngine.parse(json, seed: "A").map(\.title), ["Two"])
+        XCTAssertEqual(RecommendationEngine.parse(json, seed: "A", allowsAdult: true).map(\.title), ["One", "Two"])
+    }
+
     func testRecommendationsParseAndMerge() throws {
         let json = try JSONSerialization.jsonObject(with: Data(#"{"data":{"Media":{"recommendations":{"nodes":[{"rating":40,"mediaRecommendation":{"title":{"romaji":"Ore dake","english":"Solo Leveling"},"coverImage":{"large":"https://x/y.jpg"},"genres":["Action"]}},{"rating":5,"mediaRecommendation":{"title":{"romaji":"Tower of God","english":null},"coverImage":{"large":null},"genres":[]}}]}}}}"#.utf8))
         let first = RecommendationEngine.parse(json, seed: "A")

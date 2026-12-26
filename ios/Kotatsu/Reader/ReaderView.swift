@@ -44,6 +44,7 @@ struct ReaderView: View {
     @State private var isWorkingOnPage = false
     @State private var showChapters = false
     @State private var showElsewhere = false
+    @State private var showSimilar = false
     /// Minutes until auto-scroll stops and the screen may lock; 0 is off.
     @State private var sleepMinutes = 0
     @State private var isAsleep = false
@@ -194,6 +195,7 @@ struct ReaderView: View {
             .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showPages) { pageOverview }
+        .sheet(isPresented: $showSimilar) { SimilarTitlesSheet(manga: manga) }
         .sheet(isPresented: $showElsewhere) {
             ChapterElsewhereView(manga: manga, chapter: viewModel.chapter) { match in
                 onSwitchSite?(ReaderRoute(manga: match.details.manga, chapter: match.chapter, chapters: match.details.chapters))
@@ -836,6 +838,18 @@ struct ReaderView: View {
             } else {
                 Text("You're all caught up.")
                     .foregroundStyle(.secondary)
+                if manga.sourceID != LocalRepository.source.id {
+                    VStack(spacing: 4) {
+                        Text("How was it?").font(.subheadline)
+                        RatingStars(mangaKey: manga.key)
+                    }
+                    Button {
+                        showSimilar = true
+                    } label: {
+                        Label("Find similar titles", systemImage: "sparkles")
+                    }
+                    .buttonStyle(.bordered)
+                }
             }
             Button("Back to chapters") { dismiss() }
                 .buttonStyle(.bordered)
