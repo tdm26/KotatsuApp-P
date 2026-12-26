@@ -534,6 +534,43 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertNil(Pages.neighbor(of: 9, by: 1, in: [0, 1]))
     }
 
+    func testPanelsAreFoundInReadingOrder() {
+        // Two panels on top, one across the page, and a tall one next to two small ones.
+        let size = 200
+        var pixels = [UInt8](repeating: 255, count: size * size)
+        func frame(_ x: Int, _ y: Int, _ width: Int, _ height: Int) {
+            for row in y..<(y + height) {
+                for column in x..<(x + width) where row == y || row == y + height - 1 || column == x || column == x + width - 1 {
+                    pixels[row * size + column] = 0
+                }
+            }
+        }
+        frame(10, 10, 85, 50); frame(105, 10, 85, 50)
+        frame(10, 70, 180, 40)
+        frame(10, 120, 85, 70); frame(105, 120, 85, 30); frame(105, 160, 85, 30)
+        let page = PanelFinder.GrayPage(width: size, height: size, pixels: pixels)
+        func corners(_ rightToLeft: Bool) -> [[Int]] {
+            PanelFinder.panels(in: page, rightToLeft: rightToLeft).map { [Int(($0.minX * 200).rounded()), Int(($0.minY * 200).rounded())] }
+        }
+        XCTAssertEqual(corners(false), [[10, 10], [105, 10], [10, 70], [10, 120], [105, 120], [105, 160]])
+        XCTAssertEqual(corners(true), [[105, 10], [10, 10], [10, 70], [105, 120], [105, 160], [10, 120]])
+        let gray = PanelFinder.GrayPage(width: 100, height: 100, pixels: [UInt8](repeating: 128, count: 10_000))
+        XCTAssertEqual(PanelFinder.panels(in: gray, rightToLeft: false), PanelFinder.wholePage)
+    }
+
+    func testPanelStepsAndZoomTarget() throws {
+        XCTAssertEqual(PanelPlace(page: 2, panel: 0).step(forward: true, count: 3)?.panel, 1)
+        XCTAssertNil(PanelPlace(page: 2, panel: 2).step(forward: true, count: 3))
+        XCTAssertNil(PanelPlace(page: 2, panel: 0).step(forward: true, count: 1))
+        // Turning back starts at the last panel, whatever number that is.
+        XCTAssertEqual(PanelPlace.entering(1, forward: false).step(forward: false, count: 4)?.panel, 2)
+        // A 100 x 200 page in the middle of a 300 x 200 screen.
+        let target = try XCTUnwrap(ZoomableImageView.target(for: CGRect(x: 0, y: 0, width: 0.5, height: 0.5), image: CGSize(width: 100, height: 200), view: CGSize(width: 300, height: 200)))
+        XCTAssertEqual(target.minX, 99, accuracy: 0.01)
+        XCTAssertEqual(target.width, 52, accuracy: 0.01)
+        XCTAssertEqual(AdaptiveLayout.resolve(chosen: .rightToLeft, size: CGSize(width: 390, height: 844), enabled: true, keepsPages: true).mode, .rightToLeft)
+    }
+
     func testOnlyForeignDescriptionsOfferTranslation() {
         let spanish = "Una joven bruja viaja por el mundo para encontrar a su hermano perdido y descubrir la verdad."
         let english = "A young witch travels the world to find her lost brother and discover the truth."

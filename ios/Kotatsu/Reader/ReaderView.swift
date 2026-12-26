@@ -28,6 +28,9 @@ struct ReaderView: View {
     @State private var isShowingSpreads = false
     /// Pages of this chapter that are drawn as two pages at once.
     @State private var widePages: Set<Int> = []
+    /// The panels found on each page, by the page's address.
+    @State private var panels: [URL: [CGRect]] = [:]
+    @State private var panelPlace = PanelPlace()
     /// Pairs pages 1 and 2 instead of leaving the first alone, for chapters where the halves of a picture end up apart.
     @State private var pairsFromFirstPage = false
     @State private var screenSize: CGSize = .zero
@@ -207,10 +210,14 @@ struct ReaderView: View {
             widePages = []
             pairsFromFirstPage = false
             jumpedFrom = nil
+            panels = [:]
+            panelPlace = PanelPlace(page: viewModel.currentPage)
         }
         .onChange(of: settings.keepScreenOn) { _, value in UIApplication.shared.isIdleTimerDisabled = value }
         .onChange(of: viewModel.currentPage) { _, value in
             sliderValue = Double(value)
+            // After a swipe or a jump, start at the page's first panel.
+            if panelPlace.page != value { panelPlace = PanelPlace(page: value) }
             wakeUp()
         }
         .onChange(of: autoScrollOn) { _, isOn in
@@ -229,7 +236,10 @@ struct ReaderView: View {
 
     /// What the screen shape turns the chosen mode into: a book when wide, a scroll down when tall.
     private var layout: AdaptiveLayout.Result {
-        AdaptiveLayout.resolve(chosen: mode, size: screenSize, enabled: settings.adaptiveLayout)
+        var result = AdaptiveLayout.resolve(chosen: mode, size: screenSize, enabled: settings.adaptiveLayout,
+                                            keepsPages: settings.panelView || settings.pageTurn == .curl)
+        if settings.panelView { result.book = false }
+        return result
     }
 
     private var activeMode: ReaderMode { layout.mode }
@@ -237,7 +247,7 @@ struct ReaderView: View {
     /// The pixel width pages are loaded at in the current layout.
     private var pageWidth: CGFloat {
         if activeMode == .webtoon { return Self.webtoonWidth }
-        let isSpread = activeMode != .vertical && (layout.book || settings.doublePages.isActive(size: screenSize))
+        let isSpread = activeMode != .vertical && !settings.panelView && (layout.book || settings.doublePages.isActive(size: screenSize))
         return isSpread ? Self.spreadWidth : Self.singleWidth
     }
 
@@ -318,13 +328,16 @@ struct ReaderView: View {
     /// Paged modes turn the page on a timer instead of scrolling (Android's page dwell).
     private var pagedAutoScrollKey: String {
         guard autoScrollOn, activeMode.isPaged, !viewModel.isLoading else { return "off" }
-        return "\(viewModel.chapter.id)#\(viewModel.currentPage)#\(settings.autoScrollSpeed)"
+        return "\(viewModel.chapter.id)#\(viewModel.currentPage)#\(panelPlace.panel)#\(settings.autoScrollSpeed)"
     }
 
     private func runPagedAutoScroll() async {
         guard pagedAutoScrollKey != "off" else { return }
-        try? await Task.sleep(for: .seconds(settings.autoScrollPageSeconds))
+        // A page's time is shared by its panels, but each is shown for at least a second.
+        let share = settings.autoScrollPageSeconds / Double(panelCount)
+        try? await Task.sleep(for: .seconds(max(share, 1)))
         guard !Task.isCancelled, autoScrollOn, activeMode.isPaged else { return }
+        if stepPanel(forward: true) { return }
         let next = viewModel.currentPage + 1
         if next < viewModel.pages.count {
             withAnimation(turnAnimation) { goToPage(next) }
@@ -469,7 +482,7 @@ struct ReaderView: View {
 
     private var pagedReader: some View {
         GeometryReader { proxy in
-            let active = (layout.book || settings.doublePages.isActive(size: proxy.size)) && viewModel.pages.count > 1
+            let active = !settings.panelView && (layout.book || settings.doublePages.isActive(size: proxy.size)) && viewModel.pages.count > 1
             Group {
                 if active { spreadReader } else { singlePageReader }
             }
@@ -609,6 +622,9 @@ struct ReaderView: View {
             isBookmarked: bookmarks.contains(mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: page.index),
             sharpness: settings.sharpness,
             trim: pageTrim,
+            panelOrder: readsPanels ? activeMode : nil,
+            focus: focus(on: page),
+            onPanels: { panels[page.url] = $0 },
             onTap: { point in
                 autoScroller.pauseBriefly()
                 if zoomable { handlePagedTap(tapPosition(point)) } else { showControls.toggle() }
@@ -650,13 +666,37 @@ struct ReaderView: View {
         }
     }
 
+    // MARK: Panel by panel
+
+    private var readsPanels: Bool { settings.panelView && (activeMode == .leftToRight || activeMode == .rightToLeft) }
+
+    /// 1 when the page is read as a whole.
+    private var panelCount: Int {
+        guard readsPanels, viewModel.pages.indices.contains(viewModel.currentPage) else { return 1 }
+        return max(panels[viewModel.pages[viewModel.currentPage].url]?.count ?? 1, 1)
+    }
+
+    /// Goes to the page's next or previous panel. False when the page has to turn instead.
+    private func stepPanel(forward: Bool) -> Bool {
+        guard readsPanels, let next = panelPlace.step(forward: forward, count: panelCount) else { return false }
+        panelPlace = next
+        return true
+    }
+
+    private func focus(on page: Page) -> CGRect? {
+        guard readsPanels, page.index == viewModel.currentPage, let found = panels[page.url], found.count > 1 else { return nil }
+        return found[panelPlace.index(of: found.count)]
+    }
+
     private func turnPage(forward: Bool) {
+        if stepPanel(forward: forward) { return }
         var target = viewModel.currentPage + (forward ? 1 : -1)
         // In two-page view, step a whole spread.
         if activeMode.isPaged, isShowingSpreads, let spread = PageSpreads.spread(containing: viewModel.currentPage, in: spreads) {
             target = forward ? (spread.last ?? viewModel.currentPage) + 1 : (spread.first ?? viewModel.currentPage) - 1
         }
         guard target >= 0, target <= viewModel.pages.count else { return }
+        panelPlace = .entering(target, forward: forward)
         withAnimation(turnAnimation) { goToPage(target) }
     }
 
@@ -1058,6 +1098,16 @@ struct ReaderSettingsSheet: View {
                 }
 
                 Section {
+                    Toggle("Panel by panel", isOn: $settings.panelView)
+                        .onChange(of: settings.panelView) { _, isOn in
+                            // It needs separate pages, so switching it on in a strip has to change the mode.
+                            if isOn, mode == .webtoon || mode == .vertical { mode = .rightToLeft }
+                        }
+                } footer: {
+                    Text("Zooms in on one panel at a time; tap to go to the next. For the left-to-right and right-to-left modes. Pages without clear gaps between the panels are shown whole.")
+                }
+
+                Section {
                     Toggle("Auto-scroll", isOn: $autoScrollOn)
                     VStack(alignment: .leading) {
                         HStack {
@@ -1178,7 +1228,7 @@ struct ReaderSettingsSheet: View {
                 } header: {
                     Text("Layout")
                 } footer: {
-                    Text("Curl works in the left-to-right and right-to-left modes. On an upright phone, also turn off \"Fit layout to screen shape\", which makes pages scroll down. No animation is for taps, keys and volume buttons; swiping still slides the page.")
+                    Text("Curl works in the left-to-right and right-to-left modes. No animation is for taps, keys and volume buttons; swiping still slides the page.")
                 }
             }
             .navigationTitle("Reader settings")
@@ -1230,6 +1280,10 @@ struct ReaderPageImage: View {
     var isBookmarked = false
     var sharpness: Double = 0
     var trim: BorderTrim = .none
+    /// Set when the page is read panel by panel, in this direction.
+    var panelOrder: ReaderMode?
+    var focus: CGRect?
+    var onPanels: (([CGRect]) -> Void)?
     var onTap: (CGPoint) -> Void
     var onBookmark: (() -> Void)? = nil
     /// Told when the page has finished loading (or failed), and again if it starts over.
@@ -1245,7 +1299,7 @@ struct ReaderPageImage: View {
         Group {
             if let image {
                 if zoomable {
-                    ZoomableImageView(image: image, onTap: onTap)
+                    ZoomableImageView(image: image, focus: focus, onTap: onTap)
                 } else {
                     Image(uiImage: image)
                         .resizable()
@@ -1322,6 +1376,13 @@ struct ReaderPageImage: View {
                 }
             }
         }
+        .task(id: panelKey) {
+            guard let panelOrder, let picture = image?.cgImage else { return }
+            let found = await Task.detached(priority: .userInitiated) {
+                PanelFinder.panels(in: picture, rightToLeft: panelOrder == .rightToLeft)
+            }.value
+            if !Task.isCancelled { onPanels?(found) }
+        }
         .onChange(of: image != nil || error != nil, initial: true) { _, settled in
             onSettled?(settled)
             if let image { onSize?(image.size) }
@@ -1331,6 +1392,12 @@ struct ReaderPageImage: View {
 }
 
 extension ReaderPageImage {
+    /// Changes when the panels have to be looked for (again).
+    private var panelKey: String {
+        guard let panelOrder, let image else { return "off" }
+        return "\(panelOrder.rawValue)#\(ObjectIdentifier(image).hashValue)"
+    }
+
     /// Sharpening runs off the main thread so scrolling stays smooth.
     /// Crops margins and sharpens off the main thread; returns the image as is when both are off.
     static func processed(_ image: UIImage, sharpness: Double, trim: BorderTrim) async -> UIImage {

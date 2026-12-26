@@ -114,16 +114,7 @@ final class AppWalkthroughTests: XCTestCase {
 
     func test4PagesCurl() {
         launch(["-kotatsu.reader.mode.v1", "leftToRight", "-kotatsu.reader.page-turn.v1", "curl", "-kotatsu.reader.adaptive-layout.v1", "<false/>"])
-        tab("Explore")
-        app.staticTexts["On this iPhone"].firstMatch.tap()
-        // The title may have been renamed by test3, and may already have a place.
-        let title = app.staticTexts.matching(NSPredicate(format: "label == 'Sample Story' OR label == 'Renamed Tale'")).firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 15))
-        title.tap()
-        let chapter = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Chapter 1'")).firstMatch
-        XCTAssertTrue(chapter.waitForExistence(timeout: 15))
-        chapter.tap()
-        XCTAssertTrue(app.buttons["Close reader"].firstMatch.waitForExistence(timeout: 15))
+        openSample(chapter: 1)
         XCTAssertTrue(app.buttons["Page 1 of 5"].waitForExistence(timeout: 20))
         let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
         right.tap()
@@ -135,7 +126,38 @@ final class AppWalkthroughTests: XCTestCase {
         XCTAssertTrue(app.buttons["Page 2 of 5"].waitForExistence(timeout: 20), "And back")
     }
 
+    func test5PanelByPanel() {
+        launch(["-kotatsu.reader.mode.v1", "leftToRight", "-kotatsu.reader.panel-view.v1", "YES"])
+        openSample(chapter: 4)
+        XCTAssertTrue(app.buttons["Page 1 of 2"].waitForExistence(timeout: 20))
+        // Finding the panels and zooming to the first.
+        Thread.sleep(forTimeInterval: 2)
+        picture("48-panel-1")
+        let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+        for panel in 2...4 {
+            right.tap()
+            Thread.sleep(forTimeInterval: 1.5)
+            if panel == 4 { picture("48-panel-4") }
+            XCTAssertTrue(app.buttons["Page 1 of 2"].exists, "Panel \(panel) is on the same page")
+        }
+        right.tap()
+        XCTAssertTrue(app.buttons["Page 2 of 2"].waitForExistence(timeout: 20), "The page turns after its last panel")
+    }
+
     // MARK: Helpers
+
+    private func openSample(chapter: Int) {
+        tab("Explore")
+        app.staticTexts["On this iPhone"].firstMatch.tap()
+        // The title may have been renamed by test3.
+        let title = app.staticTexts.matching(NSPredicate(format: "label == 'Sample Story' OR label == 'Renamed Tale'")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 15))
+        title.tap()
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Chapter \(chapter)'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        row.tap()
+        XCTAssertTrue(app.buttons["Close reader"].firstMatch.waitForExistence(timeout: 15))
+    }
 
     /// Without the tour, also when test1 didn't run.
     private func launch(_ settings: [String] = []) {

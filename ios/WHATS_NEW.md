@@ -1,3 +1,5 @@
+- Reader: read panel by panel. The page zooms in on one panel, and a tap goes to the next (reader settings › Panel by panel)
+- Six more sites: DeathTollScans, Mangatellers and Seinagi (English), Menudo Fansub (Spanish), ReadNifTeam (Italian) and Weloma (Japanese)
 - Reader: choose how pages turn: slide, curl like paper, or no animation (reader settings › Layout)
 - Title page: translate a description that isn't in your language
 - Other sites: "Keep both" adds another site's copy with your place in it, and leaves the old one in your library

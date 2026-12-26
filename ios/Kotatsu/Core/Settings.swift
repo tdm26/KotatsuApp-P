@@ -124,6 +124,8 @@ final class ReaderSettingsStore: ObservableObject {
     @Published var rotation: ReaderRotation { didSet { defaults.set(rotation.rawValue, forKey: Keys.rotation) } }
     /// How pages turn in the paged modes.
     @Published var pageTurn: PageTurnStyle { didSet { defaults.set(pageTurn.rawValue, forKey: Keys.pageTurn) } }
+    /// Zooms from panel to panel in the left-to-right and right-to-left modes.
+    @Published var panelView: Bool { didSet { defaults.set(panelView, forKey: Keys.panelView) } }
     /// Per-manga override, like Android's per-title reader mode.
     @Published private(set) var perManga: [String: ReaderMode]
 
@@ -153,6 +155,7 @@ final class ReaderSettingsStore: ObservableObject {
         static let webtoonWidth = "kotatsu.reader.webtoon-width.v1"
         static let showClock = "kotatsu.reader.show-clock.v1"
         static let rotation = "kotatsu.reader.rotation.v1"
+        static let panelView = "kotatsu.reader.panel-view.v1"
         static let pageTurn = "kotatsu.reader.page-turn.v1"
         static let stripForWebtoons = "kotatsu.reader.strip-for-webtoons.v1"
     }
@@ -182,6 +185,7 @@ final class ReaderSettingsStore: ObservableObject {
         showClock = defaults.object(forKey: Keys.showClock) as? Bool ?? false
         stripForWebtoons = defaults.object(forKey: Keys.stripForWebtoons) as? Bool ?? true
         rotation = ReaderRotation(rawValue: defaults.string(forKey: Keys.rotation) ?? "") ?? .automatic
+        panelView = defaults.bool(forKey: Keys.panelView)
         pageTurn = PageTurnStyle(rawValue: defaults.string(forKey: Keys.pageTurn) ?? "") ?? .slide
         let raw = defaults.dictionary(forKey: Keys.perManga) as? [String: String] ?? [:]
         perManga = raw.compactMapValues(ReaderMode.init(rawValue:))
@@ -214,6 +218,7 @@ final class ReaderSettingsStore: ObservableObject {
         stripForWebtoons = fresh.stripForWebtoons
         rotation = fresh.rotation
         pageTurn = fresh.pageTurn
+        panelView = fresh.panelView
         perManga = fresh.perManga
     }
 
@@ -326,7 +331,8 @@ enum AdaptiveLayout {
         return .other
     }
 
-    static func resolve(chosen: ReaderMode, size: CGSize, enabled: Bool) -> Result {
+    /// `keepsPages`: something that needs separate pages is on, so a tall screen doesn't turn them into a strip.
+    static func resolve(chosen: ReaderMode, size: CGSize, enabled: Bool, keepsPages: Bool = false) -> Result {
         guard enabled else { return Result(mode: chosen, book: false) }
         switch shape(of: size) {
         case .wide:
@@ -334,7 +340,7 @@ enum AdaptiveLayout {
             if chosen == .webtoon { return Result(mode: .webtoon, book: false) }
             return Result(mode: chosen == .rightToLeft ? .rightToLeft : .leftToRight, book: true)
         case .tall:
-            if chosen == .leftToRight || chosen == .rightToLeft { return Result(mode: .webtoon, book: false) }
+            if !keepsPages, chosen == .leftToRight || chosen == .rightToLeft { return Result(mode: .webtoon, book: false) }
             return Result(mode: chosen, book: false)
         case .other:
             return Result(mode: chosen, book: false)

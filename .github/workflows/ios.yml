@@ -142,6 +142,8 @@ jobs:
 
       - name: Upload .ipa
         if: ${{ !inputs.check_sites && !inputs.only_walk }}
+        # An extra copy; a storage hiccup at GitHub is no reason to stop.
+        continue-on-error: true
         uses: actions/upload-artifact@v5
         with:
           name: Kotatsu-iPhone-${{ github.run_number }}
@@ -244,6 +246,8 @@ jobs:
 
       - name: Upload logs
         if: always()
+        # An extra copy; a storage hiccup at GitHub is no reason to stop.
+        continue-on-error: true
         uses: actions/upload-artifact@v5
         with:
           name: build-logs-${{ github.run_number }}
@@ -304,6 +308,8 @@ jobs:
           ls -lh Kotatsu-Mac.zip
 
       - name: Upload Mac app
+        # An extra copy; a storage hiccup at GitHub is no reason to stop.
+        continue-on-error: true
         uses: actions/upload-artifact@v5
         with:
           name: Kotatsu-Mac-${{ github.run_number }}
@@ -325,6 +331,8 @@ jobs:
 
       - name: Upload Mac log
         if: always()
+        # An extra copy; a storage hiccup at GitHub is no reason to stop.
+        continue-on-error: true
         uses: actions/upload-artifact@v5
         with:
           name: build-mac-log-${{ github.run_number }}

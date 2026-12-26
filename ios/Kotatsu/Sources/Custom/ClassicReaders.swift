@@ -19,8 +19,7 @@ struct FoolSlideRepository: MangaRepository, @unchecked Sendable {
         Site(id: "MANGATELLERS", name: "Mangatellers", language: "en", domain: "reader.mangatellers.gr", hasPages: false),
         Site(id: "SEINAGI", name: "Seinagi", language: "en", domain: "reader.seinagi.org.es", hasPages: false),
         Site(id: "MENUDO_FANSUB", name: "Menudo Fansub", language: "es", domain: "www.menudo-fansub.com", folder: "/slide"),
-        Site(id: "READNIFTEAM", name: "ReadNifTeam", language: "it", domain: "read-nifteam.info", folder: "/slide"),
-        Site(id: "RAMAREADER", name: "RamaReader", language: "it", domain: "www.ramareader.it", folder: "/read")
+        Site(id: "READNIFTEAM", name: "ReadNifTeam", language: "it", domain: "read-nifteam.info", folder: "/slide")
     ]
 
     let site: Site
@@ -121,13 +120,10 @@ struct FmReaderRepository: MangaRepository, @unchecked Sendable {
         let id: String
         let name: String
         let domain: String
-        /// Chapters and pages come from separate addresses instead of being on the page.
-        var loadsSeparately = false
     }
 
     static let sites = [
-        Site(id: "WELOMA", name: "Weloma", domain: "weloma.art"),
-        Site(id: "WELOVEMANGA", name: "WeLoveManga", domain: "welovemanga.one", loadsSeparately: true)
+        Site(id: "WELOMA", name: "Weloma", domain: "weloma.art")
     ]
 
     let site: Site
@@ -201,12 +197,7 @@ struct FmReaderRepository: MangaRepository, @unchecked Sendable {
         guard SiteClient.currentPolicy(policyOverride).allows(manga.contentRating) else {
             throw RepositoryError.unavailable("This manga is hidden by your content setting.")
         }
-        var list = document
-        if site.loadsSeparately {
-            guard let number = try document.select("div.cmt input").first()?.attr("value") else { throw RepositoryError.invalidResponse }
-            list = try await client.document(client.url("/app/manga/controllers/cont.Listchapter.php", [("mid", number)]))
-        }
-        return MangaDetails(manga: manga, chapters: try parseChapters(list))
+        return MangaDetails(manga: manga, chapters: try parseChapters(document))
     }
 
     func parseManga(_ document: Document, id: String) throws -> Manga {
@@ -240,14 +231,8 @@ struct FmReaderRepository: MangaRepository, @unchecked Sendable {
     }
 
     func chapterPages(chapterID: String) async throws -> [Page] {
-        var document = try await client.document(client.url(chapterID))
-        var selector = "div.chapter-content img"
-        if site.loadsSeparately {
-            guard let number = try document.select("#chapter").first()?.attr("value") else { throw RepositoryError.invalidResponse }
-            document = try await client.document(client.url("/app/manga/controllers/cont.listImg.php", [("cid", number)]))
-            selector = "img"
-        }
-        let urls = try document.select(selector).array().compactMap(SiteClient.imageURL)
+        let document = try await client.document(client.url(chapterID))
+        let urls = try document.select("div.chapter-content img").array().compactMap(SiteClient.imageURL)
         guard !urls.isEmpty else { throw RepositoryError.unavailable("No images were found for this chapter.") }
         return SiteClient.pages(urls, headers: client.referer)
     }
