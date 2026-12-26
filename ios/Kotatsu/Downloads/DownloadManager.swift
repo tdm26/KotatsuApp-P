@@ -267,7 +267,7 @@ final class DownloadManager: ObservableObject {
     }
 
     private func download(_ job: DownloadJob) async {
-        guard let repository = registry.repository(for: job.manga.sourceID) else {
+        guard let repository = registry.filledRepository(for: job.manga.sourceID) else {
             setState(.failed("This source is not available on iPhone."), for: job.id)
             return
         }
@@ -371,7 +371,19 @@ final class DownloadManager: ObservableObject {
     }
 
     private func chapterFolder(manga: Manga, chapterID: String) -> URL {
-        mangaFolder(manga).appendingPathComponent(AppPaths.safeName(chapterID), isDirectory: true)
+        let parent = mangaFolder(manga)
+        let folder = parent.appendingPathComponent(Self.folderName(for: chapterID), isDirectory: true)
+        // Long names used to be cut off without the code at the end.
+        let older = parent.appendingPathComponent(AppPaths.safeName(chapterID), isDirectory: true)
+        let isOlder = index[manga.key + "/" + chapterID] != nil && !FileManager.default.fileExists(atPath: folder.path)
+        return isOlder ? older : folder
+    }
+
+    /// Cutting off a long id can make two chapters look the same, so those end in a code made from the whole id.
+    nonisolated static func folderName(for chapterID: String) -> String {
+        guard chapterID.unicodeScalars.count > 110 else { return AppPaths.safeName(chapterID) }
+        let code = chapterID.utf8.reduce(UInt64(14_695_981_039_346_656_037)) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }
+        return AppPaths.safeName(String(chapterID.prefix(90))) + "-" + String(code, radix: 16)
     }
 
     func reloadFromDisk() {

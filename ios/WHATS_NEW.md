@@ -1,3 +1,4 @@
+- Missing chapters: add the ones your site doesn't have from another site, and read them in the same list with your place kept (title page › Find on other sites)
 - Three more sites: ReadComicsOnline (English comics), AnzMangasHd (Spanish) and ScanVf (French)
 - Tracking: MangaUpdates, next to AniList, MyAnimeList and Kitsu (Settings › Tracking)
 - Reader: tap the top or bottom of the screen to scroll a webtoon (reader settings › Tap top or bottom to scroll webtoons)

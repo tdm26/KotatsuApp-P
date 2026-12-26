@@ -21,6 +21,7 @@ struct MangaDetailsView: View {
     @State private var showExport = false
     @State private var showLooks = false
     @ObservedObject private var looks = PersonalLooks.shared
+    @ObservedObject private var fills = ChapterFills.shared
     @State private var chapterFilter = ChapterFilter.all
     @State private var chapterQuery = ""
 
@@ -28,7 +29,7 @@ struct MangaDetailsView: View {
         self.manga = manga
         _viewModel = StateObject(wrappedValue: MangaDetailsViewModel(
             mangaID: manga.id,
-            repository: SourceRegistry.shared.repository(for: manga.sourceID)
+            repository: SourceRegistry.shared.filledRepository(for: manga.sourceID)
         ))
     }
 
@@ -152,11 +153,22 @@ struct MangaDetailsView: View {
                 if viewModel.details != nil, let message = ChapterGaps.message(for: chapters) {
                     Section {
                         NavigationLink {
-                            AlternativesView(manga: displayManga)
+                            AlternativesView(manga: displayManga, chapters: chapters)
                         } label: {
                             Label("\(message) Look on other sites", systemImage: "exclamationmark.magnifyingglass")
                                 .font(.footnote)
                         }
+                    }
+                }
+                if let fill = fills.fill(for: manga.key) {
+                    Section {
+                        LabeledContent {
+                            Button("Stop") { fills.set(nil, for: manga.key) }
+                                .buttonStyle(.borderless)
+                        } label: {
+                            Label("Missing chapters come from \(registry.sourceName(fill.manga.sourceID))", systemImage: "puzzlepiece")
+                        }
+                        .font(.footnote)
                     }
                 }
                 Section {
@@ -208,6 +220,9 @@ struct MangaDetailsView: View {
         .refreshable { await viewModel.load() }
         .task {
             if viewModel.details == nil { await viewModel.load() }
+        }
+        .onChange(of: fills.fill(for: manga.key)?.manga.key) { _, _ in
+            Task { await viewModel.load() }
         }
         .onChange(of: viewModel.refreshCount) { _, _ in
             // Only what the site says now counts as seen, not the saved copy.
@@ -546,7 +561,7 @@ struct MangaDetailsView: View {
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             NavigationLink {
-                AlternativesView(manga: displayManga)
+                AlternativesView(manga: displayManga, chapters: chapters)
             } label: {
                 Label("Find on other sites", systemImage: "magnifyingglass.circle")
             }

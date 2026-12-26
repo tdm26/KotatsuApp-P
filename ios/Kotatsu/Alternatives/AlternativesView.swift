@@ -10,6 +10,8 @@ final class AlternativesViewModel: ObservableObject {
         let score: Double
         /// Filled in after the search, for close matches.
         var chapters: ChapterSummary?
+        /// How many chapters it has that the title's own site doesn't.
+        var extraChapters = 0
         var id: String { manga.key }
     }
 
@@ -40,9 +42,19 @@ final class AlternativesViewModel: ObservableObject {
     @Published private(set) var failedSources = 0
 
     let manga: Manga
+    /// What the title's own site lists; empty when that isn't known.
+    private let ownChapters: [Chapter]
+    private var chapterLists: [String: [Chapter]] = [:]
 
-    init(manga: Manga) {
+    init(manga: Manga, chapters: [Chapter] = []) {
         self.manga = manga
+        ownChapters = chapters.filter { ChapterFills.origin(of: $0.id) == nil }
+    }
+
+    /// Shows the chapters `result` has and the title's own site doesn't in the title's own list.
+    func fillGaps(from result: Result, fills: ChapterFills = .shared) {
+        guard let chapters = chapterLists[result.id] else { return }
+        fills.set(.init(manga: result.manga, chapters: chapters), for: manga.key)
     }
 
     func search(registry: SourceRegistry) async {
@@ -92,21 +104,29 @@ final class AlternativesViewModel: ObservableObject {
     /// Opens the closest matches, a few at a time, to show how many chapters each site has.
     private func compareChapters(registry: SourceRegistry) async {
         var waiting: [(manga: Manga, repository: MangaRepository)] = []
+        let language = registry.repository(for: manga.sourceID)?.source.language
         for result in results.filter({ $0.score >= 0.85 }).prefix(12) {
             if let repository = registry.repository(for: result.manga.sourceID) { waiting.append((result.manga, repository)) }
         }
-        await withTaskGroup(of: (String, ChapterSummary?).self) { group in
+        await withTaskGroup(of: (Manga, [Chapter]?).self) { group in
             func startNext() {
                 guard !waiting.isEmpty else { return }
                 let (candidate, repository) = waiting.removeFirst()
                 group.addTask {
                     let details = try? await GlobalSearchViewModel.withTimeout(20) { try await repository.mangaDetails(id: candidate.id) }
-                    return (candidate.key, details.map { ChapterSummary($0.chapters) })
+                    return (candidate, details?.chapters)
                 }
             }
             for _ in 0..<4 { startNext() }
-            for await (key, summary) in group {
-                if let summary, let index = results.firstIndex(where: { $0.id == key }) { results[index].chapters = summary }
+            for await (candidate, chapters) in group {
+                if let chapters, let index = results.firstIndex(where: { $0.id == candidate.key }) {
+                    results[index].chapters = ChapterSummary(chapters)
+                    // Chapters in another language wouldn't help.
+                    if !ownChapters.isEmpty, registry.repository(for: candidate.sourceID)?.source.language == language {
+                        chapterLists[candidate.key] = chapters
+                        results[index].extraChapters = ChapterFills.missing(from: ownChapters, in: chapters).count
+                    }
+                }
                 startNext()
             }
         }
@@ -185,10 +205,11 @@ struct AlternativesView: View {
     @State private var migrateTarget: Manga?
     @State private var message: String?
     @State private var isMigrating = false
+    @ObservedObject private var fills = ChapterFills.shared
 
-    init(manga: Manga) {
+    init(manga: Manga, chapters: [Chapter] = []) {
         self.manga = manga
-        _viewModel = StateObject(wrappedValue: AlternativesViewModel(manga: manga))
+        _viewModel = StateObject(wrappedValue: AlternativesViewModel(manga: manga, chapters: chapters))
     }
 
     var body: some View {
@@ -231,6 +252,7 @@ struct AlternativesView: View {
                                 }
                             }
                         }
+                        if result.extraChapters > 0 { fillButton(result) }
                     }
                 } footer: {
                     if library.isFavourite(manga) {
@@ -259,6 +281,22 @@ struct AlternativesView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(message ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private func fillButton(_ result: AlternativesViewModel.Result) -> some View {
+        if fills.fill(for: manga.key)?.manga.key == result.manga.key {
+            Label("Its chapters fill the gaps in your title", systemImage: "checkmark.circle.fill")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        } else {
+            Button {
+                viewModel.fillGaps(from: result)
+            } label: {
+                Label(result.extraChapters == 1 ? "Add the chapter you're missing" : "Add the \(result.extraChapters) chapters you're missing", systemImage: "puzzlepiece")
+                    .font(.footnote)
+            }
         }
     }
 

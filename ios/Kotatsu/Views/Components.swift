@@ -242,7 +242,7 @@ private struct ReaderHost: View {
             chapters: route.chapters,
             startPage: route.startPage,
             resume: route.resume,
-            repository: registry.repository(for: route.manga.sourceID),
+            repository: registry.filledRepository(for: route.manga.sourceID),
             progressStore: progressStore,
             downloads: downloads,
             onSwitchSite: { route = $0 }

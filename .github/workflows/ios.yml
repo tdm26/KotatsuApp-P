@@ -217,6 +217,11 @@ jobs:
             # Stops before the step's own limit, so what happened up to then is still printed.
             ( sleep 1440; pkill xcodebuild ) > /dev/null 2>&1 &
             run test-without-building "${repeat[@]}" >> build-walk.log 2>&1 || status=$?
+            # A slow machine sometimes can't start the tests at all; that says nothing about the app.
+            if [ $status -ne 0 ] && grep -q "failed to initialize for UI testing" build-walk.log; then
+              status=0
+              run test-without-building "${repeat[@]}" >> build-walk.log 2>&1 || status=$?
+            fi
             kill $watcher 2>/dev/null || true
           fi
           echo "WALK-BEGIN"

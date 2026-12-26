@@ -455,7 +455,7 @@ struct LibraryView: View {
         var lists: [(FavouriteEntry, [Chapter])] = []
         var failures = 0
         for entry in selectedEntries {
-            guard let repository = registry.repository(for: entry.manga.sourceID),
+            guard let repository = registry.filledRepository(for: entry.manga.sourceID),
                   let details = try? await repository.mangaDetails(id: entry.manga.id) else {
                 failures += 1
                 continue

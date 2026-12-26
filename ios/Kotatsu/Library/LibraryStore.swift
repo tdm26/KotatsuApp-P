@@ -303,7 +303,7 @@ final class LibraryStore: ObservableObject {
         let toCheck = skipFinished ? entries.filter { !$0.manga.isFinished } : entries
         let order = Dictionary(entries.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
         var lanes = Dictionary(grouping: toCheck, by: \.manga.sourceID)
-            .compactMap { sourceID, titles in registry.repository(for: sourceID).map { (repository: $0, titles: titles) } }
+            .compactMap { sourceID, titles in registry.filledRepository(for: sourceID).map { (repository: $0, titles: titles) } }
             .sorted { $0.titles.count > $1.titles.count }
         updateProgress = (0, lanes.reduce(0) { $0 + $1.titles.count })
 
