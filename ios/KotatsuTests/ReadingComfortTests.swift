@@ -855,3 +855,35 @@ final class CoverBackdropTests: XCTestCase {
         XCTAssertGreaterThan(Int(pixel[0]) - Int(pixel[1]), 30, "Red shows through: \(pixel)")
     }
 }
+
+@MainActor
+final class ReadingReminderTests: XCTestCase {
+    func testRemindsForAWeekUnlessTodayIsDone() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        // 2027-01-15 08:00 UTC
+        let morning = Date(timeIntervalSince1970: 1_800_000_000)
+        let evening = 20 * 60 + 30
+        let all = ReadingReminder.dates(minuteOfDay: evening, doneToday: false, now: morning, calendar: calendar)
+        XCTAssertEqual(all.count, 7)
+        XCTAssertEqual(all.first, morning.addingTimeInterval(12.5 * 3600))
+        XCTAssertEqual(ReadingReminder.dates(minuteOfDay: evening, doneToday: true, now: morning, calendar: calendar), Array(all.dropFirst()))
+        XCTAssertEqual(ReadingReminder.dates(minuteOfDay: 60, doneToday: false, now: morning, calendar: calendar).count, 6, "One o'clock has passed today")
+        XCTAssertFalse(ReadingReminder.isDone(seconds: 300, pages: 9, goal: 10))
+        XCTAssertTrue(ReadingReminder.isDone(seconds: 600, pages: 9, goal: 10))
+        XCTAssertTrue(ReadingReminder.isDone(seconds: 0, pages: 1, goal: 0))
+    }
+
+    func testTodaysReadingForTheWidget() {
+        let stats = ReadingStatsStore(store: nil)
+        let manga = Manga(id: "1", sourceID: "s", title: "One")
+        let now = Date()
+        XCTAssertFalse(WidgetBridge.reading(stats, goal: 20, now: now).readToday)
+        stats.recordPage(manga: manga, now: now.addingTimeInterval(-86_400))
+        stats.recordPage(manga: manga, now: now)
+        let reading = WidgetBridge.reading(stats, goal: 20, now: now)
+        XCTAssertEqual(reading.streak, 2)
+        XCTAssertTrue(reading.readToday)
+        XCTAssertEqual(reading.goal, 20)
+    }
+}

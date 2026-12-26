@@ -32,7 +32,7 @@ struct StatsView: View {
     @EnvironmentObject private var stats: ReadingStatsStore
     @EnvironmentObject private var library: LibraryStore
     @State private var confirmClear = false
-    @AppStorage("kotatsu.stats.goal.v1") private var goal = 0
+    @AppStorage(ReadingReminder.goalKey) private var goal = 0
     @AppStorage("kotatsu.stats.period.v1") private var period = StatsPeriod.week
 
     var body: some View {
@@ -80,6 +80,7 @@ struct StatsView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
+                    ReadingReminderRows()
                 }
 
                 Section("Minutes per day") {

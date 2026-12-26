@@ -59,6 +59,7 @@ struct KotatsuApp: App {
                         PhoneSearch.shared.update(library: library, registry: registry, isLocked: appLock.isEnabled)
                         FolderSync.shared.appIsActive = false
                         alerts.schedule()
+                        ReadingReminder.plan()
                         syncFolder()
                     case .active:
                         CrashReporter.shared.markRunning(true)

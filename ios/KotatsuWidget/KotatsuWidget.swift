@@ -148,6 +148,7 @@ struct ContinueReadingWidget: Widget {
 struct KotatsuWidgetBundle: WidgetBundle {
     var body: some Widget {
         ContinueReadingWidget()
+        ReadingGoalWidget()
         #if !targetEnvironment(macCatalyst)
         LockScreenWidget()
         DownloadActivityWidget()

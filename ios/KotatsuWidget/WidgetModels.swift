@@ -10,9 +10,19 @@ struct WidgetSnapshot: Codable, Equatable {
         let progress: Double
     }
 
+    /// Today's reading, for the goal widget.
+    struct Reading: Codable, Equatable {
+        let day: Date
+        let minutes: Int
+        let goal: Int
+        let streak: Int
+        let readToday: Bool
+    }
+
     var recent: [Item]
     var newChapters: Int
     var updatedAt: Date
+    var reading: Reading? = nil
 
     static let appGroup = "group.com.kotatsu.reader"
 
