@@ -88,6 +88,10 @@ final class ReadingProgressStore: ObservableObject {
     @Published var incognito: Bool {
         didSet { defaults.set(incognito, forKey: key + ".incognito") }
     }
+    /// Titles that are always read as if incognito mode were on.
+    @Published private(set) var privateTitles: Set<String> {
+        didSet { defaults.set(privateTitles.sorted(), forKey: key + ".private") }
+    }
 
     private let defaults: UserDefaults
     private let key: String
@@ -113,6 +117,15 @@ final class ReadingProgressStore: ObservableObject {
             readChapters = [:]
         }
         incognito = defaults.bool(forKey: key + ".incognito")
+        privateTitles = Set(defaults.stringArray(forKey: key + ".private") ?? [])
+    }
+
+    /// Whether nothing about reading this title is saved.
+    func isPrivate(_ mangaKey: String) -> Bool { incognito || privateTitles.contains(mangaKey) }
+
+    /// What was saved before stays; only what is read from now on is left out.
+    func setPrivate(_ isOn: Bool, mangaKey: String) {
+        if isOn { privateTitles.insert(mangaKey) } else { privateTitles.remove(mangaKey) }
     }
 
     func progress(for mangaKey: String) -> ReadingProgress? {
@@ -131,7 +144,7 @@ final class ReadingProgressStore: ObservableObject {
     }
 
     func save(manga: Manga, chapter: Chapter, pageIndex: Int, pageCount: Int, now: Date = Date()) {
-        guard !incognito else { return }
+        guard !isPrivate(manga.key) else { return }
         let safePageCount = max(0, pageCount)
         let safePageIndex = safePageCount == 0 ? 0 : min(max(0, pageIndex), safePageCount - 1)
         let progress = ReadingProgress(manga: manga, chapter: chapter, pageIndex: safePageIndex, pageCount: safePageCount, updatedAt: now)
@@ -146,7 +159,7 @@ final class ReadingProgressStore: ObservableObject {
 
     /// Remembers the place inside the page that is saved as the current position. Any other page is ignored.
     func setPageOffset(_ offset: Double?, mangaKey: String, chapterID: String, pageIndex: Int) {
-        guard !incognito, let index = entries.firstIndex(where: { $0.mangaKey == mangaKey }),
+        guard !isPrivate(mangaKey), let index = entries.firstIndex(where: { $0.mangaKey == mangaKey }),
               entries[index].chapterID == chapterID, entries[index].pageIndex == pageIndex,
               entries[index].pageOffset != offset else { return }
         entries[index].pageOffset = offset

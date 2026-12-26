@@ -39,6 +39,7 @@ struct IkenRepository: MangaRepository, @unchecked Sendable {
 
     static let sites: [Site] = [
         Site(id: "HIVECOMIC", name: "HiveToons", domain: "hivetoons.org"),
+        Site(id: "PHILIASCANS", name: "PhiliaScans", domain: "philiascans.org"),
         Site(id: "VORTEXSCANS", name: "VortexScans", domain: "vortexscans.org")
     ]
 
@@ -865,6 +866,8 @@ struct PizzaReaderRepository: MangaRepository, @unchecked Sendable {
         Site(id: "FMTEAM", name: "FmTeam", domain: "fmteam.fr", language: "fr"),
         Site(id: "HNISCANTRAD", name: "HniScantrad", domain: "hni-scantrad.net", language: "fr"),
         Site(id: "GTOTHEGREATSITE", name: "GtoTheGreatSite", domain: "reader.gtothegreatsite.net", language: "it"),
+        Site(id: "HASTATEAM", name: "HastaTeam DDT", domain: "ddt.hastateam.com", language: "it"),
+        Site(id: "HASTATEAM_READER", name: "HastaTeam", domain: "reader.hastateam.com", language: "it"),
         Site(id: "LUPITEAM", name: "LupiTeam", domain: "lupiteam.net", language: "it"),
         Site(id: "PHOENIXSCANS", name: "PhoenixScans", domain: "www.phoenixscans.com", language: "it"),
         Site(id: "TUTTOANIMEMANGA", name: "TuttoAnimeManga", domain: "tuttoanimemanga.net", language: "it")

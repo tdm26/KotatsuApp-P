@@ -633,6 +633,12 @@ struct MangaDetailsView: View {
                     } label: {
                         Label("Mark all as read", systemImage: "checkmark.circle")
                     }
+                    Toggle(isOn: Binding(
+                        get: { progressStore.privateTitles.contains(manga.key) },
+                        set: { progressStore.setPrivate($0, mangaKey: manga.key) }
+                    )) {
+                        Label("Read privately", systemImage: "eyeglasses")
+                    }
                     if let url = displayManga.webURL {
                         Link(destination: url) {
                             Label("Open in browser", systemImage: "safari")

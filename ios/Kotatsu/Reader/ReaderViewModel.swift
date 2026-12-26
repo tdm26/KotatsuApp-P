@@ -207,12 +207,12 @@ final class ReaderViewModel: ObservableObject {
     func recordPage(_ index: Int) {
         guard hasRestoredPosition, !pages.isEmpty else { return }
         let safeIndex = min(max(0, index), pages.count - 1)
-        if safeIndex != currentPage || !hasRecordedStats, !progressStore.incognito {
+        if safeIndex != currentPage || !hasRecordedStats, !progressStore.isPrivate(manga.key) {
             hasRecordedStats = true
             ReadingStatsStore.shared.recordPage(manga: manga)
         }
         currentPage = safeIndex
-        if safeIndex == pages.count - 1, finishedChapterID != chapter.id, !progressStore.incognito {
+        if safeIndex == pages.count - 1, finishedChapterID != chapter.id, !progressStore.isPrivate(manga.key) {
             finishedChapterID = chapter.id
             finishedChapters.insert(chapter.id)
             if settings.skipDuplicates {

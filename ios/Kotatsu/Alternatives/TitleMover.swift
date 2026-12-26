@@ -24,6 +24,14 @@ enum TitleMover {
     static func move(_ manga: Manga, to target: MangaDetails, library: LibraryStore, progress: ReadingProgressStore,
                      notes: NotesStore = .shared, looks: PersonalLooks = .shared) -> Chapter? {
         library.replace(oldKey: manga.key, with: target.manga, chapters: target.chapters)
+        // Last, so the place and read marks from before still move along.
+        let wasPrivate = progress.privateTitles.contains(manga.key)
+        defer {
+            if wasPrivate {
+                progress.setPrivate(false, mangaKey: manga.key)
+                progress.setPrivate(true, mangaKey: target.manga.key)
+            }
+        }
         looks.move(from: manga.key, to: target.manga.key)
         TitleRules.shared.move(from: manga.key, to: target.manga.key)
         PersonalRatings.shared.move(from: manga.key, to: target.manga.key)

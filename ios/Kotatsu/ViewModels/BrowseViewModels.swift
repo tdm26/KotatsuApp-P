@@ -364,7 +364,7 @@ final class MangaDetailsViewModel: ObservableObject {
                 details = fresh
                 savedCopyDate = nil
                 refreshCount += 1
-                if !ReadingProgressStore.shared.incognito { await cache.save(fresh, key: key) }
+                if !ReadingProgressStore.shared.isPrivate(fresh.manga.key) { await cache.save(fresh, key: key) }
             }
         } catch is CancellationError {
         } catch {

@@ -96,6 +96,10 @@ final class ReaderSettingsStore: ObservableObject {
     @Published var tapZones: TapZones {
         didSet { defaults.set(try? JSONEncoder().encode(tapZones), forKey: Keys.tapZones) }
     }
+    /// Zones for the mode that pages down, when they differ from the others.
+    @Published var verticalTapZones: TapZones? {
+        didSet { defaults.set(verticalTapZones.flatMap { try? JSONEncoder().encode($0) }, forKey: Keys.verticalTapZones) }
+    }
     /// Two pages side by side in the paged modes (iPad and landscape).
     @Published var doublePages: DoublePageMode { didSet { defaults.set(doublePages.rawValue, forKey: Keys.doublePages) } }
     /// Book spreads when the screen is wide, scrolling down when it is tall (foldables, rotation, split screen).
@@ -144,6 +148,7 @@ final class ReaderSettingsStore: ObservableObject {
         static let pageNumbers = "kotatsu.reader.page-numbers.v1"
         static let colorFilter = "kotatsu.reader.color-filter.v1"
         static let tapZones = "kotatsu.reader.tap-zones.v1"
+        static let verticalTapZones = "kotatsu.reader.tap-zones-vertical.v1"
         static let tapToScroll = "kotatsu.reader.tap-to-scroll.v1"
         static let sharpness = "kotatsu.reader.sharpness.v1"
         static let doublePages = "kotatsu.reader.double-pages.v1"
@@ -175,6 +180,7 @@ final class ReaderSettingsStore: ObservableObject {
         showPageNumbers = defaults.object(forKey: Keys.pageNumbers) as? Bool ?? true
         colorFilter = defaults.data(forKey: Keys.colorFilter).flatMap { try? JSONDecoder().decode(ReaderColorFilter.self, from: $0) } ?? ReaderColorFilter()
         tapZones = defaults.data(forKey: Keys.tapZones).flatMap { try? JSONDecoder().decode(TapZones.self, from: $0) } ?? .sides
+        verticalTapZones = defaults.data(forKey: Keys.verticalTapZones).flatMap { try? JSONDecoder().decode(TapZones.self, from: $0) }
         sharpness = defaults.object(forKey: Keys.sharpness) as? Double ?? 0
         doublePages = DoublePageMode(rawValue: defaults.string(forKey: Keys.doublePages) ?? "") ?? .landscape
         adaptiveLayout = defaults.object(forKey: Keys.adaptiveLayout) as? Bool ?? true
@@ -208,6 +214,7 @@ final class ReaderSettingsStore: ObservableObject {
         showPageNumbers = fresh.showPageNumbers
         colorFilter = fresh.colorFilter
         tapZones = fresh.tapZones
+        verticalTapZones = fresh.verticalTapZones
         sharpness = fresh.sharpness
         doublePages = fresh.doublePages
         adaptiveLayout = fresh.adaptiveLayout
@@ -225,6 +232,10 @@ final class ReaderSettingsStore: ObservableObject {
         pageTurn = fresh.pageTurn
         panelView = fresh.panelView
         perManga = fresh.perManga
+    }
+
+    func tapZones(for mode: ReaderMode) -> TapZones {
+        mode == .vertical ? verticalTapZones ?? tapZones : tapZones
     }
 
     private func saveColorFilter() {

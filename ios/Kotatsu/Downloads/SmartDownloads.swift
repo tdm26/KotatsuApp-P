@@ -171,7 +171,7 @@ final class SmartDownloads: ObservableObject {
 
     /// Called when a chapter opens in the reader.
     func saveAhead(manga: Manga, chapter: Chapter, chapters: [Chapter], skipDuplicates: Bool, progress: ReadingProgressStore, downloads: DownloadManager) {
-        guard downloadAhead > 0, !progress.incognito, !wifiOnly || NetworkStatus.shared.isOnUnmeteredNetwork else { return }
+        guard downloadAhead > 0, !progress.isPrivate(manga.key), !wifiOnly || NetworkStatus.shared.isOnUnmeteredNetwork else { return }
         let ahead = Self.chaptersAhead(of: chapter, in: chapters, count: downloadAhead, skipDuplicates: skipDuplicates) {
             progress.isRead(chapterID: $0, mangaKey: manga.key)
         }

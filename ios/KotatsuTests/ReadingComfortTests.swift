@@ -789,3 +789,33 @@ final class ReadingPaceTests: XCTestCase {
         XCTAssertNil(stats.timeLeftText(pages: 0, mangaKey: slow.key, now: start))
     }
 }
+
+@MainActor
+final class PrivateReadingTests: XCTestCase {
+    func testAPrivateTitleKeepsNoPlace() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let store = ReadingProgressStore(defaults: defaults, key: "p")
+        let secret = Manga(id: "1", sourceID: "s", title: "Secret"), other = Manga(id: "2", sourceID: "s", title: "Other")
+        let chapter = Chapter(id: "c", title: "1", chapterNumber: "1")
+        store.setPrivate(true, mangaKey: secret.key)
+        for manga in [secret, other] { store.save(manga: manga, chapter: chapter, pageIndex: 4, pageCount: 5) }
+        XCTAssertNil(store.progress(for: secret.key))
+        XCTAssertFalse(store.isRead(chapterID: "c", mangaKey: secret.key))
+        XCTAssertNotNil(store.progress(for: other.key))
+        XCTAssertTrue(ReadingProgressStore(defaults: defaults, key: "p").isPrivate(secret.key), "Kept after a restart")
+        store.setPrivate(false, mangaKey: secret.key)
+        store.save(manga: secret, chapter: chapter, pageIndex: 1, pageCount: 5)
+        XCTAssertEqual(store.progress(for: secret.key)?.pageIndex, 1)
+    }
+
+    func testZonesForPagingDown() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let settings = ReaderSettingsStore(defaults: defaults)
+        XCTAssertEqual(settings.tapZones(for: .vertical), .sides)
+        settings.verticalTapZones = .topBottom
+        XCTAssertEqual(settings.tapZones(for: .leftToRight), .sides)
+        XCTAssertEqual(ReaderSettingsStore(defaults: defaults).tapZones(for: .vertical), .topBottom)
+        settings.verticalTapZones = nil
+        XCTAssertEqual(ReaderSettingsStore(defaults: defaults).tapZones(for: .vertical), .sides)
+    }
+}

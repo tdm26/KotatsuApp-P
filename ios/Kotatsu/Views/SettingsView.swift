@@ -159,7 +159,7 @@ struct SettingsPageView: View {
                 } header: {
                     Text("History")
                 } footer: {
-                    Text("While incognito mode is on, reading progress is not saved.")
+                    Text("While incognito mode is on, reading progress is not saved. To do this for one title only, turn on Read privately in the ⋯ menu on its page.")
                 }
                 Section {
                     Toggle("Show my library in iPhone search", isOn: $phoneSearch)

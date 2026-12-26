@@ -793,7 +793,8 @@ struct ReaderView: View {
             return
         }
         let forward: Bool
-        let zones = settings.leftHanded ? settings.tapZones.mirrored : settings.tapZones
+        let chosen = settings.tapZones(for: activeMode)
+        let zones = settings.leftHanded ? chosen.mirrored : chosen
         switch zones.action(at: point, rightToLeft: activeMode == .rightToLeft) {
         case .next: forward = true
         case .previous: forward = false
@@ -1036,6 +1037,9 @@ struct ReaderView: View {
                             Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
                             if let left = ReadingStatsStore.shared.timeLeftText(pages: viewModel.pages.count - shownPage - 1, mangaKey: manga.key) {
                                 Text(left).lineLimit(1).fixedSize()
+                            }
+                            if ReadingProgressStore.shared.isPrivate(manga.key) {
+                                Image(systemName: "eyeglasses").accessibilityLabel("Reading privately")
                             }
                             if viewModel.isOffline {
                                 Image(systemName: "arrow.down.circle.fill").accessibilityLabel("Downloaded")
@@ -1536,18 +1540,44 @@ extension ReaderPageImage {
 /// Reader settings › Tap zones: pick a preset or set each part of the page.
 struct TapZonesEditor: View {
     @EnvironmentObject private var settings: ReaderSettingsStore
+    @State private var editsVertical = false
+
+    private var zones: Binding<TapZones> {
+        Binding(
+            get: { editsVertical ? settings.tapZones(for: .vertical) : settings.tapZones },
+            set: { if editsVertical { settings.verticalTapZones = $0 } else { settings.tapZones = $0 } }
+        )
+    }
 
     var body: some View {
         Form {
+            Section {
+                Toggle("Other zones when pages go down", isOn: Binding(
+                    get: { settings.verticalTapZones != nil },
+                    set: { isOn in
+                        settings.verticalTapZones = isOn ? .topBottom : nil
+                        editsVertical = isOn
+                    }
+                ))
+                if settings.verticalTapZones != nil {
+                    Picker("Set the zones for", selection: $editsVertical) {
+                        Text("Sideways").tag(false)
+                        Text("Down").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                }
+            } footer: {
+                Text("For the mode that turns pages from top to bottom. The long webtoon strip doesn't use these zones.")
+            }
             Section("Presets") {
                 ForEach(TapZones.presets, id: \.0) { preset in
                     Button {
-                        settings.tapZones = preset.1
+                        zones.wrappedValue = preset.1
                     } label: {
                         HStack {
                             Text(preset.0).foregroundStyle(.primary)
                             Spacer()
-                            if settings.tapZones == preset.1 { Image(systemName: "checkmark") }
+                            if zones.wrappedValue == preset.1 { Image(systemName: "checkmark") }
                         }
                     }
                 }
@@ -1573,10 +1603,10 @@ struct TapZonesEditor: View {
     }
 
     private func cell(_ index: Int) -> some View {
-        let action = settings.tapZones.cells[index]
+        let action = zones.wrappedValue.cells[index]
         return Menu {
             ForEach(TapAction.allCases) { option in
-                Button(option.title) { settings.tapZones.cells[index] = option }
+                Button(option.title) { zones.wrappedValue.cells[index] = option }
             }
         } label: {
             Text(action.title)
