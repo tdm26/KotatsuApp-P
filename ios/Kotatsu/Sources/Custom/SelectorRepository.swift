@@ -59,15 +59,6 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
              item: "nav ul li", itemLink: "a",
              summary: "div.text-text-muted",
              chapter: "div.bg-bg-secondary.p-3", chapterLink: "a", image: "div.js-pages-container img"),
-        Site(id: "MANGAONLINE", name: "MangaOnline.biz", domain: "mangaonline.biz", language: "pt", orders: [.updated],
-             list: { query, _, page in
-                 let more = page > 1 ? "/page/\(page)/" : "/"
-                 guard !query.isEmpty else { return ("/manga" + more, []) }
-                 return ("/search/" + (query.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? query) + more, [])
-             },
-             item: ".items .item, .items2 .item", itemLink: "a", itemTitle: ".data h3", cover: "img",
-             summary: ".data p", genres: ".sgeneros a",
-             chapter: ".episodios li", chapterLink: "a", image: ".content p img"),
         Site(id: "SCANTRADUNION", name: "Scantrad Union", domain: "scantrad-union.com", language: "fr", orders: [.alphabetical],
              list: { query, _, page in query.isEmpty ? ("/manga/page/\(page)/", []) : ("/page/\(page)/", [("s", query)]) },
              item: "#main article.post-outer", itemLink: ".index-post-header a", cover: "img",

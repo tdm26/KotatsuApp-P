@@ -59,11 +59,18 @@ final class AppWalkthroughTests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 15))
         title.tap()
         let add = app.buttons["Add to library"].firstMatch
-        XCTAssertTrue(add.waitForExistence(timeout: 15))
+        // A second try of this test finds the title added and started already.
+        let added = app.buttons["Edit library categories"].firstMatch
+        let isNew = add.waitForExistence(timeout: 15)
+        XCTAssertTrue(isNew || added.exists)
         XCTAssertTrue(shows("Chapter 2"))
         picture("41-title")
 
-        app.buttons["Start reading"].firstMatch.tap()
+        if isNew {
+            app.buttons["Start reading"].firstMatch.tap()
+        } else {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Chapter 1")).firstMatch.tap()
+        }
         let close = app.buttons["Close reader"].firstMatch
         XCTAssertTrue(close.waitForExistence(timeout: 15))
         Thread.sleep(forTimeInterval: 1.5)
@@ -89,8 +96,8 @@ final class AppWalkthroughTests: XCTestCase {
         press("Close reader")
         XCTAssertTrue(app.buttons["Continue"].firstMatch.waitForExistence(timeout: 10), "The place was saved")
 
-        add.tap()
-        XCTAssertTrue(app.buttons["Edit library categories"].waitForExistence(timeout: 20), "The heart adds it right away")
+        if isNew { add.tap() }
+        XCTAssertTrue(added.waitForExistence(timeout: 20), "The heart adds it right away")
 
         app.buttons["More"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Change name or cover"].waitForExistence(timeout: 10))
@@ -103,6 +110,9 @@ final class AppWalkthroughTests: XCTestCase {
         // The first keyboard of a simulator takes long to load.
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 45))
         name.typeText("Renamed Tale")
+        // What is typed while the keyboard still loads can get lost.
+        Thread.sleep(forTimeInterval: 3)
+        if name.value as? String == "Sample Story" { name.typeText("Renamed Tale") }
         picture("46-name-and-cover")
         XCTAssertEqual(name.value as? String, "Renamed Tale")
         app.buttons["Save"].tap()

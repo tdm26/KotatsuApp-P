@@ -23,13 +23,13 @@ final class SelectorSiteTests: XCTestCase {
     }
 
     func testTitlesBesideTheLink() throws {
-        let site = SelectorRepository(site: try XCTUnwrap(SelectorRepository.sites.first { $0.id == "MANGAONLINE" }))
+        let site = SelectorRepository(site: try XCTUnwrap(SelectorRepository.sites.first { $0.id == "TRUYENQQ" }))
         let list = try site.parseList(try page("""
-        <div class="items"><div class="item"><a href="https://mangaonline.biz/manga/naruto/"><img src="https://cdn.example/n.jpg">9.1</a><div class="data"><h3>Naruto</h3></div></div></div>
+        <div id="main_homepage"><ul><li><a href="https://truyenqqgo.com/truyen-tranh/naruto-1"><img src="https://cdn.example/n.jpg">9.1</a><div class="book_name">Naruto</div></li></ul></div>
         """))
         XCTAssertEqual(list.map(\.title), ["Naruto"])
-        XCTAssertEqual(list.map(\.id), ["/manga/naruto/"])
-        XCTAssertEqual(site.source.language, "pt")
+        XCTAssertEqual(list.map(\.id), ["/truyen-tranh/naruto-1"])
+        XCTAssertEqual(site.source.language, "vi")
         XCTAssertEqual(SelectorRepository.status("En cours"), "Ongoing")
         XCTAssertEqual(SelectorRepository.status("Hoàn Thành"), "Completed")
     }
