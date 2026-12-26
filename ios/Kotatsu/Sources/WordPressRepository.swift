@@ -684,6 +684,11 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         return nil
     }
 
+    /// These themes end every address in a slash.
+    func titleIDs(for link: URL) -> [String] {
+        TitleLink.paths(of: link, endingInSlash: [.madara, .mangareader].contains(site.engine) ? true : nil)
+    }
+
     func relativePath(_ href: String?) -> String? {
         guard let href, !href.isEmpty, !href.hasPrefix("#"), !href.hasPrefix("javascript") else { return nil }
         guard let url = URL(string: href, relativeTo: baseURL) else { return nil }

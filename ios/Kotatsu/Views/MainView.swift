@@ -90,7 +90,7 @@ struct MainView: View {
             tab = .history
         case .title:
             tab = .library
-        case .search:
+        case .search, .link:
             tab = .explore
         case .library:
             tab = .library

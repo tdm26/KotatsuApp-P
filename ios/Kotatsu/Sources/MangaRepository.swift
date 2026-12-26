@@ -88,12 +88,17 @@ protocol MangaRepository: Sendable {
     func filterOptions() async throws -> FilterOptions
     /// Browse with a filter. Sites without filters ignore it.
     func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga]
+    /// What the title at an address on this site could be called here, best guess first.
+    func titleIDs(for link: URL) -> [String]
 }
 
 extension MangaRepository {
     var sortOrders: [MangaSortOrder] { [.popular] }
 
     func filterOptions() async throws -> FilterOptions { FilterOptions() }
+
+    /// Most sites go by the title's path.
+    func titleIDs(for link: URL) -> [String] { TitleLink.paths(of: link) }
 
     func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
         try await listManga(query: query, order: order, page: page)

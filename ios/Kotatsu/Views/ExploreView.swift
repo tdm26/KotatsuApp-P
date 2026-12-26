@@ -10,6 +10,7 @@ struct ExploreView: View {
     @State private var renamingSearch: SavedSearch?
     @State private var showImporter = false
     @State private var importMessage: String?
+    @State private var openedLink: URL?
     /// Language shown in Explore and used by the search across sources ("all" for every language).
     @AppStorage("kotatsu.explore.language.v1") private var language = "all"
     /// Also search sites that are turned off, to find the title on sites you haven't added yet.
@@ -46,6 +47,11 @@ struct ExploreView: View {
     }
 
     private func search(for text: String) {
+        if let link = TitleLink.url(in: text) {
+            query = ""
+            openedLink = link
+            return
+        }
         query = text
         submittedQuery = text
         if !ReadingProgressStore.shared.incognito { recent.add(text) }
@@ -54,9 +60,15 @@ struct ExploreView: View {
 
     /// "Search" from Shortcuts or Siri.
     private func searchIfAsked() {
-        guard case let .search(text)? = router.pending else { return }
-        router.pending = nil
-        search(for: text)
+        switch router.pending {
+        case let .search(text)?:
+            router.pending = nil
+            search(for: text)
+        case let .link(url)?:
+            router.pending = nil
+            openedLink = url
+        default: break
+        }
     }
 
     private var enabledLanguages: [String] {
@@ -139,7 +151,7 @@ struct ExploreView: View {
             }
             .navigationTitle("Explore")
             .modifier(RenameSavedSearch(search: $renamingSearch))
-            .searchable(text: $query, prompt: "Search all your sites, e.g. a title")
+            .searchable(text: $query, prompt: "Search all your sites, or paste a link")
             .onSubmit(of: .search) { search(for: query) }
             .onChange(of: language) { _, _ in
                 guard !submittedQuery.isEmpty else { return }
@@ -178,6 +190,7 @@ struct ExploreView: View {
                     SourceBrowseView(repository: repository)
                 }
             }
+            .navigationDestination(item: $openedLink) { TitleLinkView(link: $0) }
             .navigationDestination(for: SavedSearch.self) { search in
                 if let repository = registry.repository(for: search.sourceID) {
                     SourceBrowseView(repository: repository, saved: search)

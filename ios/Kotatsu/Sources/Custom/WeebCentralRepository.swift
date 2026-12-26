@@ -85,6 +85,12 @@ struct WeebCentralRepository: MangaRepository, @unchecked Sendable {
         })
     }
 
+    /// "/series/id/name"
+    func titleIDs(for link: URL) -> [String] {
+        let parts = link.path.split(separator: "/").map(String.init)
+        return parts.count >= 2 && parts[0] == "series" ? [parts[1]] : []
+    }
+
     func mangaDetails(id: String) async throws -> MangaDetails {
         let document = try await client.document(client.url("/series/\(id)"))
         let manga = try parseDetails(document, id: id)

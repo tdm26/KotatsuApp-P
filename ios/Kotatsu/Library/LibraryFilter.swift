@@ -32,11 +32,67 @@ enum LibraryFilter: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// The parts of what's typed into the library search.
+enum LibrarySearch {
+    enum Field: String {
+        case anything, genre, author, site
+    }
+
+    struct Term: Equatable {
+        var text: String
+        var field = Field.anything
+        var isExcluded = false
+    }
+
+    private static let names: [String: Field] = ["genre": .genre, "tag": .genre, "author": .author, "artist": .author, "site": .site, "source": .site]
+
+    static func terms(in query: String) -> [Term] {
+        var words: [String] = []
+        var word = ""
+        var inQuotes = false
+        // iPhone types curly quotes.
+        for character in query {
+            if "\"\u{201C}\u{201D}\u{201E}".contains(character) {
+                inQuotes.toggle()
+            } else if character.isWhitespace, !inQuotes {
+                words.append(word)
+                word = ""
+            } else {
+                word.append(character)
+            }
+        }
+        words.append(word)
+        return words.compactMap { word in
+            var term = Term(text: word)
+            if term.text.hasPrefix("-") {
+                term.isExcluded = true
+                term.text.removeFirst()
+            }
+            if let colon = term.text.firstIndex(of: ":"), let field = names[term.text[..<colon].lowercased()] {
+                term.field = field
+                term.text = String(term.text[term.text.index(after: colon)...])
+            }
+            // Still being typed.
+            return term.text.isEmpty ? nil : term
+        }
+    }
+}
+
 extension FavouriteEntry {
     /// Library search: every word has to be somewhere in the title, authors, tags, site name or note.
+    /// "-word" leaves titles with it out, "genre:", "author:" and "site:" look in one place, and "two words" stay together.
     func matches(_ query: String, siteName: String, note: String) -> Bool {
-        let text = ([manga.title, siteName, note] + manga.authors + manga.tags).joined(separator: "\n")
-        return query.split(whereSeparator: \.isWhitespace).allSatisfy { text.localizedStandardContains($0) }
+        let everything = ([manga.title, siteName, note] + manga.authors + manga.tags).joined(separator: "\n")
+        return LibrarySearch.terms(in: query).allSatisfy { term in
+            let text: String
+            switch term.field {
+            case .anything: text = everything
+            case .genre: text = manga.tags.joined(separator: "\n")
+            case .author: text = manga.authors.joined(separator: "\n")
+            case .site: text = siteName
+            }
+            return text.localizedStandardContains(term.text) != term.isExcluded
+        }
     }
 
     /// One key per chapter; copies of a chapter from different groups share a key.

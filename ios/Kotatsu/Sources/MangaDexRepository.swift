@@ -99,6 +99,12 @@ struct MangaDexRepository: MangaRepository, @unchecked Sendable {
         return response.data.compactMap { makeManga($0, policy: policy) }
     }
 
+    /// "/title/id/name"
+    func titleIDs(for link: URL) -> [String] {
+        let parts = link.path.split(separator: "/").map(String.init)
+        return parts.count >= 2 && parts[0] == "title" ? [parts[1]] : []
+    }
+
     func mangaDetails(id: String) async throws -> MangaDetails {
         let policy = currentPolicy()
         let mangaURL = makeURL("manga/\(id)", [("includes[]", "cover_art"), ("includes[]", "author"), ("includes[]", "artist")])

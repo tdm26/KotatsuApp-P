@@ -10,11 +10,19 @@ enum AppRoute: Equatable {
     case title(String)
     /// Straight to where a title was left, from the widget or a notification's Read button.
     case read(String)
+    /// A title's address on a site.
+    case link(URL)
 
     /// "kotatsu://read?key=…" from the widget.
     init?(url: URL) {
         guard url.scheme == "kotatsu" else { return nil }
-        let key = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "key" }?.value
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+        // "kotatsu://open?url=…"
+        if url.host == "open", let text = items?.first(where: { $0.name == "url" })?.value, let link = TitleLink.url(in: text) {
+            self = .link(link)
+            return
+        }
+        let key = items?.first { $0.name == "key" }?.value
         switch (url.host, key) {
         case let ("read", key?) where !key.isEmpty: self = .read(key)
         case let ("title", key?) where !key.isEmpty: self = .title(key)
@@ -53,6 +61,21 @@ struct SearchMangaIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         AppRouter.shared.pending = .search(query)
+        return .result()
+    }
+}
+
+struct OpenLinkIntent: AppIntent {
+    static let title: LocalizedStringResource = "Open link"
+    static let description = IntentDescription("Opens a title in Kotatsu from its address on a site. In a shortcut that shows in the share sheet, it opens the page you're looking at in Safari.")
+    static let openAppWhenRun = true
+
+    @Parameter(title: "Link")
+    var link: URL
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        AppRouter.shared.pending = .link(link)
         return .result()
     }
 }

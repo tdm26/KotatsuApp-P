@@ -123,7 +123,7 @@ struct LibraryView: View {
                         .padding(.horizontal)
                     }
                     .refreshable { await library.checkForUpdates(using: registry) }
-                    .searchable(text: $filter, prompt: "Title, author, tag, site or note")
+                    .searchable(text: $filter, prompt: "Title, author, genre, site or note")
                 }
             }
             .navigationTitle(isSelecting ? "\(selection.count) selected" : "Library")

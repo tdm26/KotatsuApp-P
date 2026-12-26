@@ -1,3 +1,6 @@
+- Paste a title's address from a site into the search in Explore to open it in the app. A chapter's address usually works too. There's also an "Open link" action for the Shortcuts app
+- Library search: put - before a word to leave titles out, or search one place with genre:, author: or site:, such as genre:"slice of life" -romance
+- Downloads stop with a message when the device has less than 500 MB free, instead of filling it up
 - Year in review: your time, pages, longest streak and most read titles of a year, with a picture to share (History › Statistics)
 - Two more sites in English: ManhwaZ and KdtScans. Both ask you to pass a robot check first
 - After the last chapter: rate the title and find similar ones. "Similar titles" is also in the ⋯ menu of every title

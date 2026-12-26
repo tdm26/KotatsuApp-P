@@ -91,6 +91,12 @@ struct WebtoonsRepository: MangaRepository, @unchecked Sendable {
         return digits.isEmpty ? nil : String(digits)
     }
 
+    /// "/en/action/name/list?title_no=95". Every language has the same address.
+    func titleIDs(for link: URL) -> [String] {
+        guard link.path.hasPrefix("/\(edition.path)/"), let id = Self.titleNo(link.absoluteString) else { return [] }
+        return [id]
+    }
+
     func mangaDetails(id: String) async throws -> MangaDetails {
         let page = client.url("/\(edition.path)/drama/placeholder/list", [("title_no", id)])
         async let documentTask = client.document(page, headers: Self.desktopHeaders)

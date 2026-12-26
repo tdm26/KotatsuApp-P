@@ -266,6 +266,14 @@ final class DownloadManager: ObservableObject {
         queue[index].state = state
     }
 
+    /// Filling the device up makes other apps, and iOS itself, misbehave.
+    static func hasFreeSpace(at folder: URL, atLeast bytes: Int64 = 500_000_000) -> Bool {
+        let values = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        // 0 is what some systems answer when they don't know.
+        guard let free = values?.volumeAvailableCapacityForImportantUsage, free > 0 else { return true }
+        return free >= bytes
+    }
+
     private func download(_ job: DownloadJob) async {
         guard let repository = registry.filledRepository(for: job.manga.sourceID) else {
             setState(.failed("This source is not available on iPhone."), for: job.id)
@@ -274,6 +282,10 @@ final class DownloadManager: ObservableObject {
         let limit = SmartDownloads.shared.storageLimitMB
         guard SmartDownloads.hasRoom(usedBytes: totalBytes, limitMB: limit) else {
             setState(.failed("Downloads have reached your storage limit (\((limit * 1_000_000).byteString)). Delete some chapters or raise the limit in Settings."), for: job.id)
+            return
+        }
+        guard Self.hasFreeSpace(at: root) else {
+            setState(.failed("This device has less than 500 MB of free space left. Make some room and try again."), for: job.id)
             return
         }
         setState(.running(done: 0, total: 0), for: job.id)
