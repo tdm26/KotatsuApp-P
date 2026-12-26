@@ -7,7 +7,11 @@ struct SiteClient: Sendable {
     let http: SourceHTTP
 
     init(domain: String, name: String, session: URLSession = .shared) {
-        baseURL = URL(string: "https://\(domain)")!
+        self.init(baseURL: URL(string: "https://\(domain)")!, name: name, session: session)
+    }
+
+    init(baseURL: URL, name: String, session: URLSession = .shared) {
+        self.baseURL = baseURL
         http = SourceHTTP(session: session, sourceName: name)
     }
 

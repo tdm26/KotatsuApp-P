@@ -28,6 +28,7 @@ actor ImageLoader {
         var request = URLRequest(url: url)
         request.setValue(SourceHTTP.userAgent(for: url), forHTTPHeaderField: "User-Agent")
         request.setValue("image/avif,image/webp,image/png,image/jpeg,*/*", forHTTPHeaderField: "Accept")
+        for (name, value) in HomeServers.shared.headers(for: url) { request.setValue(value, forHTTPHeaderField: name) }
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         let (data, response) = try await session.data(for: request)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {

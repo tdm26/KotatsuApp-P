@@ -190,6 +190,20 @@ final class SourceRegistry: ObservableObject {
         setEnabled(false, sourceID: sourceID)
     }
 
+    /// Connects a Komga server, or replaces the one at the same address.
+    func addServer(_ server: HomeServer, apiKey: String) {
+        HomeServers.shared.add(server, apiKey: apiKey)
+        repositories.removeAll { $0.source.id == server.id }
+        repositories.append(KomgaRepository(server: server))
+        setEnabled(true, sourceID: server.id)
+    }
+
+    func removeServer(_ sourceID: String) {
+        HomeServers.shared.remove(sourceID)
+        repositories.removeAll { $0.source.id == sourceID }
+        setEnabled(false, sourceID: sourceID)
+    }
+
     /// Turns on every known site in the list. Returns how many were off before.
     @discardableResult
     func enable(_ sourceIDs: [String]) -> Int {

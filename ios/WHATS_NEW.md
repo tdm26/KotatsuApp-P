@@ -1,3 +1,4 @@
+- Read from your own Komga server: Explore › Your Komga server. It takes the server's address and an API key
 - Save downloaded chapters as PDF or EPUB files too, for Apple Books, Kobo and Kindle (title page › ⋯ › Save as comic files)
 - Three more sites: TruyenQQ in Vietnamese, Scantrad Union and FuryoSociety in French
 - Open comics saved as EPUB files, next to CBZ, ZIP and PDF

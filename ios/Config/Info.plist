@@ -28,6 +28,13 @@
 	<true/>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Kotatsu saves pages you choose to your photo library.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Kotatsu connects to the comic server you add.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Kotatsu uses Face ID to unlock the app when the app lock is on.</string>
 	<key>CFBundleDocumentTypes</key>

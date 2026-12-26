@@ -1,0 +1,107 @@
+import Foundation
+
+/// Reads the comics on the reader's own Komga server through its API.
+struct KomgaRepository: MangaRepository, @unchecked Sendable {
+    static let pageSize = 30
+
+    let server: HomeServer
+    let client: SiteClient
+    /// Used while a server is being added; saved servers get their key from `HomeServers`.
+    private let apiKey: String?
+    private let policyOverride: ContentPolicy?
+
+    init(server: HomeServer, apiKey: String? = nil, session: URLSession = .shared, policy: ContentPolicy? = nil) {
+        self.server = server
+        self.apiKey = apiKey
+        client = SiteClient(baseURL: server.baseURL, name: server.name, session: session)
+        policyOverride = policy
+    }
+
+    var source: MangaSource {
+        MangaSource(id: server.id, name: server.name, language: "multi", coverage: "Your Komga server", domain: server.baseURL.host, family: "Komga")
+    }
+    var sortOrders: [MangaSortOrder] { [.updated, .newest, .alphabetical] }
+
+    /// The address of a series in Komga's own web page: ".../series/0ABC".
+    func titleIDs(for link: URL) -> [String] {
+        let parts = link.pathComponents
+        guard let place = parts.lastIndex(of: "series"), parts.indices.contains(place + 1) else { return [] }
+        return [parts[place + 1]]
+    }
+
+    private func json(_ path: String, _ query: [(String, String)] = []) async throws -> Any {
+        let url = client.url("/api/v1/" + path, query)
+        return try await client.json(url, headers: apiKey.map { ["X-API-Key": $0] } ?? HomeServers.shared.headers(for: url))
+    }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
+        var items = [("page", String(page)), ("size", String(Self.pageSize))]
+        let path: String
+        if !query.isEmpty {
+            path = "series"
+            items.append(("search", query))
+        } else if order == .alphabetical {
+            path = "series"
+            items.append(("sort", "metadata.titleSort,asc"))
+        } else {
+            path = order == .newest ? "series/new" : "series/updated"
+        }
+        let policy = SiteClient.currentPolicy(policyOverride)
+        return Self.content(try await json(path, items)).compactMap(parseManga).filter { policy.allows($0.contentRating) }
+    }
+
+    private static func content(_ json: Any) -> [[String: Any]] {
+        (json as? [String: Any])?["content"] as? [[String: Any]] ?? []
+    }
+
+    func parseManga(_ item: [String: Any]) -> Manga? {
+        guard let id = item["id"] as? String else { return nil }
+        let info = item["metadata"] as? [String: Any] ?? [:]
+        let books = item["booksMetadata"] as? [String: Any] ?? [:]
+        func text(_ values: Any?...) -> String { values.compactMap { $0 as? String }.first { !$0.isEmpty } ?? "" }
+        let tags = info["genres"] as? [String] ?? []
+        let rated = WordPressRepository.rating(for: tags)
+        var seen = Set<String>()
+        let people = (books["authors"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }.filter { seen.insert($0).inserted }
+        let status = ["ONGOING": "Ongoing", "ENDED": "Completed", "ABANDONED": "Cancelled", "HIATUS": "On hiatus"][info["status"] as? String ?? ""]
+        return Manga(
+            id: id, sourceID: server.id, title: text(info["title"], item["name"], id), description: text(info["summary"], books["summary"]),
+            coverURL: client.url("/api/v1/series/\(id)/thumbnail"),
+            contentRating: (info["ageRating"] as? Int ?? 0) >= 18 ? .pornographic : rated,
+            webURL: client.url("/series/\(id)"), tags: tags, authors: people, status: status
+        )
+    }
+
+    func mangaDetails(id: String) async throws -> MangaDetails {
+        guard let info = try await json("series/\(id)") as? [String: Any], let manga = parseManga(info) else { throw RepositoryError.decodingFailed }
+        guard SiteClient.currentPolicy(policyOverride).allows(manga.contentRating) else {
+            throw RepositoryError.unavailable("This manga is hidden by your content setting.")
+        }
+        let books = try await json("series/\(id)/books", [("unpaged", "true"), ("media_status", "READY")])
+        return MangaDetails(manga: manga, chapters: Self.parseBooks(Self.content(books)))
+    }
+
+    static func parseBooks(_ items: [[String: Any]]) -> [Chapter] {
+        let days = DateFormatter()
+        days.locale = Locale(identifier: "en_US_POSIX")
+        days.dateFormat = "yyyy-MM-dd"
+        let books = items.compactMap { item -> (place: Double, chapter: Chapter)? in
+            guard let id = item["id"] as? String else { return nil }
+            let info = item["metadata"] as? [String: Any] ?? [:]
+            let place = (info["numberSort"] as? NSNumber)?.doubleValue ?? (item["number"] as? NSNumber)?.doubleValue ?? 0
+            // The release date if the file has one, otherwise the day it was added.
+            let day = info["releaseDate"] as? String ?? (item["created"] as? String).map { String($0.prefix(10)) }
+            return (place, Chapter(id: id, title: info["title"] as? String ?? item["name"] as? String ?? "",
+                                   chapterNumber: info["number"] as? String, publishedAt: day.flatMap(days.date)))
+        }
+        return books.sorted { $0.place < $1.place }.map(\.chapter)
+    }
+
+    func chapterPages(chapterID: String) async throws -> [Page] {
+        let pages = try await json("books/\(chapterID)/pages") as? [[String: Any]] ?? []
+        let urls = pages.compactMap { $0["number"] as? Int }.map { client.url("/api/v1/books/\(chapterID)/pages/\($0)") }
+        guard !urls.isEmpty else { throw RepositoryError.unavailable("This book has no pages that can be shown as pictures.") }
+        // The image loader adds the key, so it's never saved with a page.
+        return SiteClient.pages(urls, headers: [:])
+    }
+}

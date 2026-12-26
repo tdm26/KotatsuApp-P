@@ -122,6 +122,11 @@ struct ExploreView: View {
                         } label: {
                             Label("Open a CBZ, ZIP, EPUB or PDF file", systemImage: "doc.badge.plus")
                         }
+                        NavigationLink {
+                            HomeServerView()
+                        } label: {
+                            Label("Your Komga server", systemImage: "server.rack")
+                        }
                     } footer: {
                         Text("Comic archives you open here, or put in the Kotatsu › Local folder in the Files app.")
                     }

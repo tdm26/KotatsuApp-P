@@ -349,7 +349,9 @@ final class LibraryStore: ObservableObject {
         }
         if !Task.isCancelled {
             SiteOutages.shared.record(answered: Set(results.filter(\.answered).map(\.sourceID)),
-                                      silent: Set(results.filter(\.isSilent).map(\.sourceID)).subtracting([LocalRepository.source.id]))
+                                      // A server at home doesn't answer while you're out.
+                                      silent: Set(results.filter(\.isSilent).map(\.sourceID)).subtracting([LocalRepository.source.id])
+                                          .filter { !HomeServer.isServer($0) })
         }
         isCheckingUpdates = false
         let position: (Manga) -> Int = { order[$0.key] ?? .max }
