@@ -93,6 +93,9 @@ final class AppWalkthroughTests: XCTestCase {
         XCTAssertTrue(app.buttons["Edit library categories"].waitForExistence(timeout: 20), "The heart adds it right away")
 
         app.buttons["More"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Change name or cover"].waitForExistence(timeout: 10))
+        // A tap while the menu is still opening is lost on a slow build machine.
+        Thread.sleep(forTimeInterval: 1.5)
         app.buttons["Change name or cover"].tap()
         XCTAssertTrue(app.navigationBars["Name and cover"].waitForExistence(timeout: 20))
         let name = app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.textViews.firstMatch
