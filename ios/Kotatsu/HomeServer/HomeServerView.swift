@@ -47,7 +47,7 @@ struct HomeServerView: View {
             } header: {
                 Text("Add a server")
             } footer: {
-                Text("Komga is a free program that shares the comics on your own computer. Make an API key in Komga's web page, in your account settings. The key stays in this device's Keychain. Outside your home the address has to start with https.")
+                Text("Komga is a free program that shares the comics on your own computer. Make an API key in Komga's web page, in your account settings. The key stays in this device's Keychain. Outside your home the address has to start with https. Chapters you finish are marked as read on the server too.")
             }
         }
         .navigationTitle("Komga server")

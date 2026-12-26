@@ -39,6 +39,7 @@ struct KotatsuApp: App {
                 .task { PhoneSearch.shared.update(library: library, registry: registry, isLocked: appLock.isEnabled) }
                 .task { await SiteListUpdater.shared.checkIfDue(registry: registry) }
                 .task { await AppUpdates.shared.checkIfDue() }
+                .task { progressStore.marksChanged = KomgaRepository.sendMarks }
                 .task { await autoSyncLoop() }
                 #if DEBUG
                 .task { AnimationWatch.startIfAsked(); HangWatch.startIfAsked() }

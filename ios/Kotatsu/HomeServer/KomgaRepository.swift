@@ -81,6 +81,37 @@ struct KomgaRepository: MangaRepository, @unchecked Sendable {
         return MangaDetails(manga: manga, chapters: Self.parseBooks(Self.content(books)))
     }
 
+    /// The books of a series that were read to the end, on any device.
+    func readBooks(seriesID: String) async throws -> [String] {
+        Self.content(try await json("series/\(seriesID)/books", [("unpaged", "true"), ("read_status", "READ")])).compactMap { $0["id"] as? String }
+    }
+
+    func markRequest(bookID: String, read: Bool) throws -> URLRequest {
+        let url = client.url("/api/v1/books/\(bookID)/read-progress")
+        var request = URLRequest(url: url)
+        request.httpMethod = read ? "PATCH" : "DELETE"
+        for (name, value) in HomeServers.shared.headers(for: url) { request.setValue(value, forHTTPHeaderField: name) }
+        if read {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: ["completed": true])
+        }
+        return request
+    }
+
+    /// Passes read marks on to the server they belong to, so that its other apps know too.
+    @MainActor
+    static func sendMarks(mangaKey: String, chapterIDs: [String], read: Bool) {
+        guard HomeServer.isServer(mangaKey), let end = mangaKey.lastIndex(of: ":"),
+              let site = SourceRegistry.shared.repository(for: String(mangaKey[..<end])) as? KomgaRepository else { return }
+        Task {
+            do {
+                for id in chapterIDs { _ = try await site.client.http.data(for: site.markRequest(bookID: id, read: read)) }
+            } catch {
+                AppLog.record("Read marks didn't reach \(site.server.name): \(error.userMessage)")
+            }
+        }
+    }
+
     static func parseBooks(_ items: [[String: Any]]) -> [Chapter] {
         let days = DateFormatter()
         days.locale = Locale(identifier: "en_US_POSIX")

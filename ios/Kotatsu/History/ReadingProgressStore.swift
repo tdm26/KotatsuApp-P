@@ -93,6 +93,9 @@ final class ReadingProgressStore: ObservableObject {
         didSet { defaults.set(privateTitles.sorted(), forKey: key + ".private") }
     }
 
+    /// Called when chapters are marked read or unread here, but not for marks that come from a backup, sync or a server.
+    var marksChanged: ((_ mangaKey: String, _ chapterIDs: [String], _ read: Bool) -> Void)?
+
     private let defaults: UserDefaults
     private let key: String
     private let savers: (places: BackgroundSaver, marks: BackgroundSaver)?
@@ -151,8 +154,9 @@ final class ReadingProgressStore: ObservableObject {
         entries.removeAll { $0.mangaKey == manga.key }
         entries.insert(progress, at: 0)
         if safePageCount > 0 && safePageIndex == safePageCount - 1 {
-            readChapters[manga.key, default: []].insert(chapter.id)
+            let isNew = readChapters[manga.key, default: []].insert(chapter.id).inserted
             persistRead()
+            if isNew { marksChanged?(manga.key, [chapter.id], true) }
         }
         persist()
     }
@@ -168,8 +172,17 @@ final class ReadingProgressStore: ObservableObject {
 
     func setRead(_ read: Bool, chapterIDs: [String], mangaKey: String) {
         var set = readChapters[mangaKey, default: []]
+        let changed = chapterIDs.filter { set.contains($0) != read }
         if read { set.formUnion(chapterIDs) } else { set.subtract(chapterIDs) }
         readChapters[mangaKey] = set
+        persistRead()
+        if !changed.isEmpty, !isPrivate(mangaKey) { marksChanged?(mangaKey, changed, read) }
+    }
+
+    /// Marks chapters that were read somewhere else, such as on the reader's own server.
+    func addReadElsewhere(_ chapterIDs: [String], mangaKey: String) {
+        guard !Set(chapterIDs).isSubset(of: readChapters[mangaKey] ?? []) else { return }
+        readChapters[mangaKey, default: []].formUnion(chapterIDs)
         persistRead()
     }
 

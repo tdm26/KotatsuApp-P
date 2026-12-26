@@ -58,4 +58,32 @@ final class HomeServerTests: XCTestCase {
         XCTAssertNotNil(books[0].publishedAt)
         XCTAssertNotNil(books[1].publishedAt)
     }
+
+    func testMarksForTheServer() throws {
+        let site = KomgaRepository(server: server)
+        let read = try site.markRequest(bookID: "b1", read: true)
+        XCTAssertEqual(read.url?.absoluteString, "http://192.168.1.5:25600/komga/api/v1/books/b1/read-progress")
+        XCTAssertEqual(read.httpMethod, "PATCH")
+        XCTAssertEqual(read.httpBody.map { String(decoding: $0, as: UTF8.self) }, #"{"completed":true}"#)
+        XCTAssertEqual(try site.markRequest(bookID: "b1", read: false).httpMethod, "DELETE")
+    }
+
+    @MainActor
+    func testOnlyMarksMadeHereArePassedOn() throws {
+        let suite = "HomeServerTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ReadingProgressStore(defaults: defaults)
+        var sent: [String] = []
+        store.marksChanged = { key, ids, read in sent.append("\(key) \(ids.joined(separator: ",")) \(read)") }
+        let manga = Manga(id: "m", sourceID: "S", title: "M")
+        store.addReadElsewhere(["1"], mangaKey: manga.key)
+        store.setRead(true, chapterIDs: ["1", "2"], mangaKey: manga.key)
+        store.save(manga: manga, chapter: Chapter(id: "3", title: ""), pageIndex: 4, pageCount: 5)
+        store.save(manga: manga, chapter: Chapter(id: "3", title: ""), pageIndex: 4, pageCount: 5)
+        store.setPrivate(true, mangaKey: manga.key)
+        store.setRead(false, chapterIDs: ["1"], mangaKey: manga.key)
+        XCTAssertEqual(sent, ["S:m 2 true", "S:m 3 true"])
+        XCTAssertEqual(store.readChapters[manga.key], ["2", "3"])
+    }
 }
