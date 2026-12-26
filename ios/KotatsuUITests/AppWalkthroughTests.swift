@@ -112,11 +112,34 @@ final class AppWalkthroughTests: XCTestCase {
         picture("45-history")
     }
 
+    func test4PagesCurl() {
+        launch(["-kotatsu.reader.mode.v1", "leftToRight", "-kotatsu.reader.page-turn.v1", "curl", "-kotatsu.reader.adaptive-layout.v1", "<false/>"])
+        tab("Explore")
+        app.staticTexts["On this iPhone"].firstMatch.tap()
+        // The title may have been renamed by test3, and may already have a place.
+        let title = app.staticTexts.matching(NSPredicate(format: "label == 'Sample Story' OR label == 'Renamed Tale'")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 15))
+        title.tap()
+        let chapter = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Chapter 1'")).firstMatch
+        XCTAssertTrue(chapter.waitForExistence(timeout: 15))
+        chapter.tap()
+        XCTAssertTrue(app.buttons["Close reader"].firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Page 1 of 5"].waitForExistence(timeout: 20))
+        let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+        right.tap()
+        XCTAssertTrue(app.buttons["Page 2 of 5"].waitForExistence(timeout: 20), "A tap turns the page")
+        right.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)))
+        XCTAssertTrue(app.buttons["Page 3 of 5"].waitForExistence(timeout: 20), "A swipe turns the page")
+        picture("48-curl")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Page 2 of 5"].waitForExistence(timeout: 20), "And back")
+    }
+
     // MARK: Helpers
 
     /// Without the tour, also when test1 didn't run.
-    private func launch() {
-        app.launchArguments = ["-kotatsu.onboarding.done.v1", "YES"]
+    private func launch(_ settings: [String] = []) {
+        app.launchArguments = ["-kotatsu.onboarding.done.v1", "YES"] + settings
         if let log = ProcessInfo.processInfo.environment["ANIMATION_LOG"] { app.launchEnvironment["ANIMATION_LOG"] = log }
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))

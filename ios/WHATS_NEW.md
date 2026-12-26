@@ -1,3 +1,6 @@
+- Reader: choose how pages turn: slide, curl like paper, or no animation (reader settings › Layout)
+- Title page: translate a description that isn't in your language
+- Other sites: "Keep both" adds another site's copy with your place in it, and leaves the old one in your library
 - Updates: several new chapters of one title are now one row. Tap it to see them, or play to start with the oldest unread one
 - Reader: swipe a chapter in the chapter list to download it or mark it as read
 - Statistics: set a daily reading goal, and see totals and your most read titles for a week, a month or a year

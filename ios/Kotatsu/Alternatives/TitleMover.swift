@@ -1,8 +1,23 @@
 import Foundation
 
-/// Moves a library title to another site's copy of it.
+/// Moves a library title to another site's copy of it, or adds that copy next to it.
 @MainActor
 enum TitleMover {
+    /// Follows `target` as well: the same categories, note, reading position and read chapters, while the old site's
+    /// entry stays as it is. Tracking stays with the old one, so a chapter isn't reported twice.
+    @discardableResult
+    static func copy(_ manga: Manga, to target: MangaDetails, library: LibraryStore, progress: ReadingProgressStore,
+                     notes: NotesStore = .shared) -> Chapter? {
+        if !library.isFavourite(target.manga) {
+            library.add(target.manga, to: library.entry(for: manga.key)?.categoryIDs, chapters: target.chapters)
+        }
+        let note = notes.text(for: manga.key)
+        if !note.isEmpty, notes.text(for: target.manga.key).isEmpty { notes.set(note, for: target.manga.key) }
+        // A place already kept on that site is worth more than a copied one.
+        guard progress.progress(for: target.manga.key) == nil else { return nil }
+        return copyPlace(from: manga, to: target, progress: progress)
+    }
+
     /// Moves the library entry, note, tracking links, reading position and read chapters. Returns the chapter the
     /// reading place moved to, or nil when there was none or it couldn't be matched.
     @discardableResult
@@ -19,6 +34,14 @@ enum TitleMover {
             notes.set("", for: manga.key)
         }
 
+        guard let chapter = copyPlace(from: manga, to: target, progress: progress) else { return nil }
+        // While incognito nothing was saved, so the old place has to stay.
+        if progress.progress(for: target.manga.key) != nil { progress.remove(mangaKey: manga.key) }
+        return chapter
+    }
+
+    /// The chapter it matched, or nil when there was no place or no such chapter.
+    private static func copyPlace(from manga: Manga, to target: MangaDetails, progress: ReadingProgressStore) -> Chapter? {
         guard let saved = progress.progress(for: manga.key),
               let chapter = AlternativesViewModel.matchingChapter(for: saved.chapter, in: target.chapters) else { return nil }
         // Pages differ between sites, so only "read to the end" carries over, not the page.
@@ -28,8 +51,6 @@ enum TitleMover {
             let read = target.chapters.filter { (AlternativesViewModel.number(of: $0) ?? .infinity) < current }.map(\.id)
             progress.setRead(true, chapterIDs: read, mangaKey: target.manga.key)
         }
-        // While incognito nothing was saved, so the old place has to stay.
-        if progress.progress(for: target.manga.key) != nil { progress.remove(mangaKey: manga.key) }
         return chapter
     }
 }

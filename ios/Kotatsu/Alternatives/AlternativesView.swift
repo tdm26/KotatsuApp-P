@@ -144,10 +144,11 @@ final class AlternativesViewModel: ObservableObject {
         chapter.chapterNumber.flatMap { Double($0) } ?? SiteClient.chapterNumber(chapter.title).flatMap { Double($0) }
     }
 
-    /// Moves the library entry, reading position and read chapters to `target`.
+    /// Moves the library entry, reading position and read chapters to `target`, or copies them and keeps the old entry.
     /// Returns a short message for the user.
     func migrate(
         to target: Manga,
+        keepingOld: Bool = false,
         registry: SourceRegistry,
         library: LibraryStore,
         progress: ReadingProgressStore
@@ -158,6 +159,11 @@ final class AlternativesViewModel: ObservableObject {
             details = try await repository.mangaDetails(id: target.id)
         } catch {
             return error.userMessage
+        }
+        if keepingOld {
+            let added = "Added from \(registry.sourceName(target.sourceID)). The old one stays in your library."
+            let place = TitleMover.copy(manga, to: details, library: library, progress: progress)
+            return place.map { "\(added) Your place there is \($0.displayTitle)." } ?? added
         }
         let hadPlace = progress.progress(for: manga.key) != nil
         var moved = "Moved to \(registry.sourceName(target.sourceID))."
@@ -236,7 +242,7 @@ struct AlternativesView: View {
         .navigationTitle("Other sites")
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
-            if isMigrating { ProgressView("Moving…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)) }
+            if isMigrating { ProgressView("Opening the new site…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)) }
         }
         .task { if viewModel.results.isEmpty && !viewModel.isSearching { await viewModel.search(registry: registry) } }
         .confirmationDialog(
@@ -244,21 +250,24 @@ struct AlternativesView: View {
             isPresented: Binding(get: { migrateTarget != nil }, set: { if !$0 { migrateTarget = nil } }),
             titleVisibility: .visible
         ) {
-            Button("Move") {
-                guard let target = migrateTarget else { return }
-                isMigrating = true
-                Task {
-                    message = await viewModel.migrate(to: target, registry: registry, library: library, progress: progressStore)
-                    isMigrating = false
-                }
-            }
+            Button("Move") { migrate(keepingOld: false) }
+            Button("Keep both") { migrate(keepingOld: true) }
         } message: {
-            Text("The library entry and your reading place move to the new site.")
+            Text("The library entry and your reading place move to the new site. Keep both adds the new site's copy and leaves this one in your library.")
         }
         .alert("Move", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(message ?? "")
+        }
+    }
+
+    private func migrate(keepingOld: Bool) {
+        guard let target = migrateTarget else { return }
+        isMigrating = true
+        Task {
+            message = await viewModel.migrate(to: target, keepingOld: keepingOld, registry: registry, library: library, progress: progressStore)
+            isMigrating = false
         }
     }
 }

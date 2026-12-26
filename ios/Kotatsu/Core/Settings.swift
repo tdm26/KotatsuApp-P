@@ -122,6 +122,8 @@ final class ReaderSettingsStore: ObservableObject {
     @Published var stripForWebtoons: Bool { didSet { defaults.set(stripForWebtoons, forKey: Keys.stripForWebtoons) } }
     /// Keeps the reader upright or sideways, whatever the device does.
     @Published var rotation: ReaderRotation { didSet { defaults.set(rotation.rawValue, forKey: Keys.rotation) } }
+    /// How pages turn in the paged modes.
+    @Published var pageTurn: PageTurnStyle { didSet { defaults.set(pageTurn.rawValue, forKey: Keys.pageTurn) } }
     /// Per-manga override, like Android's per-title reader mode.
     @Published private(set) var perManga: [String: ReaderMode]
 
@@ -151,6 +153,7 @@ final class ReaderSettingsStore: ObservableObject {
         static let webtoonWidth = "kotatsu.reader.webtoon-width.v1"
         static let showClock = "kotatsu.reader.show-clock.v1"
         static let rotation = "kotatsu.reader.rotation.v1"
+        static let pageTurn = "kotatsu.reader.page-turn.v1"
         static let stripForWebtoons = "kotatsu.reader.strip-for-webtoons.v1"
     }
 
@@ -179,6 +182,7 @@ final class ReaderSettingsStore: ObservableObject {
         showClock = defaults.object(forKey: Keys.showClock) as? Bool ?? false
         stripForWebtoons = defaults.object(forKey: Keys.stripForWebtoons) as? Bool ?? true
         rotation = ReaderRotation(rawValue: defaults.string(forKey: Keys.rotation) ?? "") ?? .automatic
+        pageTurn = PageTurnStyle(rawValue: defaults.string(forKey: Keys.pageTurn) ?? "") ?? .slide
         let raw = defaults.dictionary(forKey: Keys.perManga) as? [String: String] ?? [:]
         perManga = raw.compactMapValues(ReaderMode.init(rawValue:))
     }
@@ -209,6 +213,7 @@ final class ReaderSettingsStore: ObservableObject {
         showClock = fresh.showClock
         stripForWebtoons = fresh.stripForWebtoons
         rotation = fresh.rotation
+        pageTurn = fresh.pageTurn
         perManga = fresh.perManga
     }
 

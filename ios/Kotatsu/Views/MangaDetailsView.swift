@@ -15,7 +15,6 @@ struct MangaDetailsView: View {
     @State private var noteText = ""
     @State private var showCategories = false
     @State private var newestFirst = true
-    @State private var showFullDescription = false
     @ObservedObject private var notes = NotesStore.shared
     @EnvironmentObject private var readerSettings: ReaderSettingsStore
     @State private var showNote = false
@@ -362,11 +361,7 @@ struct MangaDetailsView: View {
                 }
             }
             if !displayManga.description.isEmpty {
-                Text(displayManga.description)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(showFullDescription ? nil : 4)
-                    .onTapGesture { showFullDescription.toggle() }
+                DescriptionText(text: displayManga.description)
             }
             if !displayManga.tags.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {

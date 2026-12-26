@@ -327,7 +327,7 @@ struct ReaderView: View {
         guard !Task.isCancelled, autoScrollOn, activeMode.isPaged else { return }
         let next = viewModel.currentPage + 1
         if next < viewModel.pages.count {
-            withAnimation { goToPage(next) }
+            withAnimation(turnAnimation) { goToPage(next) }
         } else if let nextChapter = viewModel.nextChapter {
             open(nextChapter)
         } else {
@@ -514,24 +514,54 @@ struct ReaderView: View {
         )
     }
 
+    @ViewBuilder
     private var spreadReader: some View {
+        if settings.pageTurn == .curl {
+            curlingPages(spreads.map { $0[0] }, selection: spreadSelection) { first in
+                spreadPages(PageSpreads.spread(containing: first, in: spreads) ?? [first])
+            }
+        } else {
+            slidingSpreads
+        }
+    }
+
+    /// `pages` in reading order; the end of the chapter comes after them.
+    private func curlingPages<Content: View>(_ pages: [Int], selection: Binding<Int>, @ViewBuilder content: @escaping (Int) -> Content) -> some View {
+        let count = viewModel.pages.count
+        let ordered = pages + [count]
+        let isRightToLeft = activeMode == .rightToLeft
+        return CurlingPages(items: isRightToLeft ? ordered.reversed() : ordered,
+                            selection: selection.wrappedValue,
+                            spineOnRight: isRightToLeft,
+                            background: settings.background.color,
+                            onSelect: { selection.wrappedValue = $0 }) { item in
+            if item >= count { chapterEndFooter } else if item < viewModel.pages.count { content(item) }
+        }
+        .ignoresSafeArea()
+        .id("curl-\(viewModel.chapter.id)-\(activeMode)-\(isShowingSpreads)")
+    }
+
+    private func spreadPages(_ spread: [Int]) -> some View {
+        HStack(spacing: 0) {
+            let ordered = activeMode == .rightToLeft ? Array(spread.reversed()) : spread
+            ForEach(Array(ordered.enumerated()), id: \.element) { position, pageIndex in
+                let isLeft = position == 0
+                pageImage(viewModel.pages[pageIndex], maxWidth: Self.spreadWidth, zoomable: true) { point in
+                    // Report the tap as a position on the whole spread, so tap zones still work.
+                    spread.count == 1 ? point : CGPoint(x: (isLeft ? 0 : 0.5) + point.x / 2, y: point.y)
+                }
+            }
+        }
+    }
+
+    private var slidingSpreads: some View {
         let list = activeMode == .rightToLeft ? Array(spreads.reversed()) : spreads
         return TabView(selection: spreadSelection) {
             if activeMode == .rightToLeft {
                 chapterEndFooter.tag(viewModel.pages.count)
             }
             ForEach(list, id: \.self) { spread in
-                HStack(spacing: 0) {
-                    let ordered = activeMode == .rightToLeft ? Array(spread.reversed()) : spread
-                    ForEach(Array(ordered.enumerated()), id: \.element) { position, pageIndex in
-                        let isLeft = position == 0
-                        pageImage(viewModel.pages[pageIndex], maxWidth: Self.spreadWidth, zoomable: true) { point in
-                            // Report the tap as a position on the whole spread, so tap zones still work.
-                            spread.count == 1 ? point : CGPoint(x: (isLeft ? 0 : 0.5) + point.x / 2, y: point.y)
-                        }
-                    }
-                }
-                .tag(spread[0])
+                spreadPages(spread).tag(spread[0])
             }
             if activeMode != .rightToLeft {
                 chapterEndFooter.tag(viewModel.pages.count)
@@ -541,7 +571,18 @@ struct ReaderView: View {
         .id("spread-\(activeMode)")
     }
 
+    @ViewBuilder
     private var singlePageReader: some View {
+        if settings.pageTurn == .curl {
+            curlingPages(Array(viewModel.pages.indices), selection: pagedSelection) { index in
+                pageImage(viewModel.pages[index], maxWidth: Self.singleWidth, zoomable: true)
+            }
+        } else {
+            slidingPages
+        }
+    }
+
+    private var slidingPages: some View {
         let ordered = activeMode == .rightToLeft ? Array(viewModel.pages.reversed()) : viewModel.pages
         return TabView(selection: pagedSelection) {
             if activeMode == .rightToLeft {
@@ -616,7 +657,11 @@ struct ReaderView: View {
             target = forward ? (spread.last ?? viewModel.currentPage) + 1 : (spread.first ?? viewModel.currentPage) - 1
         }
         guard target >= 0, target <= viewModel.pages.count else { return }
-        withAnimation { goToPage(target) }
+        withAnimation(turnAnimation) { goToPage(target) }
+    }
+
+    private var turnAnimation: Animation? {
+        settings.pageTurn == .instant && activeMode != .webtoon ? nil : .default
     }
 
     private func handlePagedTap(_ point: CGPoint) {
@@ -1120,13 +1165,20 @@ struct ReaderSettingsSheet: View {
                     Text("Moves the reader's buttons to the left and swaps the left and right tap zones.")
                 }
 
-                Section("Layout") {
+                Section {
+                    Picker("Turning pages", selection: $settings.pageTurn) {
+                        ForEach(PageTurnStyle.allCases) { Text($0.title).tag($0) }
+                    }
                     Picker("Two pages side by side", selection: $settings.doublePages) {
                         ForEach(DoublePageMode.allCases) { Text($0.title).tag($0) }
                     }
                     Picker("Background", selection: $settings.background) {
                         ForEach(ReaderBackground.allCases) { Text($0.title).tag($0) }
                     }
+                } header: {
+                    Text("Layout")
+                } footer: {
+                    Text("Curl works in the left-to-right and right-to-left modes. On an upright phone, also turn off \"Fit layout to screen shape\", which makes pages scroll down. No animation is for taps, keys and volume buttons; swiping still slides the page.")
                 }
             }
             .navigationTitle("Reader settings")

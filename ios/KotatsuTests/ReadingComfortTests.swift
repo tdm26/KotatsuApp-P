@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import UIKit
 import XCTest
 @testable import Kotatsu
@@ -479,6 +480,44 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertFalse(progress.isRead(chapterID: "n3", mangaKey: new.key))
         XCTAssertEqual(notes.text(for: new.key), "Good one")
         XCTAssertEqual(notes.text(for: old.key), "")
+    }
+
+    func testCopyingToAnotherSiteKeepsTheOldEntry() {
+        let library = LibraryStore(filename: nil), notes = NotesStore(filename: nil)
+        let progress = ReadingProgressStore(defaults: defaults(), key: "p")
+        let old = Manga(id: "m", sourceID: "OLD", title: "T"), new = Manga(id: "n", sourceID: "NEW", title: "T")
+        library.add(old, chapters: [chapter("o1", "1"), chapter("o2", "2")])
+        notes.set("Good one", for: old.key)
+        progress.save(manga: old, chapter: chapter("o2", "2"), pageIndex: 4, pageCount: 5)
+
+        let target = MangaDetails(manga: new, chapters: [chapter("n1", "1"), chapter("n2", "2"), chapter("n3", "3")])
+        XCTAssertEqual(TitleMover.copy(old, to: target, library: library, progress: progress, notes: notes)?.id, "n2")
+        XCTAssertEqual(library.entry(for: new.key)?.categoryIDs, library.entry(for: old.key)?.categoryIDs)
+        XCTAssertEqual(progress.progress(for: old.key)?.chapterID, "o2")
+        XCTAssertTrue(progress.isRead(chapterID: "n1", mangaKey: new.key))
+        XCTAssertEqual(notes.text(for: old.key), "Good one")
+        XCTAssertEqual(notes.text(for: new.key), "Good one")
+
+        progress.save(manga: new, chapter: chapter("n3", "3"), pageIndex: 0, pageCount: 5)
+        XCTAssertNil(TitleMover.copy(old, to: target, library: library, progress: progress, notes: notes))
+        XCTAssertEqual(progress.progress(for: new.key)?.chapterID, "n3", "The place already there stays")
+    }
+
+    func testCurlingPagesFollowTheScreenOrder() {
+        typealias Pages = CurlingPages<EmptyView>.Coordinator
+        // Right to left: the next page is on the left.
+        XCTAssertEqual(Pages.neighbor(of: 1, by: -1, in: [3, 2, 1, 0]), 2)
+        XCTAssertNil(Pages.neighbor(of: 0, by: 1, in: [3, 2, 1, 0]))
+        XCTAssertNil(Pages.neighbor(of: 9, by: 1, in: [0, 1]))
+    }
+
+    func testOnlyForeignDescriptionsOfferTranslation() {
+        let spanish = "Una joven bruja viaja por el mundo para encontrar a su hermano perdido y descubrir la verdad."
+        let english = "A young witch travels the world to find her lost brother and discover the truth."
+        XCTAssertEqual(DescriptionText.foreignLanguage(of: spanish, known: ["en-US"]), "es")
+        XCTAssertNil(DescriptionText.foreignLanguage(of: english, known: ["en-US"]))
+        XCTAssertNil(DescriptionText.foreignLanguage(of: spanish, known: ["en-US", "es-MX"]))
+        XCTAssertNil(DescriptionText.foreignLanguage(of: "Hola", known: ["en-US"]))
     }
 
     func testMoveSearchPrefersTheMostCompleteCopy() {
