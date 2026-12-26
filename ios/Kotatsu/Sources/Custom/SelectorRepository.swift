@@ -69,15 +69,6 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
              item: "div.fs-card-container div.grid-item-container", itemLink: "a", itemTitle: "div.media-body", cover: "img",
              summary: "div.fs-comic-description",
              chapter: "div.fs-chapter-list div.element", chapterLink: "div.title a", image: "div.main-img img"),
-        Site(id: "TRWEBTOON", name: "TRManga", domain: "trmanga.com", language: "tr", orders: [.popular, .updated, .alphabetical],
-             list: { query, order, page in
-                 if query.isEmpty, order == .updated { return ("/son-eklenenler", [("page", String(page))]) }
-                 let sort = order == .alphabetical ? [("sort", "name"), ("short_type", "ASC")] : [("sort", "views"), ("short_type", "DESC")]
-                 return ("/webtoon-listesi", [("page", String(page))] + (query.isEmpty ? [] : [("q", query)]) + sort)
-             },
-             item: ".row .col-xl-4 .card-body, .page-content div.bslist_item", itemLink: "a", itemTitle: ".table-responsive a, .title", cover: "img",
-             summary: "p.movie__plot", genres: "li.movie__year a", status: ".movie__credits span.rounded-pill",
-             chapter: "#chapters tbody tr", chapterLink: "a", image: "#images img"),
         Site(id: "TRUYENQQ", name: "TruyenQQ", domain: "truyenqqgo.com", language: "vi", orders: [.updated, .popular, .newest],
              list: { query, order, page in
                  if !query.isEmpty { return ("/tim-kiem/trang-\(page).html", [("q", query)]) }
@@ -171,8 +162,8 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
 
     static func status(_ text: String?) -> String? {
         let text = text?.lowercased() ?? ""
-        if ["ongoing", "publishing", "en cours", "đang cập nhật", "devam ediyor", "güncel"].contains(where: text.contains) { return "Ongoing" }
-        return ["completed", "terminé", "hoàn thành", "tamamlandı"].contains(where: text.contains) ? "Completed" : nil
+        if ["ongoing", "publishing", "en cours", "đang cập nhật"].contains(where: text.contains) { return "Ongoing" }
+        return ["completed", "terminé", "hoàn thành"].contains(where: text.contains) ? "Completed" : nil
     }
 
     func chapterPages(chapterID: String) async throws -> [Page] {

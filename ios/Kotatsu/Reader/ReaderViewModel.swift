@@ -71,6 +71,7 @@ final class ReaderViewModel: ObservableObject {
         restoredPageOffset = nil
         currentPage = 0
         hasRestoredPosition = false
+        let continues = shouldResume
         await moveOnIfFinished()
         do {
             if let local = downloads?.localPages(mangaKey: manga.key, chapterID: chapter.id) {
@@ -90,10 +91,9 @@ final class ReaderViewModel: ObservableObject {
                 errorMessage = "This chapter has no readable pages."
             } else {
                 let saved = progressStore.progress(for: manga.key)
-                restoredPageIndex = saved?.chapterID == chapter.id
-                    ? min(max(0, saved?.pageIndex ?? 0), pages.count - 1)
-                    : 0
-                restoredPageOffset = saved?.chapterID == chapter.id ? saved?.pageOffset : nil
+                let place = Self.savedPlace(saved, chapterID: chapter.id, continues: continues)
+                restoredPageIndex = min(max(0, place?.pageIndex ?? 0), pages.count - 1)
+                restoredPageOffset = place?.pageOffset
                 if let start = pendingStartPage {
                     restoredPageIndex = min(max(0, start), pages.count - 1)
                     pendingStartPage = nil
@@ -107,6 +107,13 @@ final class ReaderViewModel: ObservableObject {
             needsSignIn = error.needsSignIn
         }
         isLoading = false
+    }
+
+    /// Where to open a chapter. One that was read to the end and is picked again starts over;
+    /// "Continue" stays at the end when there is no next chapter yet.
+    static func savedPlace(_ saved: ReadingProgress?, chapterID: String, continues: Bool) -> ReadingProgress? {
+        guard let saved, saved.chapterID == chapterID, continues || !saved.isChapterFinished else { return nil }
+        return saved
     }
 
     private func loadChapterList() async {

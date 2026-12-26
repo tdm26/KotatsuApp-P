@@ -380,6 +380,18 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertTrue(book.title?.hasPrefix("Two & Two - ") == true)
     }
 
+    func testFinishedChaptersStartOver() {
+        let manga = Manga(id: "m", title: "M")
+        func place(_ page: Int) -> ReadingProgress {
+            ReadingProgress(manga: manga, chapter: Chapter(id: "c", title: ""), pageIndex: page, pageCount: 10, updatedAt: Date())
+        }
+        XCTAssertEqual(ReaderViewModel.savedPlace(place(4), chapterID: "c", continues: false)?.pageIndex, 4)
+        XCTAssertNil(ReaderViewModel.savedPlace(place(9), chapterID: "c", continues: false))
+        XCTAssertEqual(ReaderViewModel.savedPlace(place(9), chapterID: "c", continues: true)?.pageIndex, 9)
+        XCTAssertNil(ReaderViewModel.savedPlace(place(4), chapterID: "other", continues: true))
+        XCTAssertNil(ReaderViewModel.savedPlace(nil, chapterID: "c", continues: true))
+    }
+
     func testTapsScrollAWebtoon() {
         XCTAssertEqual(AutoScroller.tapScroll(at: 0.1), -0.8)
         XCTAssertEqual(AutoScroller.tapScroll(at: 0.9), 0.8)

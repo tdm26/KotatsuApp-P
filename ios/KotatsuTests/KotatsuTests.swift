@@ -203,7 +203,8 @@ private struct StubRepository: MangaRepository {
     func chapterPages(chapterID: String) async throws -> [Page] {
         [
             Page(index: 0, url: URL(string: "https://example.test/1.jpg")!),
-            Page(index: 1, url: URL(string: "https://example.test/2.jpg")!)
+            Page(index: 1, url: URL(string: "https://example.test/2.jpg")!),
+            Page(index: 2, url: URL(string: "https://example.test/3.jpg")!)
         ]
     }
 }
