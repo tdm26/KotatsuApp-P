@@ -296,8 +296,6 @@ struct LilianaRepository: MangaRepository, @unchecked Sendable {
     static let sites: [Site] = [
         Site(id: "MANHUAPLUSORG", name: "ManhuaPlus.org", domain: "manhuaplus.org", language: "en"),
         Site(id: "MANHUAGOLD", name: "ManhuaGold", domain: "manhuagold.top", language: "en"),
-        Site(id: "MANGASECT", name: "MangaSect", domain: "mangasect.net", language: "en"),
-        Site(id: "MANGAKOMA01", name: "MangaKoma01", domain: "mangakoma01.com", language: "ja"),
         Site(id: "RAW1001", name: "Raw1001", domain: "raw1001.net", language: "ja")
     ]
 

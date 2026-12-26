@@ -1,4 +1,5 @@
 - Year in review: your time, pages, longest streak and most read titles of a year, with a picture to share (History › Statistics)
+- Two more sites in English: ManhwaZ and KdtScans. Both ask you to pass a robot check first
 - After the last chapter: rate the title and find similar ones. "Similar titles" is also in the ⋯ menu of every title
 - Choose the screen the app opens on: library, history, explore or downloads (Settings › Appearance › Open the app on)
 - Two more sites in English: ComicHubFree (Western comics) and ReadOnePiece
