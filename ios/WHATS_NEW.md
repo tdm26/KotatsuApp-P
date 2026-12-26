@@ -1,5 +1,6 @@
 - Read privately: turn this on in the ⋯ menu of a title and what you read of it stays out of your history, statistics and tracking lists
 - Reader: the mode that turns pages from top to bottom can have its own tap zones (Reader settings › Tap zones)
+- Two more sites in Italian: HastaTeam and HastaTeam DDT. Both may ask you to pass a robot check first
 - Title pages take on the colours of the cover. Turn it off in Settings › Appearance
 - Reader: the top bar shows about how long the rest of the chapter takes you, going by how fast you read
 - Two more sites: ManhwaLatino (Spanish) and MgKomik (Indonesian). Both ask you to pass a robot check first

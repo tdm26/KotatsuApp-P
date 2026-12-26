@@ -39,7 +39,6 @@ struct IkenRepository: MangaRepository, @unchecked Sendable {
 
     static let sites: [Site] = [
         Site(id: "HIVECOMIC", name: "HiveToons", domain: "hivetoons.org"),
-        Site(id: "PHILIASCANS", name: "PhiliaScans", domain: "philiascans.org"),
         Site(id: "VORTEXSCANS", name: "VortexScans", domain: "vortexscans.org")
     ]
 
