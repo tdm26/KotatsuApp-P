@@ -196,6 +196,11 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(UpdatesFeed.filtered(feed.items, sourceID: nil, hideRead: true) { $0.chapter.id == "c1" }.count, 2)
         XCTAssertEqual(UpdatesFeed.filtered(feed.items, sourceID: nil, titles: [feed.items[0].manga.key], hideRead: false) { _ in false }.map(\.manga.key).first, feed.items[0].manga.key)
         XCTAssertTrue(UpdatesFeed.filtered(feed.items, sourceID: nil, titles: [], hideRead: false) { _ in false }.isEmpty)
+        let groups = UpdatesFeed.byTitle(feed.items)
+        XCTAssertEqual(groups.map(\.items.count), [1, 2])
+        XCTAssertEqual(groups[1].next { _ in false }?.chapter.id, "c1")
+        XCTAssertEqual(groups[1].next { $0.chapter.id == "c1" }?.chapter.id, "c2")
+        XCTAssertEqual(groups[1].next { _ in true }?.chapter.id, "c1")
         XCTAssertEqual(UpdatesFeed.byDay(feed.items).count, 2)
     }
 

@@ -173,7 +173,7 @@ struct ReaderView: View {
                 .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showChapters) {
-            ReaderChapterList(mangaKey: manga.key, chapters: viewModel.chapters, currentID: viewModel.chapter.id) { chapter in
+            ReaderChapterList(manga: manga, chapters: viewModel.chapters, currentID: viewModel.chapter.id) { chapter in
                 showChapters = false
                 if chapter.id != viewModel.chapter.id { open(chapter) }
             }

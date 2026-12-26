@@ -61,7 +61,10 @@ final class ScreenshotTests: XCTestCase {
         try await draw("09-settings", SettingsView(), sample)
         try await draw("15-settings-sites", NavigationStack { SettingsPageView(page: .sites) }, sample)
         try await draw("16-settings-downloads", NavigationStack { SettingsPageView(page: .downloads) }, sample)
+        let goalKey = "kotatsu.stats.goal.v1"
+        UserDefaults.standard.set(20, forKey: goalKey)
         try await draw("26-statistics", NavigationStack { StatsView() }, sample)
+        UserDefaults.standard.removeObject(forKey: goalKey)
         try await draw("25-hidden", NavigationStack { HiddenTitlesView() }, sample)
         try await draw("10-reader", reader(manga, sample), sample)
         let eveningKeys = [EveningShade.isOnKey, EveningShade.fromKey, EveningShade.toKey]
@@ -169,6 +172,12 @@ private final class SampleLibrary {
 
         for title in titles { library.add(title, chapters: Array(chapters.prefix(10))) }
         library.applyUpdate(mangaKey: titles[0].key, chapters: chapters)
+        for day in 0..<9 {
+            for minute in 0..<(8 + day * 5 % 17) {
+                stats.recordPage(manga: titles[day % 3], now: now.addingTimeInterval(Double(minute * 60 - day * 86_400)))
+            }
+            stats.endSession()
+        }
         progress.save(manga: titles[0], chapter: chapters[4], pageIndex: 1, pageCount: 4)
         progress.save(manga: titles[1], chapter: chapters[2], pageIndex: 3, pageCount: 4, now: now.addingTimeInterval(-90_000))
         progress.setRead(true, chapterIDs: chapters.prefix(4).map(\.id), mangaKey: titles[0].key)

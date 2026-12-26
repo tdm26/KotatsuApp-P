@@ -3,7 +3,7 @@ import UIKit
 
 /// The chapter list inside the reader: tap the title in the top bar to jump to any chapter.
 struct ReaderChapterList: View {
-    let mangaKey: String
+    let manga: Manga
     let chapters: [Chapter]
     let currentID: String
     let onSelect: (Chapter) -> Void
@@ -11,6 +11,8 @@ struct ReaderChapterList: View {
     @EnvironmentObject private var downloads: DownloadManager
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
+
+    private var mangaKey: String { manga.key }
 
     private var visible: [Chapter] {
         chapters.reversed().filter { ChapterFilter.matches($0, query: query) }
@@ -50,6 +52,11 @@ struct ReaderChapterList: View {
                     }
                 }
                 Spacer()
+                if downloads.job(mangaKey: mangaKey, chapterID: chapter.id) != nil {
+                    Image(systemName: "arrow.down.circle.dotted")
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Downloading")
+                }
                 if downloads.isDownloaded(mangaKey: mangaKey, chapterID: chapter.id) {
                     Image(systemName: "arrow.down.circle.fill")
                         .foregroundStyle(.secondary)
@@ -64,6 +71,24 @@ struct ReaderChapterList: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .swipeActions(edge: .leading) {
+            Button {
+                progressStore.setRead(!isRead, chapterIDs: [chapter.id], mangaKey: mangaKey)
+            } label: {
+                Label(isRead ? "Mark unread" : "Mark read", systemImage: isRead ? "circle" : "checkmark.circle")
+            }
+            .tint(.blue)
+        }
+        .swipeActions(edge: .trailing) {
+            if manga.sourceID != LocalRepository.source.id, !downloads.isDownloaded(mangaKey: mangaKey, chapterID: chapter.id) {
+                Button {
+                    downloads.enqueue(manga: manga, chapters: [chapter])
+                } label: {
+                    Label("Download", systemImage: "arrow.down.circle")
+                }
+                .tint(.green)
+            }
+        }
     }
 }
 

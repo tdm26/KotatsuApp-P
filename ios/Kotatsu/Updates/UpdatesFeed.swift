@@ -51,6 +51,33 @@ final class UpdatesFeed: ObservableObject {
         }
     }
 
+    /// A day's chapters of one title, newest first.
+    struct TitleGroup: Identifiable {
+        var items: [FeedItem]
+        /// The oldest chapter is part of it, so a title that shows up on two days has two ids.
+        var id: String { items.last?.id ?? "" }
+
+        /// Where to start reading: the oldest chapter that isn't read yet, or the oldest.
+        func next(isRead: (FeedItem) -> Bool) -> FeedItem? {
+            items.last { !isRead($0) } ?? items.last
+        }
+    }
+
+    /// Puts chapters of the same title together, in the order the titles first appear.
+    static func byTitle(_ items: [FeedItem]) -> [TitleGroup] {
+        var places: [String: Int] = [:]
+        var groups: [TitleGroup] = []
+        for item in items {
+            if let place = places[item.manga.key] {
+                groups[place].items.append(item)
+            } else {
+                places[item.manga.key] = groups.count
+                groups.append(TitleGroup(items: [item]))
+            }
+        }
+        return groups
+    }
+
     /// Groups items by the day they were found, newest day first.
     static func byDay(_ items: [FeedItem], calendar: Calendar = .current) -> [(day: Date, items: [FeedItem])] {
         let groups = Dictionary(grouping: items) { calendar.startOfDay(for: $0.foundAt) }
@@ -70,6 +97,7 @@ struct UpdatesFeedView: View {
     @State private var confirmClear = false
     @EnvironmentObject private var downloads: DownloadManager
     @State private var readerRoute: ReaderRoute?
+    @State private var open: Set<String> = []
 
     private var visible: [FeedItem] {
         let titles = categoryID.map { Set(library.entries(in: $0).map(\.manga.key)) }
@@ -99,27 +127,13 @@ struct UpdatesFeedView: View {
                 List {
                     ForEach(UpdatesFeed.byDay(visible), id: \.day) { group in
                         Section(HistoryDay(date: group.day, items: []).title()) {
-                            ForEach(group.items) { item in
-                                NavigationLink(value: item.manga) {
-                                    row(item)
-                                }
-                                .swipeActions(edge: .leading) {
-                                    let read = isRead(item)
-                                    Button {
-                                        progressStore.setRead(!read, chapterIDs: [item.chapter.id], mangaKey: item.manga.key)
-                                    } label: {
-                                        Label(read ? "Mark unread" : "Mark read", systemImage: read ? "circle" : "checkmark.circle")
-                                    }
-                                    .tint(.blue)
-                                }
-                                .swipeActions(edge: .trailing) {
-                                    if !downloads.isDownloaded(mangaKey: item.manga.key, chapterID: item.chapter.id) {
-                                        Button {
-                                            downloads.enqueue(manga: item.manga, chapters: [item.chapter])
-                                        } label: {
-                                            Label("Download", systemImage: "arrow.down.circle")
-                                        }
-                                        .tint(.green)
+                            ForEach(UpdatesFeed.byTitle(group.items)) { title in
+                                if title.items.count == 1 {
+                                    link(title.items[0])
+                                } else {
+                                    titleRow(title)
+                                    if open.contains(title.id) {
+                                        ForEach(title.items) { link($0).padding(.leading, 20) }
                                     }
                                 }
                             }
@@ -166,6 +180,85 @@ struct UpdatesFeedView: View {
         }
         .confirmationDialog("Clear the updates list?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear", role: .destructive) { feed.clear() }
+        }
+    }
+
+    private func link(_ item: FeedItem) -> some View {
+        NavigationLink(value: item.manga) {
+            row(item)
+        }
+        .swipeActions(edge: .leading) { markButton([item]) }
+        .swipeActions(edge: .trailing) { downloadButton([item]) }
+    }
+
+    /// Several new chapters of one title. Tapping shows them; the play button starts with the oldest unread one.
+    private func titleRow(_ title: UpdatesFeed.TitleGroup) -> some View {
+        let first = title.items[0]
+        let shown = looks.apply(first.manga)
+        let unread = title.items.filter { !isRead($0) }.count
+        let isOpen = open.contains(title.id)
+        let summary = "\(title.items.count) new chapters" + (unread == title.items.count ? "" : unread == 0 ? ", all read" : ", \(unread) unread")
+        return HStack(spacing: 12) {
+            Button {
+                withAnimation { if isOpen { open.remove(title.id) } else { open.insert(title.id) } }
+            } label: {
+                HStack(spacing: 12) {
+                    CoverImage(url: shown.coverURL)
+                        .frame(width: 44, height: 62)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(shown.title).font(.headline).lineLimit(1)
+                        HStack(spacing: 4) {
+                            Text(summary)
+                            Image(systemName: isOpen ? "chevron.up" : "chevron.down").font(.caption.weight(.semibold))
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(unread == 0 ? Color.secondary : Color.primary)
+                        Text(registry.sourceName(first.manga.sourceID)).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(shown.title), \(summary), on \(registry.sourceName(first.manga.sourceID))")
+            .accessibilityHint(isOpen ? "Hides the chapters" : "Shows the chapters")
+            if let next = title.next(isRead: isRead) {
+                Button {
+                    readerRoute = ReaderRoute(manga: next.manga, chapter: next.chapter, chapters: nil)
+                } label: {
+                    Image(systemName: "play.circle.fill").font(.title2)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Read \(next.chapter.displayTitle)")
+            }
+        }
+        .opacity(unread == 0 ? 0.6 : 1)
+        .swipeActions(edge: .leading) { markButton(title.items) }
+        .swipeActions(edge: .trailing) { downloadButton(title.items) }
+    }
+
+    private func markButton(_ items: [FeedItem]) -> some View {
+        let read = items.allSatisfy(isRead)
+        return Button {
+            progressStore.setRead(!read, chapterIDs: items.map(\.chapter.id), mangaKey: items[0].manga.key)
+        } label: {
+            Label(read ? "Mark unread" : "Mark read", systemImage: read ? "circle" : "checkmark.circle")
+        }
+        .tint(.blue)
+    }
+
+    @ViewBuilder
+    private func downloadButton(_ items: [FeedItem]) -> some View {
+        // Oldest first, the order they're read in.
+        let missing = items.reversed().filter { !isDownloaded($0) }
+        if let manga = missing.first?.manga {
+            Button {
+                downloads.enqueue(manga: manga, chapters: missing.map(\.chapter))
+            } label: {
+                Label("Download", systemImage: "arrow.down.circle")
+            }
+            .tint(.green)
         }
     }
 

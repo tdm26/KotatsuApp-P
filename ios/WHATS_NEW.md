@@ -1,3 +1,5 @@
+- Updates: several new chapters of one title are now one row. Tap it to see them, or play to start with the oldest unread one
+- Reader: swipe a chapter in the chapter list to download it or mark it as read
 - Statistics: set a daily reading goal, and see totals and your most read titles for a week, a month or a year
 - One more site: HoneyManga (Ukrainian)
 - Save downloaded chapters as comic files (CBZ) for other apps, a computer or an e-reader: Downloads › hold a title, or title page › ⋯
