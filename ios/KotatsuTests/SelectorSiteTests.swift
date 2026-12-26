@@ -8,7 +8,7 @@ final class SelectorSiteTests: XCTestCase {
     func testVyManga() throws {
         let site = SelectorRepository(site: try XCTUnwrap(SelectorRepository.sites.first { $0.id == "VYMANGA" }))
         let list = try site.parseList(try page("""
-        <div class="comic-item"><a href="https://vymanga.net/manga/one"><div class="comic-image"><img data-src="https://cdn.example/one.jpg"></div>
+        <div class="comic-item"><a href="https://mangavyvy.net/manga/one"><div class="comic-image"><img data-src="https://cdn.example/one.jpg"></div>
         <div class="comic-title">One</div></a></div>
         """))
         XCTAssertEqual(list.map(\.title), ["One"])
@@ -27,19 +27,6 @@ final class SelectorSiteTests: XCTestCase {
     func testComicNumbersFollowTheHash() {
         XCTAssertEqual(SelectorRepository.number("Batman 2016 #12"), "12")
         XCTAssertEqual(SelectorRepository.number("Chapter 7"), "7")
-    }
-
-    func testBatCave() throws {
-        let site = BatCaveRepository()
-        let details = try site.parseDetails(try page("""
-        <h1>Saga</h1><ul><li>Publisher: Image</li><li>Release type: Ongoing</li></ul>
-        <script>window.__DATA__ = {"news_id":7,"chapters":[{"id":12,"posi":2,"title":"Saga #2","date":"02.03.2024"},{"id":11,"posi":1,"title":"Saga #1"}]};
-        other();</script>
-        """), id: "/7-saga.html")
-        XCTAssertEqual(details.manga.authors, ["Image"])
-        XCTAssertEqual(details.manga.status, "Ongoing")
-        XCTAssertEqual(details.chapters.map(\.id), ["/reader/7/11", "/reader/7/12"])
-        XCTAssertEqual(details.chapters.map(\.chapterNumber), ["1", "2"])
     }
 }
 

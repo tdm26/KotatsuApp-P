@@ -48,15 +48,20 @@ final class LiveSiteTests: XCTestCase {
             guard !list.isEmpty else { return line("empty-list") }
             step = .details
             // The most popular title is sometimes licensed or paid and has no chapters here.
-            var found: MangaDetails?
-            for manga in list.prefix(4) where found == nil {
+            var opened: MangaDetails?
+            for manga in list.prefix(4) where opened == nil {
                 let details = try await limited { try await site.mangaDetails(id: manga.id) }
-                if !details.chapters.isEmpty { found = details }
+                if !details.chapters.isEmpty { opened = details }
             }
-            guard let details = found, let chapter = details.chapters.first else { return line("no-chapters") }
+            guard let details = opened, let chapter = details.chapters.first else { return line("no-chapters") }
             step = .pages
             let pages = try await limited { try await site.chapterPages(chapterID: chapter.id) }
-            return pages.isEmpty ? line("no-pages") : line("ok", "\(list.count) titles, \(details.chapters.count) chapters, \(pages.count) pages")
+            guard !pages.isEmpty else { return line("no-pages") }
+            // A site can work without its search, so this only goes in the note.
+            let word = list[0].title.split(separator: " ").max { $0.count < $1.count }.map(String.init) ?? ""
+            let found = (try? await limited { try await site.listManga(query: word, order: site.sortOrders.first ?? .popular, page: 0) }) ?? []
+            let hits = found.filter { $0.title.localizedCaseInsensitiveContains(word) }.count
+            return line("ok", "\(list.count) titles, \(details.chapters.count) chapters, \(pages.count) pages, search found \(hits) of \(found.count)")
         } catch {
             if error.verificationURL != nil, !error.needsSignIn { return line("robot-check", step.rawValue) }
             return line("error-" + step.rawValue, error.userMessage)

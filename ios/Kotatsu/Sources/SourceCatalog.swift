@@ -24,7 +24,6 @@ enum SourceCatalog {
             TeamXRepository(),
             InMangaRepository(),
             HoneyMangaRepository(),
-            BatCaveRepository(),
             LocalRepository()
         ]
         let mangaBox: [MangaRepository] = MangaBoxRepository.sites.map { MangaBoxRepository(site: $0) }
