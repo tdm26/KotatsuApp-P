@@ -36,7 +36,7 @@ struct FavouriteEntry: Codable, Identifiable, Hashable, Sendable {
 
 /// How the library grid is ordered (Android's favourites sort orders).
 enum LibrarySort: String, CaseIterable, Identifiable, Sendable {
-    case recentlyAdded, oldestAdded, title, lastRead, newChapters, source
+    case recentlyAdded, oldestAdded, title, lastRead, newChapters, rating, source
 
     var id: String { rawValue }
     var title: String {
@@ -46,13 +46,14 @@ enum LibrarySort: String, CaseIterable, Identifiable, Sendable {
         case .title: return "Title (A to Z)"
         case .lastRead: return "Last read"
         case .newChapters: return "Most new chapters"
+        case .rating: return "My rating"
         case .source: return "Site"
         }
     }
 
     /// Orders entries; `lastRead` gives the time a title was last opened in the reader.
     /// `title` is the name shown, when it isn't the site's.
-    func apply(_ entries: [FavouriteEntry], title: (FavouriteEntry) -> String = { $0.manga.title }, lastRead: (String) -> Date? = { _ in nil }) -> [FavouriteEntry] {
+    func apply(_ entries: [FavouriteEntry], title: (FavouriteEntry) -> String = { $0.manga.title }, stars: (String) -> Int = { _ in 0 }, lastRead: (String) -> Date? = { _ in nil }) -> [FavouriteEntry] {
         func byTitle(_ lhs: FavouriteEntry, _ rhs: FavouriteEntry) -> Bool {
             title(lhs).localizedStandardCompare(title(rhs)) == .orderedAscending
         }
@@ -67,6 +68,11 @@ enum LibrarySort: String, CaseIterable, Identifiable, Sendable {
             }
         case .newChapters:
             return entries.sorted { $0.newChapterCount == $1.newChapterCount ? byTitle($0, $1) : $0.newChapterCount > $1.newChapterCount }
+        case .rating:
+            return entries.sorted {
+                let a = stars($0.id), b = stars($1.id)
+                return a == b ? byTitle($0, $1) : a > b
+            }
         case .source:
             return entries.sorted { $0.manga.sourceID == $1.manga.sourceID ? byTitle($0, $1) : $0.manga.sourceID < $1.manga.sourceID }
         }

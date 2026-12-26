@@ -31,6 +31,7 @@ struct LibraryView: View {
     @ObservedObject private var outages = SiteOutages.shared
     @ObservedObject private var notes = NotesStore.shared
     @ObservedObject private var looks = PersonalLooks.shared
+    @ObservedObject private var ratings = PersonalRatings.shared
 
     private var items: [FavouriteEntry] {
         var list = library.entries(in: selectedCategory)
@@ -49,7 +50,7 @@ struct LibraryView: View {
                                      started: lastRead[entry.id] != nil || !read.isEmpty, lastRead: lastRead[entry.id])
             }
         }
-        return sort.apply(list, title: { looks.title(for: $0.id, original: $0.manga.title) }) { progressStore.progress(for: $0)?.updatedAt }
+        return sort.apply(list, title: { looks.title(for: $0.id, original: $0.manga.title) }, stars: { ratings.stars(for: $0) }) { progressStore.progress(for: $0)?.updatedAt }
     }
 
     private var isFiltering: Bool { show != .all || downloadedOnly }

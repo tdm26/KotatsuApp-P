@@ -68,4 +68,15 @@ final class ChapterFillsTests: XCTestCase {
         XCTAssertLessThanOrEqual(DownloadManager.folderName(for: long).count, 120)
         XCTAssertEqual(DownloadManager.folderName(for: "/a/1"), AppPaths.safeName("/a/1"))
     }
+
+    func testRatings() {
+        let ratings = PersonalRatings(filename: nil)
+        ratings.set(4, for: "A:m")
+        ratings.move(from: "A:m", to: "B:n")
+        XCTAssertEqual(ratings.stars(for: "A:m"), 0)
+        XCTAssertEqual(ratings.stars(for: "B:n"), 4)
+        ratings.merge(["B:n": MangaNote(text: "2", updatedAt: Date(timeIntervalSinceNow: 60)), "C:o": MangaNote(text: "9", updatedAt: Date())])
+        XCTAssertEqual(ratings.stars(for: "B:n"), 2)
+        XCTAssertEqual(ratings.stars(for: "C:o"), PersonalRatings.most)
+    }
 }

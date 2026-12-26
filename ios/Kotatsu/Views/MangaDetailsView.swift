@@ -375,6 +375,9 @@ struct MangaDetailsView: View {
                     .foregroundStyle(.secondary)
                 }
             }
+            if library.isFavourite(manga) || savedProgress != nil {
+                RatingStars(mangaKey: manga.key)
+            }
             if !displayManga.description.isEmpty {
                 DescriptionText(text: displayManga.description)
             }

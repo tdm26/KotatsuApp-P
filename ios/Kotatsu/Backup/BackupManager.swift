@@ -102,6 +102,7 @@ final class BackupManager: ObservableObject {
             enabledSources: registry.enabledIDs.sorted(),
             notes: notes.notes,
             names: PersonalLooks.shared.names,
+            ratings: PersonalRatings.shared.all,
             savedSearches: SavedSearches.shared.items,
             hidden: HiddenTitles.shared.rules,
             removed: removals?.removed,
@@ -175,6 +176,7 @@ final class BackupManager: ObservableObject {
             summary.bookmarks = bookmarks.mergeBackup(state.bookmarks)
             NotesStore.shared.merge(state.notes ?? [:])
             PersonalLooks.shared.mergeNames(state.names ?? [:])
+            PersonalRatings.shared.merge(state.ratings ?? [:])
             if prepare == nil {
                 SavedSearches.shared.merge(state.savedSearches ?? [])
                 HiddenTitles.shared.merge(state.hidden ?? .init())
