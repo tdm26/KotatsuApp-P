@@ -5790,44 +5790,6 @@
 "name": "YomuComics"
 },
 {
-"domain": "darkscans.net",
-"engine": "madara",
-"id": "DARK_SCANS",
-"language": "en",
-"name": "DarkScans",
-"options": {
-"listUrl": "mangas/",
-"tagPrefix": "mangas-genre/"
-}
-},
-{
-"domain": "shibamanga.com",
-"engine": "madara",
-"id": "SHIBAMANGA",
-"language": "en",
-"name": "ShibaManga",
-"options": {
-"datePattern": "MM/dd/yyyy"
-}
-},
-{
-"domain": "firescans.xyz",
-"engine": "madara",
-"id": "FIRESCANS",
-"language": "en",
-"name": "FireScans"
-},
-{
-"domain": "freemangatop.com",
-"engine": "madara",
-"id": "FREEMANGATOP",
-"language": "en",
-"name": "FreeMangaTop",
-"options": {
-"datePattern": "MM/dd/yyyy"
-}
-},
-{
 "domain": "manhwa-latino.com",
 "engine": "madara",
 "id": "MANHWALATINO",
@@ -5836,24 +5798,6 @@
 "options": {
 "datePattern": "MM/dd",
 "selectPage": "div.page-break img.wp-manga-chapter-img"
-}
-},
-{
-"domain": "mangasnosekai.com",
-"engine": "madara",
-"id": "MANGASNOSEKAI",
-"language": "es",
-"name": "MangasNoSekai"
-},
-{
-"domain": "manhastro.net",
-"engine": "madara",
-"id": "MANHASTRO",
-"language": "pt",
-"name": "Manhastro",
-"options": {
-"listUrl": "lermanga/",
-"tagPrefix": "genre/"
 }
 },
 {
@@ -5868,47 +5812,5 @@
 "tagPrefix": "genres/",
 "stylePage": ""
 }
-},
-{
-"domain": "manhwaindo.one",
-"engine": "mangareader",
-"id": "MANHWAINDO",
-"language": "id",
-"name": "ManhwaIndo",
-"options": {
-"datePattern": "MMM d, yyyy",
-"listUrl": "/series"
-}
-},
-{
-"domain": "comicaso.xyz",
-"engine": "mangareader",
-"id": "COMICASO",
-"language": "id",
-"name": "Comicaso"
-},
-{
-"domain": "pointzerotoons.com",
-"engine": "mangareader",
-"id": "POINTZEROTOONS",
-"language": "pt",
-"name": "PointZero Toons"
-},
-{
-"domain": "swatscans.com",
-"engine": "mangareader",
-"id": "NORMOYUN",
-"language": "ar",
-"name": "MangaSwat",
-"options": {
-"datePattern": "MMMM dd, yyyy"
-}
-},
-{
-"domain": "vrnoin.site",
-"engine": "mangareader",
-"id": "MANJANOON",
-"language": "ar",
-"name": "Manjanoon"
 }
 ]
