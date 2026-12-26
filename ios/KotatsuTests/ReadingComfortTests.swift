@@ -1,4 +1,5 @@
 import Foundation
+import PDFKit
 import SwiftSoup
 import SwiftUI
 import UIKit
@@ -344,6 +345,39 @@ final class ReadingComfortTests: XCTestCase {
         let day = try XCTUnwrap(LocalRepository.comicInfoDate(xml))
         XCTAssertTrue(Calendar(identifier: .gregorian).isDate(day, inSameDayAs: Date(timeIntervalSince1970: 1_700_000_000)))
         XCTAssertNil(LocalRepository.comicInfoDate("<ComicInfo><Year>2020</Year></ComicInfo>"))
+    }
+
+    func testChaptersAsPDFAndEPUB() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: 60, height: 90), format: format).pngData { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 60, height: 90))
+        }
+        // The name says JPEG, as on sites that mislabel their pages.
+        let pages = try ["1.jpg", "2.png"].map { name in
+            let url = folder.appendingPathComponent(name)
+            try picture.write(to: url)
+            return url
+        }
+        let item = ComicExport.Item(manga: Manga(id: "m", title: "Two & Two", authors: ["A. Writer"]), title: "Two & Two",
+                                    chapter: Chapter(id: "c", title: "Rain", chapterNumber: "3"), pages: pages)
+
+        let pdf = try ComicExport.write(item, as: .pdf, to: folder)
+        XCTAssertEqual(pdf.lastPathComponent, "Two & Two - Chapter 003.pdf")
+        let document = try XCTUnwrap(PDFDocument(url: pdf))
+        XCTAssertEqual(document.pageCount, 2)
+        XCTAssertEqual(document.page(at: 0)?.bounds(for: .mediaBox).size, CGSize(width: 60, height: 90))
+
+        let zip = try ZipReader(url: try ComicExport.write(item, as: .epub, to: folder))
+        XCTAssertEqual(zip.entries.first?.name, "mimetype")
+        let book = try EpubComic(zip)
+        XCTAssertEqual(book.images.map(\.name), ["OEBPS/images/0001.png", "OEBPS/images/0002.png"])
+        XCTAssertEqual(book.authors, ["A. Writer"])
+        XCTAssertTrue(book.title?.hasPrefix("Two & Two - ") == true)
     }
 
     func testTapsScrollAWebtoon() {

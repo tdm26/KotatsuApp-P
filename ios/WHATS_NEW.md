@@ -1,3 +1,4 @@
+- Save downloaded chapters as PDF or EPUB files too, for Apple Books, Kobo and Kindle (title page › ⋯ › Save as comic files)
 - Open comics saved as EPUB files, next to CBZ, ZIP and PDF
 - New chapter alerts: check a title only around the day its next chapter is expected, to save battery and data (Settings › New chapters)
 - A "Reading goal" widget for the Home Screen and Lock Screen: what you read today, your goal and your streak
