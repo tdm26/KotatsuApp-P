@@ -24,6 +24,7 @@ enum SourceCatalog {
             TeamXRepository(),
             InMangaRepository(),
             HoneyMangaRepository(),
+            BatCaveRepository(),
             LocalRepository()
         ]
         let mangaBox: [MangaRepository] = MangaBoxRepository.sites.map { MangaBoxRepository(site: $0) }
@@ -37,8 +38,9 @@ enum SourceCatalog {
         let fmReader: [MangaRepository] = FmReaderRepository.sites.map { FmReaderRepository(site: $0) }
         let mmrcms: [MangaRepository] = MmrcmsRepository.sites.map { MmrcmsRepository(site: $0) }
         let mangAdventure: [MangaRepository] = MangAdventureRepository.sites.map { MangAdventureRepository(site: $0) }
+        let plain: [MangaRepository] = SelectorRepository.sites.map { SelectorRepository(site: $0) }
         let themed: [MangaRepository] = mangaBox + iken + ezManhwa + liliana + pizza + mmrcms
-        let handWritten: [MangaRepository] = native + themed + webtoons + guya + foolSlide + fmReader + mangAdventure
+        let handWritten: [MangaRepository] = native + themed + webtoons + guya + foolSlide + fmReader + mangAdventure + plain
         // A site can move from the list to a hand-written source; a downloaded list may still have it.
         let handWrittenIDs = Set(handWritten.map(\.source.id))
         let generated: [MangaRepository] = GeneratedSites.all.filter { !handWrittenIDs.contains($0.id) }.map { WordPressRepository(site: $0) }

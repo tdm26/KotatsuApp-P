@@ -94,6 +94,7 @@ struct AppearanceSection: View {
     @AppStorage(ThemeMode.key) private var mode = ThemeMode.system
     @AppStorage(AccentTheme.key) private var accent = AccentTheme.kotatsu
     @AppStorage(PureBlack.key) private var pureBlack = false
+    @AppStorage(StartScreen.key) private var start = StartScreen.lastUsed
 
     var body: some View {
         Section("Appearance") {
@@ -115,7 +116,23 @@ struct AppearanceSection: View {
             .pickerStyle(.navigationLink)
             AppIconPicker()
         }
+        Section {
+            Picker("Open the app on", selection: $start) {
+                ForEach(StartScreen.allCases) { Text($0.title).tag($0) }
+            }
+        }
     }
+}
+
+/// The tab the app opens on, also when the iPhone had closed it in the background.
+enum StartScreen: String, CaseIterable, Identifiable {
+    case lastUsed, library, history, explore, downloads
+
+    var id: String { rawValue }
+    var title: String { self == .lastUsed ? "Last used" : rawValue.capitalized }
+    var tab: MainView.MainTab? { MainView.MainTab(rawValue: rawValue) }
+
+    static let key = "kotatsu.theme.start-screen"
 }
 
 /// Applies the chosen theme to the whole app.

@@ -52,7 +52,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
     /// The names of the settings on the page, as shown there.
     var settings: [String] {
         switch self {
-        case .appearance: return ["Theme", "Dark mode", "Pure black (AMOLED)", "Colour", "App icon"]
+        case .appearance: return ["Theme", "Dark mode", "Pure black (AMOLED)", "Colour", "App icon", "Open the app on"]
         case .reader: return ["Default mode", "Open webtoons as a long strip", "Tap sides to turn pages", "Keep screen on while reading", "Gaps between webtoon pages", "Background"]
         case .sites: return ["Sources", "Find and add sites", "Kids friendly", "Adult titles (18+)", "Hidden titles", "MangaDex chapter language", "Data saver (smaller images)"]
         case .updates: return ["New chapter alerts", "Notifications", "Check every", "Skip finished series when checking"]

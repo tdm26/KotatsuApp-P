@@ -14,6 +14,8 @@ struct MainView: View {
     @AppStorage(Onboarding.doneKey) private var onboardingDone = false
     @State private var importMessage: String?
     @State private var showCrashReports = false
+    @AppStorage(StartScreen.key) private var startScreen = StartScreen.lastUsed
+    @State private var started = false
 
     enum MainTab: String {
         case library, history, explore, downloads, settings
@@ -38,7 +40,11 @@ struct MainView: View {
             .onChange(of: router.pending) { _, route in
                 handle(route)
             }
-            .onAppear { handle(router.pending) }
+            .onAppear {
+                if !started, let first = startScreen.tab { tab = first }
+                started = true
+                handle(router.pending)
+            }
             .alert("Import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {
