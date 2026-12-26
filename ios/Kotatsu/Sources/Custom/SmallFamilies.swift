@@ -117,8 +117,8 @@ struct NineMangaRepository: MangaRepository, @unchecked Sendable {
     static func status(_ text: String) -> String? {
         let ongoing = ["Ongoing", "En curso", "постоянный", "Laufende", "Em tradução", "In corso", "En cours"]
         let completed = ["Completed", "Completado", "завершенный", "Abgeschlossen", "Completo", "Completato", "Complété"]
-        if completed.contains(where: text.contains) { return "Completed" }
-        return ongoing.contains(where: text.contains) ? "Ongoing" : nil
+        if completed.contains(where: { text.contains($0) }) { return "Completed" }
+        return ongoing.contains(where: { text.contains($0) }) ? "Ongoing" : nil
     }
 
     /// Every picture has a page of its own.
@@ -134,8 +134,8 @@ struct NineMangaRepository: MangaRepository, @unchecked Sendable {
                 let index = next
                 next += 1
                 group.addTask {
-                    (index, try await self.document(self.client.url(paths[index])).select("a.pic_download").first()
-                        .flatMap { URL(string: try $0.absUrl("href")) })
+                    let link = try await self.document(self.client.url(paths[index])).select("a.pic_download").first()?.absUrl("href")
+                    return (index, link.flatMap { URL(string: $0) })
                 }
             }
             for _ in 0..<6 { start() }
@@ -249,7 +249,11 @@ struct MangAdventureRepository: MangaRepository, @unchecked Sendable {
                 scanlator: (item["groups"] as? [String])?.joined(separator: ", ")
             ))
         }
-        return chapters.sorted { ($0.volume == 0 ? .max : $0.volume, $0.number) < ($1.volume == 0 ? .max : $1.volume, $1.number) }.map(\.chapter)
+        // Chapters that aren't in a volume yet are the newest.
+        let place = { (volume: Int) -> Int in volume == 0 ? Int.max : volume }
+        return chapters.sorted { a, b in
+            a.volume == b.volume ? a.number < b.number : place(a.volume) < place(b.volume)
+        }.map(\.chapter)
     }
 
     func chapterPages(chapterID: String) async throws -> [Page] {
