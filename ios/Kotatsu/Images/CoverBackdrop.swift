@@ -14,12 +14,11 @@ struct CoverBackdrop: View {
         Color(.systemGroupedBackground)
             .overlay(alignment: .top) {
                 if isOn, !reduceTransparency, let picture {
-                    // Tiny and stretched, so only the colours are left.
+                    // A few pixels stretched out, so only the colours are left.
                     Image(uiImage: picture)
                         .resizable()
-                        .interpolation(.medium)
+                        .interpolation(.high)
                         .frame(height: 420)
-                        .blur(radius: 50, opaque: true)
                         .opacity(colorScheme == .dark ? 0.45 : 0.35)
                         .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
                         .transition(.opacity)
@@ -30,7 +29,7 @@ struct CoverBackdrop: View {
             .accessibilityHidden(true)
             .task(id: url) {
                 guard isOn, let url else { return }
-                let small = try? await ImageLoader.shared.image(for: url, maxWidth: 40)
+                let small = try? await ImageLoader.shared.image(for: url, maxWidth: 6)
                 guard !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 0.3)) { picture = small }
             }

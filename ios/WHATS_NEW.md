@@ -1,7 +1,7 @@
 - Read privately: turn this on in the ⋯ menu of a title and what you read of it stays out of your history, statistics and tracking lists
 - Reader: the mode that turns pages from top to bottom can have its own tap zones (Reader settings › Tap zones)
 - Two more sites in Italian: HastaTeam and HastaTeam DDT. Both may ask you to pass a robot check first
-- Title pages take on the colours of the cover. Turn it off in Settings › Appearance
+- Title pages now really take on the colours of the cover (they stayed plain in build 142). Turn it off in Settings › Appearance
 - Reader: the top bar shows about how long the rest of the chapter takes you, going by how fast you read
 - Two more sites: ManhwaLatino (Spanish) and MgKomik (Indonesian). Both ask you to pass a robot check first
 - Paste a title's address from a site into the search in Explore to open it in the app. A chapter's address usually works too. There's also an "Open link" action for the Shortcuts app

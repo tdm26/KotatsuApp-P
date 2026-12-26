@@ -100,7 +100,8 @@ final class AppWalkthroughTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Name and cover"].waitForExistence(timeout: 60))
         let name = app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.textViews.firstMatch
         name.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        // The first keyboard of a simulator takes long to load.
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 45))
         name.typeText("Renamed Tale")
         picture("46-name-and-cover")
         XCTAssertEqual(name.value as? String, "Renamed Tale")

@@ -819,3 +819,39 @@ final class PrivateReadingTests: XCTestCase {
         XCTAssertEqual(ReaderSettingsStore(defaults: defaults).tapZones(for: .vertical), .sides)
     }
 }
+
+@MainActor
+final class CoverBackdropTests: XCTestCase {
+    func testTheCoversColourShows() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let bounds = CGRect(x: 0, y: 0, width: 200, height: 300)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+        try UIGraphicsImageRenderer(bounds: bounds, format: format).pngData { context in
+            UIColor.red.setFill()
+            context.fill(bounds)
+        }.write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.windowLevel = .alert + 1
+        window.overrideUserInterfaceStyle = .light
+        window.rootViewController = UIHostingController(rootView: CoverBackdrop(url: file))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await Task.sleep(nanoseconds: 2_000_000_000)
+
+        // One pixel from near the top of the screen.
+        let spot = CGRect(x: 0, y: 0, width: 1, height: 1)
+        let picture = UIGraphicsImageRenderer(bounds: spot, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds.offsetBy(dx: -100, dy: -40), afterScreenUpdates: true)
+        }
+        let context = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(try XCTUnwrap(picture.cgImage), in: spot)
+        let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        let pixel = (0..<4).map { bytes[$0] }
+        XCTAssertGreaterThan(Int(pixel[0]) - Int(pixel[1]), 30, "Red shows through: \(pixel)")
+    }
+}
