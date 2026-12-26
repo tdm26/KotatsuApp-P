@@ -24,6 +24,8 @@ struct ReaderView: View {
     @State private var sliderValue: Double = 0
     @State private var didStart = false
     @State private var autoScrollOn = false
+    @State private var readsAloud = false
+    @StateObject private var speaker = PageSpeaker()
     @State private var toast: String?
     @State private var isShowingSpreads = false
     /// Pages of this chapter that are drawn as two pages at once.
@@ -65,6 +67,15 @@ struct ReaderView: View {
     var body: some View {
         ZStack {
             settings.background.color.ignoresSafeArea()
+                .task(id: readAloudKey) { await runReadAloud() }
+                .onChange(of: readsAloud) { _, isOn in
+                    if isOn {
+                        autoScrollOn = false
+                        speaker.begin()
+                    } else {
+                        speaker.end(keepsSession: settings.volumeButtons)
+                    }
+                }
 
             Group {
                 if viewModel.isLoading {
@@ -197,8 +208,10 @@ struct ReaderView: View {
         .onChange(of: settings.rotation) { _, value in RotationLock.shared.change(to: value) }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { savePlaceInPage() }
+            if phase == .background { readsAloud = false }
         }
         .onDisappear {
+            if readsAloud { speaker.end(keepsSession: false) }
             savePlaceInPage()
             RotationLock.shared.readerClosed()
             UIApplication.shared.isIdleTimerDisabled = false
@@ -221,7 +234,10 @@ struct ReaderView: View {
             wakeUp()
         }
         .onChange(of: autoScrollOn) { _, isOn in
-            if isOn { wakeUp() }
+            if isOn {
+                readsAloud = false
+                wakeUp()
+            }
             updateAutoScroller()
         }
         .onChange(of: activeMode) { _, _ in
@@ -300,10 +316,12 @@ struct ReaderView: View {
         guard sleepMinutes > 0 else { return }
         try? await Task.sleep(for: .seconds(sleepMinutes * 60))
         guard !Task.isCancelled else { return }
+        let what = readsAloud ? "reading aloud" : "auto-scroll"
         autoScrollOn = false
+        readsAloud = false
         isAsleep = true
         UIApplication.shared.isIdleTimerDisabled = false
-        showToast("Sleep timer: auto-scroll stopped")
+        showToast("Sleep timer: \(what) stopped")
         sleepMinutes = 0
     }
 
@@ -347,6 +365,58 @@ struct ReaderView: View {
             autoScrollOn = false
             showToast("Auto-scroll stopped: last chapter")
         }
+    }
+
+    // MARK: Read aloud
+
+    private var readAloudKey: String {
+        guard readsAloud, !viewModel.isLoading, !viewModel.pages.isEmpty else { return "off" }
+        return "\(viewModel.chapter.id)#\(viewModel.currentPage)"
+    }
+
+    /// Reads the page's text and goes on to the next page, until it's switched off or the last chapter ends.
+    private func runReadAloud() async {
+        guard readAloudKey != "off" else { return }
+        let current = min(viewModel.currentPage, viewModel.pages.count - 1)
+        // In two-page view both pages are read before turning.
+        let onScreen = (isShowingSpreads ? PageSpreads.spread(containing: current, in: spreads) : nil) ?? [current]
+        for index in onScreen where index < viewModel.pages.count {
+            let page = viewModel.pages[index]
+            let image = try? await ImageLoader.shared.image(for: page.url, headers: page.headers, maxWidth: 3000)
+            var bubbles: [SpeechBubble] = []
+            if let image { bubbles = (try? await PageTextRecognizer.bubbles(in: image, rightToLeft: mode == .rightToLeft)) ?? [] }
+            guard !Task.isCancelled else { return }
+            // Time to look at a page without words.
+            if bubbles.isEmpty { try? await Task.sleep(for: .seconds(3)) }
+            for bubble in bubbles {
+                guard !Task.isCancelled else { return }
+                if readsPanels { panelPlace = PanelPlace(page: index, panel: bubble.panel) }
+                if let image { scrollStrip(to: bubble.top, page: index, image: image.size) }
+                await speaker.speak(bubble.text)
+            }
+            guard !Task.isCancelled else { return }
+        }
+        let next = (onScreen.last ?? current) + 1
+        if next < viewModel.pages.count {
+            panelPlace = .entering(next, forward: true)
+            withAnimation(turnAnimation) { goToPage(next) }
+        } else if let chapter = viewModel.nextChapter {
+            open(chapter)
+        } else {
+            readsAloud = false
+            showToast("That was the last chapter")
+        }
+    }
+
+    /// Brings the bubble being read into view on a long webtoon page.
+    private func scrollStrip(to place: CGFloat, page: Int, image: CGSize) {
+        guard activeMode == .webtoon, strip.topPage == page, image.width > 0, let scrollView = autoScroller.scrollView else { return }
+        let height = scrollView.bounds.width * settings.webtoonWidth * image.height / image.width
+        guard height > scrollView.bounds.height else { return }
+        let pageTop = scrollView.contentOffset.y - strip.top.height
+        let bottom = max(0, scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom)
+        let target = pageTop + max(1, place * height - scrollView.bounds.height * 0.3)
+        scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: min(target, bottom)), animated: true)
     }
 
     // MARK: Webtoon
@@ -832,12 +902,21 @@ struct ReaderView: View {
             Button {
                 withCurrentPage { image in
                     Task {
-                        let text = (try? await PageTextRecognizer.text(in: image)) ?? ""
+                        let text = (try? await PageTextRecognizer.text(in: image, rightToLeft: mode == .rightToLeft)) ?? ""
                         if text.isEmpty { showToast("No text found on this page") } else { translationText = text }
                     }
                 }
             } label: {
                 Label("Translate page", systemImage: "translate")
+            }
+            Button {
+                readsAloud.toggle()
+                if readsAloud {
+                    showControls = false
+                    showToast("Reading aloud")
+                }
+            } label: {
+                Label(readsAloud ? "Stop reading aloud" : "Read aloud", systemImage: readsAloud ? "speaker.slash" : "speaker.wave.2")
             }
             if isShowingSpreads {
                 Button { shiftPairs() } label: {
@@ -862,7 +941,7 @@ struct ReaderView: View {
                 if isWorkingOnPage {
                     ProgressView()
                 } else {
-                    Image(systemName: "ellipsis.circle").font(.title3)
+                    Image(systemName: readsAloud ? "speaker.wave.2.circle.fill" : "ellipsis.circle").font(.title3)
                 }
             }
             .frame(width: 36, height: 36)
@@ -1083,6 +1162,7 @@ struct ReaderSettingsSheet: View {
     @Binding var sleepMinutes: Int
     @EnvironmentObject private var settings: ReaderSettingsStore
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(PageSpeaker.speedKey) private var speechSpeed = 1.0
 
     var body: some View {
         NavigationStack {
@@ -1129,6 +1209,17 @@ struct ReaderSettingsSheet: View {
                     Text("Auto-scroll")
                 } footer: {
                     Text("Webtoon mode scrolls smoothly; page modes turn the page on a timer. Touching the screen pauses it, and it moves on to the next chapter at the end. The sleep timer stops it and lets the screen lock.")
+                }
+
+                Section {
+                    LabeledContent("Speed: \(Int((speechSpeed * 100).rounded()))%") {
+                        Slider(value: $speechSpeed, in: PageSpeaker.speeds, step: 0.1)
+                            .accessibilityLabel("Reading speed")
+                    }
+                } header: {
+                    Text("Read aloud")
+                } footer: {
+                    Text("Start it from the page tools (⋯) in the reader. The phone reads the speech bubbles and turns the pages. It works best with clearly lettered text.")
                 }
 
                 Section {

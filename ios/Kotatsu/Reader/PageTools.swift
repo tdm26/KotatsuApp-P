@@ -10,9 +10,26 @@ enum PageTextRecognizer {
     /// Languages raws usually come in, plus English.
     static let languages = ["ja-JP", "ko-KR", "zh-Hans", "zh-Hant", "en-US"]
 
-    static func text(in image: UIImage) async throws -> String {
-        guard let cgImage = image.cgImage else { return "" }
+    /// The page's text in reading order, a paragraph for each bubble.
+    static func text(in image: UIImage, rightToLeft: Bool) async throws -> String {
+        try await bubbles(in: image, rightToLeft: rightToLeft).map(\.text).joined(separator: "\n\n")
+    }
+
+    /// The speech bubbles of a page in reading order.
+    static func bubbles(in image: UIImage, rightToLeft: Bool) async throws -> [SpeechBubble] {
+        guard let cgImage = image.cgImage else { return [] }
         return try await Task.detached(priority: .userInitiated) {
+            let isStrip = cgImage.height > cgImage.width * 5 / 2
+            let panels = isStrip ? PanelFinder.wholePage : PanelFinder.panels(in: cgImage, rightToLeft: rightToLeft)
+            return SpeechBubbles.make(try lines(in: cgImage), panels: panels, rightToLeft: rightToLeft)
+        }.value
+    }
+
+    private static func lines(in image: CGImage) throws -> [SpeechBubbles.Line] {
+        let height = CGFloat(image.height)
+        return try tiles(width: image.width, height: image.height).flatMap { tile -> [SpeechBubbles.Line] in
+            let area = CGRect(x: 0, y: tile.lowerBound, width: image.width, height: tile.count)
+            guard let part = image.cropping(to: area) else { return [] }
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = true
@@ -20,31 +37,30 @@ enum PageTextRecognizer {
             if let supported = try? request.supportedRecognitionLanguages() {
                 request.recognitionLanguages = languages.filter { supported.contains($0) }
             }
-            try VNImageRequestHandler(cgImage: cgImage, orientation: .up).perform([request])
-            let observations = request.results ?? []
-            return joinedLines(observations.compactMap { observation in
-                observation.topCandidates(1).first.map { (text: $0.string, box: observation.boundingBox) }
-            })
-        }.value
+            try VNImageRequestHandler(cgImage: part, orientation: .up).perform([request])
+            return (request.results ?? []).compactMap { observation in
+                guard let text = observation.topCandidates(1).first?.string else { return nil }
+                // Vision's boxes start at the bottom left of the part.
+                let box = observation.boundingBox
+                let top = (area.minY + (1 - box.maxY) * area.height) / height
+                let line = SpeechBubbles.Line(text: text, box: CGRect(x: box.minX, y: top, width: box.width, height: box.height * area.height / height))
+                return owner(of: line.box.midY * height, width: image.width, height: image.height) == tile ? line : nil
+            }
+        }
     }
 
-    /// Puts recognized lines in reading order: top to bottom, and lines close together
-    /// (the same speech bubble) in one paragraph.
-    static func joinedLines(_ lines: [(text: String, box: CGRect)]) -> String {
-        // Vision's boxes start at the bottom left, so a higher maxY is nearer the top.
-        let sorted = lines.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
-            .sorted { abs($0.box.maxY - $1.box.maxY) < 0.01 ? $0.box.minX < $1.box.minX : $0.box.maxY > $1.box.maxY }
-        var paragraphs: [[String]] = []
-        var previous: CGRect?
-        for line in sorted {
-            if let previous, previous.minY - line.box.maxY < max(previous.height, line.box.height) * 1.2, !paragraphs.isEmpty {
-                paragraphs[paragraphs.count - 1].append(line.text)
-            } else {
-                paragraphs.append([line.text])
-            }
-            previous = line.box
-        }
-        return paragraphs.map { $0.joined(separator: " ") }.joined(separator: "\n\n")
+    /// A long strip is read in parts, because its text would be too small in one go. Parts overlap, so a line is whole in one of them.
+    static func tiles(width: Int, height: Int) -> [Range<Int>] {
+        guard width > 0, height > width * 5 / 2 else { return [0..<max(height, 0)] }
+        let step = width * 3 / 2
+        return stride(from: 0, to: height, by: step).map { start in max(start - width / 4, 0)..<min(start + step + width / 4, height) }
+    }
+
+    /// The part that keeps a line at this height; the others leave it out.
+    static func owner(of y: CGFloat, width: Int, height: Int) -> Range<Int> {
+        let all = tiles(width: width, height: height)
+        guard all.count > 1 else { return all[0] }
+        return all[min(max(Int(y) / (width * 3 / 2), 0), all.count - 1)]
     }
 }
 

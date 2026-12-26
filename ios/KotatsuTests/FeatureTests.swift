@@ -220,12 +220,28 @@ final class FeatureTests: XCTestCase {
     }
 
     func testReadingOrderOfRecognizedText() {
-        let lines: [(text: String, box: CGRect)] = [
-            ("second bubble", CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.05)),
-            ("first line", CGRect(x: 0.1, y: 0.8, width: 0.3, height: 0.05)),
-            ("first bubble end", CGRect(x: 0.1, y: 0.74, width: 0.3, height: 0.05)),
-        ]
-        XCTAssertEqual(PageTextRecognizer.joinedLines(lines), "first line first bubble end\n\nsecond bubble")
+        func line(_ text: String, _ x: Double, _ y: Double) -> SpeechBubbles.Line {
+            .init(text: text, box: CGRect(x: x, y: y, width: 0.3, height: 0.05))
+        }
+        // Two bubbles side by side, with a word split over two lines, and one below them.
+        let lines = [line("below", 0.1, 0.8), line("LEFT ONE", 0.1, 0.1), line("RIGHT FAN-", 0.6, 0.11), line("GOES ON", 0.1, 0.16), line("TASTIC", 0.6, 0.17)]
+        let whole = PanelFinder.wholePage
+        XCTAssertEqual(SpeechBubbles.make(lines, panels: whole, rightToLeft: false).map(\.text), ["LEFT ONE GOES ON", "RIGHT FANTASTIC", "below"])
+        XCTAssertEqual(SpeechBubbles.make(lines, panels: whole, rightToLeft: true).map(\.text), ["RIGHT FANTASTIC", "LEFT ONE GOES ON", "below"])
+        // The panel decides first.
+        let halves = [CGRect(x: 0, y: 0, width: 0.5, height: 1), CGRect(x: 0.5, y: 0, width: 0.5, height: 1)]
+        XCTAssertEqual(SpeechBubbles.make(lines, panels: halves, rightToLeft: false).map(\.panel), [0, 0, 1])
+        XCTAssertEqual(SpeechBubbles.spoken("RUN, IT'S HIM!"), "run, it's him!")
+        XCTAssertEqual(SpeechBubbles.spoken("Run, Anna"), "Run, Anna")
+    }
+
+    func testLongStripsAreReadInParts() {
+        XCTAssertEqual(PageTextRecognizer.tiles(width: 100, height: 200), [0..<200])
+        let tiles = PageTextRecognizer.tiles(width: 100, height: 400)
+        XCTAssertEqual(tiles, [0..<175, 125..<325, 275..<400])
+        XCTAssertEqual(PageTextRecognizer.owner(of: 149, width: 100, height: 400), tiles[0])
+        XCTAssertEqual(PageTextRecognizer.owner(of: 151, width: 100, height: 400), tiles[1])
+        XCTAssertEqual(PageTextRecognizer.owner(of: 399, width: 100, height: 400), tiles[2])
     }
 
     func testAccessibilityTextForCovers() {

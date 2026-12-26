@@ -1,3 +1,5 @@
+- Reader: let the phone read the speech bubbles aloud and turn the pages for you (page tools ⋯ › Read aloud)
+- Translate page: text is found in long webtoon pages too, and bubbles side by side no longer get mixed up
 - Reader: read panel by panel. The page zooms in on one panel, and a tap goes to the next (reader settings › Panel by panel)
 - Six more sites: DeathTollScans, Mangatellers and Seinagi (English), Menudo Fansub (Spanish), ReadNifTeam (Italian) and Weloma (Japanese)
 - Reader: choose how pages turn: slide, curl like paper, or no animation (reader settings › Layout)
