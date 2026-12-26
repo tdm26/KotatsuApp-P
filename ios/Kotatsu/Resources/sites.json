@@ -1,6 +1,6 @@
 [
 {
-"listVersion": 2026122503,
+"listVersion": 2026122601,
 "working": [
 "ALLPORN_COMIC",
 "APOLL_COMICS",
@@ -4204,6 +4204,13 @@
 "options": {
 "down": "2026-12-24"
 }
+},
+{
+"domain": "www.silentquill.net",
+"engine": "mangareader",
+"id": "KDTSCANS",
+"language": "en",
+"name": "KdtScans"
 },
 {
 "domain": "asialotuss.com",

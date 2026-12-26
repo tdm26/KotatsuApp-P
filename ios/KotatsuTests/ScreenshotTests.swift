@@ -64,6 +64,7 @@ final class ScreenshotTests: XCTestCase {
         let goalKey = "kotatsu.stats.goal.v1"
         UserDefaults.standard.set(20, forKey: goalKey)
         try await draw("26-statistics", NavigationStack { StatsView() }, sample)
+        try await draw("27-year", NavigationStack { YearReviewView() }, sample)
         UserDefaults.standard.removeObject(forKey: goalKey)
         try await draw("25-hidden", NavigationStack { HiddenTitlesView() }, sample)
         try await draw("10-reader", reader(manga, sample), sample)

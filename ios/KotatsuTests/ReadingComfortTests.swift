@@ -750,3 +750,27 @@ private struct OffsetRepository: MangaRepository {
         (0..<8).map { Page(index: $0, url: URL(string: "https://example.test/\($0).jpg")!) }
     }
 }
+
+final class YearReviewTests: XCTestCase {
+    private func record(_ key: String, _ day: String, _ seconds: Double, tags: [String] = []) -> ReadingStatRecord {
+        ReadingStatRecord(mangaKey: key, mangaTitle: key.uppercased(), sourceID: "s", tags: tags, day: day, seconds: seconds, pages: 10)
+    }
+
+    func testYearIsSummedUp() {
+        let records = [
+            record("a", "2025-12-31", 900), record("a", "2026-02-28", 600, tags: ["Action"]), record("b", "2026-03-01", 1200, tags: ["action", "Drama"]),
+            record("c", "2026-03-02", 6000, tags: ["Secret"]), record("a", "2026-05-01", 60)
+        ]
+        XCTAssertEqual(YearReview.years(in: records), [2026, 2025])
+        let review = YearReview.make(year: 2026, records: records) { $0.mangaKey == "c" }
+        XCTAssertEqual(review.seconds, 7860)
+        XCTAssertEqual(review.pages, 40)
+        XCTAssertEqual(review.titles, 3)
+        XCTAssertEqual(review.days, 4)
+        XCTAssertEqual(review.longestStreak, 3, "February ends on the 28th")
+        XCTAssertEqual(review.busiestMonth, 3)
+        XCTAssertEqual(review.topTitles, ["B", "A"], "Adult titles are counted but not named")
+        XCTAssertEqual(review.topGenres, ["Action", "Drama"])
+        XCTAssertNil(YearReview.make(year: 2024, records: records).busiestMonth)
+    }
+}

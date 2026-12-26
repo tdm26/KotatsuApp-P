@@ -42,6 +42,15 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
              summary: "#film-content, div.manga-desc p.pdesc", genres: "dt:contains(Genre) + dd a, td:contains(Genres:) + td a",
              status: "dt:contains(Status) + dd, td:contains(Status:) + td a", author: "dt:contains(Author) + dd, td:contains(Author:) + td",
              chapter: ".episode-list tr, ul.basic-list li", chapterLink: "a", chapterSuffix: "/all", image: "img.chapter_img"),
+        Site(id: "MANHWAZ", name: "ManhwaZ", domain: "manhwaz.com", orders: [.popular, .updated, .newest],
+             list: { query, order, page in
+                 if !query.isEmpty { return ("/search", [("s", query), ("page", String(page))]) }
+                 let sort = order == .popular ? "views" : order == .newest ? "new" : "latest"
+                 return ("/genre/manhwa", [("page", String(page)), ("m_orderby", sort)])
+             },
+             item: "div.page-item-detail, div.c-tabs-item__content", itemLink: "h3 a, h4 a", cover: "img",
+             summary: "div.summary__content", genres: "div.genres-content a", status: "div.post-status .summary-content", author: "div.author-content a",
+             chapter: "li.wp-manga-chapter", chapterLink: "a", image: "div.reading-content img, div.page-break img"),
         Site(id: "READONEPIECE", name: "ReadOnePiece", domain: "ww11.readonepiece.com", coverage: "One Piece and its spin-offs", orders: [.popular],
              list: { _, _, page in page == 1 ? ("/", []) : nil }, searchesHere: true,
              item: "nav ul li", itemLink: "a",

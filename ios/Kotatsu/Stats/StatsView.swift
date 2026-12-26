@@ -43,8 +43,15 @@ struct StatsView: View {
                 } label: {
                     Label("Suggestions for you", systemImage: "sparkles")
                 }
+                if !stats.records.isEmpty {
+                    NavigationLink {
+                        YearReviewView()
+                    } label: {
+                        Label("Year in review", systemImage: "calendar")
+                    }
+                }
             } footer: {
-                Text("Popular titles in the genres you read most, from the sites you have turned on.")
+                Text("Suggestions are popular titles in the genres you read most, from the sites you have turned on.")
             }
 
             if stats.records.isEmpty {
