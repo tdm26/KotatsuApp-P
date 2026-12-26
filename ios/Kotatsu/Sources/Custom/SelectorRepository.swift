@@ -8,6 +8,7 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
         let id: String
         let name: String
         let domain: String
+        var language = "en"
         var coverage = "Manga (ported from Android)"
         let orders: [MangaSortOrder]
         /// Address of a list page, counted from 1. Nil when there is no such page.
@@ -17,6 +18,8 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
         let item: String
         /// The title's link inside an item.
         let itemLink: String
+        /// Where the title is, when the link holds more than that.
+        var itemTitle: String?
         var cover: String?
         let summary: String
         var genres: String?
@@ -55,7 +58,35 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
              list: { _, _, page in page == 1 ? ("/", []) : nil }, searchesHere: true,
              item: "nav ul li", itemLink: "a",
              summary: "div.text-text-muted",
-             chapter: "div.bg-bg-secondary.p-3", chapterLink: "a", image: "div.js-pages-container img")
+             chapter: "div.bg-bg-secondary.p-3", chapterLink: "a", image: "div.js-pages-container img"),
+        Site(id: "MANGAONLINE", name: "MangaOnline.biz", domain: "mangaonline.biz", language: "pt", orders: [.updated],
+             list: { query, _, page in
+                 let more = page > 1 ? "/page/\(page)/" : "/"
+                 guard !query.isEmpty else { return ("/manga" + more, []) }
+                 return ("/search/" + (query.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? query) + more, [])
+             },
+             item: ".items .item, .items2 .item", itemLink: "a", itemTitle: ".data h3", cover: "img",
+             summary: ".data p", genres: ".sgeneros a",
+             chapter: ".episodios li", chapterLink: "a", image: ".content p img"),
+        Site(id: "SCANTRADUNION", name: "Scantrad Union", domain: "scantrad-union.com", language: "fr", orders: [.alphabetical],
+             list: { query, _, page in query.isEmpty ? ("/manga/page/\(page)/", []) : ("/page/\(page)/", [("s", query)]) },
+             item: "#main article.post-outer", itemLink: ".index-post-header a", cover: "img",
+             summary: "p.sContent", genres: "div.project-details a[href*=tag]", status: ".label.label-primary", author: "div.project-details a[href*=auteur]",
+             chapter: "div.chapter-list li", chapterLink: "a[href*=/read/]", image: "#webtoon img"),
+        Site(id: "FURYOSOCIETY", name: "FuryoSociety", domain: "furyosociety.com", language: "fr", orders: [.alphabetical],
+             list: { _, _, page in page == 1 ? ("/mangas", []) : nil }, searchesHere: true,
+             item: "div.fs-card-container div.grid-item-container", itemLink: "a", itemTitle: "div.media-body", cover: "img",
+             summary: "div.fs-comic-description",
+             chapter: "div.fs-chapter-list div.element", chapterLink: "div.title a", image: "div.main-img img"),
+        Site(id: "TRUYENQQ", name: "TruyenQQ", domain: "truyenqqgo.com", language: "vi", orders: [.updated, .popular, .newest],
+             list: { query, order, page in
+                 if !query.isEmpty { return ("/tim-kiem/trang-\(page).html", [("q", query)]) }
+                 let sort = order == .popular ? "4" : order == .newest ? "0" : "2"
+                 return ("/tim-kiem-nang-cao/trang-\(page).html", [("country", "0"), ("sort", sort), ("status", "-1"), ("category", ""), ("notcategory", ""), ("minchapter", "0")])
+             },
+             item: "#main_homepage li", itemLink: "a", itemTitle: ".book_name", cover: "img",
+             summary: ".story-detail-info", genres: "ul.list01 li", status: ".status p.col-xs-9", author: "li.author a",
+             chapter: "div.list_chapter div.works-chapter-item", chapterLink: "a", image: ".chapter_content div.page-chapter img")
     ]
 
     let site: Site
@@ -69,7 +100,7 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
     }
 
     var source: MangaSource {
-        MangaSource(id: site.id, name: site.name, language: "en", coverage: site.coverage, domain: site.domain)
+        MangaSource(id: site.id, name: site.name, language: site.language, coverage: site.coverage, domain: site.domain)
     }
     var sortOrders: [MangaSortOrder] { site.orders }
 
@@ -85,7 +116,8 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
     func parseList(_ document: Document) throws -> [Manga] {
         SiteClient.uniqueManga(try document.select(site.item).array().compactMap { item -> Manga? in
             guard let link = try item.select(site.itemLink).first(), let path = client.relativePath(try link.attr("href")), path != "/" else { return nil }
-            let title = try link.text()
+            let named = try site.itemTitle.flatMap { try item.select($0).last()?.text() } ?? ""
+            let title = named.isEmpty ? try link.text() : named
             guard !title.isEmpty else { return nil }
             return Manga(id: path, sourceID: site.id, title: title,
                          coverURL: try site.cover.flatMap { try item.select($0).first() }.flatMap(SiteClient.imageURL),
@@ -106,7 +138,8 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
         let tags = try site.genres.map { SiteClient.texts(try document.select($0)) } ?? []
         let rated = WordPressRepository.rating(for: tags)
         let picture = try document.select("meta[property=og:image]").first()?.attr("content") ?? ""
-        let heading = try document.select("h1").first()?.text() ?? ""
+        var heading = try document.select("h1").first()?.text() ?? ""
+        if heading.isEmpty { heading = try document.select("meta[property=og:title]").first()?.attr("content") ?? "" }
         return Manga(
             id: id, sourceID: site.id, title: heading.isEmpty ? id : heading,
             description: SiteClient.texts(try document.select(site.summary)).joined(separator: "\n"),
@@ -138,8 +171,8 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
 
     static func status(_ text: String?) -> String? {
         let text = text?.lowercased() ?? ""
-        if text.contains("ongoing") || text.contains("publishing") { return "Ongoing" }
-        return text.contains("completed") ? "Completed" : nil
+        if ["ongoing", "publishing", "en cours", "đang cập nhật"].contains(where: text.contains) { return "Ongoing" }
+        return ["completed", "terminé", "hoàn thành"].contains(where: text.contains) ? "Completed" : nil
     }
 
     func chapterPages(chapterID: String) async throws -> [Page] {

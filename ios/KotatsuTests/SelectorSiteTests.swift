@@ -22,6 +22,18 @@ final class SelectorSiteTests: XCTestCase {
         XCTAssertEqual(chapters.map(\.chapterNumber), ["1", "2"])
     }
 
+    func testTitlesBesideTheLink() throws {
+        let site = SelectorRepository(site: try XCTUnwrap(SelectorRepository.sites.first { $0.id == "MANGAONLINE" }))
+        let list = try site.parseList(try page("""
+        <div class="items"><div class="item"><a href="https://mangaonline.biz/manga/naruto/"><img src="https://cdn.example/n.jpg">9.1</a><div class="data"><h3>Naruto</h3></div></div></div>
+        """))
+        XCTAssertEqual(list.map(\.title), ["Naruto"])
+        XCTAssertEqual(list.map(\.id), ["/manga/naruto/"])
+        XCTAssertEqual(site.source.language, "pt")
+        XCTAssertEqual(SelectorRepository.status("En cours"), "Ongoing")
+        XCTAssertEqual(SelectorRepository.status("Hoàn Thành"), "Completed")
+    }
+
     func testComicNumbersFollowTheHash() {
         XCTAssertEqual(SelectorRepository.number("Batman 2016 #12"), "12")
         XCTAssertEqual(SelectorRepository.number("Chapter 7"), "7")
