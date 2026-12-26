@@ -1,4 +1,5 @@
-- Four more sites: Ổ Truyện (Vietnamese), Shinigami (Indonesian), HoneyManga (Ukrainian) and Desu (Russian)
+- Statistics: set a daily reading goal, and see totals and your most read titles for a week, a month or a year
+- One more site: HoneyManga (Ukrainian)
 - Save downloaded chapters as comic files (CBZ) for other apps, a computer or an e-reader: Downloads › hold a title, or title page › ⋯
 - Hide what you don't want to see while browsing: touch and hold a cover, or add words and genres in Settings › Sites and content › Hidden titles
 - Touch and hold a cover to add it to your library. Titles you already have show a heart

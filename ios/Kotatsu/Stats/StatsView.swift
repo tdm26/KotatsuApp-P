@@ -1,13 +1,39 @@
 import Charts
 import SwiftUI
 
+/// The stretch of time the statistics cover.
+enum StatsPeriod: String, CaseIterable, Identifiable {
+    case week, month, year, all
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .week: return "7 days"
+        case .month: return "30 days"
+        case .year: return "Year"
+        case .all: return "All"
+        }
+    }
+
+    /// The first day that counts, or nil for everything.
+    func start(now: Date = Date(), calendar: Calendar = .current) -> Date? {
+        let today = calendar.startOfDay(for: now)
+        switch self {
+        case .week: return calendar.date(byAdding: .day, value: -6, to: today)
+        case .month: return calendar.date(byAdding: .day, value: -29, to: today)
+        case .year: return calendar.date(byAdding: .year, value: -1, to: today)
+        case .all: return nil
+        }
+    }
+}
+
 /// Reading statistics and suggestions, reached from the History tab.
 struct StatsView: View {
     @EnvironmentObject private var stats: ReadingStatsStore
     @EnvironmentObject private var library: LibraryStore
     @State private var confirmClear = false
-
-    private var weekStart: Date { Calendar.current.date(byAdding: .day, value: -6, to: Calendar.current.startOfDay(for: Date())) ?? Date() }
+    @AppStorage("kotatsu.stats.goal.v1") private var goal = 0
+    @AppStorage("kotatsu.stats.period.v1") private var period = StatsPeriod.week
 
     var body: some View {
         List {
@@ -27,15 +53,26 @@ struct StatsView: View {
                         .foregroundStyle(.secondary)
                 }
             } else {
-                Section("Overview") {
-                    let today = stats.totals(since: Date())
-                    let week = stats.totals(since: weekStart)
-                    let all = stats.totals(since: nil)
+                let today = stats.totals(since: Date())
+                Section("Today") {
+                    LabeledContent("Read today", value: "\(ReadingStatsStore.durationText(today.seconds)) · \(today.pages) pages")
                     let streak = stats.streak()
                     if streak > 1 { LabeledContent("Reading streak", value: "\(streak) days in a row") }
-                    LabeledContent("Today", value: "\(ReadingStatsStore.durationText(today.seconds)) · \(today.pages) pages")
-                    LabeledContent("Last 7 days", value: "\(ReadingStatsStore.durationText(week.seconds)) · \(week.pages) pages")
-                    LabeledContent("All time", value: "\(ReadingStatsStore.durationText(all.seconds)) · \(all.titles) titles")
+                    Picker("Daily goal", selection: $goal) {
+                        Text("Off").tag(0)
+                        ForEach([5, 10, 15, 20, 30, 45, 60, 90, 120], id: \.self) { Text("\($0) min").tag($0) }
+                    }
+                    if goal > 0 {
+                        let minutes = today.seconds / 60
+                        VStack(alignment: .leading, spacing: 6) {
+                            ProgressView(value: min(minutes, Double(goal)), total: Double(goal))
+                            Text(minutes >= Double(goal)
+                                 ? "Goal reached. You made it on \(stats.daysReachingGoal(minutes: goal, days: 7)) of the last 7 days."
+                                 : "\(Int((Double(goal) - minutes).rounded(.up))) min to go")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
 
                 Section("Minutes per day") {
@@ -52,9 +89,20 @@ struct StatsView: View {
                     .padding(.vertical, 6)
                 }
 
-                Section("Most read") {
-                    ForEach(stats.topTitles()) { item in
-                        LabeledContent(item.title, value: ReadingStatsStore.durationText(item.seconds))
+                Section("Totals and most read") {
+                    Picker("Period", selection: $period) {
+                        ForEach(StatsPeriod.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    let start = period.start()
+                    let totals = stats.totals(since: start)
+                    LabeledContent("Time", value: ReadingStatsStore.durationText(totals.seconds))
+                    LabeledContent("Pages", value: totals.pages.formatted())
+                    LabeledContent("Titles", value: totals.titles.formatted())
+                    ForEach(stats.topTitles(since: start)) { item in
+                        LabeledContent(PersonalLooks.shared.title(for: item.mangaKey, original: item.title), value: ReadingStatsStore.durationText(item.seconds))
+                            .font(.subheadline)
                     }
                 }
 

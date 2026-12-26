@@ -130,9 +130,10 @@ final class ReadingStatsStore: ObservableObject {
         var id: String { mangaKey }
     }
 
-    func topTitles(limit: Int = 10) -> [TitleTotal] {
+    func topTitles(since: Date? = nil, limit: Int = 10) -> [TitleTotal] {
+        let from = since.map { Self.dayString($0) } ?? ""
         var map: [String: TitleTotal] = [:]
-        for record in records {
+        for record in records where record.day >= from {
             let old = map[record.mangaKey]
             map[record.mangaKey] = TitleTotal(
                 mangaKey: record.mangaKey, title: record.mangaTitle,
@@ -153,6 +154,11 @@ final class ReadingStatsStore: ObservableObject {
         for record in records { for tag in record.tags { add(tag, 1 + record.seconds / 600) } }
         for manga in library { for tag in manga.tags { add(tag, 2) } }
         return weights.values.sorted { $0.weight > $1.weight }.prefix(limit).map { ($0.title, $0.weight) }
+    }
+
+    /// Days with at least `minutes` of reading, of the last `days` days.
+    func daysReachingGoal(minutes: Int, days: Int, now: Date = Date()) -> Int {
+        lastDays(days, now: now).filter { $0.minutes >= Double(minutes) }.count
     }
 
     static func durationText(_ seconds: Double) -> String {
