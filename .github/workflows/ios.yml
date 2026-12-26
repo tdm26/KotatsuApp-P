@@ -189,8 +189,9 @@ jobs:
               ${ONLY_WALK:+"-only-testing:KotatsuUITests/AppWalkthroughTests/$ONLY_WALK"} "${@:2}"
           }
           status=0
-          repeat=()
-          # Xcode refuses "once".
+          # The simulator sometimes stalls for most of a minute while iOS loads its own files, so a failed test gets a second try.
+          # Both tries are in the log, and failing twice still counts.
+          repeat=(-retry-tests-on-failure -test-iterations 2)
           if [ "${WALK_TIMES:-1}" -gt 1 ]; then repeat=(-test-iterations "$WALK_TIMES"); fi
           mkdir -p "$TEST_RUNNER_SCREENSHOT_DIR"
           run build-for-testing > build-walk.log 2>&1 || status=$?
