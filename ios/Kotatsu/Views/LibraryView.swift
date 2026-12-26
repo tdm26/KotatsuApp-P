@@ -9,6 +9,7 @@ struct LibraryView: View {
     @EnvironmentObject private var downloads: DownloadManager
     @State private var selectedCategory: UUID?
     @State private var showManageCategories = false
+    @State private var showDuplicates = false
     @State private var filter = ""
     @AppStorage("kotatsu.library.sort.v1") private var sort: LibrarySort = .recentlyAdded
     @State private var isSelecting = false
@@ -128,6 +129,7 @@ struct LibraryView: View {
             }
             .navigationTitle(isSelecting ? "\(selection.count) selected" : "Library")
             .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
+            .navigationDestination(isPresented: $showDuplicates) { DuplicatesView() }
             .navigationDestination(isPresented: Binding(get: { openedTitle != nil }, set: { if !$0 { openedTitle = nil } })) {
                 if let openedTitle { MangaDetailsView(manga: openedTitle) }
             }
@@ -419,6 +421,12 @@ struct LibraryView: View {
                     .pickerStyle(.menu)
                     Toggle("Show unread counts", isOn: $showUnread)
                     Toggle("Show Continue reading", isOn: $showContinue)
+                    Button {
+                        showDuplicates = true
+                    } label: {
+                        Label("Find duplicates", systemImage: "square.on.square")
+                    }
+                    .disabled(library.entries.isEmpty)
                     Button {
                         showManageCategories = true
                     } label: {

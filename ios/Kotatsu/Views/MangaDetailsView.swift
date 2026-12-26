@@ -19,6 +19,7 @@ struct MangaDetailsView: View {
     @EnvironmentObject private var readerSettings: ReaderSettingsStore
     @State private var showNote = false
     @State private var showSimilar = false
+    @State private var topic: TitleTopic?
     @State private var showExport = false
     @State private var showLooks = false
     @ObservedObject private var looks = PersonalLooks.shared
@@ -244,6 +245,7 @@ struct MangaDetailsView: View {
         }
         .sheet(isPresented: $showLooks) { EditLooksSheet(manga: displayManga) }
         .sheet(isPresented: $showExport) { ComicExportView(manga: displayManga) }
+        .navigationDestination(item: $topic) { TitleTopicView(topic: $0, sourceID: manga.sourceID) }
         .navigationDestination(isPresented: $showSimilar) { SimilarTitlesView(manga: displayManga) }
         .sheet(isPresented: $showNote) { NoteEditorSheet(mangaKey: manga.key) }
         .readerPresenter($readerRoute)
@@ -360,9 +362,7 @@ struct MangaDetailsView: View {
                         Text(displayManga.title).font(.caption).foregroundStyle(.secondary)
                     }
                     if !displayManga.authors.isEmpty {
-                        Text(displayManga.authors.joined(separator: ", "))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                        authorMenu
                     }
                     // Not a Label: in a list those get a wide column for the icon.
                     HStack(spacing: 4) {
@@ -391,17 +391,43 @@ struct MangaDetailsView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
                         ForEach(displayManga.tags, id: \.self) { tag in
-                            Text(tag)
-                                .font(.caption)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background(Capsule().fill(Color.secondary.opacity(0.15)))
+                            Menu {
+                                if manga.sourceID != LocalRepository.source.id {
+                                    Button("More on \(registry.sourceName(manga.sourceID))", systemImage: "globe") { topic = .genre(tag) }
+                                }
+                                Button("In your library", systemImage: "heart") { topic = .library(TitleTopic.search("genre", tag)) }
+                            } label: {
+                                Text(tag)
+                                    .font(.caption)
+                                    .foregroundStyle(Color.primary)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 4)
+                                    .background(Capsule().fill(Color.secondary.opacity(0.15)))
+                            }
                         }
                     }
                 }
             }
         }
         .padding(.vertical, 6)
+    }
+
+    /// The names, with a way to more of their titles.
+    private var authorMenu: some View {
+        let authors = displayManga.authors.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        return Menu {
+            ForEach(authors, id: \.self) { author in
+                Section(author) {
+                    Button("Search all sites", systemImage: "magnifyingglass") { AppRouter.shared.pending = .search(author) }
+                    Button("In your library", systemImage: "heart") { topic = .library(TitleTopic.search("author", author)) }
+                }
+            }
+        } label: {
+            Text(authors.joined(separator: ", "))
+                .font(.subheadline)
+                .foregroundStyle(Color.secondary)
+                .multilineTextAlignment(.leading)
+        }
     }
 
     private var actionButtons: some View {
@@ -600,6 +626,14 @@ struct MangaDetailsView: View {
                         downloads.enqueue(manga: displayManga, chapters: chapters)
                     } label: {
                         Label("Download all", systemImage: "square.and.arrow.down.on.square")
+                    }
+                    let marked = Set(bookmarks.bookmarks(for: manga.key).map(\.chapter.id))
+                    if !marked.isEmpty {
+                        Button {
+                            downloads.enqueue(manga: displayManga, chapters: chapters.filter { marked.contains($0.id) })
+                        } label: {
+                            Label("Download bookmarked chapters", systemImage: "bookmark")
+                        }
                     }
                     if !downloads.downloadedChapters(mangaKey: manga.key).isEmpty {
                         Button {

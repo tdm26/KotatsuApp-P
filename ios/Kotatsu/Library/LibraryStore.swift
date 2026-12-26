@@ -146,6 +146,14 @@ final class LibraryStore: ObservableObject {
         return entries.filter { $0.id != manga.key && Self.titleKey($0.manga.title) == key }
     }
 
+    /// Titles that are in the library more than once, by name. The copy that was added first leads.
+    var duplicateGroups: [[FavouriteEntry]] {
+        Dictionary(grouping: entries) { Self.titleKey($0.manga.title) }
+            .filter { !$0.key.isEmpty && $0.value.count > 1 }
+            .sorted { $0.key < $1.key }
+            .map { $0.value.sorted { $0.addedAt < $1.addedAt } }
+    }
+
     /// "The Beginning After the End!" and "beginning after the end" give the same key.
     nonisolated static func titleKey(_ title: String) -> String {
         let folded = title.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)

@@ -11,6 +11,7 @@ struct ExploreView: View {
     @State private var showImporter = false
     @State private var importMessage: String?
     @State private var openedLink: URL?
+    @State private var path = NavigationPath()
     /// Language shown in Explore and used by the search across sources ("all" for every language).
     @AppStorage("kotatsu.explore.language.v1") private var language = "all"
     /// Also search sites that are turned off, to find the title on sites you haven't added yet.
@@ -63,6 +64,9 @@ struct ExploreView: View {
         switch router.pending {
         case let .search(text)?:
             router.pending = nil
+            // The results are on the first page, and this can come from a title further in.
+            path = NavigationPath()
+            openedLink = nil
             search(for: text)
         case let .link(url)?:
             router.pending = nil
@@ -83,7 +87,7 @@ struct ExploreView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 if !submittedQuery.isEmpty {
                     globalResults
@@ -162,6 +166,8 @@ struct ExploreView: View {
                 runSearch()
             }
             .task(id: router.pending) { searchIfAsked() }
+            // The task waits while another page is on top.
+            .onChange(of: router.pending) { _, _ in searchIfAsked() }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {

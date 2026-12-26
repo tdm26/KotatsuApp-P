@@ -68,3 +68,23 @@ final class TitleLinkTests: XCTestCase {
         XCTAssertFalse(library.matches("action -comedy", siteName: "Asura", note: ""))
     }
 }
+
+@MainActor
+final class TitleTopicTests: XCTestCase {
+    func testAGenreIsFoundHoweverTheSiteWritesIt() {
+        let tags = [FilterTag(key: "12", title: "Sci fi"), FilterTag(key: "slice-of-life", title: "Daily life"), FilterTag(key: "3", title: "Drama")]
+        XCTAssertEqual(TitleTopic.tag(named: "Sci-Fi", in: tags)?.key, "12")
+        XCTAssertEqual(TitleTopic.tag(named: "Slice of Life", in: tags)?.title, "Daily life")
+        XCTAssertNil(TitleTopic.tag(named: "Horror", in: tags))
+        XCTAssertNil(TitleTopic.tag(named: "!", in: tags))
+        XCTAssertEqual(TitleTopic.search("author", "Oda \"E\" Eiichiro"), "author:\"Oda E Eiichiro\"")
+    }
+
+    func testDuplicatesAreGroupedByName() throws {
+        let library = LibraryStore(filename: nil)
+        for (id, site, title) in [("1", "a", "The Tower!"), ("2", "b", "Tower"), ("3", "a", "Other")] {
+            library.add(Manga(id: id, sourceID: site, title: title))
+        }
+        XCTAssertEqual(library.duplicateGroups.map { $0.map(\.manga.id) }, [["1", "2"]])
+    }
+}

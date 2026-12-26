@@ -1,3 +1,6 @@
+- Tap a genre on a title's page for more titles like it on that site or in your library. Tap the author to search all sites for them
+- Library: "Find duplicates" in the ⋯ menu shows titles you have from more than one site
+- Title page › ⋯ can download just the chapters you bookmarked
 - Read privately: turn this on in the ⋯ menu of a title and what you read of it stays out of your history, statistics and tracking lists
 - Reader: the mode that turns pages from top to bottom can have its own tap zones (Reader settings › Tap zones)
 - Two more sites in Italian: HastaTeam and HastaTeam DDT. Both may ask you to pass a robot check first
