@@ -34,3 +34,27 @@ final class StartScreenTests: XCTestCase {
         XCTAssertTrue(StartScreen.allCases.filter { $0 != .lastUsed }.allSatisfy { $0.tab != nil })
     }
 }
+
+final class MangaParkTests: XCTestCase {
+    func testMangaParkFindsPagesInTheRightScript() {
+        let scripts = ["var x = 1", #"{"9001":1,"a":"https://m.example/cover.jpg","b":"comic-77","c":"https://s.example/1.webp","d":"https://s.example/2.jpeg?x=1","e":"https://s.example/about"}"#]
+        let found = MangaParkRepository.images(in: scripts, chapterID: "/title/77-en-story/9001-chapter-3")
+        XCTAssertEqual(found.map(\.lastPathComponent), ["1.webp", "2.jpeg"])
+        XCTAssertTrue(MangaParkRepository.images(in: scripts, chapterID: "/title/77-en-story/5-chapter-1").isEmpty)
+    }
+
+    func testMangaParkList() throws {
+        let html = """
+        <div class="grid gap-5"><div class="flex border-b"><a href="/title/77-en-story"><img src="https://m.example/c.jpg"></a><h3><a href="/title/77-en-story">Story</a></h3></div></div>
+        """
+        let list = try MangaParkRepository(policy: .all).parseList(try SwiftSoup.parse(html, "https://mangapark.net/"))
+        XCTAssertEqual(list.map(\.id), ["/title/77-en-story"])
+        XCTAssertEqual(list.first?.title, "Story")
+    }
+
+    func testMangaKawaiiBuildsPageAddresses() {
+        let html = #"var chapter_slug = "12"; var oeuvre_slug = "story"; var chapter_server = "cdn1"; [{"page_image":"01.jpg"},{"page_image":"02.jpg"}]"#
+        XCTAssertEqual(MangaKawaiiRepository(language: "fr").images(in: html).map(\.absoluteString),
+                       ["https://cdn1.mangakawaii.io/uploads/manga/story/chapters_fr/12/01.jpg", "https://cdn1.mangakawaii.io/uploads/manga/story/chapters_fr/12/02.jpg"])
+    }
+}

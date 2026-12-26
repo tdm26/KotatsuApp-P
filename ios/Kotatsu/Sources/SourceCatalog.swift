@@ -24,6 +24,9 @@ enum SourceCatalog {
             TeamXRepository(),
             InMangaRepository(),
             HoneyMangaRepository(),
+            MangaParkRepository(),
+            MangaKawaiiRepository(language: "en"),
+            MangaKawaiiRepository(language: "fr"),
             LocalRepository()
         ]
         let mangaBox: [MangaRepository] = MangaBoxRepository.sites.map { MangaBoxRepository(site: $0) }
