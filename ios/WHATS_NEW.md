@@ -1,3 +1,7 @@
+- Tracking: MangaUpdates, next to AniList, MyAnimeList and Kitsu (Settings › Tracking)
+- Reader: tap the top or bottom of the screen to scroll a webtoon (reader settings › Tap top or bottom to scroll webtoons)
+- Upcoming: show one library category at a time
+- Comic files (CBZ) keep the day a chapter came out, when you save them and when you open them
 - Reader: let the phone read the speech bubbles aloud and turn the pages for you (page tools ⋯ › Read aloud)
 - Translate page: text is found in long webtoon pages too, and bubbles side by side no longer get mixed up
 - Reader: read panel by panel. The page zooms in on one panel, and a tap goes to the next (reader settings › Panel by panel)

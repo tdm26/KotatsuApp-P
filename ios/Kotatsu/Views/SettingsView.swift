@@ -29,7 +29,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
         case .updates: return "Alerts and how often to check"
         case .downloads: return "Automatic downloads and space used"
         case .privacy: return "App lock and incognito mode"
-        case .tracking: return "AniList, MyAnimeList and Kitsu"
+        case .tracking: return "AniList, MyAnimeList, Kitsu and MangaUpdates"
         case .sync: return "Other devices and backup files"
         case .about: return "App updates, crash reports and the tour"
         }
@@ -58,7 +58,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
         case .updates: return ["New chapter alerts", "Notifications", "Check every", "Skip finished series when checking"]
         case .downloads: return ["Download new chapters", "Save ahead while reading", "Only on Wi-Fi", "Only while charging", "Delete chapters after reading", "Storage limit", "Clear image cache"]
         case .privacy: return ["Incognito mode", "App lock", "Face ID and passcode", "Lock after", "Show my library in iPhone search"]
-        case .tracking: return ["AniList", "MyAnimeList", "Kitsu", "Reading lists", "Link library titles"]
+        case .tracking: return ["AniList", "MyAnimeList", "Kitsu", "MangaUpdates", "Reading lists", "Link library titles"]
         case .sync: return ["Sync between devices", "iCloud Drive", "Sync settings too", "Backup and restore", "Automatic backups", "Restore from Android, Tachiyomi or Mihon"]
         case .about: return ["Tell me about new versions", "AltStore and SideStore", "Crash reports", "Version", "Show the welcome tour again"]
         }

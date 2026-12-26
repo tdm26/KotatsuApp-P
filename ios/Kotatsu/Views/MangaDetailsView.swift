@@ -595,7 +595,7 @@ struct MangaDetailsView: View {
                     Button {
                         showTracking = true
                     } label: {
-                        Label("Tracking (AniList, MAL, Kitsu)", systemImage: "chart.line.uptrend.xyaxis")
+                        Label("Tracking", systemImage: "chart.line.uptrend.xyaxis")
                     }
                     Button {
                         progressStore.setRead(true, chapterIDs: chapters.map(\.id), mangaKey: manga.key)

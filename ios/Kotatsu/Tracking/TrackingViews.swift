@@ -1,7 +1,7 @@
 import AuthenticationServices
 import SwiftUI
 
-/// Settings > Tracking: sign in to AniList, MyAnimeList and Kitsu.
+/// Settings > Tracking: sign in to AniList, MyAnimeList, Kitsu and MangaUpdates.
 struct TrackingSection: View {
     var body: some View {
         Section {
@@ -71,7 +71,7 @@ private struct TrackerAccountRow: View {
     }
 }
 
-/// Kitsu only offers sign-in with the account's email and password, as on Android.
+/// Kitsu and MangaUpdates only offer sign-in with the account's name and password.
 private struct PasswordSignInSheet: View {
     @ObservedObject var tracker: Tracker
     @Environment(\.dismiss) private var dismiss

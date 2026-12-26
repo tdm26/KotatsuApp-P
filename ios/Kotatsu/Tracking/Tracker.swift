@@ -67,7 +67,7 @@ enum TrackerError: LocalizedError {
 enum TrackerSignIn {
     /// Sign in on the service's website; it sends the user back to `callbackScheme`.
     case web(callbackScheme: String)
-    /// The service only offers user name and password sign-in (Kitsu).
+    /// The service only offers user name and password sign-in (Kitsu, MangaUpdates).
     case password
 }
 
@@ -128,7 +128,7 @@ enum TrackerHTTP {
     /// The first error text a service put in its response, if any.
     private static func errorMessage(_ json: Any) -> String? {
         guard let object = json as? [String: Any] else { return nil }
-        for key in ["message", "error_description", "error"] {
+        for key in ["message", "error_description", "error", "reason"] {
             if let text = object[key] as? String { return text }
         }
         guard let errors = object["errors"] as? [[String: Any]], let first = errors.first else { return nil }
@@ -160,7 +160,8 @@ final class Tracker: ObservableObject, Identifiable {
     static let anilist = Tracker(backend: AniListBackend(), linksFile: "tracking.json")
     static let mal = Tracker(backend: MALBackend(), linksFile: "tracking-mal.json")
     static let kitsu = Tracker(backend: KitsuBackend(), linksFile: "tracking-kitsu.json")
-    static let all: [Tracker] = [anilist, mal, kitsu]
+    static let mangaUpdates = Tracker(backend: MangaUpdatesBackend(), linksFile: "tracking-mangaupdates.json")
+    static let all: [Tracker] = [anilist, mal, kitsu, mangaUpdates]
 
     let backend: TrackerBackend
     nonisolated var id: String { backend.id }

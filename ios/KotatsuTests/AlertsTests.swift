@@ -208,6 +208,20 @@ final class MALKitsuTests: XCTestCase {
         XCTAssertEqual(KitsuBackend.trackStatus("current"), .current)
     }
 
+    func testMangaUpdatesParsingAndLists() {
+        let media = MangaUpdatesBackend.parseResult(["hit_title": "Only I Level Up", "record": [
+            "series_id": 48_211_363_411, "title": "Solo Leveling &amp; More", "type": "Manhwa", "url": "https://www.mangaupdates.com/series/x",
+            "image": ["url": ["thumb": "https://cdn.mangaupdates.com/t.jpg"] as [String: Any]] as [String: Any]] as [String: Any]])
+        XCTAssertEqual(media?.id, 48_211_363_411)
+        XCTAssertEqual(media?.title, "Solo Leveling & More")
+        XCTAssertEqual(media?.otherTitles, ["Only I Level Up"])
+        XCTAssertEqual(MangaUpdatesBackend.parseEntry(["list_id": 4, "status": ["chapter": 12] as [String: Any]]), .init(list: 4, chapter: 12))
+        for status in TrackStatus.allCases where status != .repeating {
+            XCTAssertEqual(MangaUpdatesBackend.trackStatus(list: MangaUpdatesBackend.list(for: status)), status)
+        }
+        XCTAssertNil(MangaUpdatesBackend.trackStatus(list: 101), "A list people made themselves")
+    }
+
     func testBulkLinkingMatchesOtherNamesButNotNovels() {
         func media(_ id: Int, _ title: String, _ others: [String] = [], novel: Bool = false) -> TrackMedia {
             TrackMedia(id: id, title: title, nativeTitle: nil, coverURL: nil, siteURL: nil, chapters: nil, otherTitles: others, isNovel: novel)
