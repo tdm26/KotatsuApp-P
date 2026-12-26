@@ -1,3 +1,4 @@
+- Three more sites: ReadComicsOnline (English comics), AnzMangasHd (Spanish) and ScanVf (French)
 - Tracking: MangaUpdates, next to AniList, MyAnimeList and Kitsu (Settings › Tracking)
 - Reader: tap the top or bottom of the screen to scroll a webtoon (reader settings › Tap top or bottom to scroll webtoons)
 - Upcoming: show one library category at a time

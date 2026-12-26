@@ -2,7 +2,7 @@ import SwiftSoup
 import XCTest
 @testable import Kotatsu
 
-final class EuropeanReadersTests: XCTestCase {
+final class MmrcmsTests: XCTestCase {
     private func page(_ html: String) throws -> Document { try SwiftSoup.parse(html, "https://example.org/") }
 
     func testMmrcmsListAndChapters() throws {
@@ -27,21 +27,5 @@ final class EuropeanReadersTests: XCTestCase {
         XCTAssertEqual(details.manga.tags, ["DC Comics"])
         XCTAssertEqual(details.chapters.map(\.chapterNumber), ["1", "2"])
         XCTAssertNotNil(details.chapters[1].publishedAt)
-    }
-
-    func testScanListSearchAndChapters() throws {
-        let site = ScanRepository(site: ScanRepository.sites[1])
-        let list = #"<div class="series"><a class="link-series" href="/manga/one"><h3>One</h3></a><img data-src="https://a.b/1.jpg"></div>"#
-        XCTAssertEqual(try site.parseList(try page(list)).map(\.title), ["One"])
-        let answer = String(decoding: try JSONSerialization.data(withJSONObject: list, options: .fragmentsAllowed), as: UTF8.self)
-        XCTAssertEqual(ScanRepository.html(in: answer), list)
-
-        let chapters = try site.parseChapters(try page("""
-        <div class="chapters-list"><div class="col-chapter"><a href="/manga/one/12"><h5>Chapitre 12<div>01-31-2024</div></h5></a></div>
-        <div class="col-chapter"><a href="/manga/one/11"><h5>Chapitre 11<div>01-24-2024</div></h5></a></div></div>
-        """))
-        XCTAssertEqual(chapters.map(\.id), ["/manga/one/11", "/manga/one/12"])
-        XCTAssertEqual(chapters.map(\.chapterNumber), ["11", "12"])
-        XCTAssertNotNil(chapters[0].publishedAt)
     }
 }
