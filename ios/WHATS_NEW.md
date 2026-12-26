@@ -1,3 +1,4 @@
+- Two more sites: Arc-Relight (Steins;Gate and other science adventure manga) and AssortedScans, both in English
 - Rate titles with one to five stars on the title page, and sort the library by your rating
 - Missing chapters: add the ones your site doesn't have from another site, and read them in the same list with your place kept (title page › Find on other sites)
 - Three more sites: ReadComicsOnline (English comics), AnzMangasHd (Spanish) and ScanVf (French)
