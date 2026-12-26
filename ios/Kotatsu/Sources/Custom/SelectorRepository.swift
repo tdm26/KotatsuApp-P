@@ -2,7 +2,7 @@ import Foundation
 import SwiftSoup
 
 /// Sites with plain pages and a layout of their own, described by where things are on the page.
-/// Ports of Android's VyManga, MyComicList and ReadOnePiece parsers.
+/// Started from Android's MyComicList and ReadOnePiece parsers.
 struct SelectorRepository: MangaRepository, @unchecked Sendable {
     struct Site: Sendable {
         let id: String
@@ -15,35 +15,22 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
         /// The site has no search, so titles are picked from its list here.
         var searchesHere = false
         let item: String
-        /// The title's link inside an item; its text is the title unless `itemTitle` is given.
+        /// The title's link inside an item.
         let itemLink: String
-        var itemTitle: String?
         var cover: String?
         let summary: String
         var genres: String?
         var status: String?
         var author: String?
         let chapter: String
-        /// The link inside a chapter's row. Nil when the row is the link.
-        var chapterLink: String?
-        var chapterTitle: String?
-        var chapterDate: String?
-        var datePattern: String?
+        /// The link inside a chapter's row.
+        let chapterLink: String
         /// Added to a chapter's address for the page that has every image.
         var chapterSuffix = ""
         let image: String
     }
 
     static let sites = [
-        Site(id: "VYMANGA", name: "VyManga", domain: "mangavyvy.net", orders: [.popular, .updated, .newest],
-             list: { query, order, page in
-                 let sort = order == .popular ? "viewed" : order == .newest ? "created_at" : "updated_at"
-                 return ("/search", [("search_po", "0"), ("q", query), ("author_po", "0"), ("author", ""), ("completed", ""),
-                                     ("sort", sort), ("sort_type", "desc"), ("page", String(page))])
-             },
-             item: ".comic-item", itemLink: "a", itemTitle: ".comic-title", cover: ".comic-image img",
-             summary: "div.summary p.content", genres: "div.col-md-7 p a[href*=genre]", status: "div.col-md-7 p:contains(Status) span",
-             chapter: "div.list div.list-group a", chapterTitle: "span", chapterDate: "p", datePattern: "MMM dd, yyyy", image: "img.d-block"),
         // MyComicList moved to ComicHubFree.
         Site(id: "MYCOMICLIST", name: "ComicHubFree", domain: "comichubfree.com", coverage: "Western comics", orders: [.popular, .updated, .newest],
              list: { query, order, page in
@@ -89,7 +76,7 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
     func parseList(_ document: Document) throws -> [Manga] {
         SiteClient.uniqueManga(try document.select(site.item).array().compactMap { item -> Manga? in
             guard let link = try item.select(site.itemLink).first(), let path = client.relativePath(try link.attr("href")), path != "/" else { return nil }
-            let title = try site.itemTitle.flatMap { try item.select($0).first()?.text() } ?? link.text()
+            let title = try link.text()
             guard !title.isEmpty else { return nil }
             return Manga(id: path, sourceID: site.id, title: title,
                          coverURL: try site.cover.flatMap { try item.select($0).first() }.flatMap(SiteClient.imageURL),
@@ -126,20 +113,12 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
     func parseChapters(_ document: Document) throws -> [Chapter] {
         var seen = Set<String>()
         let chapters = try document.select(site.chapter).array().compactMap { row -> Chapter? in
-            guard let link = try site.chapterLink.map({ try row.select($0).first() }) ?? row,
-                  let id = chapterID(try link.attr("href")), seen.insert(id).inserted else { return nil }
-            let own = try site.chapterTitle.flatMap { try row.select($0).first()?.text() } ?? ""
-            let title = try own.isEmpty ? link.text() : own
-            return Chapter(id: id, title: title, chapterNumber: Self.number(title),
-                           publishedAt: WordPressDates.parse(try site.chapterDate.flatMap { try row.select($0).first()?.text() }, pattern: site.datePattern, language: "en"))
+            guard let link = try row.select(site.chapterLink).first(),
+                  let id = client.relativePath(try link.attr("href")), seen.insert(id).inserted else { return nil }
+            let title = try link.text()
+            return Chapter(id: id, title: title, chapterNumber: Self.number(title))
         }
         return chapters.reversed()
-    }
-
-    /// Chapters can be on another address than the site itself.
-    private func chapterID(_ href: String) -> String? {
-        if let url = URL(string: href), let host = url.host, host != client.host { return url.scheme == "https" ? href : nil }
-        return client.relativePath(href)
     }
 
     /// Comics count with "#12".

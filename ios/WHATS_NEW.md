@@ -1,3 +1,6 @@
+- After the last chapter: rate the title and find similar ones. "Similar titles" is also in the ⋯ menu of every title
+- Choose the screen the app opens on: library, history, explore or downloads (Settings › Appearance › Open the app on)
+- Two more sites in English: ComicHubFree (Western comics) and ReadOnePiece
 - Tracking: add the titles on your AniList, MyAnimeList or Kitsu list to your library, with the chapters you've read (Settings › Tracking › Add titles from my list)
 - Two more sites: Arc-Relight (Steins;Gate and other science adventure manga) and AssortedScans, both in English
 - Rate titles with one to five stars on the title page, and sort the library by your rating
