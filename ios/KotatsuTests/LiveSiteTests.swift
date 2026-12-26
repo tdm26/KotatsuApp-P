@@ -58,7 +58,7 @@ final class LiveSiteTests: XCTestCase {
             let pages = try await limited { try await site.chapterPages(chapterID: chapter.id) }
             guard !pages.isEmpty else { return line("no-pages") }
             // A site can work without its search, so this only goes in the note.
-            let word = list[0].title.split(separator: " ").max { $0.count < $1.count }.map(String.init) ?? ""
+            let word = list[0].title.components(separatedBy: " ").max { $0.count < $1.count } ?? ""
             let found = (try? await limited { try await site.listManga(query: word, order: site.sortOrders.first ?? .popular, page: 0) }) ?? []
             let hits = found.filter { $0.title.localizedCaseInsensitiveContains(word) }.count
             return line("ok", "\(list.count) titles, \(details.chapters.count) chapters, \(pages.count) pages, search found \(hits) of \(found.count)")
