@@ -53,7 +53,13 @@ final class AutoScroller: ObservableObject {
     /// Keys move the scroll view directly, so the reader has to follow the page on screen itself.
     private(set) var wasMovedByKeys = false
 
-    /// Scrolls by a part of the screen's height, for the arrow keys and space.
+    /// How far a tap scrolls a webtoon: `height` is where it was, from 0 (top) to 1. Nil in the middle, which shows the controls.
+    nonisolated static func tapScroll(at height: Double) -> Double? {
+        if height < 0.3 { return -0.8 }
+        return height > 0.6 ? 0.8 : nil
+    }
+
+    /// Scrolls by a part of the screen's height, for taps, the arrow keys and space.
     func scroll(byScreens part: Double) {
         guard let scrollView else { return }
         pauseBriefly()

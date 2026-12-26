@@ -697,7 +697,7 @@ struct ReaderView: View {
             onPanels: { panels[page.url] = $0 },
             onTap: { point in
                 autoScroller.pauseBriefly()
-                if zoomable { handlePagedTap(tapPosition(point)) } else { showControls.toggle() }
+                if zoomable { handlePagedTap(tapPosition(point)) } else { handleStripTap(point) }
             },
             onBookmark: { toggleBookmark(page.index) },
             onSettled: onSettled,
@@ -772,6 +772,17 @@ struct ReaderView: View {
 
     private var turnAnimation: Animation? {
         settings.pageTurn == .instant && activeMode != .webtoon ? nil : .default
+    }
+
+    /// `point` is on the screen, since a webtoon page can be much taller than it.
+    private func handleStripTap(_ point: CGPoint) {
+        guard settings.tapToScroll, !autoScroller.isRunning, screenSize.height > 0,
+              let part = AutoScroller.tapScroll(at: point.y / screenSize.height) else {
+            showControls.toggle()
+            return
+        }
+        showControls = false
+        autoScroller.scroll(byScreens: part)
     }
 
     private func handlePagedTap(_ point: CGPoint) {
@@ -1278,6 +1289,7 @@ struct ReaderSettingsSheet: View {
                     if settings.tapToTurn {
                         NavigationLink("Tap zones") { TapZonesEditor() }
                     }
+                    Toggle("Tap top or bottom to scroll webtoons", isOn: $settings.tapToScroll)
                     Toggle("Gaps between webtoon pages", isOn: $settings.webtoonGaps)
                     Toggle("Trim blank space between webtoon pages", isOn: $settings.trimWebtoonGaps)
                     LabeledContent("Webtoon width: \(Int((settings.webtoonWidth * 100).rounded()))%") {
@@ -1375,6 +1387,7 @@ struct ReaderPageImage: View {
     var panelOrder: ReaderMode?
     var focus: CGRect?
     var onPanels: (([CGRect]) -> Void)?
+    /// Where the page was tapped, from 0 to 1. For a page that can't be zoomed: the point on the screen.
     var onTap: (CGPoint) -> Void
     var onBookmark: (() -> Void)? = nil
     /// Told when the page has finished loading (or failed), and again if it starts over.
@@ -1397,7 +1410,7 @@ struct ReaderPageImage: View {
                         .scaledToFit()
                         .frame(maxWidth: .infinity)
                         .contentShape(Rectangle())
-                        .onTapGesture { onTap(CGPoint(x: 0.5, y: 0.5)) }
+                        .onTapGesture(coordinateSpace: .global) { onTap($0) }
                 }
             } else if let error {
                 VStack(spacing: 10) {
@@ -1414,14 +1427,14 @@ struct ReaderPageImage: View {
                 .frame(maxWidth: .infinity, minHeight: 420)
                 .padding()
                 .contentShape(Rectangle())
-                .onTapGesture { onTap(CGPoint(x: 0.5, y: 0.5)) }
+                .onTapGesture(coordinateSpace: .global) { onTap(zoomable ? CGPoint(x: 0.5, y: 0.5) : $0) }
             } else {
                 ProgressView("Page \(page.index + 1)")
                     .tint(.white)
                     .foregroundStyle(.gray)
                     .frame(maxWidth: .infinity, minHeight: 520)
                     .contentShape(Rectangle())
-                    .onTapGesture { onTap(CGPoint(x: 0.5, y: 0.5)) }
+                    .onTapGesture(coordinateSpace: .global) { onTap(zoomable ? CGPoint(x: 0.5, y: 0.5) : $0) }
             }
         }
         .contextMenu {

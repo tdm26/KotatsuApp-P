@@ -82,6 +82,8 @@ final class ReaderSettingsStore: ObservableObject {
 
     @Published var defaultMode: ReaderMode { didSet { defaults.set(defaultMode.rawValue, forKey: Keys.mode) } }
     @Published var tapToTurn: Bool { didSet { defaults.set(tapToTurn, forKey: Keys.tap) } }
+    /// Taps near the top and bottom of a webtoon scroll by most of a screen.
+    @Published var tapToScroll: Bool { didSet { defaults.set(tapToScroll, forKey: Keys.tapToScroll) } }
     @Published var keepScreenOn: Bool { didSet { defaults.set(keepScreenOn, forKey: Keys.screenOn) } }
     @Published var background: ReaderBackground { didSet { defaults.set(background.rawValue, forKey: Keys.background) } }
     @Published var webtoonGaps: Bool { didSet { defaults.set(webtoonGaps, forKey: Keys.gaps) } }
@@ -142,6 +144,7 @@ final class ReaderSettingsStore: ObservableObject {
         static let pageNumbers = "kotatsu.reader.page-numbers.v1"
         static let colorFilter = "kotatsu.reader.color-filter.v1"
         static let tapZones = "kotatsu.reader.tap-zones.v1"
+        static let tapToScroll = "kotatsu.reader.tap-to-scroll.v1"
         static let sharpness = "kotatsu.reader.sharpness.v1"
         static let doublePages = "kotatsu.reader.double-pages.v1"
         static let adaptiveLayout = "kotatsu.reader.adaptive-layout.v1"
@@ -164,6 +167,7 @@ final class ReaderSettingsStore: ObservableObject {
         self.defaults = defaults
         defaultMode = ReaderMode(rawValue: defaults.string(forKey: Keys.mode) ?? "") ?? .webtoon
         tapToTurn = defaults.object(forKey: Keys.tap) as? Bool ?? true
+        tapToScroll = defaults.bool(forKey: Keys.tapToScroll)
         keepScreenOn = defaults.object(forKey: Keys.screenOn) as? Bool ?? true
         background = ReaderBackground(rawValue: defaults.string(forKey: Keys.background) ?? "") ?? .black
         webtoonGaps = defaults.object(forKey: Keys.gaps) as? Bool ?? false
@@ -196,6 +200,7 @@ final class ReaderSettingsStore: ObservableObject {
         let fresh = ReaderSettingsStore(defaults: defaults)
         defaultMode = fresh.defaultMode
         tapToTurn = fresh.tapToTurn
+        tapToScroll = fresh.tapToScroll
         keepScreenOn = fresh.keepScreenOn
         background = fresh.background
         webtoonGaps = fresh.webtoonGaps

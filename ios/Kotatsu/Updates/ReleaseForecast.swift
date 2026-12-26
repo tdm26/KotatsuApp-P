@@ -55,6 +55,7 @@ struct ReleaseForecast: Equatable, Sendable {
 /// Library titles by the day their next chapter is expected.
 struct UpcomingView: View {
     @EnvironmentObject private var library: LibraryStore
+    @State private var categoryID: UUID?
 
     private struct DayGroup: Identifiable {
         let day: String
@@ -63,7 +64,8 @@ struct UpcomingView: View {
     }
 
     private var groups: [DayGroup] {
-        let items = library.entries.compactMap { entry in entry.forecast().map { (entry: entry, forecast: $0) } }
+        let entries = categoryID.map { library.entries(in: $0) } ?? library.entries
+        let items = entries.compactMap { entry in entry.forecast().map { (entry: entry, forecast: $0) } }
             .sorted { $0.forecast.expected < $1.forecast.expected }
         var groups: [DayGroup] = []
         for item in items {
@@ -96,11 +98,27 @@ struct UpcomingView: View {
             }
         }
         .overlay {
-            if groups.isEmpty {
+            if groups.isEmpty, categoryID != nil {
+                ContentUnavailableView("Nothing expected in this category", systemImage: "line.3.horizontal.decrease.circle")
+            } else if groups.isEmpty {
                 ContentUnavailableView("Nothing to expect yet", systemImage: "calendar",
                                        description: Text("After an update check, titles in your library that get chapters regularly show up here."))
             }
         }
         .navigationTitle("Upcoming")
+        .toolbar {
+            if library.categories.count > 1 {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Picker("Category", selection: $categoryID) {
+                            Text("All categories").tag(UUID?.none)
+                            ForEach(library.categories) { Text($0.title).tag(UUID?.some($0.id)) }
+                        }
+                    } label: {
+                        Label("Filter", systemImage: categoryID != nil ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                    }
+                }
+            }
+        }
     }
 }

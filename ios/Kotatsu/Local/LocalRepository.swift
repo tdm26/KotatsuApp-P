@@ -117,15 +117,24 @@ struct LocalRepository: MangaRepository {
         }
         let reader = try ZipReader(url: url)
         var manga = Self.makeManga(fileName: id, withCover: true)
-        if let info = reader.entries.first(where: { ($0.name as NSString).lastPathComponent.lowercased() == "comicinfo.xml" }),
-           let data = try? reader.contents(of: info), let xml = String(data: data, encoding: .utf8) {
-            manga = Self.applyComicInfo(xml, to: manga)
+        // Each chapter folder can have one of its own.
+        var infos: [String: String] = [:]
+        for entry in reader.entries where (entry.name as NSString).lastPathComponent.lowercased() == "comicinfo.xml" {
+            guard let data = try? reader.contents(of: entry), let xml = String(data: data, encoding: .utf8) else { continue }
+            infos[String(entry.name.dropLast("comicinfo.xml".count))] = xml
         }
-        let chapters = Self.chapterFolders(reader.entries.map(\.name)).map { folder in
-            Chapter(
+        if let first = infos.min(by: { ($0.key.count, $0.key) < ($1.key.count, $1.key) }) {
+            manga = Self.applyComicInfo(first.value, to: manga)
+        }
+        let folders = Self.chapterFolders(reader.entries.map(\.name))
+        let chapters = folders.map { folder in
+            // One at the top describes the whole file, so it only speaks for the only chapter.
+            let info = infos[folder] ?? (folders.count == 1 ? infos[""] : nil)
+            return Chapter(
                 id: "\(id)|\(folder)",
                 title: folder.isEmpty ? "All pages" : (folder.trimmingCharacters(in: CharacterSet(charactersIn: "/")) as NSString).lastPathComponent,
-                chapterNumber: folder.isEmpty ? nil : SiteClient.chapterNumber(folder)
+                chapterNumber: folder.isEmpty ? nil : SiteClient.chapterNumber(folder),
+                publishedAt: info.flatMap(Self.comicInfoDate)
             )
         }
         return MangaDetails(manga: manga, chapters: chapters)
@@ -266,16 +275,27 @@ struct LocalRepository: MangaRepository {
         return image.jpegData(compressionQuality: 0.85)
     }
 
+    private static func comicInfoValue(_ tag: String, in xml: String) -> String? {
+        guard let open = xml.range(of: "<\(tag)>"), let close = xml.range(of: "</\(tag)>", range: open.upperBound..<xml.endIndex) else { return nil }
+        let text = String(xml[open.upperBound..<close.lowerBound])
+            .replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&apos;", with: "'")
+            .replacingOccurrences(of: "&amp;", with: "&")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
+    /// The day the chapter came out. A year alone says too little.
+    static func comicInfoDate(_ xml: String) -> Date? {
+        let part = { (tag: String) in comicInfoValue(tag, in: xml).flatMap { Int($0) } }
+        guard let year = part("Year"), let month = part("Month"), (1...12).contains(month) else { return nil }
+        let day = part("Day") ?? 1
+        return Calendar(identifier: .gregorian).date(from: DateComponents(year: year, month: month, day: (1...31).contains(day) ? day : 1))
+    }
+
     /// Reads title, summary, writer and genres from a ComicInfo.xml.
     static func applyComicInfo(_ xml: String, to manga: Manga) -> Manga {
-        func value(_ tag: String) -> String? {
-            guard let open = xml.range(of: "<\(tag)>"), let close = xml.range(of: "</\(tag)>", range: open.upperBound..<xml.endIndex) else { return nil }
-            let text = String(xml[open.upperBound..<close.lowerBound])
-                .replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&lt;", with: "<")
-                .replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&apos;", with: "'")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            return text.isEmpty ? nil : text
-        }
+        func value(_ tag: String) -> String? { comicInfoValue(tag, in: xml) }
         let title = value("Series") ?? value("Title") ?? manga.title
         let list = { (text: String?) in (text ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
         return Manga(

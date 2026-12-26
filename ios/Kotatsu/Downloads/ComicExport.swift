@@ -39,6 +39,12 @@ enum ComicExport {
         var fields: [(String, String)] = [("Title", item.chapter.displayTitle), ("Series", item.title)]
         if let number = item.chapter.chapterNumber { fields.append(("Number", number)) }
         if let volume = item.chapter.volumeNumber, Int(volume) != nil { fields.append(("Volume", volume)) }
+        if let date = item.chapter.publishedAt {
+            let day = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+            for (name, value) in [("Year", day.year), ("Month", day.month), ("Day", day.day)] {
+                if let value { fields.append((name, String(value))) }
+            }
+        }
         if !item.manga.description.isEmpty { fields.append(("Summary", item.manga.description)) }
         if !item.manga.authors.isEmpty { fields.append(("Writer", item.manga.authors.joined(separator: ", "))) }
         if !item.manga.tags.isEmpty { fields.append(("Genre", item.manga.tags.joined(separator: ", "))) }

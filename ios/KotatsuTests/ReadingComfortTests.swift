@@ -328,7 +328,7 @@ final class ReadingComfortTests: XCTestCase {
         let page = folder.appendingPathComponent("1.png")
         try Data([1, 2, 3]).write(to: page)
         let manga = Manga(id: "m", sourceID: "S", title: "Original", description: "Cats & dogs", tags: ["Drama", "Comedy"], authors: ["A. Writer"])
-        let item = ComicExport.Item(manga: manga, title: "What/If: <Two>?", chapter: Chapter(id: "c", title: "Rain", chapterNumber: "12.5"), pages: [page, page])
+        let item = ComicExport.Item(manga: manga, title: "What/If: <Two>?", chapter: Chapter(id: "c", title: "Rain", chapterNumber: "12.5", publishedAt: Date(timeIntervalSince1970: 1_700_000_000)), pages: [page, page])
         XCTAssertEqual(ComicExport.fileName(title: item.title, chapter: item.chapter), "What If Two - Chapter 012.5.cbz")
         let file = try ComicExport.write(item, to: folder)
         let second = try ComicExport.write(item, to: folder)
@@ -341,6 +341,15 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(read.title, item.title)
         XCTAssertEqual(read.description, "Cats & dogs")
         XCTAssertEqual(read.tags, ["Drama", "Comedy"])
+        let day = try XCTUnwrap(LocalRepository.comicInfoDate(xml))
+        XCTAssertTrue(Calendar(identifier: .gregorian).isDate(day, inSameDayAs: Date(timeIntervalSince1970: 1_700_000_000)))
+        XCTAssertNil(LocalRepository.comicInfoDate("<ComicInfo><Year>2020</Year></ComicInfo>"))
+    }
+
+    func testTapsScrollAWebtoon() {
+        XCTAssertEqual(AutoScroller.tapScroll(at: 0.1), -0.8)
+        XCTAssertEqual(AutoScroller.tapScroll(at: 0.9), 0.8)
+        XCTAssertNil(AutoScroller.tapScroll(at: 0.5))
     }
 
     func testHiddenTitles() {
