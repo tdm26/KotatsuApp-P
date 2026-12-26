@@ -270,3 +270,30 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(RecommendationsViewModel.seeds(progress: [], library: [entry("X", added: 1), entry("x!", added: 2)]), ["x!"])
     }
 }
+
+final class EpubComicTests: XCTestCase {
+    private func book(_ pages: [(name: String, html: String)], images: [String]) throws -> ZipReader {
+        var zip = ZipWriter()
+        zip.add(name: "META-INF/container.xml", data: Data(#"<?xml version="1.0"?><container><rootfiles><rootfile full-path="OEBPS/book.opf"/></rootfiles></container>"#.utf8))
+        let items = pages.map { "<item id=\"\($0.name)\" href=\"text/\($0.name).xhtml\"/>" }.joined()
+        let spine = pages.map { "<itemref idref=\"\($0.name)\"/>" }.joined()
+        zip.add(name: "OEBPS/book.opf", data: Data("<package><metadata><dc:title>Moon &amp; Sun</dc:title><dc:creator>A. Writer</dc:creator></metadata><manifest>\(items)</manifest><spine>\(spine)</spine></package>".utf8))
+        for page in pages { zip.add(name: "OEBPS/text/\(page.name).xhtml", data: Data("<html><body>\(page.html)</body></html>".utf8)) }
+        for image in images { zip.add(name: image, data: Data([1])) }
+        return try ZipReader(data: zip.finish())
+    }
+
+    func testPagesFollowTheBook() throws {
+        let reader = try book([("p1", #"<img src="../images/z.jpg"/>"#), ("p2", ##"<svg><image xlink:href="../images/a%20b.png"/></svg>"##)],
+                              images: ["OEBPS/images/a b.png", "OEBPS/images/unused.jpg", "OEBPS/images/z.jpg"])
+        let comic = try EpubComic(reader)
+        XCTAssertEqual(comic.images.map(\.name), ["OEBPS/images/z.jpg", "OEBPS/images/a b.png"])
+        XCTAssertEqual(comic.title, "Moon & Sun")
+        XCTAssertEqual(comic.authors, ["A. Writer"])
+    }
+
+    func testTextBooksAreRefused() throws {
+        let text = String(repeating: "word ", count: 400)
+        XCTAssertThrowsError(try EpubComic(book([("p1", #"<img src="../images/z.jpg"/>"# + text)], images: ["OEBPS/images/z.jpg"])))
+    }
+}

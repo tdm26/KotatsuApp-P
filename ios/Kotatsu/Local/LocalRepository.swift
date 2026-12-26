@@ -3,19 +3,19 @@ import PDFKit
 import UIKit
 import UniformTypeIdentifiers
 
-/// Comic archives and PDFs on the phone (CBZ/ZIP/PDF), like Android's local manga. Files live in
+/// Comic archives, EPUB comics and PDFs on the phone (CBZ/ZIP/EPUB/PDF), like Android's local manga. Files live in
 /// Documents/Local, so they can also be added or removed in the Files app.
 struct LocalRepository: MangaRepository {
     static let source = MangaSource(
         id: "LOCAL", name: "On this iPhone", language: "multi",
-        coverage: "CBZ, ZIP and PDF files you imported", family: "Local"
+        coverage: "CBZ, ZIP, EPUB and PDF files you imported", family: "Local"
     )
     static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "webp", "gif", "avif", "heic", "bmp"]
-    static let archiveExtensions: Set<String> = ["cbz", "zip"]
+    static let archiveExtensions: Set<String> = ["cbz", "zip", EpubComic.fileExtension]
     static let pdfExtensions: Set<String> = ["pdf"]
     /// Every kind of file the app can open from the phone.
     static let fileExtensions = archiveExtensions.union(pdfExtensions)
-    static let importTypes: [UTType] = [cbzType, .zip, .pdf]
+    static let importTypes: [UTType] = [cbzType, .zip, .epub, .pdf]
     /// PDF pages are drawn at this width in pixels (sharp on any iPhone, still small on disk).
     static let pdfRenderWidth: CGFloat = 1600
 
@@ -47,7 +47,7 @@ struct LocalRepository: MangaRepository {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         guard fileExtensions.contains(url.pathExtension.lowercased()) else {
-            throw RepositoryError.unavailable("Only CBZ, ZIP and PDF files can be opened.")
+            throw RepositoryError.unavailable("Only CBZ, ZIP, EPUB and PDF files can be opened.")
         }
         if isPDF(url.lastPathComponent) {
             guard let document = PDFDocument(url: url), document.pageCount > 0 else {
@@ -56,6 +56,8 @@ struct LocalRepository: MangaRepository {
             guard !document.isLocked else {
                 throw RepositoryError.unavailable("This PDF is password protected.")
             }
+        } else if EpubComic.isEpub(url.lastPathComponent) {
+            _ = try EpubComic(ZipReader(url: url))
         } else {
             // Check it is a readable archive with pictures before copying.
             let reader = try ZipReader(url: url)
@@ -116,6 +118,12 @@ struct LocalRepository: MangaRepository {
             return MangaDetails(manga: manga, chapters: [Chapter(id: "\(id)|", title: "All pages (\(document.pageCount))")])
         }
         let reader = try ZipReader(url: url)
+        if EpubComic.isEpub(id) {
+            let book = try EpubComic(reader), plain = Self.makeManga(fileName: id, withCover: true)
+            let manga = Manga(id: id, sourceID: plain.sourceID, title: book.title ?? plain.title, description: book.summary,
+                              coverURL: plain.coverURL, contentRating: .safe, authors: book.authors)
+            return MangaDetails(manga: manga, chapters: [Chapter(id: "\(id)|", title: "All pages (\(book.images.count))")])
+        }
         var manga = Self.makeManga(fileName: id, withCover: true)
         // Each chapter folder can have one of its own.
         var infos: [String: String] = [:]
@@ -148,7 +156,7 @@ struct LocalRepository: MangaRepository {
             return try await Task.detached(priority: .userInitiated) { try Self.pdfPages(fileName: fileName) }.value
         }
         let reader = try ZipReader(url: Self.directory.appendingPathComponent(fileName))
-        let images = Self.pages(in: reader.entries, folder: folder)
+        let images = EpubComic.isEpub(fileName) ? try EpubComic(reader).images : Self.pages(in: reader.entries, folder: folder)
         let outDirectory = Self.cacheDirectory
             .appendingPathComponent(AppPaths.safeName(fileName), isDirectory: true)
             .appendingPathComponent(AppPaths.safeName(folder.isEmpty ? "_root" : folder), isDirectory: true)
@@ -219,7 +227,7 @@ struct LocalRepository: MangaRepository {
             return file
         }
         guard let reader = try? ZipReader(url: directory.appendingPathComponent(fileName)),
-              let first = reader.entries.filter({ isImage($0.name) }).sorted(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending }).first,
+              let first = EpubComic.isEpub(fileName) ? (try? EpubComic(reader))?.images.first : reader.entries.filter({ isImage($0.name) }).sorted(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending }).first,
               let data = try? reader.contents(of: first) else { return nil }
         let file = folder.appendingPathComponent("cover." + (first.name as NSString).pathExtension.lowercased())
         try? data.write(to: file, options: .atomic)

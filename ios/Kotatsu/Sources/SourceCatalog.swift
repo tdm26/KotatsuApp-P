@@ -24,15 +24,6 @@ enum SourceCatalog {
             TeamXRepository(),
             InMangaRepository(),
             HoneyMangaRepository(),
-            MangaParkRepository(),
-            MangaParkRepository(domain: "mangapark.org", id: "MANGAPARK_ORG"),
-            MangaParkRepository(domain: "mangapark.to", id: "MANGAPARK_TO"),
-            MangaParkRepository(domain: "mangapark.com", id: "MANGAPARK_COM"),
-            MangaParkRepository(domain: "mangapark.io", id: "MANGAPARK_IO"),
-            MangaParkRepository(domain: "mangapark.me", id: "MANGAPARK_ME"),
-            MangaParkRepository(domain: "comicpark.org", id: "MANGAPARK_CP"),
-            MangaParkRepository(domain: "mpark.to", id: "MANGAPARK_MP"),
-            MangaParkRepository(domain: "readpark.org", id: "MANGAPARK_RP"),
             LocalRepository()
         ]
         let mangaBox: [MangaRepository] = MangaBoxRepository.sites.map { MangaBoxRepository(site: $0) }

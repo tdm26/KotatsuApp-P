@@ -120,7 +120,7 @@ struct ExploreView: View {
                         Button {
                             showImporter = true
                         } label: {
-                            Label("Open a CBZ, ZIP or PDF file", systemImage: "doc.badge.plus")
+                            Label("Open a CBZ, ZIP, EPUB or PDF file", systemImage: "doc.badge.plus")
                         }
                     } footer: {
                         Text("Comic archives you open here, or put in the Kotatsu › Local folder in the Files app.")

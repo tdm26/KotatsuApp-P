@@ -43,6 +43,7 @@
 			<array>
 				<string>org.koitharu.kotatsu.cbz</string>
 				<string>public.zip-archive</string>
+				<string>org.idpf.epub-container</string>
 			</array>
 		</dict>
 	</array>
