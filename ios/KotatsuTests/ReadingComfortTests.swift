@@ -1,4 +1,5 @@
 import Foundation
+import SwiftSoup
 import SwiftUI
 import UIKit
 import XCTest
@@ -414,6 +415,28 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(chapters.first?.publishedAt, Date(timeIntervalSince1970: 86_400))
         let pages = HoneyMangaRepository.parsePages(try json(#"{"resourceIds":{"10":"k","2":"c","0":"a"}}"#))
         XCTAssertEqual(pages.map(\.lastPathComponent), ["a", "c", "k"])
+    }
+
+    func testFoolSlidePages() throws {
+        let site = FoolSlideRepository(site: FoolSlideRepository.sites[3])
+        let list = try site.parseList(SwiftSoup.parse(#"<div class="list"><div class="group"><a href="https://www.menudo-fansub.com/slide/series/x/"><img src="/c.png"></a><div class="title"><a href="https://www.menudo-fansub.com/slide/series/x/">X</a></div></div></div>"#, "https://www.menudo-fansub.com/slide/directory/"))
+        XCTAssertEqual(list.first?.id, "/slide/series/x/")
+        XCTAssertEqual(list.first?.coverURL?.absoluteString, "https://www.menudo-fansub.com/c.png")
+        let details = try site.parseDetails(SwiftSoup.parse(#"<div class="info"><b>Author</b>: A B <b>Artist</b>: C <b>Description</b>: Story</div><div class="list"><div class="element"><div class="title"><a href="/slide/read/x/es/0/2/">Capítulo 2</a></div><div class="meta_r">by G, 2026.01.02</div></div><div class="element"><div class="title"><a href="/slide/read/x/es/0/1/">Capítulo 1</a></div></div></div>"#), id: "/x/")
+        XCTAssertEqual(details.chapters.map(\.chapterNumber), ["1", "2"])
+        XCTAssertNotNil(details.chapters.last?.publishedAt)
+        XCTAssertEqual(details.manga.description, "Story")
+        XCTAssertEqual(details.manga.authors, ["A B"])
+        XCTAssertEqual(FoolSlideRepository.pageURLs(#"<script>var pages = [{"id":1,"url":"https:\/\/a.b\/1.png"},{"url":"https://a.b/2.png"}]; var x = [];</script>"#).map(\.lastPathComponent), ["1.png", "2.png"])
+    }
+
+    func testFmReaderPages() throws {
+        let site = FmReaderRepository(site: FmReaderRepository.sites[0])
+        let list = try site.parseList(SwiftSoup.parse(#"<div class="thumb-item-flow"><div class="img-in-ratio" style="background-image: url('/c.jpg')"></div><div class="series-title"><a href="/title/1/">T</a></div></div>"#))
+        XCTAssertEqual(list.first?.coverURL?.absoluteString, "https://weloma.art/c.jpg")
+        let chapters = try site.parseChapters(SwiftSoup.parse(#"<ul class="list-chapters"><a href="/t/2"><li><div class="chapter-name">Chapter 2</div><div class="chapter-time">2 days ago</div></li></a><a href="/t/1"><li><div class="chapter-name">Chapter 1</div></li></a></ul>"#))
+        XCTAssertEqual(chapters.map(\.id), ["/t/1", "/t/2"])
+        XCTAssertNotNil(chapters.last?.publishedAt)
     }
 
     func testUnratedSiteIsHiddenInKidsMode() async throws {
