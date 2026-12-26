@@ -64,6 +64,27 @@ struct Manga: Identifiable, Hashable, Codable, Sendable {
 
     var key: String { MangaKey.make(sourceID: sourceID, mangaID: id) }
 
+    /// The site says no more chapters are coming.
+    var isFinished: Bool {
+        guard let status = status?.lowercased() else { return false }
+        return ["completed", "complete", "finished", "ended", "end"].contains(status)
+    }
+
+    /// Takes a new cover, description and status from the site, keeping what the site leaves out.
+    /// The title stays, so a title in the library doesn't change its name.
+    func refreshed(from new: Manga) -> Manga {
+        Manga(
+            id: id, sourceID: sourceID, title: title,
+            description: new.description.isEmpty ? description : new.description,
+            coverURL: new.coverURL ?? coverURL,
+            contentRating: new.contentRating == .unknown ? contentRating : new.contentRating,
+            webURL: new.webURL ?? webURL,
+            tags: new.tags.isEmpty ? tags : new.tags,
+            authors: new.authors.isEmpty ? authors : new.authors,
+            status: new.status ?? status
+        )
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, sourceID, title, description, coverURL, contentRating, webURL, tags, authors, status
     }
@@ -190,8 +211,13 @@ enum RepositoryError: LocalizedError, Equatable {
     /// The site answered with a bot check (usually Cloudflare); open it in the browser once.
     case verificationRequired(source: String, url: URL)
 
+    /// The chapter's own page, for sites that only show some chapters to members.
+    case signInRequired(message: String, url: URL)
+
     var errorDescription: String? {
         switch self {
+        case let .signInRequired(message, _):
+            return message
         case .invalidResponse:
             return "The source returned an unexpected response."
         case let .requestFailed(message):
@@ -213,7 +239,14 @@ extension Error {
 
     /// The page to open when a site needs a browser check before the app can read it.
     var verificationURL: URL? {
-        if case let .verificationRequired(_, url)? = self as? RepositoryError { return url }
-        return nil
+        switch self as? RepositoryError {
+        case let .verificationRequired(_, url)?, let .signInRequired(_, url)?: return url
+        default: return nil
+        }
+    }
+
+    var needsSignIn: Bool {
+        if case .signInRequired? = self as? RepositoryError { return true }
+        return false
     }
 }

@@ -16,6 +16,7 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(LibrarySort.oldestAdded.apply(list).map(\.manga.title), ["Beta", "Gamma", "alpha"])
         XCTAssertEqual(LibrarySort.title.apply(list).map(\.manga.title), ["alpha", "Beta", "Gamma"])
         XCTAssertEqual(LibrarySort.newChapters.apply(list).map(\.manga.title), ["Gamma", "Beta", "alpha"])
+        XCTAssertEqual(LibrarySort.rating.apply(list, stars: { $0 == list[0].id ? 3 : 0 }).first?.id, list[0].id)
         XCTAssertEqual(LibrarySort.source.apply(list).map(\.manga.title), ["Gamma", "Beta", "alpha"])
         let lastRead: (String) -> Date? = { key in key == list[0].id ? Date(timeIntervalSince1970: 100) : nil }
         XCTAssertEqual(LibrarySort.lastRead.apply(list, lastRead: lastRead).first?.manga.title, "Beta")
@@ -194,6 +195,13 @@ final class FeatureTests: XCTestCase {
         feed.record([(other, [Chapter(id: "x", title: "x")])], now: Date(timeIntervalSince1970: 2_000_000))
         XCTAssertEqual(UpdatesFeed.filtered(feed.items, sourceID: "S1", hideRead: false) { _ in false }.count, 2)
         XCTAssertEqual(UpdatesFeed.filtered(feed.items, sourceID: nil, hideRead: true) { $0.chapter.id == "c1" }.count, 2)
+        XCTAssertEqual(UpdatesFeed.filtered(feed.items, sourceID: nil, titles: [feed.items[0].manga.key], hideRead: false) { _ in false }.map(\.manga.key).first, feed.items[0].manga.key)
+        XCTAssertTrue(UpdatesFeed.filtered(feed.items, sourceID: nil, titles: [], hideRead: false) { _ in false }.isEmpty)
+        let groups = UpdatesFeed.byTitle(feed.items)
+        XCTAssertEqual(groups.map(\.items.count), [1, 2])
+        XCTAssertEqual(groups[1].next { _ in false }?.chapter.id, "c1")
+        XCTAssertEqual(groups[1].next { $0.chapter.id == "c1" }?.chapter.id, "c2")
+        XCTAssertEqual(groups[1].next { _ in true }?.chapter.id, "c1")
         XCTAssertEqual(UpdatesFeed.byDay(feed.items).count, 2)
     }
 
@@ -213,18 +221,40 @@ final class FeatureTests: XCTestCase {
     }
 
     func testReadingOrderOfRecognizedText() {
-        let lines: [(text: String, box: CGRect)] = [
-            ("second bubble", CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.05)),
-            ("first line", CGRect(x: 0.1, y: 0.8, width: 0.3, height: 0.05)),
-            ("first bubble end", CGRect(x: 0.1, y: 0.74, width: 0.3, height: 0.05)),
-        ]
-        XCTAssertEqual(PageTextRecognizer.joinedLines(lines), "first line first bubble end\n\nsecond bubble")
+        func line(_ text: String, _ x: Double, _ y: Double) -> SpeechBubbles.Line {
+            .init(text: text, box: CGRect(x: x, y: y, width: 0.3, height: 0.05))
+        }
+        // Two bubbles side by side, with a word split over two lines, and one below them.
+        let lines = [line("below", 0.1, 0.8), line("LEFT ONE", 0.1, 0.1), line("RIGHT FAN-", 0.6, 0.11), line("GOES ON", 0.1, 0.16), line("TASTIC", 0.6, 0.17)]
+        let whole = PanelFinder.wholePage
+        XCTAssertEqual(SpeechBubbles.make(lines, panels: whole, rightToLeft: false).map(\.text), ["LEFT ONE GOES ON", "RIGHT FANTASTIC", "below"])
+        XCTAssertEqual(SpeechBubbles.make(lines, panels: whole, rightToLeft: true).map(\.text), ["RIGHT FANTASTIC", "LEFT ONE GOES ON", "below"])
+        // The panel decides first.
+        let halves = [CGRect(x: 0, y: 0, width: 0.5, height: 1), CGRect(x: 0.5, y: 0, width: 0.5, height: 1)]
+        XCTAssertEqual(SpeechBubbles.make(lines, panels: halves, rightToLeft: false).map(\.panel), [0, 0, 1])
+        XCTAssertEqual(SpeechBubbles.spoken("RUN, IT'S HIM!"), "run, it's him!")
+        XCTAssertEqual(SpeechBubbles.spoken("Run, Anna"), "Run, Anna")
+    }
+
+    func testLongStripsAreReadInParts() {
+        XCTAssertEqual(PageTextRecognizer.tiles(width: 100, height: 200), [0..<200])
+        let tiles = PageTextRecognizer.tiles(width: 100, height: 400)
+        XCTAssertEqual(tiles, [0..<175, 125..<325, 275..<400])
+        XCTAssertEqual(PageTextRecognizer.owner(of: 149, width: 100, height: 400), tiles[0])
+        XCTAssertEqual(PageTextRecognizer.owner(of: 151, width: 100, height: 400), tiles[1])
+        XCTAssertEqual(PageTextRecognizer.owner(of: 399, width: 100, height: 400), tiles[2])
     }
 
     func testAccessibilityTextForCovers() {
         XCTAssertEqual(MangaGridCell.accessibilityText(title: "One Piece", badge: 2, progress: 0.5), "One Piece, 2 new chapters, 50 percent through the chapter")
         XCTAssertEqual(MangaGridCell.accessibilityText(title: "One Piece", badge: 0, progress: nil), "One Piece")
         XCTAssertGreaterThan(GridLayout.minimumWidth(for: .accessibility3), GridLayout.minimumWidth(for: .large))
+    }
+
+    func testAdultRecommendationsAreLeftOut() throws {
+        let json = try JSONSerialization.jsonObject(with: Data(#"{"data":{"Media":{"recommendations":{"nodes":[{"rating":4,"mediaRecommendation":{"title":{"romaji":"One"},"isAdult":true}},{"rating":3,"mediaRecommendation":{"title":{"romaji":"Two"},"isAdult":false}}]}}}}"#.utf8))
+        XCTAssertEqual(RecommendationEngine.parse(json, seed: "A").map(\.title), ["Two"])
+        XCTAssertEqual(RecommendationEngine.parse(json, seed: "A", allowsAdult: true).map(\.title), ["One", "Two"])
     }
 
     func testRecommendationsParseAndMerge() throws {

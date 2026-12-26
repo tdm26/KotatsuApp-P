@@ -294,7 +294,7 @@ final class ReaderNavigationTests: XCTestCase {
         let search = SearchViewModel(repository: StubRepository())
         await search.search()
         XCTAssertEqual(search.results.count, 1)
-        await search.loadMoreIfNeeded(current: search.results[0])
+        await search.loadMore()
         XCTAssertFalse(search.canLoadMore)
     }
 }

@@ -1,0 +1,97 @@
+import XCTest
+@testable import Kotatsu
+
+/// Opens one title on every real site and prints which step fails, to find sites that closed or changed.
+/// Only runs from the workflow's "Check every site" option (TEST_RUNNER_CHECK_SITES). Never part of normal tests.
+@MainActor
+final class LiveSiteTests: XCTestCase {
+    private enum Step: String { case list, details, pages }
+
+    func testEverySite() async throws {
+        guard ProcessInfo.processInfo.environment["CHECK_SITES"] == "1" else { throw XCTSkip("CHECK_SITES isn't set") }
+        let modeKey = ContentFilterMode.defaultsKey
+        let oldMode = UserDefaults.standard.string(forKey: modeKey)
+        UserDefaults.standard.set(ContentFilterMode.all.rawValue, forKey: modeKey)
+        defer { UserDefaults.standard.set(oldMode, forKey: modeKey) }
+
+        var waiting = SourceRegistry.shared.repositories.filter { $0.source.id != LocalRepository.source.id }
+        // "Only these sites", to try a fix quickly.
+        let only = (ProcessInfo.processInfo.environment["ONLY_SITES"] ?? "").split(whereSeparator: { ", ".contains($0) }).map(String.init)
+        if !only.isEmpty { waiting = waiting.filter { only.contains($0.source.id) } }
+        await withTaskGroup(of: String.self) { group in
+            func startNext() {
+                guard !waiting.isEmpty else { return }
+                let site = waiting.removeFirst()
+                group.addTask {
+                    let line = await Self.check(site)
+                    let result = line.split(separator: "\t", omittingEmptySubsequences: false)[2]
+                    guard result != "ok", result != "robot-check" else { return line }
+                    return line + "\t" + (await Self.homePage(site.source.domain))
+                }
+            }
+            // Different sites at the same time, but only a few requests to each.
+            for _ in 0..<24 { startNext() }
+            for await line in group {
+                print("SITE\t" + line)
+                startNext()
+            }
+        }
+    }
+
+    nonisolated private static func check(_ site: MangaRepository) async -> String {
+        func line(_ result: String, _ message: String = "") -> String {
+            [site.source.id, site.source.language, result, message.replacingOccurrences(of: "\n", with: " ")].joined(separator: "\t")
+        }
+        var step = Step.list
+        do {
+            let list = try await limited { try await site.listManga(query: "", order: site.sortOrders.first ?? .popular, page: 0) }
+            guard !list.isEmpty else { return line("empty-list") }
+            step = .details
+            // The most popular title is sometimes licensed or paid and has no chapters here.
+            var opened: MangaDetails?
+            for manga in list.prefix(4) where opened == nil {
+                let details = try await limited { try await site.mangaDetails(id: manga.id) }
+                if !details.chapters.isEmpty { opened = details }
+            }
+            guard let details = opened, let chapter = details.chapters.first else { return line("no-chapters") }
+            step = .pages
+            let pages = try await limited { try await site.chapterPages(chapterID: chapter.id) }
+            guard !pages.isEmpty else { return line("no-pages") }
+            // A site can work without its search, so this only goes in the note.
+            let word = list[0].title.components(separatedBy: " ").max { $0.count < $1.count } ?? ""
+            let found = (try? await limited { try await site.listManga(query: word, order: site.sortOrders.first ?? .popular, page: 0) }) ?? []
+            let hits = found.filter { $0.title.localizedCaseInsensitiveContains(word) }.count
+            return line("ok", "\(list.count) titles, \(details.chapters.count) chapters, \(pages.count) pages, search found \(hits) of \(found.count)")
+        } catch {
+            if error.verificationURL != nil, !error.needsSignIn { return line("robot-check", step.rawValue) }
+            return line("error-" + step.rawValue, error.userMessage)
+        }
+    }
+
+    /// Where the site's front page ends up and what it calls itself, to spot sites that moved.
+    nonisolated private static func homePage(_ domain: String?) async -> String {
+        guard let domain, let url = URL(string: "https://\(domain)/") else { return "" }
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        request.setValue(SourceHTTP.userAgent(for: url), forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: request) else { return "home: no answer" }
+        let html = String(decoding: data, as: UTF8.self)
+        let title = html.range(of: "(?is)<title[^>]*>.*?</title>", options: .regularExpression)
+            .map { html[$0].replacingOccurrences(of: "<[^>]+>|\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces) } ?? ""
+        let signs = ["wp-manga", "ts-breadcrumb", "bixbox", "book-item", "keyoapp", "__NEXT_DATA__", "_next/", "livewire", "blogspot"].filter { html.contains($0) }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        return "home: \(status) \(response.url?.host ?? "?") [\(title.prefix(80))] \(signs.joined(separator: ","))"
+    }
+
+    nonisolated private static func limited<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await work() }
+            group.addTask {
+                try await Task.sleep(nanoseconds: 25_000_000_000)
+                throw RepositoryError.requestFailed("No answer within 25 seconds")
+            }
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else { throw RepositoryError.invalidResponse }
+            return first
+        }
+    }
+}

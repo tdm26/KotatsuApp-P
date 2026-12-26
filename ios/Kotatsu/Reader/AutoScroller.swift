@@ -50,6 +50,32 @@ final class AutoScroller: ObservableObject {
         ramp = 0
     }
 
+    /// Keys move the scroll view directly, so the reader has to follow the page on screen itself.
+    private(set) var wasMovedByKeys = false
+
+    /// How far a tap scrolls a webtoon: `height` is where it was, from 0 (top) to 1. Nil in the middle, which shows the controls.
+    nonisolated static func tapScroll(at height: Double) -> Double? {
+        if height < 0.3 { return -0.8 }
+        return height > 0.6 ? 0.8 : nil
+    }
+
+    /// Scrolls by a part of the screen's height, for taps, the arrow keys and space.
+    func scroll(byScreens part: Double) {
+        guard let scrollView else { return }
+        pauseBriefly()
+        wasMovedByKeys = true
+        let top = -scrollView.adjustedContentInset.top
+        let bottom = max(top, scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom)
+        let target = min(max(scrollView.contentOffset.y + scrollView.bounds.height * part, top), bottom)
+        scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: target), animated: true)
+    }
+
+    /// Moves down without an animation, to get back to a place inside a page. Does nothing while a finger is on the screen.
+    func jump(byPoints points: CGFloat) {
+        guard let scrollView, !scrollView.isTracking, !scrollView.isDragging, !scrollView.isDecelerating else { return }
+        scrollView.contentOffset.y += points
+    }
+
     fileprivate func tick(_ link: CADisplayLink) {
         guard isRunning, let scrollView else { return }
         let now = link.timestamp
@@ -93,6 +119,8 @@ final class AutoScroller: ObservableObject {
 final class WebtoonStripState {
     private(set) var visible: Set<Int> = []
     private(set) var settled: Set<Int> = []
+    /// The "End of chapter" panel is on screen.
+    var isEndVisible = false
 
     func setVisible(_ page: Int, _ isVisible: Bool) {
         if isVisible { visible.insert(page) } else { visible.remove(page) }
@@ -104,7 +132,34 @@ final class WebtoonStripState {
 
     var isWaitingForPages: Bool { !visible.isSubset(of: settled) }
 
+    /// The last page has loaded and been scrolled past, so the chapter counts as read. The last page is often
+    /// too short to ever reach the top of the screen, which is where the current page is normally measured.
+    func hasReachedEnd(pageCount: Int) -> Bool {
+        isEndVisible && !isWaitingForPages && settled.contains(pageCount - 1)
+    }
+
+    /// The page at the top of the screen, and how much of it is above the screen.
+    struct TopSlice: Equatable {
+        let percent: Int
+        let height: CGFloat
+    }
+
+    private(set) var topPage: Int?
+    private(set) var top = TopSlice(percent: 0, height: 0)
+
+    func setTop(_ page: Int, _ slice: TopSlice) {
+        topPage = page
+        top = slice
+    }
+
+    /// The place inside `page` worth remembering; nil at its top, or when another page is on top.
+    func offset(in page: Int) -> Double? {
+        topPage == page && top.percent >= 3 ? Double(top.percent) / 100 : nil
+    }
+
     func reset() {
+        topPage = nil
+        isEndVisible = false
         visible = []
         settled = []
     }

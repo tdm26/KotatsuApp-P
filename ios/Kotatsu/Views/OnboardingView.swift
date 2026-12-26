@@ -107,7 +107,7 @@ private struct PickSitesPage: View {
             repository.source.family == "Custom" && repository.source.language == "en"
                 && !repository.source.isAdultOnly && repository.source.id != LocalRepository.source.id
         }
-        return Array(list.prefix(10))
+        return Array(registry.workingFirst(list).prefix(10))
     }
 
     var body: some View {
@@ -168,7 +168,7 @@ private struct SyncPage: View {
             } else {
                 Button("Choose a sync folder") { showPicker = true }
                     .buttonStyle(.bordered)
-                Text("Optional. You can do this later in Settings › Sync between devices.")
+                Text("Optional. You can do this later in Settings › Sync and backup.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

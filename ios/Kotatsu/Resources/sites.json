@@ -1,31 +1,158 @@
 [
 {
+"listVersion": 2026122601,
+"working": [
+"ALLPORN_COMIC",
+"APOLL_COMICS",
+"ASIALOTUSS",
+"ASQORG",
+"ASURASCANS",
+"BEYONDTHEATARAXIA",
+"BORUTOEXPLORER",
+"BYMICHIBY",
+"CAFECOMYAOI",
+"CAT_300",
+"COMICSVALLEY",
+"DANKE",
+"DECADENCESCANS",
+"DEMONICSCANS",
+"DIAMONDFANSUB",
+"DOJING",
+"DOUJIN69",
+"DOUJINZA",
+"DRAGONTRANSLATIONORG",
+"DUOSCANLATORS",
+"DYNASTYSCANS",
+"ECCHIDOUJIN",
+"ENTHUNDERSCANS",
+"EUPHORIASCAN",
+"EZMANGA",
+"FLAMECOMICS",
+"FMTEAM",
+"GDSCANS",
+"GEDECOMIX",
+"GOURMETSCANS",
+"GRABBER",
+"GTOTHEGREATSITE",
+"GUYACUBARI",
+"HENTAI20",
+"HENTAIXCOMIC",
+"HENTAIXDICKGIRL",
+"HENTAIXYURI",
+"HIVECOMIC",
+"HMANGABAT",
+"HNISCANTRAD",
+"INMANGA",
+"INUMANGA",
+"KANZENIN",
+"KEWNSCANS",
+"KISSMANGA",
+"KOMIKDEWASA_ONLINE",
+"KOMIKPOI",
+"KOMIKSTATION",
+"KSGROUPSCANS",
+"LEITORKAMISAMA",
+"LIANSCANS",
+"LIKEMANGANET",
+"LUPITEAM",
+"MAGUSMANGA",
+"MAHOUSHOUJOBU",
+"MANGA18X",
+"MANGACRAZY",
+"MANGADNA",
+"MANGAECLIPSE",
+"MANGAFORFREE",
+"MANGAGEKO",
+"MANGAGG",
+"MANGAKIMI",
+"MANGALC",
+"MANGAMANIACS",
+"MANGAOWL_IO",
+"MANGAPILL",
+"MANGAREAD",
+"MANGASUSHI",
+"MANGATOWN",
+"MANGAWORLD",
+"MANGAWOW",
+"MANGA_DISTRICT",
+"MANHUABUG",
+"MANHUAPLUS",
+"MANHUAPLUSORG",
+"MANHWABREAKUP",
+"MANHWADEN",
+"MANHWAINDOICU",
+"MANHWATOON",
+"MANHWATOP",
+"MARMOTA",
+"MUNDO_MANHWA",
+"NIJITRANSLATIONS",
+"NTRMANGA",
+"OMEGASCANS",
+"PANTHEONSCAN",
+"PARITEHABER",
+"PETROTECHSOCIETY",
+"PHOENIXSCANS",
+"QIMANGA",
+"RACKUSREADS",
+"RAGNAROKSCANLATION",
+"RAW1001",
+"RAWDEX",
+"RICHTOSCAN",
+"ROKARICOMICS",
+"SEREINSCAN",
+"SHOJOSCANS",
+"SLEEPYTRANSLATIONS",
+"SODSAIME",
+"TANKOUHENTAI",
+"TANUKIMANGA",
+"TAROTSCANS",
+"TEAMXNOVEL",
+"TILKISCANS",
+"TOOMTAMMANGA",
+"TOONHUNTER",
+"TOONILY",
+"TOONIZY",
+"TOPMANHUA",
+"TORTUGACEVIRI",
+"TRITINIA",
+"TRMANGAOKU",
+"TRUYENTRANHDAMMYY",
+"TSUNDOKU",
+"TUTTOANIMEMANGA",
+"VIOLETSCANS",
+"WEBTOONEMPIRE",
+"WEBTOONS_DE",
+"WEBTOONS_EN",
+"WEBTOONS_ES",
+"WEBTOONS_FR",
+"WEBTOONS_ID",
+"WEBTOONS_TH",
+"WEBTOONS_ZH",
+"WEEBCENTRAL",
+"XMANHWA",
+"XOXOCOMICS",
+"mangadex"
+]
+},
+{
 "domain": "4uscans.com",
 "engine": "keyoapp",
 "id": "SCANS4U",
 "language": "ar",
-"name": "4uScans"
+"name": "4uScans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "arvencomics.com",
 "engine": "keyoapp",
 "id": "ARVENSCANS",
 "language": "en",
-"name": "ArvenComics"
-},
-{
-"domain": "ezmanga.org",
-"engine": "keyoapp",
-"id": "EZMANGA",
-"language": "en",
-"name": "EzManga"
-},
-{
-"domain": "genzupdates.com",
-"engine": "keyoapp",
-"id": "SURYASCANS",
-"language": "en",
-"name": "GenzToon"
+"name": "ArvenComics",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "kenscans.com",
@@ -46,24 +173,33 @@
 "engine": "keyoapp",
 "id": "NECROSCANS",
 "language": "en",
-"name": "NecroScans"
+"name": "NecroScans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "rezoscans.com",
 "engine": "keyoapp",
 "id": "REZOSCANS",
 "language": "en",
-"name": "RezoScans"
+"name": "RezoScans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "edscanlation.fr",
 "engine": "keyoapp",
 "id": "EDSCANLATION",
 "language": "fr",
-"name": "EdScanlation"
+"name": "EdScanlation",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
-"domain": "3asq.org",
+"domain": "3asq.online",
 "engine": "madara",
 "id": "ASQORG",
 "language": "ar",
@@ -80,7 +216,8 @@
 "language": "ar",
 "name": "ArabToons",
 "options": {
-"datePattern": "dd-MM-yyyy"
+"datePattern": "dd-MM-yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -90,6 +227,7 @@
 "language": "ar",
 "name": "AzoraMoon",
 "options": {
+"down": "2026-12-24",
 "listUrl": "series/",
 "tagPrefix": "series-genre/"
 }
@@ -99,7 +237,10 @@
 "engine": "madara",
 "id": "GMANGA",
 "language": "ar",
-"name": "Gmanga"
+"name": "Gmanga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "www.hadess.xyz",
@@ -108,11 +249,12 @@
 "language": "ar",
 "name": "Hadess",
 "options": {
-"datePattern": "dd MMMM، yyyy"
+"datePattern": "dd MMMM، yyyy",
+"down": "2026-12-24"
 }
 },
 {
-"domain": "lekmanga.net",
+"domain": "mangaleknet.com",
 "engine": "madara",
 "id": "MANGALEK",
 "language": "ar",
@@ -129,7 +271,7 @@
 }
 },
 {
-"domain": "lekmanga.com",
+"domain": "lekmanga.site",
 "engine": "madara",
 "id": "LEKMANGACOM",
 "language": "ar",
@@ -183,7 +325,10 @@
 "engine": "madara",
 "id": "MANGAROSE",
 "language": "ar",
-"name": "MangaRose"
+"name": "MangaRose",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "manhatic.com",
@@ -191,7 +336,10 @@
 "id": "MANHATIC",
 "isAdult": true,
 "language": "ar",
-"name": "Manhatic"
+"name": "Manhatic",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "niji-translations.com",
@@ -212,6 +360,7 @@
 "name": "Olaoe",
 "options": {
 "datePattern": "dd-MM-yyyy",
+"down": "2026-12-24",
 "listUrl": "works/",
 "tagPrefix": "/شوجو"
 }
@@ -236,6 +385,7 @@
 "language": "ar",
 "name": "YonaBar",
 "options": {
+"down": "2026-12-24",
 "listUrl": "yaoi/"
 }
 },
@@ -258,7 +408,8 @@
 "language": "en",
 "name": "AnisaScans",
 "options": {
-"datePattern": "dd MMM, yyyy"
+"datePattern": "dd MMM, yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -298,28 +449,40 @@
 "engine": "madara",
 "id": "BABELWUXIA",
 "language": "en",
-"name": "Babelwuxia"
+"name": "Babelwuxia",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "bananamanga.net",
 "engine": "madara",
 "id": "BANANA_MANGA",
 "language": "en",
-"name": "BananaManga"
+"name": "BananaManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "bookmanga.com",
 "engine": "madara",
 "id": "BOOKMANGA",
 "language": "en",
-"name": "BookManga"
+"name": "BookManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "coffeemanga.io",
 "engine": "madara",
 "id": "COFFEE_MANGA",
 "language": "en",
-"name": "CoffeeManga"
+"name": "CoffeeManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "comicsvalley.com",
@@ -340,7 +503,10 @@
 "id": "COMIZ",
 "isAdult": true,
 "language": "en",
-"name": "Comiz"
+"name": "Comiz",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "reader.decadencescans.com",
@@ -367,6 +533,7 @@
 "language": "en",
 "name": "EvilFlowers",
 "options": {
+"down": "2026-12-24",
 "listUrl": "project/"
 }
 },
@@ -394,7 +561,8 @@
 "language": "en",
 "name": "FreeManga",
 "options": {
-"datePattern": "MMMM dd, yyyy"
+"datePattern": "MMMM dd, yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -448,7 +616,10 @@
 "engine": "madara",
 "id": "HARIMANGA",
 "language": "en",
-"name": "HariManga"
+"name": "HariManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "hentaixcomic.com",
@@ -489,7 +660,10 @@
 "id": "HIPERDEX",
 "isAdult": true,
 "language": "en",
-"name": "HiperToon"
+"name": "HiperToon",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "inkreads.com",
@@ -498,6 +672,7 @@
 "language": "en",
 "name": "InkReads",
 "options": {
+"down": "2026-12-24",
 "listUrl": "mangax/",
 "postReq": "true"
 }
@@ -548,7 +723,8 @@
 "language": "en",
 "name": "LikeManga.in",
 "options": {
-"datePattern": "d MMMM, yyyy"
+"datePattern": "d MMMM, yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -560,6 +736,7 @@
 "name": "LilyManga",
 "options": {
 "datePattern": "yyyy-MM-dd",
+"down": "2026-12-24",
 "listUrl": "ys/",
 "tagPrefix": "ys-genre/"
 }
@@ -579,7 +756,8 @@
 "language": "en",
 "name": "Manga1st",
 "options": {
-"datePattern": "d MMMM، yyyy"
+"datePattern": "d MMMM، yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -590,7 +768,8 @@
 "language": "en",
 "name": "MangaBee",
 "options": {
-"datePattern": "MM/dd/yyyy"
+"datePattern": "MM/dd/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -616,7 +795,10 @@
 "engine": "madara",
 "id": "MANGATXUNOFFICIAL",
 "language": "en",
-"name": "MangaEmpress"
+"name": "MangaEmpress",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "manhuafast.net",
@@ -646,6 +828,7 @@
 "language": "en",
 "name": "MangaFoxFull",
 "options": {
+"down": "2026-12-24",
 "postReq": "true"
 }
 },
@@ -657,6 +840,7 @@
 "name": "MangaFreak",
 "options": {
 "datePattern": "dd MMMM، yyyy",
+"down": "2026-12-24",
 "postReq": "true"
 }
 },
@@ -679,6 +863,7 @@
 "language": "en",
 "name": "MangaHentai",
 "options": {
+"down": "2026-12-24",
 "listUrl": "manga-hentai/",
 "tagPrefix": "manga-hentai-genre/"
 }
@@ -688,7 +873,10 @@
 "engine": "madara",
 "id": "MANGAKISS",
 "language": "en",
-"name": "MangaKiss"
+"name": "MangaKiss",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "mangakomi.io",
@@ -697,7 +885,8 @@
 "language": "en",
 "name": "MangaKomi",
 "options": {
-"datePattern": "MMMM dd, yyyy"
+"datePattern": "MMMM dd, yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -708,6 +897,7 @@
 "name": "MangaLeveling",
 "options": {
 "datePattern": "MM/dd/yyyy",
+"down": "2026-12-24",
 "listUrl": "comics/",
 "postReq": "true",
 "tagPrefix": "comics-genre/"
@@ -718,7 +908,10 @@
 "engine": "madara",
 "id": "MANGA_MANHUA",
 "language": "en",
-"name": "MangaManhua"
+"name": "MangaManhua",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "mangamaniacs.org",
@@ -733,7 +926,10 @@
 "engine": "madara",
 "id": "MANGAONLINETEAM",
 "language": "en",
-"name": "MangaOnlineTeam"
+"name": "MangaOnlineTeam",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "mangaowl.io",
@@ -764,6 +960,7 @@
 "name": "MangaRead.co",
 "options": {
 "datePattern": "yyyy-MM-dd",
+"down": "2026-12-24",
 "tagPrefix": "m-genre/"
 }
 },
@@ -774,7 +971,8 @@
 "language": "en",
 "name": "MangaRock",
 "options": {
-"datePattern": "MMMM dd, yyyy"
+"datePattern": "MMMM dd, yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -782,7 +980,10 @@
 "engine": "madara",
 "id": "MANGAROCKTEAM",
 "language": "en",
-"name": "MangaRock.team"
+"name": "MangaRock.team",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "mangarolls.net",
@@ -803,7 +1004,10 @@
 "engine": "madara",
 "id": "MANGATX_GG",
 "language": "en",
-"name": "MangaTx.gg"
+"name": "MangaTx.gg",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "mangatyrant.com",
@@ -827,7 +1031,10 @@
 "engine": "madara",
 "id": "MANGAZIN",
 "language": "en",
-"name": "MangaZin"
+"name": "MangaZin",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "manhuaes.com",
@@ -836,6 +1043,7 @@
 "language": "en",
 "name": "ManhuaEs",
 "options": {
+"down": "2026-12-24",
 "postReq": "true"
 }
 },
@@ -851,7 +1059,10 @@
 "engine": "madara",
 "id": "MANHUAGA",
 "language": "en",
-"name": "ManhuaGa"
+"name": "ManhuaGa",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "manhuahot.com",
@@ -867,7 +1078,8 @@
 "language": "en",
 "name": "ManhuaManhwa",
 "options": {
-"datePattern": "MM/dd/yyyy"
+"datePattern": "MM/dd/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -894,6 +1106,7 @@
 "language": "en",
 "name": "Manhuauss",
 "options": {
+"down": "2026-12-24",
 "withoutAjax": "true"
 }
 },
@@ -902,7 +1115,10 @@
 "engine": "madara",
 "id": "MANHUAZONE",
 "language": "en",
-"name": "ManhuaZone"
+"name": "ManhuaZone",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "www.manhuazonghe.com",
@@ -923,6 +1139,7 @@
 "language": "en",
 "name": "Manhwa18.org",
 "options": {
+"down": "2026-12-24",
 "postReq": "true"
 }
 },
@@ -975,6 +1192,7 @@
 "name": "ManhwaHentai.to",
 "options": {
 "datePattern": "d MMMM yyyy",
+"down": "2026-12-24",
 "listUrl": "pornhwa/",
 "tagPrefix": "pornhwa-genre/"
 }
@@ -984,7 +1202,10 @@
 "engine": "madara",
 "id": "MANHWAMANHUA",
 "language": "en",
-"name": "ManhwaManhua"
+"name": "ManhwaManhua",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "manhwaraw.com",
@@ -994,6 +1215,7 @@
 "language": "en",
 "name": "ManhwaRaw.com",
 "options": {
+"down": "2026-12-24",
 "listUrl": "manhwa-raw/",
 "postReq": "true",
 "tagPrefix": "manhwa-raw-genre/"
@@ -1006,6 +1228,7 @@
 "language": "en",
 "name": "ManhwaSco",
 "options": {
+"down": "2026-12-24",
 "selectGenre": "div.mg_genres a"
 }
 },
@@ -1035,6 +1258,7 @@
 "language": "en",
 "name": "ManyToon.me",
 "options": {
+"down": "2026-12-24",
 "listUrl": "manhwa/",
 "tagPrefix": "manhwa-genre/"
 }
@@ -1048,6 +1272,7 @@
 "name": "MilfToon",
 "options": {
 "datePattern": "d MMMM, yyyy",
+"down": "2026-12-24",
 "postReq": "true"
 }
 },
@@ -1058,7 +1283,8 @@
 "language": "en",
 "name": "NeatManga",
 "options": {
-"datePattern": "dd MMMM yyyy"
+"datePattern": "dd MMMM yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -1066,7 +1292,10 @@
 "engine": "madara",
 "id": "NITROMANGA",
 "language": "en",
-"name": "NitroManga"
+"name": "NitroManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "novelcrow.com",
@@ -1086,6 +1315,7 @@
 "language": "en",
 "name": "NovelMic",
 "options": {
+"down": "2026-12-24",
 "postReq": "true"
 }
 },
@@ -1103,7 +1333,10 @@
 "id": "PAWMANGA",
 "isAdult": true,
 "language": "en",
-"name": "PawManga"
+"name": "PawManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "www.petrotechsociety.org",
@@ -1123,6 +1356,7 @@
 "language": "en",
 "name": "PlatinumScans",
 "options": {
+"down": "2026-12-24",
 "postReq": "true"
 }
 },
@@ -1134,6 +1368,7 @@
 "language": "en",
 "name": "PornComix.online",
 "options": {
+"down": "2026-12-24",
 "listUrl": "comic/",
 "stylePage": "",
 "tagPrefix": "comic-genre/"
@@ -1144,7 +1379,10 @@
 "engine": "madara",
 "id": "RESETSCANS",
 "language": "en",
-"name": "Resetscans"
+"name": "Resetscans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "retsu.org",
@@ -1153,6 +1391,7 @@
 "language": "en",
 "name": "Retsu",
 "options": {
+"down": "2026-12-24",
 "tagPrefix": "genre/"
 }
 },
@@ -1163,7 +1402,8 @@
 "language": "en",
 "name": "S2Manga",
 "options": {
-"datePattern": "MMMM dd, yyyy"
+"datePattern": "MMMM dd, yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -1197,6 +1437,7 @@
 "language": "en",
 "name": "Shooting Star Scans",
 "options": {
+"down": "2026-12-24",
 "tagPrefix": "manga-tag/"
 }
 },
@@ -1228,6 +1469,7 @@
 "language": "en",
 "name": "StoneScape",
 "options": {
+"down": "2026-12-24",
 "listUrl": "series/",
 "tagPrefix": "series-genre/"
 }
@@ -1238,7 +1480,10 @@
 "id": "SUMMANGA",
 "isAdult": true,
 "language": "en",
-"name": "SumManga"
+"name": "SumManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "tcbscans-manga.com",
@@ -1247,6 +1492,7 @@
 "language": "en",
 "name": "TcbScansManga",
 "options": {
+"down": "2026-12-24",
 "selectPage": "img"
 }
 },
@@ -1268,7 +1514,8 @@
 "language": "en",
 "name": "ToonClash",
 "options": {
-"datePattern": "MM/dd/yyyy"
+"datePattern": "MM/dd/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -1316,7 +1563,8 @@
 "language": "en",
 "name": "TopReadManhwa",
 "options": {
-"datePattern": "MM/dd/yyyy"
+"datePattern": "MM/dd/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -1333,7 +1581,8 @@
 "language": "en",
 "name": "UToon",
 "options": {
-"datePattern": "dd MMM"
+"datePattern": "dd MMM",
+"down": "2026-12-24"
 }
 },
 {
@@ -1341,7 +1590,10 @@
 "engine": "madara",
 "id": "WEBDEXSCANS",
 "language": "en",
-"name": "WebDexScans"
+"name": "WebDexScans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "www.webtoon.xyz",
@@ -1362,14 +1614,20 @@
 "id": "WEBTOONSCAN",
 "isAdult": true,
 "language": "en",
-"name": "WebtoonScan"
+"name": "WebtoonScan",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "whalemanga.com",
 "engine": "madara",
 "id": "WHALEMANGA",
 "language": "en",
-"name": "WhaleManga"
+"name": "WhaleManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "woopread.com",
@@ -1378,6 +1636,7 @@
 "language": "en",
 "name": "Woopread",
 "options": {
+"down": "2026-12-24",
 "listUrl": "series/",
 "tagPrefix": "series-genres/"
 }
@@ -1388,7 +1647,10 @@
 "id": "YAOIHUB",
 "isAdult": true,
 "language": "en",
-"name": "YaoiHub"
+"name": "YaoiHub",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "yaoiscan.com",
@@ -1406,6 +1668,7 @@
 "name": "Zandyno Fansub",
 "options": {
 "datePattern": "dd.MM.yyyy",
+"down": "2026-12-24",
 "listUrl": "series/"
 }
 },
@@ -1416,6 +1679,7 @@
 "language": "en",
 "name": "Zin-Manga.com",
 "options": {
+"down": "2026-12-24",
 "selectPage": "img"
 }
 },
@@ -1425,21 +1689,30 @@
 "id": "ZINCHANMANGA",
 "isAdult": true,
 "language": "en",
-"name": "ZinChanManga.Com"
+"name": "ZinChanManga.Com",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "zinchanmanga.mobi",
 "engine": "madara",
 "id": "RIO2MANGANET",
 "language": "en",
-"name": "ZinchanManga.mobi"
+"name": "ZinchanManga.mobi",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "zinchangmanga.net",
 "engine": "madara",
 "id": "ZINCHANMANGA_NET",
 "language": "en",
-"name": "ZinchanManga.net"
+"name": "ZinchanManga.net",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "zinmanga.net",
@@ -1466,7 +1739,8 @@
 "language": "es",
 "name": "BarManga",
 "options": {
-"datePattern": "MM/dd/yyyy"
+"datePattern": "MM/dd/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -1496,6 +1770,7 @@
 "name": "DoujinShell",
 "options": {
 "datePattern": "dd MMMM, yyyy",
+"down": "2026-12-24",
 "listUrl": "doujin/",
 "selectPage": "img:not(.aligncenter)",
 "tagPrefix": "doujin-genero/"
@@ -1525,7 +1800,8 @@
 "language": "es",
 "name": "HadesNoFansub",
 "options": {
-"datePattern": "MM/dd/yyyy"
+"datePattern": "MM/dd/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -1545,7 +1821,8 @@
 "language": "es",
 "name": "InfraFandub",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -1555,6 +1832,7 @@
 "language": "es",
 "name": "InmortalScan",
 "options": {
+"down": "2026-12-24",
 "listUrl": "mg/"
 }
 },
@@ -1565,7 +1843,8 @@
 "language": "es",
 "name": "Lector HUB",
 "options": {
-"datePattern": "d MMMM, yyyy"
+"datePattern": "d MMMM, yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -1575,6 +1854,7 @@
 "language": "es",
 "name": "Lector KNS",
 "options": {
+"down": "2026-12-24",
 "listUrl": "sr/",
 "tagPrefix": "generos/"
 }
@@ -1586,6 +1866,7 @@
 "language": "es",
 "name": "LectorManga",
 "options": {
+"down": "2026-12-24",
 "listUrl": "biblioteca/",
 "tagPrefix": "comics-genero/"
 }
@@ -1601,13 +1882,14 @@
 }
 },
 {
-"domain": "mangacrab.org",
+"domain": "es.mangacrab.org",
 "engine": "madara",
 "id": "MANGA_CRAB",
 "language": "es",
 "name": "MangaCrab",
 "options": {
 "datePattern": "dd/MM/yyyy",
+"down": "2026-12-24",
 "listUrl": "series/",
 "selectChapter": "div.listing-chapters_wrap > ul > li",
 "selectDesc": "div.c-page__content div.modal-contenido p",
@@ -1621,7 +1903,10 @@
 "id": "MANGALAND",
 "isAdult": true,
 "language": "es",
-"name": "MangaLand"
+"name": "MangaLand",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "mangagojo18.com",
@@ -1629,7 +1914,10 @@
 "id": "MANGAXICO",
 "isAdult": true,
 "language": "es",
-"name": "MangaXico"
+"name": "MangaXico",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "manhwas.es",
@@ -1637,7 +1925,10 @@
 "id": "MANHWAS_ES",
 "isAdult": true,
 "language": "es",
-"name": "Manhwas.es"
+"name": "Manhwas.es",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "mantrazscan.org",
@@ -1647,6 +1938,7 @@
 "name": "MantrazScan",
 "options": {
 "datePattern": "dd/MM/yyyy",
+"down": "2026-12-24",
 "tagPrefix": "generos-de-manga/"
 }
 },
@@ -1670,6 +1962,7 @@
 "name": "MhScans",
 "options": {
 "datePattern": "d 'de' MMMMM 'de' yyyy",
+"down": "2026-12-24",
 "listUrl": "series/"
 }
 },
@@ -1678,7 +1971,10 @@
 "engine": "madara",
 "id": "MI2MANGAES",
 "language": "es",
-"name": "Mi2MangaEs"
+"name": "Mi2MangaEs",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "mundomanhwa.com",
@@ -1692,7 +1988,10 @@
 "engine": "madara",
 "id": "NOBLESSETRANSLATIONS",
 "language": "es",
-"name": "NoblesseTranslations"
+"name": "NoblesseTranslations",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "ragnarokscanlation.org",
@@ -1726,7 +2025,10 @@
 "engine": "madara",
 "id": "SAPPHIRESCAN",
 "language": "es",
-"name": "SapphireScan"
+"name": "SapphireScan",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "taurus.topmanhuas.org",
@@ -1735,7 +2037,8 @@
 "language": "es",
 "name": "TaurusManga",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -1745,7 +2048,8 @@
 "language": "es",
 "name": "TerritorioLeal",
 "options": {
-"datePattern": "d 'de' MMMM 'de' yyyy"
+"datePattern": "d 'de' MMMM 'de' yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -1766,7 +2070,8 @@
 "language": "es",
 "name": "TraduccionesAmistosas",
 "options": {
-"datePattern": "d 'de' MMMMM 'de' yyyy"
+"datePattern": "d 'de' MMMMM 'de' yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -1782,7 +2087,10 @@
 "engine": "madara",
 "id": "YAOIMANGA",
 "language": "es",
-"name": "YaoiManga"
+"name": "YaoiManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "hhentai.fr",
@@ -1790,14 +2098,20 @@
 "id": "HHENTAIFR",
 "isAdult": true,
 "language": "fr",
-"name": "H-Hentai"
+"name": "H-Hentai",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "harmony-scan.fr",
 "engine": "madara",
 "id": "HARMONYSCAN",
 "language": "fr",
-"name": "HarmonyScan"
+"name": "HarmonyScan",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "hentai.scantrad-vf.cc",
@@ -1890,6 +2204,7 @@
 "language": "id",
 "name": "BirdToon",
 "options": {
+"down": "2026-12-24",
 "listUrl": "komik/",
 "tagPrefix": "komik-genre/"
 }
@@ -1902,6 +2217,7 @@
 "name": "LumosKomik",
 "options": {
 "datePattern": "dd MMMM yyyy",
+"down": "2026-12-24",
 "listUrl": "komik/",
 "tagPrefix": "genre/"
 }
@@ -1914,6 +2230,7 @@
 "name": "PojokManga",
 "options": {
 "datePattern": "MMM d, yyyy",
+"down": "2026-12-24",
 "listUrl": "komik/",
 "tagPrefix": "komik-genre/"
 }
@@ -1963,6 +2280,7 @@
 "language": "multi",
 "name": "ManyToon.club",
 "options": {
+"down": "2026-12-24",
 "listUrl": "manhwa-raw/",
 "postReq": "true",
 "tagPrefix": "manhwa-raw-genre/"
@@ -1975,7 +2293,8 @@
 "language": "pl",
 "name": "MangaHona",
 "options": {
-"datePattern": "yyyy-MM-dd"
+"datePattern": "yyyy-MM-dd",
+"down": "2026-12-24"
 }
 },
 {
@@ -2019,7 +2338,8 @@
 "language": "pt",
 "name": "ArcticScan",
 "options": {
-"datePattern": "yyyy-MM-dd"
+"datePattern": "yyyy-MM-dd",
+"down": "2026-12-24"
 }
 },
 {
@@ -2037,6 +2357,7 @@
 "name": "Atemporal",
 "options": {
 "datePattern": "d 'de' MMMM 'de' yyyy",
+"down": "2026-12-24",
 "withoutAjax": "true"
 }
 },
@@ -2057,7 +2378,8 @@
 "language": "pt",
 "name": "BrMangasTop",
 "options": {
-"datePattern": "dd 'de' MMMMM 'de' yyyy"
+"datePattern": "dd 'de' MMMMM 'de' yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2084,7 +2406,10 @@
 "id": "CVNSCAN",
 "isAdult": true,
 "language": "pt",
-"name": "CvnScan"
+"name": "CvnScan",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "dianxiatrads.com",
@@ -2101,7 +2426,10 @@
 "engine": "madara",
 "id": "DREAMSCAN",
 "language": "pt",
-"name": "DreamScan"
+"name": "DreamScan",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "euphoriascan.com",
@@ -2121,7 +2449,8 @@
 "language": "pt",
 "name": "FayScans",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2132,7 +2461,8 @@
 "language": "pt",
 "name": "FbSquads",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2142,7 +2472,8 @@
 "language": "pt",
 "name": "FenixProject",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2152,7 +2483,8 @@
 "language": "pt",
 "name": "FlowerManga",
 "options": {
-"datePattern": "d MMMM yyyy"
+"datePattern": "d MMMM yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2162,7 +2494,8 @@
 "language": "pt",
 "name": "GhostScan",
 "options": {
-"datePattern": "dd 'de' MMMMM 'de' yyyy"
+"datePattern": "dd 'de' MMMMM 'de' yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2182,7 +2515,10 @@
 "engine": "madara",
 "id": "HIKARISCAN",
 "language": "pt",
-"name": "HikariScan"
+"name": "HikariScan",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "hiper.cool",
@@ -2192,6 +2528,7 @@
 "language": "pt",
 "name": "Hipercool",
 "options": {
+"down": "2026-12-24",
 "tagPrefix": "manga-tag/"
 }
 },
@@ -2203,7 +2540,8 @@
 "language": "pt",
 "name": "IllusionScan",
 "options": {
-"datePattern": "dd 'de' MMMMM 'de' yyyy"
+"datePattern": "dd 'de' MMMMM 'de' yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2214,6 +2552,7 @@
 "name": "ImperioDaBritannia",
 "options": {
 "datePattern": "dd 'de' MMMMM 'de' yyyy",
+"down": "2026-12-24",
 "withoutAjax": "true"
 }
 },
@@ -2222,7 +2561,10 @@
 "engine": "madara",
 "id": "KAKUSEIPROJECT",
 "language": "pt",
-"name": "KakuseiProject"
+"name": "KakuseiProject",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "kalango.org",
@@ -2231,7 +2573,8 @@
 "language": "pt",
 "name": "Kalango",
 "options": {
-"datePattern": "dd 'de' MMMM 'de' yyyy"
+"datePattern": "dd 'de' MMMM 'de' yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2263,7 +2606,8 @@
 "language": "pt",
 "name": "LerHentai",
 "options": {
-"datePattern": "dd 'de' MMMMM 'de' yyyy"
+"datePattern": "dd 'de' MMMMM 'de' yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2285,6 +2629,7 @@
 "name": "LerYaoi",
 "options": {
 "datePattern": "dd/MM/yyyy",
+"down": "2026-12-24",
 "listUrl": "bl/",
 "tagPrefix": "genero/"
 }
@@ -2296,7 +2641,8 @@
 "language": "pt",
 "name": "LichMangas",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2319,6 +2665,7 @@
 "name": "LimitedTimePoject",
 "options": {
 "datePattern": "dd/MM/yyyy",
+"down": "2026-12-24",
 "listUrl": "manhwa/",
 "tagPrefix": "manhwa-genero/"
 }
@@ -2341,7 +2688,8 @@
 "language": "pt",
 "name": "MaidSecret",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2351,7 +2699,8 @@
 "language": "pt",
 "name": "MangaNinja",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2361,7 +2710,8 @@
 "language": "pt",
 "name": "MangaOnline",
 "options": {
-"datePattern": "dd 'de' MMMMM 'de' yyyy"
+"datePattern": "dd 'de' MMMMM 'de' yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2370,7 +2720,10 @@
 "id": "MOONLOVERSSCAN",
 "isAdult": true,
 "language": "pt",
-"name": "MoonLoversScan"
+"name": "MoonLoversScan",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "moonwitchscan.com.br",
@@ -2379,7 +2732,8 @@
 "language": "pt",
 "name": "MoonWitchinScan",
 "options": {
-"datePattern": "dd 'de' MMMMM 'de' yyyy"
+"datePattern": "dd 'de' MMMMM 'de' yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2390,7 +2744,8 @@
 "language": "pt",
 "name": "MrBenne",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2410,7 +2765,8 @@
 "language": "pt",
 "name": "NeoxScans",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2420,7 +2776,8 @@
 "language": "pt",
 "name": "Neroxus",
 "options": {
-"datePattern": "MMM d, yyyy"
+"datePattern": "MMM d, yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2430,7 +2787,8 @@
 "language": "pt",
 "name": "NinjaComics",
 "options": {
-"datePattern": "dd 'de' MMMMM 'de' yyyy"
+"datePattern": "dd 'de' MMMMM 'de' yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2438,7 +2796,10 @@
 "engine": "madara",
 "id": "NIRVANASCAN",
 "language": "pt",
-"name": "NirvanaScan"
+"name": "NirvanaScan",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "nocfsb.com",
@@ -2459,7 +2820,8 @@
 "language": "pt",
 "name": "NoindexScan",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2470,6 +2832,7 @@
 "name": "Norterose",
 "options": {
 "datePattern": "dd/MM/yyyy",
+"down": "2026-12-24",
 "withoutAjax": "true"
 }
 },
@@ -2480,7 +2843,8 @@
 "language": "pt",
 "name": "PassamaoScan",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2492,6 +2856,7 @@
 "name": "PirulitoRosa",
 "options": {
 "datePattern": "dd/MM/yyyy",
+"down": "2026-12-24",
 "postReq": "true"
 }
 },
@@ -2523,7 +2888,10 @@
 "id": "PUSSYSUSSYTOONS",
 "isAdult": true,
 "language": "pt",
-"name": "PussySussyToons"
+"name": "PussySussyToons",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "remangas.net",
@@ -2542,7 +2910,8 @@
 "language": "pt",
 "name": "SsReading",
 "options": {
-"datePattern": "dd 'de' MMM 'de' yyyy"
+"datePattern": "dd 'de' MMM 'de' yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2552,7 +2921,8 @@
 "language": "pt",
 "name": "SweetScan",
 "options": {
-"datePattern": "dd 'de' MMMMM 'de' yyyy"
+"datePattern": "dd 'de' MMMMM 'de' yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2573,7 +2943,8 @@
 "language": "pt",
 "name": "TatakaeScans",
 "options": {
-"datePattern": "dd 'de' MMMMM 'de' yyyy"
+"datePattern": "dd 'de' MMMMM 'de' yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2584,7 +2955,8 @@
 "language": "pt",
 "name": "ValkyrieScan",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2604,7 +2976,8 @@
 "language": "pt",
 "name": "WinterScan",
 "options": {
-"datePattern": "dd 'de' MMMMM 'de' yyyy"
+"datePattern": "dd 'de' MMMMM 'de' yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2614,7 +2987,8 @@
 "language": "pt",
 "name": "WonderlandScan",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2624,7 +2998,8 @@
 "language": "pt",
 "name": "XsScan",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2634,7 +3009,8 @@
 "language": "pt",
 "name": "YanpFansub",
 "options": {
-"datePattern": "d 'de' MMMM 'de' yyyy"
+"datePattern": "d 'de' MMMM 'de' yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2657,6 +3033,7 @@
 "name": "YuriLive",
 "options": {
 "datePattern": "dd/MM/yyyy",
+"down": "2026-12-24",
 "tagPrefix": "manga-genero/"
 }
 },
@@ -2668,6 +3045,7 @@
 "name": "MangaMammy",
 "options": {
 "datePattern": "dd.MM.yyyy",
+"down": "2026-12-24",
 "postReq": "true"
 }
 },
@@ -2679,6 +3057,7 @@
 "name": "MangaOneLove",
 "options": {
 "datePattern": "dd.MM.yyyy",
+"down": "2026-12-24",
 "postReq": "true"
 }
 },
@@ -2760,6 +3139,7 @@
 "name": "SuperDoujin",
 "options": {
 "datePattern": "d MMMM yyyy",
+"down": "2026-12-24",
 "postReq": "true"
 }
 },
@@ -2771,6 +3151,7 @@
 "name": "ArazNovel",
 "options": {
 "datePattern": "d MMMM yyyy",
+"down": "2026-12-24",
 "postReq": "true"
 }
 },
@@ -2781,6 +3162,7 @@
 "language": "tr",
 "name": "ArmoniScans",
 "options": {
+"down": "2026-12-24",
 "tagPrefix": "tur/"
 }
 },
@@ -2791,6 +3173,7 @@
 "language": "tr",
 "name": "AsuraScansTR",
 "options": {
+"down": "2026-12-24",
 "tagPrefix": "tur/"
 }
 },
@@ -2801,7 +3184,8 @@
 "language": "tr",
 "name": "Atikrost",
 "options": {
-"datePattern": "d MMMM yyyy"
+"datePattern": "d MMMM yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2823,6 +3207,7 @@
 "language": "tr",
 "name": "GarciaManga",
 "options": {
+"down": "2026-12-24",
 "selectPage": "img"
 }
 },
@@ -2833,7 +3218,8 @@
 "language": "tr",
 "name": "GuncelManga",
 "options": {
-"datePattern": "d MMMM yyyy"
+"datePattern": "d MMMM yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2843,7 +3229,8 @@
 "language": "tr",
 "name": "Hayalistic",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2862,6 +3249,7 @@
 "name": "JiangzaiToon",
 "options": {
 "datePattern": "d MMMM yyyy",
+"down": "2026-12-24",
 "postReq": "true"
 }
 },
@@ -2872,7 +3260,8 @@
 "language": "tr",
 "name": "KabusManga",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2882,7 +3271,8 @@
 "language": "tr",
 "name": "KoreliScans",
 "options": {
-"datePattern": "d MMMM"
+"datePattern": "d MMMM",
+"down": "2026-12-24"
 }
 },
 {
@@ -2890,7 +3280,10 @@
 "engine": "madara",
 "id": "LILYUMFANSUB",
 "language": "tr",
-"name": "LilyumFansub"
+"name": "LilyumFansub",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "tuhafscans.com",
@@ -2911,7 +3304,8 @@
 "language": "tr",
 "name": "MangaGezgini",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2921,7 +3315,8 @@
 "language": "tr",
 "name": "MangaSehri.com",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2931,7 +3326,8 @@
 "language": "tr",
 "name": "MangaSehri.net",
 "options": {
-"datePattern": "dd MMMM yyyy"
+"datePattern": "dd MMMM yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2941,7 +3337,8 @@
 "language": "tr",
 "name": "MangaTilkisi",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -2951,6 +3348,7 @@
 "language": "tr",
 "name": "MangaTr",
 "options": {
+"down": "2026-12-24",
 "tagPrefix": "tur/"
 }
 },
@@ -2984,7 +3382,10 @@
 "id": "MINDAFANSUB",
 "isAdult": true,
 "language": "tr",
-"name": "MindaFansub"
+"name": "MindaFansub",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "mugimanga.com",
@@ -2993,7 +3394,8 @@
 "language": "tr",
 "name": "MugiManga",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -3014,7 +3416,8 @@
 "language": "tr",
 "name": "OpiaToon",
 "options": {
-"datePattern": "d MMMM"
+"datePattern": "d MMMM",
+"down": "2026-12-24"
 }
 },
 {
@@ -3035,7 +3438,8 @@
 "language": "tr",
 "name": "PiedPiperFansubyy",
 "options": {
-"datePattern": "d MMMM yyyy"
+"datePattern": "d MMMM yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -3053,6 +3457,7 @@
 "name": "RuyaManga",
 "options": {
 "datePattern": "dd/MM/yyyy",
+"down": "2026-12-24",
 "tagPrefix": "manga-kategori/"
 }
 },
@@ -3062,7 +3467,10 @@
 "id": "SARCASMSCANS",
 "isAdult": true,
 "language": "tr",
-"name": "SarcasmScans"
+"name": "SarcasmScans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "www.tilkiscans.com",
@@ -3082,6 +3490,7 @@
 "name": "TimeNaight",
 "options": {
 "datePattern": "dd/MM/yyyy",
+"down": "2026-12-24",
 "postReq": "true"
 }
 },
@@ -3090,7 +3499,10 @@
 "engine": "madara",
 "id": "TITANMANGA",
 "language": "tr",
-"name": "TitanManga"
+"name": "TitanManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "tonizu.top",
@@ -3151,7 +3563,8 @@
 "language": "tr",
 "name": "YaoiBar",
 "options": {
-"datePattern": "dd/MM/yyyy"
+"datePattern": "dd/MM/yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -3160,7 +3573,10 @@
 "id": "YAOIFLIX",
 "isAdult": true,
 "language": "tr",
-"name": "YaoiFlix"
+"name": "YaoiFlix",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "yaoimangaoku.net",
@@ -3170,7 +3586,8 @@
 "language": "tr",
 "name": "YaoiMangaOku",
 "options": {
-"datePattern": "d MMMM yyyy"
+"datePattern": "d MMMM yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -3204,6 +3621,7 @@
 "name": "TruyenVn",
 "options": {
 "datePattern": "dd/MM/yyyy",
+"down": "2026-12-24",
 "listUrl": "truyen-tranh/",
 "tagPrefix": "the-loai/"
 }
@@ -3216,12 +3634,13 @@
 "name": "Truyện Tranh Full",
 "options": {
 "datePattern": "dd/MM/yyyy",
+"down": "2026-12-24",
 "listUrl": "truyen-tranh/",
 "tagPrefix": "the-loai/"
 }
 },
 {
-"domain": "truyentranhdammyy.site",
+"domain": "meomeoteam.site",
 "engine": "madara",
 "id": "TRUYENTRANHDAMMYY",
 "language": "vi",
@@ -3248,6 +3667,7 @@
 "language": "en",
 "name": "kaliscan.io",
 "options": {
+"down": "2026-12-24",
 "madthemeVariant": "kaliscan",
 "selectChapter": "#chapter-list > li, #chapter-list-inner .chapter-list > li",
 "selectDate": ".chapter-update",
@@ -3263,6 +3683,7 @@
 "language": "en",
 "name": "MangaBuddy",
 "options": {
+"down": "2026-12-24",
 "pagesCdn": "sb.mbcdn.xyz"
 }
 },
@@ -3273,6 +3694,7 @@
 "language": "en",
 "name": "MangaCute",
 "options": {
+"down": "2026-12-24",
 "pagesCdn": "sb.mbcdn.xyz"
 }
 },
@@ -3283,6 +3705,7 @@
 "language": "en",
 "name": "MangaForest",
 "options": {
+"down": "2026-12-24",
 "pagesCdn": "sb.mbcdn.xyz"
 }
 },
@@ -3293,6 +3716,7 @@
 "language": "en",
 "name": "MangaJinx",
 "options": {
+"down": "2026-12-24",
 "listUrl": "search",
 "madthemeVariant": "jinx"
 }
@@ -3304,6 +3728,7 @@
 "language": "en",
 "name": "MangaPuma",
 "options": {
+"down": "2026-12-24",
 "pagesCdn": "sb.mbcdn.xyz"
 }
 },
@@ -3314,6 +3739,7 @@
 "language": "en",
 "name": "MangaXyz",
 "options": {
+"down": "2026-12-24",
 "pagesCdn": "sb.mbcdn.xyz"
 }
 },
@@ -3344,7 +3770,10 @@
 "engine": "madtheme",
 "id": "TRUEMANGA",
 "language": "en",
-"name": "TrueManga"
+"name": "TrueManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "ar.kenmanga.com",
@@ -3367,6 +3796,7 @@
 "language": "ar",
 "name": "Fl-Ares",
 "options": {
+"down": "2026-12-24",
 "encodedSrc": "true",
 "listUrl": "/series"
 }
@@ -3376,28 +3806,40 @@
 "engine": "mangareader",
 "id": "HIJALACOM",
 "language": "ar",
-"name": "Hijalacom"
+"name": "Hijalacom",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "mangaatrend.net",
 "engine": "mangareader",
 "id": "MANGAATREND",
 "language": "ar",
-"name": "MangaAtrend"
+"name": "MangaAtrend",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "mangaflame.org",
 "engine": "mangareader",
 "id": "MANGAFLAME",
 "language": "ar",
-"name": "MangaFlame"
+"name": "MangaFlame",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "promanga.pro",
 "engine": "mangareader",
 "id": "MANGAPRO",
 "language": "ar",
-"name": "MangaPro"
+"name": "MangaPro",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "peach-bl.com",
@@ -3405,7 +3847,10 @@
 "id": "PEACHBL",
 "isAdult": true,
 "language": "ar",
-"name": "PeachBl"
+"name": "PeachBl",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "stellarsaber.pro",
@@ -3421,6 +3866,7 @@
 "language": "ar",
 "name": "ThunderScans",
 "options": {
+"down": "2026-12-24",
 "selectChapter": ".eplister > ul > li"
 }
 },
@@ -3459,6 +3905,7 @@
 "language": "en",
 "name": "CulturedWorks",
 "options": {
+"down": "2026-12-24",
 "selectMangaList": ".listupd .bs .bsx"
 }
 },
@@ -3467,7 +3914,10 @@
 "engine": "mangareader",
 "id": "CYPHERSCANS",
 "language": "en",
-"name": "CypherScans"
+"name": "CypherScans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "dexhentai.com",
@@ -3475,7 +3925,10 @@
 "id": "DEXHENTAI",
 "isAdult": true,
 "language": "en",
-"name": "DexHentai"
+"name": "DexHentai",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "ehentaimanga.com",
@@ -3483,14 +3936,20 @@
 "id": "EDOUJIN",
 "isAdult": true,
 "language": "en",
-"name": "EHentaiManga"
+"name": "EHentaiManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "enryumanga.net",
 "engine": "mangareader",
 "id": "ENRYUMANGA",
 "language": "en",
-"name": "EnryuManga"
+"name": "EnryuManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "en-thunderscans.com",
@@ -3507,7 +3966,10 @@
 "engine": "mangareader",
 "id": "EROSSCANS",
 "language": "en",
-"name": "ErosScans"
+"name": "ErosScans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "hentai20.io",
@@ -3522,7 +3984,10 @@
 "engine": "mangareader",
 "id": "KAISCANS",
 "language": "en",
-"name": "KaiScans"
+"name": "KaiScans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "myshojo.com",
@@ -3531,6 +3996,7 @@
 "language": "en",
 "name": "KingOfScans",
 "options": {
+"down": "2026-12-24",
 "listUrl": "/comics"
 }
 },
@@ -3539,7 +4005,10 @@
 "engine": "mangareader",
 "id": "LUACOMIC_COM",
 "language": "en",
-"name": "luaComic.com"
+"name": "luaComic.com",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "lunarscan.org",
@@ -3549,6 +4018,7 @@
 "language": "en",
 "name": "LunarScan.org",
 "options": {
+"down": "2026-12-24",
 "listUrl": "/series"
 }
 },
@@ -3557,7 +4027,10 @@
 "engine": "mangareader",
 "id": "MANGAGOJO",
 "language": "en",
-"name": "MangaGojo"
+"name": "MangaGojo",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "mangatx.cc",
@@ -3567,6 +4040,7 @@
 "name": "MangaTx.cc",
 "options": {
 "datePattern": "dd-MM-yyyy",
+"down": "2026-12-24",
 "listUrl": "/manga-list"
 }
 },
@@ -3579,6 +4053,7 @@
 "name": "ManhuaScan.Us",
 "options": {
 "datePattern": "dd-MM-yyyy",
+"down": "2026-12-24",
 "listUrl": "/manga-list"
 }
 },
@@ -3600,7 +4075,8 @@
 "language": "en",
 "name": "ManhwaX",
 "options": {
-"datePattern": "MMM d, yyyy"
+"datePattern": "MMM d, yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -3608,7 +4084,10 @@
 "engine": "mangareader",
 "id": "MYSHOJO",
 "language": "en",
-"name": "MyShojo"
+"name": "MyShojo",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "nightsup.net",
@@ -3617,6 +4096,7 @@
 "language": "en",
 "name": "NightScans",
 "options": {
+"down": "2026-12-24",
 "listUrl": "/series",
 "selectMangaListImg": "img.ts-post-image, picture img"
 }
@@ -3653,7 +4133,10 @@
 "engine": "mangareader",
 "id": "REAPERSCANSUNORIGINAL",
 "language": "en",
-"name": "ReaperScansUnoriginal"
+"name": "ReaperScansUnoriginal",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "rokaricomics.com",
@@ -3677,14 +4160,20 @@
 "engine": "mangareader",
 "id": "TECNOSCANS",
 "language": "en",
-"name": "TecnoScans"
+"name": "TecnoScans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "varnascan.xyz",
 "engine": "mangareader",
 "id": "VARNASCAN",
 "language": "en",
-"name": "VarnaScan"
+"name": "VarnaScan",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "violetmanga.com",
@@ -3701,14 +4190,27 @@
 "engine": "mangareader",
 "id": "WITCHSCANS",
 "language": "en",
-"name": "WitchScans"
+"name": "WitchScans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "xcalibrscans.com",
 "engine": "mangareader",
 "id": "XCALIBRSCANS",
 "language": "en",
-"name": "XCalibrScans"
+"name": "XCalibrScans",
+"options": {
+"down": "2026-12-24"
+}
+},
+{
+"domain": "www.silentquill.net",
+"engine": "mangareader",
+"id": "KDTSCANS",
+"language": "en",
+"name": "KdtScans"
 },
 {
 "domain": "asialotuss.com",
@@ -3733,7 +4235,7 @@
 "name": "DtupScan"
 },
 {
-"domain": "leemiau.com",
+"domain": "leer.lectovela.com",
 "engine": "mangareader",
 "id": "MIAUSCAN",
 "language": "es",
@@ -3744,7 +4246,10 @@
 "engine": "mangareader",
 "id": "MANGASHIINA",
 "language": "es",
-"name": "MangaMukai.com"
+"name": "MangaMukai.com",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "raikiscan.com",
@@ -3753,7 +4258,8 @@
 "language": "es",
 "name": "RaikiScan",
 "options": {
-"datePattern": "MMM d, yyyy"
+"datePattern": "MMM d, yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -3763,7 +4269,8 @@
 "language": "es",
 "name": "ShadowMangas",
 "options": {
-"datePattern": "MMM d, yyyy"
+"datePattern": "MMM d, yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -3772,14 +4279,20 @@
 "id": "TRADUCCIONESMOONLIGHT",
 "isAdult": true,
 "language": "es",
-"name": "TraduccionesMoonlight"
+"name": "TraduccionesMoonlight",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "threedaos.zdrz.xyz",
 "engine": "mangareader",
 "id": "TRESDAOS",
 "language": "es",
-"name": "Tresdaos"
+"name": "Tresdaos",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "www.lelmanga.com",
@@ -3793,14 +4306,20 @@
 "engine": "mangareader",
 "id": "MANGASSCANS",
 "language": "fr",
-"name": "MangasScans"
+"name": "MangasScans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "rimuscans.com",
 "engine": "mangareader",
 "id": "RIMUSCANS",
 "language": "fr",
-"name": "RimuScans"
+"name": "RimuScans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "sushiscan.fr",
@@ -3809,6 +4328,7 @@
 "language": "fr",
 "name": "SushiScan.fr",
 "options": {
+"down": "2026-12-24",
 "listUrl": "/catalogue"
 }
 },
@@ -3828,7 +4348,10 @@
 "engine": "mangareader",
 "id": "ALTERKAISCANS",
 "language": "id",
-"name": "AlterkaiScans"
+"name": "AlterkaiScans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "apkomik.cc",
@@ -3842,7 +4365,10 @@
 "engine": "mangareader",
 "id": "COSMIC_SCANS",
 "language": "id",
-"name": "CosmicScans.id"
+"name": "CosmicScans.id",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "dojing.net",
@@ -3876,14 +4402,20 @@
 "engine": "mangareader",
 "id": "FUTARI",
 "language": "id",
-"name": "Futari"
+"name": "Futari",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "izanamiscans.my.id",
 "engine": "mangareader",
 "id": "IZANAMISCANS",
 "language": "id",
-"name": "IzanamiScans"
+"name": "IzanamiScans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "kanzenin.info",
@@ -3898,7 +4430,10 @@
 "engine": "mangareader",
 "id": "KATAKOMIK",
 "language": "id",
-"name": "KataKomik"
+"name": "KataKomik",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "kiryuu02.com",
@@ -3907,6 +4442,7 @@
 "language": "id",
 "name": "Kiryuu",
 "options": {
+"down": "2026-12-24",
 "listUrl": "/manga/"
 }
 },
@@ -3915,7 +4451,10 @@
 "engine": "mangareader",
 "id": "KOFISCANS",
 "language": "id",
-"name": "KofiScans"
+"name": "KofiScans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "kombatch.cc",
@@ -3923,7 +4462,10 @@
 "id": "KOMBATCH",
 "isAdult": true,
 "language": "id",
-"name": "KomBatch"
+"name": "KomBatch",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "komikdewasa.art",
@@ -3959,7 +4501,8 @@
 "language": "id",
 "name": "KomikIndo",
 "options": {
-"datePattern": "MMM d, yyyy"
+"datePattern": "MMM d, yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -3969,6 +4512,7 @@
 "language": "id",
 "name": "KomikMama",
 "options": {
+"down": "2026-12-24",
 "listUrl": "/komik"
 }
 },
@@ -3988,6 +4532,7 @@
 "language": "id",
 "name": "komikRemaja.icu",
 "options": {
+"down": "2026-12-24",
 "listUrl": "/komik"
 }
 },
@@ -4018,14 +4563,20 @@
 "id": "MANGADOP",
 "isAdult": true,
 "language": "id",
-"name": "MangaDop"
+"name": "MangaDop",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "mangakita.id",
 "engine": "mangareader",
 "id": "MANGAKITA",
 "language": "id",
-"name": "MangaKita"
+"name": "MangaKita",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "mangakyo.vip",
@@ -4035,6 +4586,7 @@
 "name": "MangaKyo",
 "options": {
 "datePattern": "MMM d, yyyy",
+"down": "2026-12-24",
 "listUrl": "/komik"
 }
 },
@@ -4043,7 +4595,10 @@
 "engine": "mangareader",
 "id": "MANGAYARO",
 "language": "id",
-"name": "MangaYaro"
+"name": "MangaYaro",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "manhwadesu.asia",
@@ -4053,6 +4608,7 @@
 "language": "id",
 "name": "ManhwaDesu",
 "options": {
+"down": "2026-12-24",
 "listUrl": "/komik"
 }
 },
@@ -4061,7 +4617,10 @@
 "engine": "mangareader",
 "id": "MANHWAKU",
 "language": "id",
-"name": "Manhwaku"
+"name": "Manhwaku",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "manhwaland.asia",
@@ -4099,11 +4658,12 @@
 "language": "id",
 "name": "ManhwaList.org",
 "options": {
+"down": "2026-12-24",
 "listUrl": "/manga"
 }
 },
 {
-"domain": "mihentai.com",
+"domain": "mihentai.net",
 "engine": "mangareader",
 "id": "MIHENTAI",
 "isAdult": true,
@@ -4119,35 +4679,50 @@
 "engine": "mangareader",
 "id": "MONZEEKOMIK",
 "language": "id",
-"name": "MonzeeKomik"
+"name": "MonzeeKomik",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "natsu.id",
 "engine": "mangareader",
 "id": "NATSU",
 "language": "id",
-"name": "Natsu"
+"name": "Natsu",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "ngomik.mom",
 "engine": "mangareader",
 "id": "NGOMIK",
 "language": "id",
-"name": "Ngomik"
+"name": "Ngomik",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "noromax01.my.id",
 "engine": "mangareader",
 "id": "NOROMAX",
 "language": "id",
-"name": "Noromax"
+"name": "Noromax",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "sekaikomik.mom",
 "engine": "mangareader",
 "id": "SEKAIKOMIK",
 "language": "id",
-"name": "SekaiKomik"
+"name": "SekaiKomik",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "sektedoujin.cc",
@@ -4157,7 +4732,8 @@
 "language": "id",
 "name": "SekteDoujin",
 "options": {
-"datePattern": "MMM d, yyyy"
+"datePattern": "MMM d, yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -4174,6 +4750,7 @@
 "language": "id",
 "name": "SirenKomik",
 "options": {
+"down": "2026-12-24",
 "selectChapter": ".list-chapter a"
 }
 },
@@ -4184,7 +4761,8 @@
 "language": "id",
 "name": "SoulScans",
 "options": {
-"datePattern": "MMM d, yyyy"
+"datePattern": "MMM d, yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -4195,6 +4773,7 @@
 "name": "Tenshi",
 "options": {
 "datePattern": "MMM d, yyyy",
+"down": "2026-12-24",
 "listUrl": "/komik"
 }
 },
@@ -4205,7 +4784,8 @@
 "language": "id",
 "name": "Tukang Komik",
 "options": {
-"datePattern": "MMM d, yyyy"
+"datePattern": "MMM d, yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -4213,7 +4793,10 @@
 "engine": "mangareader",
 "id": "YUMEKOMIK",
 "language": "id",
-"name": "YumeKomik"
+"name": "YumeKomik",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "yurilabs.my.id",
@@ -4221,7 +4804,10 @@
 "id": "YURILAB",
 "isAdult": true,
 "language": "id",
-"name": "YuriLab"
+"name": "YuriLab",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "www.walpurgiscan.it",
@@ -4238,7 +4824,10 @@
 "engine": "mangareader",
 "id": "MANGAJP",
 "language": "ja",
-"name": "MangaJp"
+"name": "MangaJp",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "manga-mate.org",
@@ -4247,7 +4836,8 @@
 "language": "ja",
 "name": "MangaMate",
 "options": {
-"datePattern": "M月 d, yyyy"
+"datePattern": "M月 d, yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -4257,7 +4847,8 @@
 "language": "pl",
 "name": "SkanlacjeFeniksy",
 "options": {
-"datePattern": "d MMMM, yyyy"
+"datePattern": "d MMMM, yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -4267,6 +4858,7 @@
 "language": "pt",
 "name": "DemonSect",
 "options": {
+"down": "2026-12-24",
 "listUrl": "/comics"
 }
 },
@@ -4275,14 +4867,20 @@
 "engine": "mangareader",
 "id": "IRISSCANLATOR",
 "language": "pt",
-"name": "IrisScanlator"
+"name": "IrisScanlator",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "origami-orpheans.com",
 "engine": "mangareader",
 "id": "ORIGAMIORPHEANS",
 "language": "pt",
-"name": "Origami Orpheans"
+"name": "Origami Orpheans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "silencescan.com.br",
@@ -4292,7 +4890,8 @@
 "language": "pt",
 "name": "SilenceScan",
 "options": {
-"datePattern": "MMM d, yyyy"
+"datePattern": "MMM d, yyyy",
+"down": "2026-12-24"
 }
 },
 {
@@ -4322,7 +4921,10 @@
 "id": "DRAGONMANGA",
 "isAdult": true,
 "language": "th",
-"name": "DragonManga"
+"name": "DragonManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "ecchi-doujin.com",
@@ -4354,14 +4956,20 @@
 "engine": "mangareader",
 "id": "MAFIAMANGA",
 "language": "th",
-"name": "MafiaManga"
+"name": "MafiaManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "makimaaaaa.com",
 "engine": "mangareader",
 "id": "MAKIMAAAAA",
 "language": "th",
-"name": "Makimaaaaa"
+"name": "Makimaaaaa",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "manga168.net",
@@ -4378,6 +4986,7 @@
 "language": "th",
 "name": "Manga689",
 "options": {
+"down": "2026-12-24",
 "listUrl": "/read"
 }
 },
@@ -4401,7 +5010,10 @@
 "engine": "mangareader",
 "id": "POPSMANGA",
 "language": "th",
-"name": "PopsManga"
+"name": "PopsManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "reapertrans.com",
@@ -4422,7 +5034,10 @@
 "engine": "mangareader",
 "id": "THAIMANGA",
 "language": "th",
-"name": "ThaiManga"
+"name": "ThaiManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "toomtam-manga.com",
@@ -4454,14 +5069,20 @@
 "engine": "mangareader",
 "id": "ADONISFANSUB",
 "language": "tr",
-"name": "AdonisFansub"
+"name": "AdonisFansub",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "adumanga.com",
 "engine": "mangareader",
 "id": "ADUMANGA",
 "language": "tr",
-"name": "AduManga"
+"name": "AduManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "arcurafansub.com",
@@ -4479,21 +5100,30 @@
 "engine": "mangareader",
 "id": "ASEMIFANSUB",
 "language": "tr",
-"name": "AsemiFansub"
+"name": "AsemiFansub",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "athenamanga.com",
 "engine": "mangareader",
 "id": "ATHENAMANGA",
 "language": "tr",
-"name": "AthenaManga"
+"name": "AthenaManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "ayatoon.com",
 "engine": "mangareader",
 "id": "AYATOON",
 "language": "tr",
-"name": "AyaToon"
+"name": "AyaToon",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "www.gafeland.com",
@@ -4514,49 +5144,70 @@
 "engine": "mangareader",
 "id": "GOLGEBAHCESI",
 "language": "tr",
-"name": "GolgeBahcesi"
+"name": "GolgeBahcesi",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "mangacix.com",
 "engine": "mangareader",
 "id": "MANGACIX",
 "language": "tr",
-"name": "Mangacix"
+"name": "Mangacix",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "mangaefendisi.net",
 "engine": "mangareader",
 "id": "MANGAEFENDISI",
 "language": "tr",
-"name": "MangaEfendisi"
+"name": "MangaEfendisi",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "mangakings.com.tr",
 "engine": "mangareader",
 "id": "MANGAKINGS",
 "language": "tr",
-"name": "MangaKings"
+"name": "MangaKings",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "mangakoleji.com",
 "engine": "mangareader",
 "id": "MANGAKOLEJI",
 "language": "tr",
-"name": "MangaKoleji"
+"name": "MangaKoleji",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "mangaokutr.com",
 "engine": "mangareader",
 "id": "MANGAOKUTR",
 "language": "tr",
-"name": "MangaOkuTr"
+"name": "MangaOkuTr",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "merlinscans.com",
 "engine": "mangareader",
 "id": "MERLINSCANS",
 "language": "tr",
-"name": "MerlinScans"
+"name": "MerlinScans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "moondaisyscans.biz",
@@ -4564,28 +5215,40 @@
 "id": "MOONDAISY_SCANS",
 "isAdult": true,
 "language": "tr",
-"name": "MoonDaisyScans"
+"name": "MoonDaisyScans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "nirvanamanga.com",
 "engine": "mangareader",
 "id": "NIRVANAMANGA",
 "language": "tr",
-"name": "NirvanaManga"
+"name": "NirvanaManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "www.patimanga.com",
 "engine": "mangareader",
 "id": "PATIMANGA",
 "language": "tr",
-"name": "PatiManga"
+"name": "PatiManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "www.raindropteamfan.com",
 "engine": "mangareader",
 "id": "RAINDROPTEAMFAN",
 "language": "tr",
-"name": "Raindrop Fansub"
+"name": "Raindrop Fansub",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "sereinscan.com",
@@ -4609,11 +5272,14 @@
 "engine": "mangareader",
 "id": "SUMMERTOON",
 "language": "tr",
-"name": "SummerToon"
+"name": "SummerToon",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "www.tarotscans.com",
-"engine": "mangareader",
+"engine": "madara",
 "id": "TAROTSCANS",
 "language": "tr",
 "name": "TarotScans"
@@ -4630,7 +5296,10 @@
 "engine": "mangareader",
 "id": "TEMPESTSCANS",
 "language": "tr",
-"name": "TempestScans"
+"name": "TempestScans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "zenithscans.com",
@@ -4658,14 +5327,20 @@
 "engine": "onemanga",
 "id": "CHAINSAWMANSCAN",
 "language": "fr",
-"name": "ChainsawManScan"
+"name": "ChainsawManScan",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "dandadan.fr",
 "engine": "onemanga",
 "id": "DANDADAN",
 "language": "fr",
-"name": "Dandadan"
+"name": "Dandadan",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "demonslayerscan.com",
@@ -4798,7 +5473,10 @@
 "engine": "zeistmanga",
 "id": "HIJALA",
 "language": "ar",
-"name": "Hijala"
+"name": "Hijala",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "loner-tl.blogspot.com",
@@ -4820,14 +5498,20 @@
 "id": "MANGAHUB_LINK",
 "isAdult": true,
 "language": "ar",
-"name": "MangaHub.link"
+"name": "MangaHub.link",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "www.manga-soul.com",
 "engine": "zeistmanga",
 "id": "MANGASOUL",
 "language": "ar",
-"name": "MangaSoul"
+"name": "MangaSoul",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "manhatok.blogspot.com",
@@ -4883,7 +5567,10 @@
 "engine": "zeistmanga",
 "id": "ICHIROMANGA",
 "language": "id",
-"name": "IchiroManga"
+"name": "IchiroManga",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "klmanhua.blogspot.com",
@@ -4891,28 +5578,40 @@
 "id": "KLMANHUA",
 "isAdult": true,
 "language": "id",
-"name": "KlManhua"
+"name": "KlManhua",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "komikrealm.org",
 "engine": "zeistmanga",
 "id": "KOMIKREALM",
 "language": "id",
-"name": "KomikRealm"
+"name": "KomikRealm",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "www.lepoytl.cloud",
 "engine": "zeistmanga",
 "id": "LEPOYTL",
 "language": "id",
-"name": "Lepoytl"
+"name": "Lepoytl",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "www.magerin.com",
 "engine": "zeistmanga",
 "id": "MAGERIN",
 "language": "id",
-"name": "Magerin"
+"name": "Magerin",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "ngamenkomik05.blogspot.com",
@@ -4926,14 +5625,20 @@
 "engine": "zeistmanga",
 "id": "NIMEMOB",
 "language": "id",
-"name": "Nimemob"
+"name": "Nimemob",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "www.okyykomik.my.id",
 "engine": "zeistmanga",
 "id": "OKYYKOMIK",
 "language": "id",
-"name": "OkyyKomik"
+"name": "OkyyKomik",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "www.re-yume.my.id",
@@ -4964,7 +5669,10 @@
 "engine": "zeistmanga",
 "id": "ELEVENSCANLATOR",
 "language": "pt",
-"name": "ElevenScanlator"
+"name": "ElevenScanlator",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "galaxscanlator.blogspot.com",
@@ -4995,14 +5703,20 @@
 "engine": "zeistmanga",
 "id": "RAYSSCAN",
 "language": "pt",
-"name": "RaysScan"
+"name": "RaysScan",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "www.tyrantscans.com",
 "engine": "zeistmanga",
 "id": "TYRANTSCANS",
 "language": "pt",
-"name": "TyrantScans"
+"name": "TyrantScans",
+"options": {
+"down": "2026-12-24"
+}
 },
 {
 "domain": "wolfscanbr.blogspot.com",
@@ -5013,7 +5727,7 @@
 },
 {
 "domain": "www.yaoifanclub.com",
-"engine": "zeistmanga",
+"engine": "madara",
 "id": "YAOIFANCLUB",
 "language": "pt",
 "name": "YaoiFanClub"
@@ -5043,5 +5757,36 @@
 "options": {
 "mangaCategory": "Seriler"
 }
+},
+{
+"domain": "manhwa-es.com",
+"engine": "madara",
+"id": "MANHWA_ES",
+"language": "es",
+"name": "Manhwa-Es",
+"options": {
+"datePattern": "MM/dd"
+}
+},
+{
+"domain": "www.manhwabreakup.com",
+"engine": "madara",
+"id": "MANHWABREAKUP",
+"language": "th",
+"name": "ManhwaBreakup",
+"options": {
+"datePattern": "MMMM dd, yyyy",
+"postReq": "false",
+"selectBodyPage": ".reading-content",
+"selectPage": "img, div.displayImage + script:containsData(p,a,c,k,e,d)",
+"withoutAjax": "true"
+}
+},
+{
+"domain": "yomucomics.com",
+"engine": "mangareader",
+"id": "SSSSCANLATOR",
+"language": "pt",
+"name": "YomuComics"
 }
 ]

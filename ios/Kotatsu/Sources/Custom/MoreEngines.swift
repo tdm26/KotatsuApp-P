@@ -26,7 +26,7 @@ private func trimmedNumber(_ value: Any?) -> String? {
     return number == number.rounded() ? String(Int(number)) : String(number)
 }
 
-// MARK: - Iken (HiveToons, MagusToon, VortexScans)
+// MARK: - Iken (HiveToons, VortexScans)
 
 /// Port of Android's IkenParser. Lists and chapters come from the site's JSON API;
 /// pages are read from the chapter page's reader images.
@@ -39,7 +39,6 @@ struct IkenRepository: MangaRepository, @unchecked Sendable {
 
     static let sites: [Site] = [
         Site(id: "HIVECOMIC", name: "HiveToons", domain: "hivetoons.org"),
-        Site(id: "MAGUSMANGA", name: "MagusToon", domain: "magustoon.org"),
         Site(id: "VORTEXSCANS", name: "VortexScans", domain: "vortexscans.org")
     ]
 
@@ -296,6 +295,7 @@ struct LilianaRepository: MangaRepository, @unchecked Sendable {
 
     static let sites: [Site] = [
         Site(id: "MANHUAPLUSORG", name: "ManhuaPlus.org", domain: "manhuaplus.org", language: "en"),
+        Site(id: "MANHUAGOLD", name: "ManhuaGold", domain: "manhuagold.top", language: "en"),
         Site(id: "RAW1001", name: "Raw1001", domain: "raw1001.net", language: "ja")
     ]
 
@@ -424,18 +424,38 @@ struct LilianaRepository: MangaRepository, @unchecked Sendable {
 
 /// Port of Android's GuyaParser: the whole catalogue is one JSON file.
 struct GuyaRepository: MangaRepository, @unchecked Sendable {
-    static let source = MangaSource(id: "GUYACUBARI", name: "Guya.moe (Kaguya-sama)", language: "en", coverage: "Kaguya-sama manga (ported from Android)", domain: "guya.cubari.moe", family: "Guya")
-    let client: SiteClient
-
-    init(session: URLSession = .shared) {
-        client = SiteClient(domain: "guya.cubari.moe", name: Self.source.name, session: session)
+    struct Site: Sendable {
+        let id: String
+        let name: String
+        let domain: String
+        let coverage: String
+        /// The site doesn't rate its titles, so mixed catalogues count as unclassified.
+        var rating: ContentRating = .safe
     }
 
-    var source: MangaSource { Self.source }
+    static let kaguya = Site(id: "GUYACUBARI", name: "Guya.moe (Kaguya-sama)", domain: "guya.cubari.moe", coverage: "Kaguya-sama manga (ported from Android)")
+    static let otherSites = [
+        Site(id: "DANKE", name: "Danke fürs Lesen", domain: "danke.moe", coverage: "Guya site (ported from Android)", rating: .unknown),
+        Site(id: "MAHOUSHOUJOBU", name: "MahouShoujobu", domain: "mahoushoujobu.com", coverage: "Guya site (ported from Android)", rating: .unknown)
+    ]
+
+    let site: Site
+    private let policyOverride: ContentPolicy?
+    let client: SiteClient
+
+    init(site: Site = Self.kaguya, session: URLSession = .shared, policy: ContentPolicy? = nil) {
+        self.site = site
+        policyOverride = policy
+        client = SiteClient(domain: site.domain, name: site.name, session: session)
+    }
+
+    var source: MangaSource {
+        MangaSource(id: site.id, name: site.name, language: "en", coverage: site.coverage, domain: site.domain, family: "Guya")
+    }
     var sortOrders: [MangaSortOrder] { [.alphabetical] }
 
     func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
-        guard page == 0 else { return [] }
+        guard page == 0, SiteClient.currentPolicy(policyOverride).allows(site.rating) else { return [] }
         let all = parseList(try await client.json(client.url("/api/get_all_series/")))
         guard !query.isEmpty else { return all }
         return all.filter { $0.title.localizedCaseInsensitiveContains(query) }
@@ -446,9 +466,10 @@ struct GuyaRepository: MangaRepository, @unchecked Sendable {
         return object.compactMap { title, value -> Manga? in
             guard let item = value as? [String: Any], let slug = item["slug"] as? String else { return nil }
             return Manga(
-                id: slug, sourceID: Self.source.id, title: title,
+                id: slug, sourceID: site.id, title: title,
                 description: item["description"] as? String ?? "",
                 coverURL: (item["cover"] as? String).flatMap { client.absoluteURL($0) },
+                contentRating: site.rating,
                 webURL: client.absoluteURL("/read/manga/\(slug)/"),
                 authors: [item["author"] as? String].compactMap { $0 }
             )
@@ -459,9 +480,10 @@ struct GuyaRepository: MangaRepository, @unchecked Sendable {
         let json = try await client.json(client.url("/api/series/\(id)/"))
         let object = json as? [String: Any] ?? [:]
         let manga = Manga(
-            id: id, sourceID: Self.source.id, title: object["title"] as? String ?? id,
+            id: id, sourceID: site.id, title: object["title"] as? String ?? id,
             description: object["description"] as? String ?? "",
             coverURL: (object["cover"] as? String).flatMap { client.absoluteURL($0) },
+            contentRating: site.rating,
             webURL: client.absoluteURL("/read/manga/\(id)/"),
             authors: [object["author"] as? String].compactMap { $0 }
         )

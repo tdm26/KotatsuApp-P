@@ -52,6 +52,13 @@ final class AppLockTests: XCTestCase {
 final class AlternativesTests: XCTestCase {
     func testTitleSimilarity() {
         XCTAssertEqual(AlternativesViewModel.similarity("Solo Leveling", "solo leveling"), 1)
+        func result(_ site: String, _ score: Double, _ chapters: [String]?) -> AlternativesViewModel.Result {
+            let list = chapters?.map { Chapter(id: $0, title: "", chapterNumber: $0) }
+            return .init(manga: Manga(id: site, sourceID: site, title: "T"), sourceName: site, score: score, chapters: list.map(AlternativesViewModel.ChapterSummary.init))
+        }
+        let ranked = [result("a", 1, nil), result("b", 1, ["1", "2"]), result("c", 1, ["1", "10.5"]), result("d", 0.9, ["99"])].sorted(by: AlternativesViewModel.isBetter)
+        XCTAssertEqual(ranked.map(\.sourceName), ["c", "b", "a", "d"])
+        XCTAssertEqual(ranked[1].chapters?.text, "Up to chapter 2")
         XCTAssertEqual(AlternativesViewModel.similarity("Solo Leveling!", "Solo-Leveling"), 1)
         XCTAssertGreaterThanOrEqual(AlternativesViewModel.similarity("Solo Leveling", "Solo Leveling: Ragnarok"), 0.5)
         XCTAssertLessThan(AlternativesViewModel.similarity("Solo Leveling", "The Beginning After the End"), 0.5)
@@ -201,6 +208,97 @@ final class MALKitsuTests: XCTestCase {
         XCTAssertEqual(KitsuBackend.trackStatus("current"), .current)
     }
 
+    func testMangaUpdatesParsingAndLists() {
+        let media = MangaUpdatesBackend.parseResult(["hit_title": "Only I Level Up", "record": [
+            "series_id": 48_211_363_411, "title": "Solo Leveling &amp; More", "type": "Manhwa", "url": "https://www.mangaupdates.com/series/x",
+            "image": ["url": ["thumb": "https://cdn.mangaupdates.com/t.jpg"] as [String: Any]] as [String: Any]] as [String: Any]])
+        XCTAssertEqual(media?.id, 48_211_363_411)
+        XCTAssertEqual(media?.title, "Solo Leveling & More")
+        XCTAssertEqual(media?.otherTitles, ["Only I Level Up"])
+        XCTAssertEqual(MangaUpdatesBackend.parseEntry(["list_id": 4, "status": ["chapter": 12] as [String: Any]]), .init(list: 4, chapter: 12))
+        for status in TrackStatus.allCases where status != .repeating {
+            XCTAssertEqual(MangaUpdatesBackend.trackStatus(list: MangaUpdatesBackend.list(for: status)), status)
+        }
+        XCTAssertNil(MangaUpdatesBackend.trackStatus(list: 101), "A list people made themselves")
+    }
+
+    func testListsFromTrackers() throws {
+        func json(_ text: String) throws -> [String: Any] {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+        }
+        let anilist = AniListBackend.parseList(try json("""
+        {"MediaListCollection": {"lists": [
+          {"entries": [{"id": 7, "status": "CURRENT", "progress": 12, "media": {"id": 1, "title": {"userPreferred": "A", "english": "The A"}}}]},
+          {"entries": [{"id": 7, "status": "CURRENT", "progress": 12, "media": {"id": 1}}]}]}}
+        """))
+        XCTAssertEqual(anilist.map(\.progress), [12], "Once, also when it's in two lists")
+        XCTAssertEqual(anilist.first.map { ImportListViewModel.names(of: $0.media) }, ["A", "The A"])
+        let mal = MALBackend.parseList(try json(#"{"data": [{"node": {"id": 2, "title": "B"}, "list_status": {"status": "on_hold", "num_chapters_read": 3}}]}"#))
+        XCTAssertEqual(mal.first?.status, .paused)
+        XCTAssertEqual(mal.first?.progress, 3)
+        let kitsu = KitsuBackend.parseList(try json("""
+        {"data": [{"id": "9", "attributes": {"status": "completed", "progress": 5}, "relationships": {"manga": {"data": {"type": "manga", "id": "3"}}}}],
+         "included": [{"id": "3", "type": "manga", "attributes": {"canonicalTitle": "C"}}]}
+        """))
+        XCTAssertEqual(kitsu.first?.entryID, 9)
+        XCTAssertEqual(kitsu.first?.media.title, "C")
+
+        let owned = FavouriteEntry(manga: Manga(id: "x", sourceID: "S", title: "A!"), categoryIDs: [], addedAt: Date(), knownChapterIDs: [], newChapterCount: 0, lastCheckedAt: nil)
+        XCTAssertEqual(ImportListViewModel.missing(anilist + mal + kitsu, linked: [3], library: [owned]).map(\.media.title), ["B"])
+    }
+
+    func testAddingFromAListKeepsThePlace() {
+        let library = LibraryStore(filename: nil)
+        let progress = ReadingProgressStore(defaults: UserDefaults(suiteName: "import-\(UUID().uuidString)")!, key: "p")
+        let manga = Manga(id: "m", sourceID: "S", title: "T")
+        let chapters = ["1", "2", "2.5", "3"].map { Chapter(id: $0, title: "", chapterNumber: $0) }
+        ImportListViewModel.add(MangaDetails(manga: manga, chapters: chapters), read: 2, library: library, progress: progress)
+        XCTAssertTrue(library.isFavourite(manga))
+        XCTAssertEqual(progress.progress(for: manga.key)?.chapterID, "2.5")
+        XCTAssertEqual(progress.progress(for: manga.key)?.isChapterFinished, true)
+        XCTAssertFalse(progress.isRead(chapterID: "3", mangaKey: manga.key))
+    }
+
+    func testBulkLinkingMatchesOtherNamesButNotNovels() {
+        func media(_ id: Int, _ title: String, _ others: [String] = [], novel: Bool = false) -> TrackMedia {
+            TrackMedia(id: id, title: title, nativeTitle: nil, coverURL: nil, siteURL: nil, chapters: nil, otherTitles: others, isNovel: novel)
+        }
+        let results = [
+            media(1, "Solo Leveling", novel: true),
+            media(2, "Solo Leveling: Ragnarok"),
+            media(3, "Na Honjaman Level Up", ["Solo Leveling", "Only I Level Up"])
+        ]
+        XCTAssertEqual(LinkLibraryViewModel.bestMatch(for: "Solo Leveling", in: results)?.id, 3)
+        XCTAssertNil(LinkLibraryViewModel.bestMatch(for: "Solo", in: results), "Only a sure match")
+
+        let parsed = MALBackend.parseNode(["id": 5, "title": "Kimetsu no Yaiba", "media_type": "light_novel",
+                                           "alternative_titles": ["en": "Demon Slayer", "synonyms": ["Blade of Demon Destruction"]] as [String: Any]])
+        XCTAssertEqual(parsed?.otherTitles, ["Demon Slayer", "Blade of Demon Destruction"])
+        XCTAssertEqual(parsed?.isNovel, true)
+    }
+
+    func testFinishedChaptersWaitAndLinksMove() async {
+        let file = "tracking-test-\(UUID().uuidString).json"
+        let link = TrackLink(mediaID: 1, entryID: 2, title: "T", coverURL: nil, siteURL: nil, status: .current, progress: 5, totalChapters: nil)
+        JSONFileStore<[String: TrackLink]>(filename: file).save(["old": link])
+        let tracker = Tracker(backend: OfflineBackend(), linksFile: file)
+        XCTAssertEqual(tracker.links["old"]?.progress, 5)
+
+        // Signed out, for example because the sign-in expired.
+        await tracker.chapterFinished(mangaKey: "old", chapter: Chapter(id: "a", title: "Chapter 5"))
+        XCTAssertTrue(tracker.pending.isEmpty, "Already counted")
+        await tracker.chapterFinished(mangaKey: "old", chapter: Chapter(id: "b", title: "Chapter 7"))
+        await tracker.chapterFinished(mangaKey: "old", chapter: Chapter(id: "c", title: "Chapter 6"))
+        XCTAssertEqual(tracker.pending, ["old": 7])
+
+        tracker.move(from: "old", to: "new")
+        XCTAssertEqual(tracker.pending, ["new": 7])
+        XCTAssertNil(tracker.links["old"])
+        XCTAssertEqual(tracker.links["new"], link)
+        tracker.unlink(mangaKey: "new")
+        XCTAssertTrue(tracker.pending.isEmpty)
+    }
+
     func testFormEncodingKeepsPlus() {
         XCTAssertEqual(String(data: TrackerHTTP.form([("password", "a+b c&d")]), encoding: .utf8), "password=a%2Bb%20c%26d")
         XCTAssertEqual(Tracker.makeVerifier().count, 96)
@@ -245,6 +343,7 @@ final class SpreadTests: XCTestCase {
         XCTAssertEqual(PageSpreads.make(count: 6), [[0], [1, 2], [3, 4], [5]])
         XCTAssertEqual(PageSpreads.make(count: 4, coverAlone: false), [[0, 1], [2, 3]])
         XCTAssertEqual(PageSpreads.spread(containing: 4, in: PageSpreads.make(count: 6)), [3, 4])
+        XCTAssertEqual(PageSpreads.make(count: 8, wide: [2, 5]), [[0], [1], [2], [3, 4], [5], [6, 7]])
         XCTAssertTrue(DoublePageMode.landscape.isActive(size: CGSize(width: 1180, height: 820)))
         XCTAssertFalse(DoublePageMode.landscape.isActive(size: CGSize(width: 390, height: 844)))
         XCTAssertFalse(DoublePageMode.off.isActive(size: CGSize(width: 1180, height: 820)))
@@ -256,5 +355,55 @@ final class FolderSyncTests: XCTestCase {
         XCTAssertTrue(FolderSync.isOtherDeviceFile("Kotatsu sync - ABCD1234.bk.zip", mine: "Kotatsu sync - 11112222.bk.zip"))
         XCTAssertFalse(FolderSync.isOtherDeviceFile("Kotatsu sync - 11112222.bk.zip", mine: "Kotatsu sync - 11112222.bk.zip"))
         XCTAssertFalse(FolderSync.isOtherDeviceFile("notes.txt", mine: "Kotatsu sync - 11112222.bk.zip"))
+    }
+
+    private func day(_ number: Double) -> Date { Date(timeIntervalSince1970: number * 86_400) }
+
+    func testRemovedTitlesStayRemoved() {
+        var phone = SyncRemovals()
+        phone.finish(current: ["library|a", "library|b", "history|a"])
+        phone.update(current: ["library|b"], now: day(10))
+        XCTAssertTrue(phone.isRemoved(.library, "a", date: day(1)))
+        XCTAssertTrue(phone.isRemoved(.history, "a", date: day(9)))
+        XCTAssertFalse(phone.isRemoved(.history, "a", date: day(11)), "Read again on another device later")
+        XCTAssertFalse(phone.isRemoved(.library, "b", date: day(1)))
+
+        // The other device learns about it, and adding the title again anywhere wins.
+        var tablet = SyncRemovals()
+        tablet.merge(removed: phone.removed, revived: phone.revived)
+        XCTAssertTrue(tablet.isRemoved(.library, "a", date: day(1)))
+        phone.update(current: ["library|a", "library|b"], now: day(12))
+        tablet.merge(removed: phone.removed, revived: phone.revived)
+        XCTAssertFalse(tablet.isRemoved(.library, "a", date: day(1)), "Back with its old date, like after moving there and back")
+    }
+
+    func testALostLibraryDoesNotEmptyOtherDevices() {
+        var removals = SyncRemovals()
+        removals.finish(current: ["library|a", "library|b", "library|c", "history|a"])
+        removals.update(current: [], now: day(10))
+        XCTAssertFalse(removals.isRemoved(.library, "a"))
+        XCTAssertTrue(removals.isRemoved(.history, "a"), "Clearing the history is a normal thing to do")
+    }
+
+    @MainActor
+    func testWaitingDownloadsAreKept() {
+        let folder = FileManager.default.temporaryDirectory
+        let file = JSONFileStore<[SmartDownloads.Waiting]>(filename: UUID().uuidString + ".json", directory: folder)
+        defer { try? FileManager.default.removeItem(at: file.url) }
+        file.save([.init(manga: Manga(id: "m", sourceID: "S", title: "M"), chapters: [Chapter(id: "c", title: "C")])])
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        XCTAssertEqual(SmartDownloads(defaults: defaults, waitingFile: file).waiting.first?.chapters.map(\.id), ["c"])
+    }
+}
+
+/// A tracking service that never answers.
+private struct OfflineBackend: TrackerBackend {
+    let id = "offline-test"
+    let name = "Offline"
+    let signIn = TrackerSignIn.password
+    func userName(token: String, session: URLSession) async throws -> String { throw URLError(.notConnectedToInternet) }
+    func search(_ query: String, token: String, session: URLSession) async throws -> [TrackMedia] { throw URLError(.notConnectedToInternet) }
+    func save(mediaID: Int, entryID: Int?, progress: Int?, status: TrackStatus?, token: String, session: URLSession) async throws -> TrackSavedEntry {
+        throw URLError(.notConnectedToInternet)
     }
 }

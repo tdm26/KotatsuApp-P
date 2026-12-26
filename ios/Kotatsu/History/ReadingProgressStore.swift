@@ -14,6 +14,8 @@ struct ReadingProgress: Codable, Hashable, Identifiable, Sendable {
     let pageIndex: Int
     let pageCount: Int
     let updatedAt: Date
+    /// How far into the page the screen was (0...1), for webtoon pages taller than the screen.
+    var pageOffset: Double?
 
     var id: String { mangaKey }
     var mangaKey: String { MangaKey.make(sourceID: sourceID, mangaID: mangaID) }
@@ -22,6 +24,9 @@ struct ReadingProgress: Codable, Hashable, Identifiable, Sendable {
     var fraction: Double {
         pageCount <= 1 ? 1 : Double(pageIndex + 1) / Double(pageCount)
     }
+
+    /// Read to the last page. Positions restored from Android have no page count, so they never count.
+    var isChapterFinished: Bool { pageCount > 0 && pageIndex >= pageCount - 1 }
 
     var manga: Manga {
         Manga(id: mangaID, sourceID: sourceID, title: mangaTitle, coverURL: mangaCoverURL, contentRating: contentRating)
@@ -49,7 +54,7 @@ struct ReadingProgress: Codable, Hashable, Identifiable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case mangaID, sourceID, mangaTitle, mangaCoverURL, contentRating, chapterID, chapterTitle
-        case chapterNumber, volumeNumber, publishedAt, pageIndex, pageCount, updatedAt
+        case chapterNumber, volumeNumber, publishedAt, pageIndex, pageCount, updatedAt, pageOffset
     }
 
     // Older iPhone builds stored progress without a source; those were all MangaDex.
@@ -68,15 +73,16 @@ struct ReadingProgress: Codable, Hashable, Identifiable, Sendable {
         pageIndex = try c.decode(Int.self, forKey: .pageIndex)
         pageCount = try c.decode(Int.self, forKey: .pageCount)
         updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+        pageOffset = try c.decodeIfPresent(Double.self, forKey: .pageOffset)
     }
 }
 
 /// Reading history: the latest position per manga plus which chapters were finished.
 @MainActor
 final class ReadingProgressStore: ObservableObject {
-    static let shared = ReadingProgressStore()
+    static let shared = ReadingProgressStore(savers: (BackgroundSaver(label: "history"), BackgroundSaver(label: "read-marks")))
 
-    @Published private(set) var entries: [ReadingProgress]
+    @Published private(set) var entries: [ReadingProgress] { didSet { places = nil } }
     @Published private(set) var readChapters: [String: Set<String>]
     /// Android's incognito mode: nothing is written to history while it is on.
     @Published var incognito: Bool {
@@ -85,8 +91,13 @@ final class ReadingProgressStore: ObservableObject {
 
     private let defaults: UserDefaults
     private let key: String
+    private let savers: (places: BackgroundSaver, marks: BackgroundSaver)?
+    /// Where each title is in `entries`. Made when it's needed; lists ask for every title they show.
+    private var places: [String: Int]?
 
-    init(defaults: UserDefaults = .standard, key: String = "kotatsu.reading-progress.v1") {
+    /// Without `savers` everything is written at once (tests).
+    init(defaults: UserDefaults = .standard, key: String = "kotatsu.reading-progress.v1", savers: (places: BackgroundSaver, marks: BackgroundSaver)? = nil) {
+        self.savers = savers
         self.defaults = defaults
         self.key = key
         if let data = defaults.data(forKey: key),
@@ -105,7 +116,14 @@ final class ReadingProgressStore: ObservableObject {
     }
 
     func progress(for mangaKey: String) -> ReadingProgress? {
-        entries.first { $0.mangaKey == mangaKey }
+        let index: [String: Int]
+        if let places {
+            index = places
+        } else {
+            index = Dictionary(entries.enumerated().map { ($0.element.mangaKey, $0.offset) }, uniquingKeysWith: { first, _ in first })
+            places = index
+        }
+        return index[mangaKey].map { entries[$0] }
     }
 
     func isRead(chapterID: String, mangaKey: String) -> Bool {
@@ -123,6 +141,15 @@ final class ReadingProgressStore: ObservableObject {
             readChapters[manga.key, default: []].insert(chapter.id)
             persistRead()
         }
+        persist()
+    }
+
+    /// Remembers the place inside the page that is saved as the current position. Any other page is ignored.
+    func setPageOffset(_ offset: Double?, mangaKey: String, chapterID: String, pageIndex: Int) {
+        guard !incognito, let index = entries.firstIndex(where: { $0.mangaKey == mangaKey }),
+              entries[index].chapterID == chapterID, entries[index].pageIndex == pageIndex,
+              entries[index].pageOffset != offset else { return }
+        entries[index].pageOffset = offset
         persist()
     }
 
@@ -161,6 +188,22 @@ final class ReadingProgressStore: ObservableObject {
         persist()
     }
 
+    /// Puts a removed title back, unless it was read again since.
+    func restore(_ progress: ReadingProgress) {
+        guard self.progress(for: progress.mangaKey) == nil else { return }
+        entries.append(progress)
+        entries.sort { $0.updatedAt > $1.updatedAt }
+        persist()
+    }
+
+    /// Removes several titles' places and read marks at once (sync).
+    func remove(history: Set<String>, readMarks: Set<String>) {
+        entries.removeAll { history.contains($0.mangaKey) }
+        for key in readMarks { readChapters[key] = nil }
+        persist()
+        persistRead()
+    }
+
     func clearAll() {
         entries = []
         readChapters = [:]
@@ -169,12 +212,19 @@ final class ReadingProgressStore: ObservableObject {
     }
 
     private func persist() {
-        guard let data = try? JSONEncoder().encode(entries) else { return }
-        defaults.set(data, forKey: key)
+        write(entries, key: key, saver: savers?.places)
     }
 
     private func persistRead() {
-        guard let data = try? JSONEncoder().encode(readChapters) else { return }
-        defaults.set(data, forKey: key + ".read")
+        write(readChapters, key: key + ".read", saver: savers?.marks)
+    }
+
+    private func write<Value: Encodable>(_ value: Value, key: String, saver: BackgroundSaver?) {
+        let defaults = defaults
+        let work = {
+            guard let data = try? JSONEncoder().encode(value) else { return }
+            defaults.set(data, forKey: key)
+        }
+        if let saver { saver.save(work) } else { work() }
     }
 }

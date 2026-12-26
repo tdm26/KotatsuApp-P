@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 
 /// Bottom tabs, mirroring the Android app's main navigation. On iPad and Mac the tabs
@@ -13,6 +14,8 @@ struct MainView: View {
     @AppStorage(Onboarding.doneKey) private var onboardingDone = false
     @State private var importMessage: String?
     @State private var showCrashReports = false
+    @AppStorage(StartScreen.key) private var startScreen = StartScreen.lastUsed
+    @State private var started = false
 
     enum MainTab: String {
         case library, history, explore, downloads, settings
@@ -20,17 +23,28 @@ struct MainView: View {
 
     var body: some View {
         tabs
+            .modifier(UndoBarModifier())
             // "Open in Kotatsu" from the Files app or another app.
             .onOpenURL { url in
                 if url.scheme == "kotatsu", url.host == "history" { tab = .history; return }
+                if let route = AppRoute(url: url) { router.pending = route; return }
                 guard url.isFileURL else { return }
                 importMessage = LocalImport.handle(.success([url]))
                 tab = .explore
             }
+            // A library title found with the iPhone's search.
+            .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                guard let key = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return }
+                router.pending = .title(key)
+            }
             .onChange(of: router.pending) { _, route in
                 handle(route)
             }
-            .onAppear { handle(router.pending) }
+            .onAppear {
+                if !started, let first = startScreen.tab { tab = first }
+                started = true
+                handle(router.pending)
+            }
             .alert("Import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -72,8 +86,10 @@ struct MainView: View {
     private func handle(_ route: AppRoute?) {
         guard let route else { return }
         switch route {
-        case .continueReading:
+        case .continueReading, .read:
             tab = .history
+        case .title:
+            tab = .library
         case .search:
             tab = .explore
         case .library:

@@ -3,14 +3,24 @@ import SwiftUI
 /// Downloaded chapters for offline reading plus the active download queue.
 struct DownloadsView: View {
     @EnvironmentObject private var downloads: DownloadManager
+    @EnvironmentObject private var progress: ReadingProgressStore
+    @AppStorage("kotatsu.downloads.sort") private var sort = DownloadSort.title
+    @State private var confirmDeleteRead = false
+    @State private var exporting: Manga?
+
+    /// Downloaded chapters already read to the end.
+    private var readChapters: [DownloadedChapter] {
+        downloads.library.flatMap(\.chapters).filter { progress.isRead(chapterID: $0.chapter.id, mangaKey: $0.manga.key) }
+    }
 
     var body: some View {
+        let read = readChapters
         NavigationStack {
             List {
                 if !downloads.queue.isEmpty {
                     Section {
                         ForEach(downloads.queue) { job in
-                            DownloadJobRow(job: job)
+                            DownloadJobRow(job: job, isPaused: downloads.isPaused)
                                 .swipeActions {
                                     Button(role: .destructive) {
                                         downloads.cancel(job.id)
@@ -21,9 +31,13 @@ struct DownloadsView: View {
                         }
                     } header: {
                         HStack {
-                            Text("Downloading")
+                            Text(downloads.isPaused ? "Paused" : "Downloading")
                             Spacer()
-                            if downloads.queue.contains(where: { if case .failed = $0.state { return true } else { return false } }) {
+                            Button(downloads.isPaused ? "Resume" : "Pause") {
+                                if downloads.isPaused { downloads.resume() } else { downloads.pause() }
+                            }
+                            .font(.caption)
+                            if downloads.queue.contains(where: \.isFailed) {
                                 Button("Retry failed") { downloads.retryFailed() }
                                     .font(.caption)
                             }
@@ -31,7 +45,11 @@ struct DownloadsView: View {
                                 .font(.caption)
                         }
                     } footer: {
-                        Text("Keep the app open while downloading. iPhone pauses downloads shortly after you leave the app.")
+                        Text(downloads.isWaitingForNetwork
+                             ? "No internet connection. Downloads go on by themselves when it's back."
+                             : downloads.isPaused
+                             ? "Tap Resume to go on. Pages that were already downloaded are kept."
+                             : "iPhone pauses downloads shortly after you leave the app. They go on where they stopped when you open it again.")
                     }
                 }
 
@@ -44,7 +62,7 @@ struct DownloadsView: View {
                     .listRowBackground(Color.clear)
                 } else if !downloads.library.isEmpty {
                     Section {
-                        ForEach(downloads.library) { item in
+                        ForEach(sort.sorted(downloads.library)) { item in
                             NavigationLink(value: item.manga) {
                                 MangaRow(manga: item.manga, subtitle: "\(item.chapters.count) chapters · \(item.byteCount.byteString)")
                             }
@@ -54,6 +72,12 @@ struct DownloadsView: View {
                                 } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
+                                Button { exporting = item.manga } label: { Label("Save as files", systemImage: "square.and.arrow.up") }
+                                    .tint(.blue)
+                            }
+                            .contextMenu {
+                                Button("Save as comic files", systemImage: "square.and.arrow.up") { exporting = item.manga }
+                                Button("Delete", systemImage: "trash", role: .destructive) { downloads.deleteManga(item.manga) }
                             }
                         }
                     } header: {
@@ -61,25 +85,79 @@ struct DownloadsView: View {
                     } footer: {
                         Text("Total: \(downloads.totalBytes.byteString)")
                     }
+                    if !read.isEmpty {
+                        Section {
+                            Button(role: .destructive) {
+                                confirmDeleteRead = true
+                            } label: {
+                                Label("Delete chapters you've read (\(read.reduce(0) { $0 + $1.byteCount }.byteString))", systemImage: "trash")
+                            }
+                        }
+                    }
                 }
             }
             .navigationTitle("Downloads")
+            .sheet(item: $exporting) { ComicExportView(manga: $0) }
             .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
             .refreshable { downloads.reloadFromDisk() }
+            .toolbar {
+                if downloads.library.count > 1 {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Picker("Sort by", selection: $sort) {
+                                ForEach(DownloadSort.allCases) { Text($0.title).tag($0) }
+                            }
+                        } label: {
+                            Label("Sort", systemImage: "arrow.up.arrow.down")
+                        }
+                    }
+                }
+            }
+            .confirmationDialog("Delete \(read.count) read chapter(s) from this device?", isPresented: $confirmDeleteRead, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) { downloads.delete(read) }
+            } message: {
+                Text("Your reading history stays. You can download them again.")
+            }
+        }
+    }
+}
+
+/// How the Downloads screen orders titles.
+enum DownloadSort: String, CaseIterable, Identifiable {
+    case title, size, newest
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .title: return "Title"
+        case .size: return "Largest first"
+        case .newest: return "Newest first"
+        }
+    }
+
+    /// `items` arrive sorted by title.
+    func sorted(_ items: [DownloadedManga]) -> [DownloadedManga] {
+        switch self {
+        case .title: return items
+        case .size: return items.sorted { $0.byteCount > $1.byteCount }
+        case .newest:
+            func latest(_ item: DownloadedManga) -> Date { item.chapters.map(\.downloadedAt).max() ?? .distantPast }
+            return items.sorted { latest($0) > latest($1) }
         }
     }
 }
 
 private struct DownloadJobRow: View {
     let job: DownloadJob
+    let isPaused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(job.manga.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+            Text(PersonalLooks.shared.title(for: job.manga.key, original: job.manga.title)).font(.subheadline.weight(.semibold)).lineLimit(1)
             Text(job.chapter.displayTitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             switch job.state {
             case .queued:
-                Text("Waiting…").font(.caption).foregroundStyle(.secondary)
+                Text(isPaused ? "Paused" : "Waiting…").font(.caption).foregroundStyle(.secondary)
             case let .running(done, total):
                 if total > 0 {
                     ProgressView(value: Double(done), total: Double(total)) {

@@ -8,6 +8,8 @@ actor ImageLoader {
 
     private let session: URLSession
     private let memory = NSCache<NSString, UIImage>()
+    private var decoding = 0
+    private var decoderQueue: [CheckedContinuation<Void, Never>] = []
     private var running: [String: Task<UIImage, Error>] = [:]
 
     init() {
@@ -24,7 +26,7 @@ actor ImageLoader {
     func data(for url: URL, headers: [String: String] = [:]) async throws -> Data {
         if url.isFileURL { return try Data(contentsOf: url) }
         var request = URLRequest(url: url)
-        request.setValue(SourceHTTP.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(SourceHTTP.userAgent(for: url), forHTTPHeaderField: "User-Agent")
         request.setValue("image/avif,image/webp,image/png,image/jpeg,*/*", forHTTPHeaderField: "Accept")
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         let (data, response) = try await session.data(for: request)
@@ -42,7 +44,11 @@ actor ImageLoader {
 
         let task = Task<UIImage, Error> {
             let data = try await self.data(for: url, headers: headers)
-            guard let image = Self.decode(data, maxWidth: maxWidth) else {
+            // Off this actor: a tall page takes a while, and everything else would wait for it.
+            await self.waitForDecoder()
+            let decoded = await Task.detached(priority: .userInitiated) { Self.decode(data, maxWidth: maxWidth) }.value
+            self.decoderFinished()
+            guard let image = decoded else {
                 throw RepositoryError.requestFailed("This page image could not be decoded.")
             }
             return image
@@ -55,9 +61,24 @@ actor ImageLoader {
         return image
     }
 
-    func prefetch(_ pages: [Page]) {
+    /// At most three pages are decoded at once, because each can take over a hundred megabytes.
+    private func waitForDecoder() async {
+        if decoding < 3 {
+            decoding += 1
+        } else {
+            // The one that finishes hands its place on, so the count stays.
+            await withCheckedContinuation { decoderQueue.append($0) }
+        }
+    }
+
+    private func decoderFinished() {
+        if decoderQueue.isEmpty { decoding -= 1 } else { decoderQueue.removeFirst().resume() }
+    }
+
+    /// `maxWidth` must match what the reader asks for, or the decoded image can't be reused.
+    func prefetch(_ pages: [Page], maxWidth: CGFloat) {
         for page in pages {
-            Task { _ = try? await image(for: page.url, headers: page.headers) }
+            Task { _ = try? await image(for: page.url, headers: page.headers, maxWidth: maxWidth) }
         }
     }
 
@@ -133,7 +154,11 @@ struct CoverImage: View {
     var cornerRadius: CGFloat = 6
 
     var body: some View {
-        RemoteImage(url: url)
+        // Takes exactly the space it's given. A filled picture alone spills over it, so covers
+        // with another shape ran into the text next to them and lost their rounded corners.
+        Color.clear
+            .overlay { RemoteImage(url: url) }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+            .contentShape(Rectangle())
     }
 }

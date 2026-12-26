@@ -15,13 +15,22 @@ struct MangaDetailsView: View {
     @State private var noteText = ""
     @State private var showCategories = false
     @State private var newestFirst = true
-    @State private var showFullDescription = false
+    @ObservedObject private var notes = NotesStore.shared
+    @EnvironmentObject private var readerSettings: ReaderSettingsStore
+    @State private var showNote = false
+    @State private var showSimilar = false
+    @State private var showExport = false
+    @State private var showLooks = false
+    @ObservedObject private var looks = PersonalLooks.shared
+    @ObservedObject private var fills = ChapterFills.shared
+    @State private var chapterFilter = ChapterFilter.all
+    @State private var chapterQuery = ""
 
     init(manga: Manga) {
         self.manga = manga
         _viewModel = StateObject(wrappedValue: MangaDetailsViewModel(
             mangaID: manga.id,
-            repository: SourceRegistry.shared.repository(for: manga.sourceID)
+            repository: SourceRegistry.shared.filledRepository(for: manga.sourceID)
         ))
     }
 
@@ -31,15 +40,62 @@ struct MangaDetailsView: View {
         return downloads.downloadedChapters(mangaKey: manga.key).map(\.chapter)
     }
 
+    /// The chapters to list, after the filter and search.
+    private func visibleChapters() -> [Chapter] {
+        var list = chapters
+        switch chapterFilter {
+        case .all: break
+        case .unread: list = list.filter { !progressStore.isRead(chapterID: $0.id, mangaKey: manga.key) }
+        case .downloaded: list = list.filter { downloads.isDownloaded(mangaKey: manga.key, chapterID: $0.id) }
+        case .bookmarked:
+            let marked = Set(bookmarks.bookmarks(for: manga.key).map(\.chapter.id))
+            list = list.filter { marked.contains($0.id) }
+        }
+        if !chapterQuery.isEmpty { list = list.filter { ChapterFilter.matches($0, query: chapterQuery) } }
+        return newestFirst ? list.reversed() : list
+    }
+
     private var displayManga: Manga { viewModel.details?.manga ?? manga }
 
     private var savedProgress: ReadingProgress? { progressStore.progress(for: manga.key) }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            content(proxy)
+        }
+    }
+
+    private func content(_ proxy: ScrollViewProxy) -> some View {
         List {
             Section {
                 header
+                    .listRowSeparator(.hidden)
                 actionButtons
+            }
+            if !notes.text(for: manga.key).isEmpty {
+                Section("My note") {
+                    Button {
+                        showNote = true
+                    } label: {
+                        Text(notes.text(for: manga.key))
+                            .font(.subheadline)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .tint(.primary)
+                    .accessibilityHint("Edits the note")
+                }
+            }
+            if let date = viewModel.savedCopyDate, let error = viewModel.errorMessage {
+                Section {
+                    Label("Showing the chapters saved \(date.formatted(.relative(presentation: .named))).", systemImage: "wifi.exclamationmark")
+                    Text(error)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Button("Try again") { Task { await viewModel.load() } }
+                    if let url = viewModel.verificationURL {
+                        VerifyInBrowserButton(url: url) { await viewModel.load() }
+                    }
+                }
             }
             if viewModel.details == nil, let error = viewModel.errorMessage {
                 Section {
@@ -53,6 +109,11 @@ struct MangaDetailsView: View {
                     Button("Try again") { Task { await viewModel.load() } }
                     if let url = viewModel.verificationURL {
                         VerifyInBrowserButton(url: url) { await viewModel.load() }
+                    }
+                    NavigationLink {
+                        AlternativesView(manga: displayManga)
+                    } label: {
+                        Label("Look on other sites", systemImage: "arrow.triangle.swap")
                     }
                 }
             }
@@ -79,14 +140,65 @@ struct MangaDetailsView: View {
                 }
             }
             if !chapters.isEmpty {
+                if !displayManga.isFinished, let forecast = ReleaseForecast.make(from: ReleaseForecast.recentDates(in: chapters)) {
+                    Section {
+                        LabeledContent {
+                            Text(forecast.dayText())
+                        } label: {
+                            Label("Next chapter expected", systemImage: "calendar")
+                            Text(forecast.intervalText)
+                        }
+                        .font(.subheadline)
+                    }
+                }
+                if viewModel.details != nil, let message = ChapterGaps.message(for: chapters) {
+                    Section {
+                        NavigationLink {
+                            AlternativesView(manga: displayManga, chapters: chapters)
+                        } label: {
+                            Label("\(message) Look on other sites", systemImage: "exclamationmark.magnifyingglass")
+                                .font(.footnote)
+                        }
+                    }
+                }
+                if let fill = fills.fill(for: manga.key) {
+                    Section {
+                        LabeledContent {
+                            Button("Stop") { fills.set(nil, for: manga.key) }
+                                .buttonStyle(.borderless)
+                        } label: {
+                            Label("Missing chapters come from \(registry.sourceName(fill.manga.sourceID))", systemImage: "puzzlepiece")
+                        }
+                        .font(.footnote)
+                    }
+                }
                 Section {
-                    ForEach(newestFirst ? Array(chapters.reversed()) : chapters) { chapter in
+                    if chapters.count > 10 { chapterTools }
+                    let visible = visibleChapters()
+                    if visible.isEmpty {
+                        Text("No chapters match.").foregroundStyle(.secondary)
+                    }
+                    ForEach(visible) { chapter in
                         chapterRow(chapter)
+                            .id(chapter.id)
                     }
                 } header: {
                     HStack {
                         Text("\(chapters.count) chapters")
                         Spacer()
+                        if let current = savedProgress?.chapterID, chapters.count > 10, chapters.contains(where: { $0.id == current }) {
+                            Button {
+                                chapterFilter = .all
+                                chapterQuery = ""
+                                Task {
+                                    // Let the list show every chapter again before scrolling to one of them.
+                                    try? await Task.sleep(for: .milliseconds(150))
+                                    withAnimation { proxy.scrollTo(current, anchor: .center) }
+                                }
+                            } label: {
+                                Label("My chapter", systemImage: "scope").font(.caption)
+                            }
+                        }
                         Button {
                             newestFirst.toggle()
                         } label: {
@@ -103,15 +215,19 @@ struct MangaDetailsView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(displayManga.title)
+        .navigationTitle(looks.title(for: manga.key, original: displayManga.title))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .refreshable { await viewModel.load() }
         .task {
             if viewModel.details == nil { await viewModel.load() }
         }
-        .onChange(of: viewModel.details) { _, details in
-            guard let details else { return }
+        .onChange(of: fills.fill(for: manga.key)?.manga.key) { _, _ in
+            Task { await viewModel.load() }
+        }
+        .onChange(of: viewModel.refreshCount) { _, _ in
+            // Only what the site says now counts as seen, not the saved copy.
+            guard let details = viewModel.details else { return }
             if library.isFavourite(details.manga) {
                 library.markSeen(mangaKey: manga.key, chapters: details.chapters)
             }
@@ -122,6 +238,10 @@ struct MangaDetailsView: View {
         .sheet(isPresented: $showTracking) {
             TrackingHubSheet(manga: displayManga, readChapters: highestReadChapter)
         }
+        .sheet(isPresented: $showLooks) { EditLooksSheet(manga: displayManga) }
+        .sheet(isPresented: $showExport) { ComicExportView(manga: displayManga) }
+        .navigationDestination(isPresented: $showSimilar) { SimilarTitlesView(manga: displayManga) }
+        .sheet(isPresented: $showNote) { NoteEditorSheet(mangaKey: manga.key) }
         .readerPresenter($readerRoute)
         .alert("Already in your library?", isPresented: Binding(get: { duplicateOf != nil }, set: { if !$0 { duplicateOf = nil } })) {
             Button("Add anyway") {
@@ -147,6 +267,30 @@ struct MangaDetailsView: View {
                 editingNote = nil
             }
             Button("Cancel", role: .cancel) { editingNote = nil }
+        }
+    }
+
+    /// Search and filter, shown for titles with more than a few chapters.
+    @ViewBuilder
+    private var chapterTools: some View {
+        Picker("Chapters", selection: $chapterFilter) {
+            ForEach(ChapterFilter.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        HStack {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Find a chapter by number or name", text: $chapterQuery)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+            if !chapterQuery.isEmpty {
+                Button {
+                    chapterQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Clear search")
+            }
         }
     }
 
@@ -203,21 +347,29 @@ struct MangaDetailsView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 16) {
-                CoverImage(url: displayManga.coverURL, cornerRadius: 8)
+                CoverImage(url: looks.coverURL(for: manga.key) ?? displayManga.coverURL, cornerRadius: 8)
                     .frame(width: 112, height: 158)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(displayManga.title).font(.title3.bold())
+                    Text(looks.title(for: manga.key, original: displayManga.title)).font(.title3.bold())
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !looks.name(for: manga.key).isEmpty {
+                        Text(displayManga.title).font(.caption).foregroundStyle(.secondary)
+                    }
                     if !displayManga.authors.isEmpty {
                         Text(displayManga.authors.joined(separator: ", "))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                    Label(registry.sourceName(manga.sourceID), systemImage: "globe")
+                    // Not a Label: in a list those get a wide column for the icon.
+                    HStack(spacing: 4) {
+                        Image(systemName: "globe").accessibilityHidden(true)
+                        Text(registry.sourceName(manga.sourceID))
+                    }
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     HStack(spacing: 6) {
                         if let status = displayManga.status {
-                            Text(status)
+                            Text(status.capitalized)
                         }
                         Text(displayManga.contentRating.displayName)
                     }
@@ -225,12 +377,11 @@ struct MangaDetailsView: View {
                     .foregroundStyle(.secondary)
                 }
             }
+            if library.isFavourite(manga) || savedProgress != nil {
+                RatingStars(mangaKey: manga.key)
+            }
             if !displayManga.description.isEmpty {
-                Text(displayManga.description)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(showFullDescription ? nil : 4)
-                    .onTapGesture { showFullDescription.toggle() }
+                DescriptionText(text: displayManga.description)
             }
             if !displayManga.tags.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -255,6 +406,8 @@ struct MangaDetailsView: View {
                 if let route = continueRoute { readerRoute = route }
             } label: {
                 Label(continueTitle, systemImage: "book.fill")
+                    // Lists color label icons with the accent, which can't be seen on the button.
+                    .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
@@ -279,6 +432,9 @@ struct MangaDetailsView: View {
     }
 
     private var continueRoute: ReaderRoute? {
+        if let nextAfterFinished {
+            return ReaderRoute(manga: displayManga, chapter: nextAfterFinished, chapters: chapters)
+        }
         if let savedProgress, let chapter = chapters.first(where: { $0.id == savedProgress.chapterID }) {
             return ReaderRoute(manga: displayManga, chapter: chapter, chapters: chapters)
         }
@@ -286,7 +442,15 @@ struct MangaDetailsView: View {
         return ReaderRoute(manga: displayManga, chapter: first, chapters: chapters)
     }
 
+    /// The chapter to read next when the last one was read to the end.
+    private var nextAfterFinished: Chapter? {
+        guard let savedProgress, savedProgress.isChapterFinished,
+              let finished = chapters.first(where: { $0.id == savedProgress.chapterID }) else { return nil }
+        return ChapterNavigator.next(after: finished, in: chapters, skipDuplicates: readerSettings.skipDuplicates)
+    }
+
     private var continueTitle: String {
+        if nextAfterFinished != nil { return "Next chapter" }
         if let savedProgress, chapters.contains(where: { $0.id == savedProgress.chapterID }) {
             return "Continue"
         }
@@ -402,13 +566,20 @@ struct MangaDetailsView: View {
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             NavigationLink {
-                AlternativesView(manga: displayManga)
+                AlternativesView(manga: displayManga, chapters: chapters)
             } label: {
                 Label("Find on other sites", systemImage: "magnifyingglass.circle")
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
+                if manga.sourceID != LocalRepository.source.id {
+                    Button {
+                        showSimilar = true
+                    } label: {
+                        Label("Similar titles", systemImage: "sparkles")
+                    }
+                }
                 Section("Download") {
                     Button {
                         let unread = chapters.filter { !progressStore.isRead(chapterID: $0.id, mangaKey: manga.key) }
@@ -426,12 +597,32 @@ struct MangaDetailsView: View {
                     } label: {
                         Label("Download all", systemImage: "square.and.arrow.down.on.square")
                     }
+                    if !downloads.downloadedChapters(mangaKey: manga.key).isEmpty {
+                        Button {
+                            showExport = true
+                        } label: {
+                            Label("Save as comic files", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                }
+                if library.isFavourite(manga) {
+                    TitleRulesMenu(mangaKey: manga.key)
                 }
                 Section {
                     Button {
+                        showNote = true
+                    } label: {
+                        Label(notes.text(for: manga.key).isEmpty ? "Add a note" : "Edit note", systemImage: "square.and.pencil")
+                    }
+                    Button {
+                        showLooks = true
+                    } label: {
+                        Label("Change name or cover", systemImage: "pencil")
+                    }
+                    Button {
                         showTracking = true
                     } label: {
-                        Label("Tracking (AniList, MAL, Kitsu)", systemImage: "chart.line.uptrend.xyaxis")
+                        Label("Tracking", systemImage: "chart.line.uptrend.xyaxis")
                     }
                     Button {
                         progressStore.setRead(true, chapterIDs: chapters.map(\.id), mangaKey: manga.key)
@@ -521,7 +712,7 @@ struct CategoryPickerSheet: View {
                 if library.isFavourite(manga) {
                     Section {
                         Button("Remove from library", role: .destructive) {
-                            library.remove(mangaKey: manga.key)
+                            UndoCenter.shared.remove([manga.key], from: library)
                             dismiss()
                         }
                     }

@@ -1,7 +1,7 @@
 import AuthenticationServices
 import SwiftUI
 
-/// Settings > Tracking: sign in to AniList, MyAnimeList and Kitsu.
+/// Settings > Tracking: sign in to AniList, MyAnimeList, Kitsu and MangaUpdates.
 struct TrackingSection: View {
     var body: some View {
         Section {
@@ -11,7 +11,7 @@ struct TrackingSection: View {
         } header: {
             Text("Tracking")
         } footer: {
-            Text("Link titles from a title's ••• menu › Tracking. Finished chapters then update your progress on every linked service, like on Android.")
+            Text("Link titles from a title's ••• menu › Tracking, or many at once with Link library titles. Finished chapters then update your progress on every linked service, like on Android.")
         }
     }
 }
@@ -32,6 +32,12 @@ private struct TrackerAccountRow: View {
                     Button("Sign out", role: .destructive) { tracker.signOut() }
                         .font(.caption)
                         .buttonStyle(.borderless)
+                }
+                NavigationLink("Link library titles") { LinkLibraryView(tracker: tracker) }
+                    .font(.subheadline)
+                if tracker.backend.canList {
+                    NavigationLink("Add titles from my list") { ImportListView(tracker: tracker) }
+                        .font(.subheadline)
                 }
             } else {
                 Button {
@@ -69,7 +75,7 @@ private struct TrackerAccountRow: View {
     }
 }
 
-/// Kitsu only offers sign-in with the account's email and password, as on Android.
+/// Kitsu and MangaUpdates only offer sign-in with the account's name and password.
 private struct PasswordSignInSheet: View {
     @ObservedObject var tracker: Tracker
     @Environment(\.dismiss) private var dismiss

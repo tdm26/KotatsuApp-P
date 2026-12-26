@@ -1,16 +1,236 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// The pages of Settings. Each lists what's on it, so a setting can be found by name.
+enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
+    case appearance, reader, sites, updates, downloads, privacy, tracking, sync, about
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .appearance: return "Appearance"
+        case .reader: return "Reader"
+        case .sites: return "Sites and content"
+        case .updates: return "New chapters"
+        case .downloads: return "Downloads and storage"
+        case .privacy: return "Privacy"
+        case .tracking: return "Tracking"
+        case .sync: return "Sync and backup"
+        case .about: return "Updates, help and about"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .appearance: return "Theme, colour and app icon"
+        case .reader: return "Reading mode, page turns and background"
+        case .sites: return "Your sites, adult titles and MangaDex"
+        case .updates: return "Alerts and how often to check"
+        case .downloads: return "Automatic downloads and space used"
+        case .privacy: return "App lock and incognito mode"
+        case .tracking: return "AniList, MyAnimeList, Kitsu and MangaUpdates"
+        case .sync: return "Other devices and backup files"
+        case .about: return "App updates, crash reports and the tour"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .appearance: return "paintpalette"
+        case .reader: return "book"
+        case .sites: return "globe"
+        case .updates: return "bell"
+        case .downloads: return "arrow.down.circle"
+        case .privacy: return "lock"
+        case .tracking: return "checklist"
+        case .sync: return "arrow.triangle.2.circlepath"
+        case .about: return "info.circle"
+        }
+    }
+
+    /// The names of the settings on the page, as shown there.
+    var settings: [String] {
+        switch self {
+        case .appearance: return ["Theme", "Dark mode", "Pure black (AMOLED)", "Colour", "App icon", "Open the app on"]
+        case .reader: return ["Default mode", "Open webtoons as a long strip", "Tap sides to turn pages", "Keep screen on while reading", "Gaps between webtoon pages", "Background"]
+        case .sites: return ["Sources", "Find and add sites", "Kids friendly", "Adult titles (18+)", "Hidden titles", "MangaDex chapter language", "Data saver (smaller images)"]
+        case .updates: return ["New chapter alerts", "Notifications", "Check every", "Skip finished series when checking"]
+        case .downloads: return ["Download new chapters", "Save ahead while reading", "Only on Wi-Fi", "Only while charging", "Delete chapters after reading", "Storage limit", "Clear image cache"]
+        case .privacy: return ["Incognito mode", "App lock", "Face ID and passcode", "Lock after", "Show my library in iPhone search"]
+        case .tracking: return ["AniList", "MyAnimeList", "Kitsu", "MangaUpdates", "Reading lists", "Link library titles", "Add titles from my list"]
+        case .sync: return ["Sync between devices", "iCloud Drive", "Sync settings too", "Backup and restore", "Automatic backups", "Restore from Android, Tachiyomi or Mihon"]
+        case .about: return ["Tell me about new versions", "AltStore and SideStore", "Crash reports", "Version", "Show the welcome tour again"]
+        }
+    }
+
+    struct Match: Identifiable, Equatable {
+        let page: SettingsPage
+        let name: String
+        var id: String { page.rawValue + name }
+    }
+
+    /// Settings that hold every word of the search text in their name or their page's title.
+    static func search(_ text: String) -> [Match] {
+        let words = text.split(whereSeparator: \.isWhitespace)
+        guard !words.isEmpty else { return [] }
+        return allCases.flatMap { page in
+            page.settings.filter { name in
+                words.allSatisfy { (name + " " + page.title).localizedStandardContains($0) }
+            }.map { Match(page: page, name: $0) }
+        }
+    }
+}
+
 struct SettingsView: View {
-    @EnvironmentObject private var contentSettings: ContentSettingsStore
-    @EnvironmentObject private var readerSettings: ReaderSettingsStore
-    @EnvironmentObject private var registry: SourceRegistry
     @EnvironmentObject private var progressStore: ReadingProgressStore
-    @EnvironmentObject private var downloads: DownloadManager
+    @ObservedObject private var updates = AppUpdates.shared
+    @State private var query = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Section {
+                        Toggle(isOn: $progressStore.incognito) {
+                            Label("Incognito mode", systemImage: "eyeglasses")
+                        }
+                    } footer: {
+                        Text("While it's on, what you read isn't saved.")
+                    }
+                    Section {
+                        ForEach(SettingsPage.allCases) { page in
+                            NavigationLink(value: page) {
+                                Label {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(page.title)
+                                        Text(page == .about && updates.newer != nil ? "A new version is ready" : page.summary)
+                                            .font(.footnote)
+                                            .foregroundStyle(page == .about && updates.newer != nil ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                                    }
+                                } icon: {
+                                    Image(systemName: page.systemImage)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    let matches = SettingsPage.search(query)
+                    if matches.isEmpty {
+                        Text("No setting has that name.").foregroundStyle(.secondary)
+                    }
+                    ForEach(matches) { match in
+                        NavigationLink(value: match.page) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(match.name)
+                                Text(match.page.title).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationDestination(for: SettingsPage.self) { SettingsPageView(page: $0) }
+            .searchable(text: $query, prompt: "Find a setting")
+        }
+    }
+}
+
+struct SettingsPageView: View {
+    let page: SettingsPage
+    @EnvironmentObject private var progressStore: ReadingProgressStore
+    @AppStorage(Onboarding.doneKey) private var onboardingDone = true
+    @AppStorage(PhoneSearch.isOnKey) private var phoneSearch = true
+
+    var body: some View {
+        Form {
+            switch page {
+            case .appearance: AppearanceSection()
+            case .reader: ReaderDefaultsSection()
+            case .sites: SitesAndContentSections()
+            case .updates: ChapterAlertsSection()
+            case .downloads:
+                SmartDownloadsSection()
+                StorageSection()
+            case .privacy:
+                AppLockSection()
+                Section {
+                    Toggle("Incognito mode", isOn: $progressStore.incognito)
+                } header: {
+                    Text("History")
+                } footer: {
+                    Text("While incognito mode is on, reading progress is not saved.")
+                }
+                Section {
+                    Toggle("Show my library in iPhone search", isOn: $phoneSearch)
+                } header: {
+                    Text("Search")
+                } footer: {
+                    Text("Swipe down on the Home Screen and type a title to open it. Adult titles never show there, and nothing does while the app lock is on.")
+                }
+            case .tracking: TrackingSection()
+            case .sync:
+                FolderSyncSection()
+                BackupSection()
+            case .about: about
+            }
+        }
+        .navigationTitle(page.title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder
+    private var about: some View {
+        AppUpdatesSection()
+        Section {
+            NavigationLink {
+                CrashReportsView()
+            } label: {
+                Label("Crash reports", systemImage: "ladybug")
+            }
+        } header: {
+            Text("Help")
+        } footer: {
+            Text("If the app crashes or freezes, a report is saved here so you can send it.")
+        }
+        Section("About") {
+            LabeledContent("Version", value: Bundle.main.versionString)
+            Button("Show the welcome tour again") { onboardingDone = false }
+            Text("Kotatsu for iPhone is a port of the Kotatsu Android app, distributed under the GPLv3 license.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct ReaderDefaultsSection: View {
+    @EnvironmentObject private var readerSettings: ReaderSettingsStore
+
+    var body: some View {
+        Section {
+            Picker("Default mode", selection: $readerSettings.defaultMode) {
+                ForEach(ReaderMode.allCases) { Text($0.title).tag($0) }
+            }
+            if readerSettings.defaultMode.isPaged {
+                Toggle("Open webtoons as a long strip", isOn: $readerSettings.stripForWebtoons)
+            }
+            Toggle("Tap sides to turn pages", isOn: $readerSettings.tapToTurn)
+            Toggle("Keep screen on while reading", isOn: $readerSettings.keepScreenOn)
+            Toggle("Gaps between webtoon pages", isOn: $readerSettings.webtoonGaps)
+            Picker("Background", selection: $readerSettings.background) {
+                ForEach(ReaderBackground.allCases) { Text($0.title).tag($0) }
+            }
+        } footer: {
+            Text("More reader settings, such as brightness, rotation and the sleep timer, are in the reader itself: tap the middle of a page, then the sliders button.")
+        }
+    }
+}
+
+private struct SitesAndContentSections: View {
+    @EnvironmentObject private var contentSettings: ContentSettingsStore
+    @EnvironmentObject private var registry: SourceRegistry
     @AppStorage(MangaDexRepository.languageKey) private var mangaDexLanguage = "en"
     @AppStorage(MangaDexRepository.dataSaverKey) private var mangaDexDataSaver = false
-    @State private var cacheSize = 0
-    @AppStorage(Onboarding.doneKey) private var onboardingDone = true
 
     private let languages: [(String, String)] = [
         ("en", "English"), ("es", "Spanish"), ("es-la", "Spanish (Latin America)"), ("pt-br", "Portuguese (Brazil)"),
@@ -20,106 +240,57 @@ struct SettingsView: View {
     ]
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Picker("Show", selection: $contentSettings.mode) {
-                        ForEach(ContentFilterMode.allCases) { mode in
-                            Text(mode.title).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                } header: {
-                    Text("Content")
-                } footer: {
-                    Text(contentSettings.mode.detail)
-                }
-
-                AppearanceSection()
-
-                Section("Reader") {
-                    Picker("Default mode", selection: $readerSettings.defaultMode) {
-                        ForEach(ReaderMode.allCases) { Text($0.title).tag($0) }
-                    }
-                    Toggle("Tap sides to turn pages", isOn: $readerSettings.tapToTurn)
-                    Toggle("Keep screen on while reading", isOn: $readerSettings.keepScreenOn)
-                    Toggle("Gaps between webtoon pages", isOn: $readerSettings.webtoonGaps)
-                    Picker("Background", selection: $readerSettings.background) {
-                        ForEach(ReaderBackground.allCases) { Text($0.title).tag($0) }
-                    }
-                }
-
-                Section {
-                    NavigationLink {
-                        SourcesSettingsView()
-                    } label: {
-                        LabeledContent("Sources", value: "\(registry.enabledIDs.count) on of \(registry.repositories.count)")
-                    }
-                } footer: {
-                    Text("Turn on the sites you read. Sites marked \"ported from Android\" use the same site engines as the Android app.")
-                }
-
-                Section("MangaDex") {
-                    Picker("Chapter language", selection: $mangaDexLanguage) {
-                        ForEach(languages, id: \.0) { Text($0.1).tag($0.0) }
-                    }
-                    Toggle("Data saver (smaller images)", isOn: $mangaDexDataSaver)
-                }
-
-                Section {
-                    Toggle("Incognito mode", isOn: $progressStore.incognito)
-                } header: {
-                    Text("History")
-                } footer: {
-                    Text("While incognito mode is on, reading progress is not saved.")
-                }
-
-                ChapterAlertsSection()
-
-                AppLockSection()
-
-                TrackingSection()
-
-                FolderSyncSection()
-
-                BackupSection()
-
-                SmartDownloadsSection()
-
-                Section("Storage") {
-                    LabeledContent("Downloaded chapters", value: downloads.totalBytes.byteString)
-                    LabeledContent("Image cache", value: cacheSize.byteString)
-                    Button("Clear image cache") {
-                        Task {
-                            await ImageLoader.shared.clearCache()
-                            cacheSize = await ImageLoader.shared.diskUsage()
-                        }
-                    }
-                }
-
-                Section {
-                    NavigationLink {
-                        CrashReportsView()
-                    } label: {
-                        Label("Crash reports", systemImage: "ladybug")
-                    }
-                } header: {
-                    Text("Help")
-                } footer: {
-                    Text("If the app crashes or freezes, a report is saved here so you can send it.")
-                }
-
-                Section("About") {
-                    LabeledContent("Version", value: Bundle.main.versionString)
-                    Button("Show the welcome tour again") { onboardingDone = false }
-                    Text("Kotatsu for iPhone is a port of the Kotatsu Android app, distributed under the GPLv3 license.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+        Section {
+            NavigationLink {
+                SourcesSettingsView()
+            } label: {
+                LabeledContent("Sources", value: "\(registry.enabledIDs.count) on of \(registry.repositories.count)")
+            }
+        } footer: {
+            Text("Turn on the sites you read. Sites marked \"ported from Android\" use the same site engines as the Android app.")
+        }
+        Section {
+            Picker("Show", selection: $contentSettings.mode) {
+                ForEach(ContentFilterMode.allCases) { mode in
+                    Text(mode.title).tag(mode)
                 }
             }
-            .navigationTitle("Settings")
-            .task { cacheSize = await ImageLoader.shared.diskUsage() }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } header: {
+            Text("Titles to show")
+        } footer: {
+            Text(contentSettings.mode.detail)
         }
+        Section {
+            NavigationLink("Hidden titles") { HiddenTitlesView() }
+        }
+        Section("MangaDex") {
+            Picker("Chapter language", selection: $mangaDexLanguage) {
+                ForEach(languages, id: \.0) { Text($0.1).tag($0.0) }
+            }
+            Toggle("Data saver (smaller images)", isOn: $mangaDexDataSaver)
+        }
+    }
+}
+
+private struct StorageSection: View {
+    @EnvironmentObject private var downloads: DownloadManager
+    @State private var cacheSize = 0
+
+    var body: some View {
+        Section("Storage") {
+            LabeledContent("Downloaded chapters", value: downloads.totalBytes.byteString)
+            LabeledContent("Image cache", value: cacheSize.byteString)
+            Button("Clear image cache") {
+                Task {
+                    await ImageLoader.shared.clearCache()
+                    await DetailsCache.shared.clear()
+                    cacheSize = await ImageLoader.shared.diskUsage()
+                }
+            }
+        }
+        .task { cacheSize = await ImageLoader.shared.diskUsage() }
     }
 }
 
@@ -157,6 +328,7 @@ struct BackupSection: View {
             .disabled(manager.isWorking)
             Button("Restore from backup") { showImporter = true }
                 .disabled(manager.isWorking)
+            NavigationLink("Automatic backups") { AutoBackupsView() }
             if manager.isWorking {
                 HStack(spacing: 10) {
                     ProgressView()
@@ -197,6 +369,7 @@ struct BackupSection: View {
 /// Settings > New chapter alerts.
 struct ChapterAlertsSection: View {
     @EnvironmentObject private var alerts: ChapterAlerts
+    @AppStorage(LibraryStore.skipFinishedKey) private var skipFinished = false
 
     var body: some View {
         Section {
@@ -211,6 +384,7 @@ struct ChapterAlertsSection: View {
                     LabeledContent("Last check", value: last.formatted(.relative(presentation: .named)))
                 }
             }
+            Toggle("Skip finished series when checking", isOn: $skipFinished)
         } header: {
             Text("Notifications")
         } footer: {
@@ -230,8 +404,15 @@ struct SmartDownloadsSection: View {
     var body: some View {
         Section {
             Toggle("Download new chapters", isOn: $smart.autoDownloadNew)
-            if smart.autoDownloadNew {
+            Picker("Save ahead while reading", selection: $smart.downloadAhead) {
+                ForEach(SmartDownloads.aheadChoices, id: \.self) { count in
+                    Text(count == 0 ? "Off" : count == 1 ? "Next chapter" : "Next \(count) chapters").tag(count)
+                }
+            }
+            if smart.autoDownloadNew || smart.downloadAhead > 0 {
                 Toggle("Only on Wi-Fi", isOn: $smart.wifiOnly)
+            }
+            if smart.autoDownloadNew {
                 Toggle("Only while charging", isOn: $smart.chargingOnly)
             }
             Toggle("Delete chapters after reading", isOn: $smart.deleteAfterReading)
@@ -243,7 +424,7 @@ struct SmartDownloadsSection: View {
         } header: {
             Text("Downloads")
         } footer: {
-            Text("New chapters found by the library update check are downloaded automatically; if you're not on Wi-Fi or charging, they wait until you are. Downloads stop at the storage limit. A downloaded chapter you read to the end is removed when you move on to the next one or close the reader.")
+            Text("New chapters found by the library update check are downloaded automatically; if you're not on Wi-Fi or charging, they wait until you are. Saving ahead downloads the next unread chapters when you open a chapter of a title in your library. Downloads stop at the storage limit. A downloaded chapter you read to the end is removed when you move on to the next one or close the reader.")
         }
     }
 }

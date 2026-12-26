@@ -59,7 +59,10 @@ struct SourcesSettingsView: View {
     var body: some View {
         let shown = filtered
         let enabled = shown.filter { registry.isEnabled($0.source.id) }
-        let available = shown.filter { !registry.isEnabled($0.source.id) }
+        let off = shown.filter { !registry.isEnabled($0.source.id) && !$0.source.isDown }
+        let working = off.filter { registry.workingIDs.contains($0.source.id) }
+        let unsure = off.filter { !registry.workingIDs.contains($0.source.id) }
+        let down = shown.filter { !registry.isEnabled($0.source.id) && $0.source.isDown }
         List {
             Section {
                 Button {
@@ -120,9 +123,31 @@ struct SourcesSettingsView: View {
                     ForEach(enabled, id: \.source.id) { row($0) }
                 }
             }
-            if !available.isEmpty {
-                Section("Available (\(available.count))") {
-                    ForEach(available, id: \.source.id) { row($0) }
+            if !working.isEmpty {
+                Section {
+                    ForEach(working, id: \.source.id) { row($0) }
+                } header: {
+                    Text("Working (\(working.count))")
+                } footer: {
+                    Text("A chapter opened on these sites when all sites were last checked.")
+                }
+            }
+            if !unsure.isEmpty {
+                Section {
+                    ForEach(unsure, id: \.source.id) { row($0) }
+                } header: {
+                    Text(working.isEmpty ? "Available (\(unsure.count))" : "May work (\(unsure.count))")
+                } footer: {
+                    Text("The last check couldn't open a chapter here. Many of these sites ask for a quick \"are you human\" check first, which you can do in the app.")
+                }
+            }
+            if !down.isEmpty {
+                Section {
+                    DisclosureGroup("Not working lately (\(down.count))") {
+                        ForEach(down, id: \.source.id) { row($0) }
+                    }
+                } footer: {
+                    Text("These sites had closed or changed when all sites were last checked. They're left out of searches, but you can still turn them on.")
                 }
             }
         }
@@ -156,6 +181,18 @@ struct SourcesSettingsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(repository.source.name)
+                    if repository.source.isDown {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .accessibilityLabel("Not working lately")
+                    }
+                    if registry.workingIDs.contains(repository.source.id) {
+                        Image(systemName: "checkmark.seal")
+                            .font(.caption)
+                            .foregroundStyle(.green)
+                            .accessibilityLabel("Worked in the last check")
+                    }
                     if repository.source.isAdultOnly {
                         Text("18+")
                             .font(.caption2.bold())

@@ -1,0 +1,87 @@
+import Foundation
+
+/// Works out which chapter comes next, so the same chapter from another translation group isn't read twice.
+enum ChapterNavigator {
+    /// The same chapter uploaded by two different groups. Both need a group name, so sites that split
+    /// one chapter into parts (same number, no group) never lose a part.
+    static func isDuplicate(_ a: Chapter, _ b: Chapter) -> Bool {
+        guard a.id != b.id,
+              let numberA = a.chapterNumber, let numberB = b.chapterNumber, numberA == numberB,
+              let groupA = a.scanlator, let groupB = b.scanlator, groupA != groupB else { return false }
+        guard let volumeA = a.volumeNumber, let volumeB = b.volumeNumber else { return true }
+        return volumeA == volumeB
+    }
+
+    static func next(after current: Chapter, in chapters: [Chapter], skipDuplicates: Bool) -> Chapter? {
+        guard let index = chapters.firstIndex(where: { $0.id == current.id }) else { return nil }
+        return neighbour(of: current, in: Array(chapters[(index + 1)...]), skipDuplicates: skipDuplicates)
+    }
+
+    static func previous(before current: Chapter, in chapters: [Chapter], skipDuplicates: Bool) -> Chapter? {
+        guard let index = chapters.firstIndex(where: { $0.id == current.id }) else { return nil }
+        return neighbour(of: current, in: Array(chapters[..<index].reversed()), skipDuplicates: skipDuplicates)
+    }
+
+    /// `rest` is ordered by distance from the current chapter, nearest first.
+    private static func neighbour(of current: Chapter, in rest: [Chapter], skipDuplicates: Bool) -> Chapter? {
+        guard skipDuplicates else { return rest.first }
+        guard let start = rest.firstIndex(where: { !isDuplicate($0, current) }) else { return nil }
+        let nearest = rest[start]
+        // Several groups may have the next chapter: stay with the group being read.
+        guard let group = current.scanlator, nearest.scanlator != group else { return nearest }
+        let copies = rest[start...].prefix { $0.id == nearest.id || isDuplicate($0, nearest) }
+        return copies.first { $0.scanlator == group } ?? nearest
+    }
+}
+
+/// Finds holes in a site's chapter list, for example when it goes from 11 to 15.
+enum ChapterGaps {
+    static func missing(in chapters: [Chapter]) -> [ClosedRange<Int>] {
+        let numbers = Set(chapters.compactMap { chapter -> Int? in
+            guard let text = chapter.chapterNumber, let value = Double(text), value >= 0, value < 10_000 else { return nil }
+            return Int(value)
+        }).sorted()
+        guard numbers.count >= 3 else { return [] }
+        return zip(numbers, numbers.dropFirst()).compactMap { lower, upper in
+            upper - lower > 1 ? (lower + 1)...(upper - 1) : nil
+        }
+    }
+
+    /// "Chapters 12–14 and 20 are missing on this site.", or nil when nothing is missing.
+    static func message(for chapters: [Chapter]) -> String? {
+        let gaps = missing(in: chapters)
+        guard !gaps.isEmpty else { return nil }
+        let shown = gaps.prefix(3).map { $0.count == 1 ? "\($0.lowerBound)" : "\($0.lowerBound)–\($0.upperBound)" }
+        let isSingle = gaps.count == 1 && gaps[0].count == 1
+        var list = shown.joined(separator: ", ")
+        if gaps.count > 3 {
+            list += " and others"
+        } else if shown.count > 1 {
+            list = shown.dropLast().joined(separator: ", ") + " and " + shown[shown.count - 1]
+        }
+        return isSingle ? "Chapter \(list) is missing on this site." : "Chapters \(list) are missing on this site."
+    }
+}
+
+/// Which chapters the manga page lists.
+enum ChapterFilter: String, CaseIterable, Identifiable, Sendable {
+    case all, unread, downloaded, bookmarked
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .all: return "All"
+        case .unread: return "Unread"
+        case .downloaded: return "Downloaded"
+        case .bookmarked: return "Bookmarked"
+        }
+    }
+
+    /// A number finds chapters starting with it ("12" finds 12, 12.5 and 120); other text searches titles.
+    static func matches(_ chapter: Chapter, query: String) -> Bool {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return true }
+        if Double(text) != nil, let number = chapter.chapterNumber { return number.hasPrefix(text) }
+        return chapter.displayTitle.localizedCaseInsensitiveContains(text)
+    }
+}

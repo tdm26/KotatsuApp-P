@@ -51,6 +51,34 @@ final class WordPressParserTests: XCTestCase {
         XCTAssertEqual(urls.map(\.absoluteString), ["https://cdn.example.test/1.jpg", "https://cdn.example.test/2.jpg"])
     }
 
+    func testSitesWithTheirOwnThemeAreRead() throws {
+        let base = "https://madara.example.test"
+        let parser = AnyThemeParser(repository: madara)
+        let list = try SwiftSoup.parse("""
+        <a href="/manga/">All</a>
+        <article><a href="\(base)/manga/hero/"><img src="/wp-content/uploads/hero.webp" alt="Cover"></a><a href="\(base)/manga/hero/" title="Hero Returns">x</a>
+        <a href="\(base)/manga/hero/capitulo-9/">Capítulo 9</a></article>
+        <article><a href="/manga/second/"><img src="/wp-content/uploads/second.webp"><h3>Second Life</h3></a></article>
+        """, base)
+        let manga = try parser.titles(list)
+        XCTAssertEqual(manga.map(\.id), ["/manga/hero/", "/manga/second/"])
+        XCTAssertEqual(manga.last?.title, "Second Life")
+        XCTAssertEqual(try parser.titles(list, query: "second").map(\.id), ["/manga/second/"])
+
+        let chapters = try parser.chapters(SwiftSoup.parse("""
+        <a href="\(base)/manga/hero/capitulo-10-fim/">Capítulo 10 <span>hoje</span></a><a href="\(base)/manga/hero/capitulo-9-5/">9.5</a>
+        <a href="\(base)/manga/hero/">Hero</a><a href="\(base)/manga/other/capitulo-1/">Other</a>
+        """, base), path: "/manga/hero/")
+        XCTAssertEqual(chapters.map(\.id), ["/manga/hero/capitulo-9-5/", "/manga/hero/capitulo-10-fim/"])
+        XCTAssertEqual(chapters.map(\.chapterNumber), ["9.5", "10"])
+
+        let pages = try madara.madaraPageURLs(SwiftSoup.parse("""
+        <img src="/wp-content/uploads/2020/a.webp"><img src="/wp-content/uploads/2020/b.webp"><img src="/wp-content/uploads/2020/c.webp">
+        <img src="/wp-content/uploads/WP-manga/data/m/c/00.webp"><img src="/wp-content/uploads/WP-manga/data/m/c/01.webp">
+        """, base))
+        XCTAssertEqual(pages.map(\.lastPathComponent), ["00.webp", "01.webp"])
+    }
+
     func testMadaraChapterProtectorDecrypts() throws {
         // Made with OpenSSL 3: openssl enc -aes-256-cbc -md md5 -S 0102030405060708 -pass pass:nonce123 (no Salted__ header with -S)
         let script = """
@@ -89,6 +117,13 @@ final class WordPressParserTests: XCTestCase {
         """
         let urls = try reader.mangaReaderPageURLs(SwiftSoup.parse(page, "https://reader.example.test"))
         XCTAssertEqual(urls.map(\.lastPathComponent), ["a.jpg", "b.jpg"])
+
+        // MangaTv leaves a comma after the last picture and leaves out "https:".
+        let loose = """
+        <script>ts_reader.run({"sources":[{"source":"1","images":["//cdn.example.test/a.jpg","//cdn.example.test/b.jpg", ] }]});</script>
+        """
+        let looseURLs = try reader.mangaReaderPageURLs(SwiftSoup.parse(loose, "https://reader.example.test"))
+        XCTAssertEqual(looseURLs.map(\.absoluteString), ["https://cdn.example.test/a.jpg", "https://cdn.example.test/b.jpg"])
     }
 
     func testRelativeDates() {

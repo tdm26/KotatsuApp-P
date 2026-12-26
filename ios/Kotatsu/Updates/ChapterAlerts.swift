@@ -71,7 +71,7 @@ final class ChapterAlerts: ObservableObject {
     func runCheck(library: LibraryStore, registry: SourceRegistry) async {
         defaults.set(Date().timeIntervalSince1970, forKey: lastRunKey)
         let found = await library.checkForUpdates(using: registry)
-        await notify(found.map { ($0.manga, $0.newChapters) })
+        await notify(found.filter { !TitleRules.shared[$0.manga.key].isMuted }.map { ($0.manga, $0.newChapters) })
         await updateBadge(library.totalNewChapters)
     }
 
@@ -90,15 +90,51 @@ final class ChapterAlerts: ObservableObject {
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
-        for (manga, count) in items.prefix(20) {
+        for (found, count) in items.prefix(20) {
+            let manga = PersonalLooks.shared.apply(found)
             let content = UNMutableNotificationContent()
             content.title = manga.title
             content.body = Self.notificationText(title: manga.title, newChapters: count)
             content.sound = .default
             content.threadIdentifier = "new-chapters"
             content.userInfo = ["mangaKey": manga.key]
+            content.categoryIdentifier = Self.category
+            if let cover = await Self.coverAttachment(manga.coverURL) { content.attachments = [cover] }
             let request = UNNotificationRequest(identifier: "chapters-\(manga.key)-\(Date().timeIntervalSince1970)", content: content, trigger: nil)
             try? await center.add(request)
+        }
+    }
+
+    nonisolated static let category = "new-chapters"
+    nonisolated static let readAction = "read"
+
+    /// Where a tapped notification leads: its Read button to the chapter, the rest to the title's page.
+    nonisolated static func route(action: String, userInfo: [AnyHashable: Any]) -> AppRoute? {
+        guard action != UNNotificationDismissActionIdentifier, let key = userInfo["mangaKey"] as? String else { return nil }
+        return action == readAction ? .read(key) : .title(key)
+    }
+
+    nonisolated static func registerActions() {
+        let read = UNNotificationAction(identifier: readAction, title: "Read", options: [.foreground])
+        UNUserNotificationCenter.current().setNotificationCategories([
+            UNNotificationCategory(identifier: category, actions: [read], intentIdentifiers: [])
+        ])
+    }
+
+    /// The cover as a small picture beside the text. Skipped when it takes long, background time is short.
+    private static func coverAttachment(_ url: URL?) async -> UNNotificationAttachment? {
+        guard let url else { return nil }
+        let data = try? await GlobalSearchViewModel.withTimeout(5) {
+            try await ImageLoader.shared.image(for: url, maxWidth: 600).jpegData(compressionQuality: 0.8)
+        }
+        guard let data else { return nil }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jpg")
+        do {
+            try data.write(to: file)
+            // iOS moves the file to its own storage.
+            return try UNNotificationAttachment(identifier: "cover", url: file)
+        } catch {
+            return nil
         }
     }
 

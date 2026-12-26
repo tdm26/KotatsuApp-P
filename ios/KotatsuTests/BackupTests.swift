@@ -72,6 +72,62 @@ final class BackupTests: XCTestCase {
         XCTAssertFalse(progress.isRead(chapterID: "/manga/solo-leveling/chapter-2/", mangaKey: entry.id))
     }
 
+    func testAutomaticBackupsKeepTheNewest() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let backups = AutoBackup(defaults: UserDefaults(suiteName: UUID().uuidString)!, folder: folder)
+        let today = Date()
+        XCTAssertTrue(backups.isDue(now: today))
+        for day in stride(from: 9.0, through: 0, by: -1) {
+            try backups.save(Data("x".utf8), now: today.addingTimeInterval(-day * 86_400))
+        }
+        XCTAssertEqual(backups.files.count, AutoBackup.keptFiles)
+        XCTAssertFalse(backups.isDue(now: today))
+        XCTAssertTrue(backups.isDue(now: today.addingTimeInterval(86_400)))
+
+        // Nothing to save: no new file, so old backups aren't pushed out.
+        backups.files.forEach(backups.delete)
+        let (library, progress, bookmarks, registry) = makeStores()
+        backups.backUpIfDue(library: library, progress: progress, bookmarks: bookmarks, registry: registry)
+        XCTAssertTrue(backups.files.isEmpty)
+        library.add(Manga(id: "m", sourceID: "MANHUATOP", title: "M"))
+        backups.backUpIfDue(library: library, progress: progress, bookmarks: bookmarks, registry: registry)
+        XCTAssertEqual(backups.files.count, 1)
+        XCTAssertNoThrow(try ZipReader(url: XCTUnwrap(backups.files.first).url))
+    }
+
+    func testSyncLeavesOutAndRemovesWhatWasRemoved() async throws {
+        let (library, progress, bookmarks, registry) = makeStores()
+        let kept = Manga(id: "/manga/kept/", sourceID: "MANHUATOP", title: "Kept")
+        let gone = Manga(id: "/manga/gone/", sourceID: "MANHUATOP", title: "Gone")
+        let chapter = Chapter(id: "c1", title: "Chapter 1")
+        for manga in [kept, gone] {
+            library.add(manga)
+            progress.save(manga: manga, chapter: chapter, pageIndex: 4, pageCount: 5)
+            bookmarks.toggle(manga: manga, chapter: chapter, pageIndex: 1, imageURL: nil)
+        }
+        var removals = SyncRemovals()
+        removals.finish(current: SyncRemovals.current(library: library, progress: progress, bookmarks: bookmarks))
+        let remaining = removals.known.filter { !$0.contains("gone") }
+        removals.update(current: remaining, now: Date().addingTimeInterval(60))
+
+        // This device removed it: another device's file doesn't bring it back.
+        let zip = try ZipReader(data: BackupManager.makeBackup(library: library, progress: progress, bookmarks: bookmarks, registry: registry, removals: removals))
+        let (library2, progress2, bookmarks2, registry2) = makeStores()
+        _ = try await BackupManager.shared.restore(zip: zip, library: library2, progress: progress2, bookmarks: bookmarks2, registry: registry2) { state in
+            XCTAssertEqual(state.removed?.count, 4)
+            removals.filter(&state)
+        }
+        XCTAssertEqual(library2.entries.map(\.id), [kept.key])
+        XCTAssertEqual(progress2.entries.map(\.mangaKey), [kept.key])
+        XCTAssertFalse(progress2.isRead(chapterID: "c1", mangaKey: gone.key))
+        XCTAssertEqual(bookmarks2.bookmarks.map(\.manga.key), [kept.key])
+
+        // Another device removed it: it goes away here too.
+        removals.apply(library: library, progress: progress, bookmarks: bookmarks)
+        XCTAssertEqual(SyncRemovals.current(library: library, progress: progress, bookmarks: bookmarks), remaining)
+    }
+
     func testBackupRoundTripKeepsEverything() async throws {
         let (library, progress, bookmarks, registry) = makeStores()
         let manga = Manga(id: "/manga/solo-leveling/", sourceID: "MANHUATOP", title: "Solo Leveling", tags: ["Action"], status: "Ongoing")

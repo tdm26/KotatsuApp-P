@@ -9,6 +9,7 @@ final class ReaderViewModel: ObservableObject {
     @Published private(set) var restoredPageIndex = 0
     @Published private(set) var isOffline = false
     @Published private(set) var verificationURL: URL?
+    @Published private(set) var needsSignIn = false
     @Published var currentPage = 0
 
     let manga: Manga
@@ -17,20 +18,31 @@ final class ReaderViewModel: ObservableObject {
     private let progressStore: ReadingProgressStore
     private let downloads: DownloadManager?
     private var hasRestoredPosition = false
+    /// How far into the restored page reading stopped, until the reader has gone there.
+    private var restoredPageOffset: Double?
     private var pendingStartPage: Int?
     private var hasRecordedStats = false
     private var finishedChapterID: String?
     /// Downloaded chapters read to the end here, removed when the reader moves on (if that setting is on).
     private var finishedChapters = Set<String>()
+    /// Continue reading: when the saved chapter was read to the end, open the one after it.
+    private var shouldResume: Bool
+    /// The next chapter's page list, asked for early so it opens without a wait.
+    private var preload: (chapterID: String, startedAt: Date, task: Task<[Page], Error>)?
+    private let settings: ReaderSettingsStore
+    /// Pixel width the reader shows pages at, so images loaded early are the ones it uses.
+    var pageWidth: CGFloat = 1800
 
     init(
         manga: Manga,
         chapter: Chapter,
         chapters: [Chapter]? = nil,
         startPage: Int? = nil,
+        resume: Bool = false,
         repository: MangaRepository?,
         progressStore: ReadingProgressStore,
-        downloads: DownloadManager? = nil
+        downloads: DownloadManager? = nil,
+        settings: ReaderSettingsStore? = nil
     ) {
         self.manga = manga
         self.chapter = chapter
@@ -39,18 +51,16 @@ final class ReaderViewModel: ObservableObject {
         self.progressStore = progressStore
         self.downloads = downloads
         self.pendingStartPage = startPage
+        self.shouldResume = resume
+        self.settings = settings ?? .shared
     }
 
-    var chapterIndex: Int? { chapters.firstIndex { $0.id == chapter.id } }
-
     var nextChapter: Chapter? {
-        guard let index = chapterIndex, index + 1 < chapters.count else { return nil }
-        return chapters[index + 1]
+        ChapterNavigator.next(after: chapter, in: chapters, skipDuplicates: settings.skipDuplicates)
     }
 
     var previousChapter: Chapter? {
-        guard let index = chapterIndex, index > 0 else { return nil }
-        return chapters[index - 1]
+        ChapterNavigator.previous(before: chapter, in: chapters, skipDuplicates: settings.skipDuplicates)
     }
 
     func load() async {
@@ -58,26 +68,23 @@ final class ReaderViewModel: ObservableObject {
         errorMessage = nil
         pages = []
         restoredPageIndex = 0
+        restoredPageOffset = nil
         currentPage = 0
         hasRestoredPosition = false
+        await moveOnIfFinished()
         do {
             if let local = downloads?.localPages(mangaKey: manga.key, chapterID: chapter.id) {
                 pages = local
                 isOffline = true
             } else if let repository {
-                pages = try await repository.chapterPages(chapterID: chapter.id)
+                pages = try await onlinePages(from: repository)
                 isOffline = false
             } else {
                 throw RepositoryError.unavailable("This chapter is not downloaded and its source is not available on iPhone.")
             }
-            if chapters.count <= 1, let repository {
+            if chapters.count <= 1 {
                 // Opened from History: fetch the chapter list so next/previous work.
-                let mangaID = manga.id
-                Task { [weak self] in
-                    if let details = try? await repository.mangaDetails(id: mangaID), !details.chapters.isEmpty {
-                        self?.chapters = details.chapters
-                    }
-                }
+                Task { [weak self] in await self?.loadChapterList() }
             }
             if pages.isEmpty {
                 errorMessage = "This chapter has no readable pages."
@@ -86,17 +93,79 @@ final class ReaderViewModel: ObservableObject {
                 restoredPageIndex = saved?.chapterID == chapter.id
                     ? min(max(0, saved?.pageIndex ?? 0), pages.count - 1)
                     : 0
+                restoredPageOffset = saved?.chapterID == chapter.id ? saved?.pageOffset : nil
                 if let start = pendingStartPage {
                     restoredPageIndex = min(max(0, start), pages.count - 1)
                     pendingStartPage = nil
+                    restoredPageOffset = nil
                 }
                 currentPage = restoredPageIndex
             }
         } catch {
             errorMessage = error.userMessage
             verificationURL = error.verificationURL
+            needsSignIn = error.needsSignIn
         }
         isLoading = false
+    }
+
+    private func loadChapterList() async {
+        // The saved list makes next and previous work at once; the site's own list replaces it below.
+        if let saved = await DetailsCache.shared.load(key: manga.key)?.details.chapters, let full = saved.first(where: { $0.id == chapter.id }) {
+            chapters = saved
+            chapter = full
+        }
+        if let repository, let details = try? await repository.mangaDetails(id: manga.id), !details.chapters.isEmpty {
+            chapters = details.chapters
+        } else if let saved = downloads?.downloadedChapters(mangaKey: manga.key).map(\.chapter), saved.contains(where: { $0.id == chapter.id }) {
+            // Offline: move between the downloaded chapters.
+            chapters = saved
+        }
+        // History doesn't store everything about a chapter (such as its group), so take the full version.
+        if let full = chapters.first(where: { $0.id == chapter.id }) { chapter = full }
+        saveAhead()
+    }
+
+    /// Settings > Downloads > Save ahead while reading, for library titles.
+    private func saveAhead() {
+        guard let downloads, repository != nil, manga.sourceID != LocalRepository.source.id,
+              LibraryStore.shared.entry(for: manga.key) != nil else { return }
+        SmartDownloads.shared.saveAhead(manga: manga, chapter: chapter, chapters: chapters, skipDuplicates: settings.skipDuplicates,
+                                        progress: progressStore, downloads: downloads)
+    }
+
+    private func moveOnIfFinished() async {
+        guard shouldResume else { return }
+        shouldResume = false
+        guard let saved = progressStore.progress(for: manga.key), saved.chapterID == chapter.id, saved.isChapterFinished else { return }
+        if chapters.count <= 1 { await loadChapterList() }
+        if let next = nextChapter { chapter = next }
+    }
+
+    /// Uses the page list loaded early, unless it's old enough that its image links may have expired.
+    private func onlinePages(from repository: MangaRepository) async throws -> [Page] {
+        if let preload, preload.chapterID == chapter.id, Date().timeIntervalSince(preload.startedAt) < 600,
+           let early = try? await preload.task.value, !early.isEmpty {
+            return early
+        }
+        return try await repository.chapterPages(chapterID: chapter.id)
+    }
+
+    private var mayLoadAhead: Bool {
+        !settings.loadAheadWifiOnly || NetworkStatus.shared.isOnUnmeteredNetwork
+    }
+
+    /// Near the end of a chapter, gets the next one's page list and first images ready.
+    private func preloadNextChapter() {
+        guard let repository, mayLoadAhead, let next = nextChapter, preload?.chapterID != next.id,
+              downloads?.isDownloaded(mangaKey: manga.key, chapterID: next.id) != true else { return }
+        let width = pageWidth
+        let task = Task { try await repository.chapterPages(chapterID: next.id) }
+        preload = (next.id, Date(), task)
+        Task {
+            guard let pages = try? await task.value else { return }
+            await ImageLoader.shared.prefetch(Array(pages.prefix(2)), maxWidth: width)
+        }
     }
 
     /// Deletes finished downloaded chapters other than the one on screen.
@@ -119,6 +188,20 @@ final class ReaderViewModel: ObservableObject {
         guard !pages.isEmpty else { return }
         hasRestoredPosition = true
         recordPage(restoredPageIndex)
+        saveAhead()
+    }
+
+    /// The place inside the restored page, once: later visits to that page start at its top.
+    func takeRestoredOffset(for page: Int) -> Double? {
+        guard page == restoredPageIndex else { return nil }
+        defer { restoredPageOffset = nil }
+        return restoredPageOffset
+    }
+
+    func savePageOffset(_ offset: Double?, page: Int) {
+        // Closed before the saved place was reached (the page was still loading): keep it.
+        let kept = page == restoredPageIndex ? restoredPageOffset : nil
+        progressStore.setPageOffset(kept ?? offset, mangaKey: manga.key, chapterID: chapter.id, pageIndex: page)
     }
 
     func recordPage(_ index: Int) {
@@ -132,13 +215,20 @@ final class ReaderViewModel: ObservableObject {
         if safeIndex == pages.count - 1, finishedChapterID != chapter.id, !progressStore.incognito {
             finishedChapterID = chapter.id
             finishedChapters.insert(chapter.id)
+            if settings.skipDuplicates {
+                // The same chapter from other groups counts as read too.
+                let copies = chapters.filter { ChapterNavigator.isDuplicate($0, chapter) }.map(\.id)
+                if !copies.isEmpty { progressStore.setRead(true, chapterIDs: copies, mangaKey: manga.key) }
+            }
             let key = manga.key, finished = chapter
             Task { await Tracker.chapterFinishedEverywhere(mangaKey: key, chapter: finished) }
         }
         progressStore.save(manga: manga, chapter: chapter, pageIndex: safeIndex, pageCount: pages.count)
-        if !isOffline {
+        if safeIndex >= pages.count - 6 { preloadNextChapter() }
+        if !isOffline, mayLoadAhead {
+            let width = pageWidth
             let upcoming = pages.filter { $0.index > safeIndex && $0.index <= safeIndex + 3 }
-            Task { await ImageLoader.shared.prefetch(upcoming) }
+            Task { await ImageLoader.shared.prefetch(upcoming, maxWidth: width) }
         }
     }
 }

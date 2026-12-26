@@ -5,6 +5,7 @@ import WebKit
 /// site's cookies to the app, the same idea as Android's "Open in browser" for protected sources.
 struct BrowserVerifyView: View {
     let url: URL
+    var signIn = false
     var onFinish: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @State private var webView = WKWebView()
@@ -27,7 +28,9 @@ struct BrowserVerifyView: View {
                     }
                 }
                 .safeAreaInset(edge: .top) {
-                    Text("Wait until the site has fully loaded (solve the check if one appears), then tap Done.")
+                    Text(signIn
+                         ? "Sign in or open the chapter here first. When its pictures show, tap Done."
+                         : "Wait until the site has fully loaded (solve the check if one appears), then tap Done.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .padding(8)
@@ -62,6 +65,7 @@ private struct WebViewContainer: UIViewRepresentable {
 /// A button that opens `BrowserVerifyView` and runs `retry` afterwards.
 struct VerifyInBrowserButton: View {
     let url: URL
+    var signIn = false
     let retry: () async -> Void
     @State private var showBrowser = false
 
@@ -69,11 +73,11 @@ struct VerifyInBrowserButton: View {
         Button {
             showBrowser = true
         } label: {
-            Label("Open website", systemImage: "safari")
+            Label(signIn ? "Open website to sign in" : "Open website", systemImage: "safari")
         }
         .buttonStyle(.bordered)
         .sheet(isPresented: $showBrowser) {
-            BrowserVerifyView(url: url) {
+            BrowserVerifyView(url: url, signIn: signIn) {
                 Task { await retry() }
             }
         }

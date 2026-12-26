@@ -25,8 +25,11 @@ final class BackupManager: ObservableObject {
         progress: ReadingProgressStore,
         bookmarks: BookmarksStore,
         registry: SourceRegistry,
+        notes: NotesStore? = nil,
+        removals: SyncRemovals? = nil,
         now: Date = Date()
     ) throws -> Data {
+        let notes = notes ?? .shared
         let encoder = AndroidBackup.encoder
         let createdAt = Int64(now.timeIntervalSince1970 * 1000)
         var zip = ZipWriter()
@@ -96,7 +99,14 @@ final class BackupManager: ObservableObject {
             progress: progress.entries,
             readChapters: progress.readChapters,
             bookmarks: bookmarks.bookmarks,
-            enabledSources: registry.enabledIDs.sorted()
+            enabledSources: registry.enabledIDs.sorted(),
+            notes: notes.notes,
+            names: PersonalLooks.shared.names,
+            ratings: PersonalRatings.shared.all,
+            savedSearches: SavedSearches.shared.items,
+            hidden: HiddenTitles.shared.rules,
+            removed: removals?.removed,
+            revived: removals?.revived
         )
         zip.add(name: IOSBackupState.entryName, data: try JSONEncoder.kotatsu.encode(state), date: now)
         return zip.finish()
@@ -145,15 +155,18 @@ final class BackupManager: ObservableObject {
         return try await restore(zip: zip, library: library, progress: progress, bookmarks: bookmarks, registry: registry)
     }
 
+    /// `prepare` can change an iPhone backup's contents before they're added (sync leaves out removed titles).
     func restore(
         zip: ZipReader,
         library: LibraryStore,
         progress: ReadingProgressStore,
         bookmarks: BookmarksStore,
-        registry: SourceRegistry
+        registry: SourceRegistry,
+        prepare: ((inout IOSBackupState) -> Void)? = nil
     ) async throws -> RestoreSummary {
         if let entry = zip.entry(named: IOSBackupState.entryName),
-           let state = try? JSONDecoder.kotatsu.decode(IOSBackupState.self, from: zip.contents(of: entry)) {
+           var state = try? JSONDecoder.kotatsu.decode(IOSBackupState.self, from: zip.contents(of: entry)) {
+            prepare?(&state)
             var summary = RestoreSummary()
             summary.sources = registry.enable(state.enabledSources)
             let merged = library.mergeBackup(categories: state.categories, entries: state.entries)
@@ -161,6 +174,13 @@ final class BackupManager: ObservableObject {
             summary.categories = merged.categories
             summary.history = progress.mergeBackup(progress: state.progress, readChapters: state.readChapters)
             summary.bookmarks = bookmarks.mergeBackup(state.bookmarks)
+            NotesStore.shared.merge(state.notes ?? [:])
+            PersonalLooks.shared.mergeNames(state.names ?? [:])
+            PersonalRatings.shared.merge(state.ratings ?? [:])
+            if prepare == nil {
+                SavedSearches.shared.merge(state.savedSearches ?? [])
+                HiddenTitles.shared.merge(state.hidden ?? .init())
+            }
             return summary
         }
 

@@ -6,6 +6,21 @@ enum AppRoute: Equatable {
     case continueReading
     case search(String)
     case library
+    /// A title's page, from a new-chapter notification.
+    case title(String)
+    /// Straight to where a title was left, from the widget or a notification's Read button.
+    case read(String)
+
+    /// "kotatsu://read?key=…" from the widget.
+    init?(url: URL) {
+        guard url.scheme == "kotatsu" else { return nil }
+        let key = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "key" }?.value
+        switch (url.host, key) {
+        case let ("read", key?) where !key.isEmpty: self = .read(key)
+        case let ("title", key?) where !key.isEmpty: self = .title(key)
+        default: return nil
+        }
+    }
 }
 
 /// Hands a route from a shortcut to the screens that handle it.

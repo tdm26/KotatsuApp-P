@@ -44,17 +44,65 @@ final class DownloadManager: ObservableObject {
     static let shared = DownloadManager(registry: .shared)
 
     @Published private(set) var library: [DownloadedManga] = []
-    @Published private(set) var queue: [DownloadJob] = []
+    @Published private(set) var queue: [DownloadJob] = [] {
+        didSet { saveQueueIfNeeded(old: oldValue) }
+    }
+    /// Paused by hand; stays paused until resumed, also after the app was closed.
+    @Published private(set) var isPaused = false
+    /// The connection dropped: the queue goes on by itself when it's back.
+    @Published private(set) var isWaitingForNetwork = false
 
     private let registry: SourceRegistry
     private let root: URL
     private var worker: Task<Void, Never>?
     private var index: [String: DownloadedChapter] = [:]
+    private let queueStore: JSONFileStore<SavedQueue>
+    private let fetchPage: (Page) async throws -> Data
+    /// iOS ended the app's background time; the queue goes on when the app is opened again.
+    private var isSuspended = false
+    private var backgroundTask = UIBackgroundTaskIdentifier.invalid
+    private var reconnectObserver: NSObjectProtocol?
 
-    init(registry: SourceRegistry, root: URL? = nil) {
+    /// The queue as kept on disk, so closing the app doesn't lose it.
+    private struct SavedQueue: Codable {
+        struct Item: Codable {
+            let manga: Manga
+            let chapter: Chapter
+            let error: String?
+        }
+        var isPaused: Bool
+        var items: [Item]
+    }
+
+    init(registry: SourceRegistry, root: URL? = nil, fetchPage: ((Page) async throws -> Data)? = nil) {
         self.registry = registry
         self.root = root ?? AppPaths.downloadsDirectory
+        self.fetchPage = fetchPage ?? { try await ImageLoader.shared.data(for: $0.url, headers: $0.headers) }
+        queueStore = JSONFileStore(filename: "download-queue.json", directory: root ?? AppPaths.dataDirectory)
         reloadFromDisk()
+        restoreQueue()
+    }
+
+    private func restoreQueue() {
+        guard let saved = queueStore.load() else { return }
+        isPaused = saved.isPaused
+        queue = saved.items
+            .filter { !isDownloaded(mangaKey: $0.manga.key, chapterID: $0.chapter.id) }
+            .map { DownloadJob(manga: $0.manga, chapter: $0.chapter, state: $0.error.map { .failed($0) } ?? .queued) }
+    }
+
+    /// Page progress changes the queue many times a second; only write when the saved part changed.
+    private func saveQueueIfNeeded(old: [DownloadJob]) {
+        let changed = old.count != queue.count || zip(old, queue).contains { $0.id != $1.id || $0.isFailed != $1.isFailed }
+        if changed { saveQueue() }
+    }
+
+    private func saveQueue() {
+        queueStore.save(SavedQueue(isPaused: isPaused, items: queue.map { job in
+            var message: String?
+            if case let .failed(text) = job.state { message = text }
+            return SavedQueue.Item(manga: job.manga, chapter: job.chapter, error: message)
+        }))
     }
 
     // MARK: Queries
@@ -97,13 +145,40 @@ final class DownloadManager: ObservableObject {
     }
 
     func cancel(_ jobID: String) {
+        let cancelled = queue.filter { $0.id == jobID }
         queue.removeAll { $0.id == jobID }
+        cancelled.forEach(removePartialFiles)
     }
 
     func cancelAll() {
+        let cancelled = queue
         queue.removeAll()
         worker?.cancel()
-        worker = nil
+        cancelled.forEach(removePartialFiles)
+        if isPaused {
+            isPaused = false
+            saveQueue()
+        }
+    }
+
+    /// Stops after the page being fetched. Finished pages are kept, so resuming goes on from there.
+    func pause() {
+        isPaused = true
+        saveQueue()
+        worker?.cancel()
+    }
+
+    func resume() {
+        isPaused = false
+        saveQueue()
+        resumeAfterInterruption()
+    }
+
+    /// Goes on with the queue after the app was closed, sent to the background or offline.
+    func resumeAfterInterruption() {
+        isSuspended = false
+        isWaitingForNetwork = false
+        startIfNeeded()
     }
 
     func retryFailed() {
@@ -119,6 +194,14 @@ final class DownloadManager: ObservableObject {
         reloadFromDisk()
     }
 
+    /// Deletes several chapters, reading the disk again only once.
+    func delete(_ chapters: [DownloadedChapter]) {
+        for item in chapters {
+            try? FileManager.default.removeItem(at: chapterFolder(manga: item.manga, chapterID: item.chapter.id))
+        }
+        reloadFromDisk()
+    }
+
     func deleteManga(_ manga: Manga) {
         try? FileManager.default.removeItem(at: mangaFolder(manga))
         reloadFromDisk()
@@ -127,23 +210,55 @@ final class DownloadManager: ObservableObject {
     // MARK: Worker
 
     private func startIfNeeded() {
-        guard worker == nil else { return }
+        // A worker that was told to stop checks again when it's done, so there is never more than one.
+        guard worker == nil, canRun, queue.contains(where: { $0.state == .queued }) else { return }
         worker = Task { [weak self] in
             await self?.runQueue()
         }
     }
 
+    private var canRun: Bool { !isPaused && !isSuspended && !isWaitingForNetwork }
+
     private func runQueue() async {
-        let backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Kotatsu downloads")
-        defer {
-            UIApplication.shared.endBackgroundTask(backgroundTask)
-            worker = nil
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Kotatsu downloads") { [weak self] in
+            // iOS closes apps that don't stop here. Called on the main thread.
+            MainActor.assumeIsolated {
+                self?.isSuspended = true
+                self?.worker?.cancel()
+                self?.endBackgroundTask()
+            }
         }
-        while !Task.isCancelled, let next = queue.first(where: { $0.state == .queued }) {
+        while !Task.isCancelled, canRun, let next = queue.first(where: { $0.state == .queued }) {
             await download(next)
         }
-        let failed = queue.filter(\.isFailed).count
-        DownloadLiveActivity.shared.end(message: failed == 0 ? "Downloads finished" : "Downloads finished, \(failed) failed")
+        endBackgroundTask()
+        worker = nil
+        if !canRun {
+            DownloadLiveActivity.shared.end(message: isWaitingForNetwork ? "Downloads wait for a connection" : "Downloads paused")
+        } else if queue.contains(where: { $0.state == .queued }) {
+            startIfNeeded()
+        } else {
+            let failed = queue.filter(\.isFailed).count
+            DownloadLiveActivity.shared.end(message: failed == 0 ? "Downloads finished" : "Downloads finished, \(failed) failed")
+        }
+    }
+
+    private func endBackgroundTask() {
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
+    }
+
+    private func waitForNetwork() {
+        isWaitingForNetwork = true
+        guard reconnectObserver == nil else { return }
+        reconnectObserver = NotificationCenter.default.addObserver(forName: NetworkStatus.didReconnect, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.isWaitingForNetwork else { return }
+                self.isWaitingForNetwork = false
+                self.startIfNeeded()
+            }
+        }
     }
 
     private func setState(_ state: DownloadJob.State, for jobID: String) {
@@ -152,7 +267,7 @@ final class DownloadManager: ObservableObject {
     }
 
     private func download(_ job: DownloadJob) async {
-        guard let repository = registry.repository(for: job.manga.sourceID) else {
+        guard let repository = registry.filledRepository(for: job.manga.sourceID) else {
             setState(.failed("This source is not available on iPhone."), for: job.id)
             return
         }
@@ -166,40 +281,85 @@ final class DownloadManager: ObservableObject {
         do {
             let pages = try await repository.chapterPages(chapterID: job.chapter.id)
             guard !pages.isEmpty else { throw RepositoryError.unavailable("This chapter has no pages.") }
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            var saved = try preparePartialFolder(folder, pageCount: pages.count)
             var files: [String] = []
             var bytes = 0
             for page in pages {
                 try Task.checkCancellation()
                 guard queue.contains(where: { $0.id == job.id }) else { throw CancellationError() }
-                let data = try await fetchWithRetry(page)
-                let ext = Self.fileExtension(for: data, url: page.url)
-                let name = String(format: "%04d.%@", page.index + 1, ext)
-                try data.write(to: folder.appendingPathComponent(name), options: .atomic)
-                files.append(name)
-                bytes += data.count
+                let stem = String(format: "%04d", page.index + 1)
+                if let done = saved.removeValue(forKey: stem) {
+                    // Kept from an earlier, interrupted try.
+                    files.append(done.name)
+                    bytes += done.bytes
+                } else {
+                    let data = try await fetchWithRetry(page)
+                    // Cancelled while the page was on its way: don't write into a deleted folder.
+                    try Task.checkCancellation()
+                    guard queue.contains(where: { $0.id == job.id }) else { throw CancellationError() }
+                    let name = stem + "." + Self.fileExtension(for: data, url: page.url)
+                    try data.write(to: folder.appendingPathComponent(name), options: .atomic)
+                    files.append(name)
+                    bytes += data.count
+                }
                 setState(.running(done: files.count, total: pages.count), for: job.id)
                 DownloadLiveActivity.shared.update(job: job, done: files.count, total: pages.count, remainingChapters: queue.filter { !$0.isFailed }.count)
             }
             let record = DownloadedChapter(manga: job.manga, chapter: job.chapter, pageFiles: files, downloadedAt: Date(), byteCount: bytes)
             try JSONEncoder.kotatsu.encode(record).write(to: folder.appendingPathComponent("manifest.json"), options: .atomic)
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(Self.partialMarker))
             queue.removeAll { $0.id == job.id }
             reloadFromDisk()
-        } catch is CancellationError {
-            try? FileManager.default.removeItem(at: folder)
-            queue.removeAll { $0.id == job.id }
         } catch {
-            try? FileManager.default.removeItem(at: folder)
-            setState(.failed(error.userMessage), for: job.id)
+            guard queue.contains(where: { $0.id == job.id }) else {
+                removePartialFiles(job)
+                return
+            }
+            // Pages that were saved stay on disk, so the next try only fetches the rest.
+            if Task.isCancelled || error is CancellationError {
+                setState(.queued, for: job.id)
+            } else if NetworkStatus.shared.isOffline {
+                setState(.queued, for: job.id)
+                waitForNetwork()
+            } else {
+                setState(.failed(error.userMessage), for: job.id)
+            }
         }
+    }
+
+    private static let partialMarker = "partial.txt"
+
+    /// Makes the chapter's folder and returns the pages already in it, by number ("0001").
+    /// If the site now lists a different number of pages, the old ones are thrown away.
+    private func preparePartialFolder(_ folder: URL, pageCount: Int) throws -> [String: (name: String, bytes: Int)] {
+        let fm = FileManager.default
+        let marker = folder.appendingPathComponent(Self.partialMarker)
+        if (try? String(contentsOf: marker, encoding: .utf8)) != String(pageCount) {
+            try? fm.removeItem(at: folder)
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            try String(pageCount).write(to: marker, atomically: true, encoding: .utf8)
+            return [:]
+        }
+        var saved: [String: (name: String, bytes: Int)] = [:]
+        for url in try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey]) {
+            let stem = url.deletingPathExtension().lastPathComponent
+            guard Int(stem) != nil, let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0 else { continue }
+            saved[stem] = (url.lastPathComponent, size)
+        }
+        return saved
+    }
+
+    private func removePartialFiles(_ job: DownloadJob) {
+        guard !isDownloaded(mangaKey: job.manga.key, chapterID: job.chapter.id) else { return }
+        try? FileManager.default.removeItem(at: chapterFolder(manga: job.manga, chapterID: job.chapter.id))
     }
 
     private func fetchWithRetry(_ page: Page) async throws -> Data {
         do {
-            return try await ImageLoader.shared.data(for: page.url, headers: page.headers)
+            return try await fetchPage(page)
         } catch {
             try await Task.sleep(nanoseconds: 1_500_000_000)
-            return try await ImageLoader.shared.data(for: page.url, headers: page.headers)
+            return try await fetchPage(page)
         }
     }
 
@@ -211,7 +371,19 @@ final class DownloadManager: ObservableObject {
     }
 
     private func chapterFolder(manga: Manga, chapterID: String) -> URL {
-        mangaFolder(manga).appendingPathComponent(AppPaths.safeName(chapterID), isDirectory: true)
+        let parent = mangaFolder(manga)
+        let folder = parent.appendingPathComponent(Self.folderName(for: chapterID), isDirectory: true)
+        // Long names used to be cut off without the code at the end.
+        let older = parent.appendingPathComponent(AppPaths.safeName(chapterID), isDirectory: true)
+        let isOlder = index[manga.key + "/" + chapterID] != nil && !FileManager.default.fileExists(atPath: folder.path)
+        return isOlder ? older : folder
+    }
+
+    /// Cutting off a long id can make two chapters look the same, so those end in a code made from the whole id.
+    nonisolated static func folderName(for chapterID: String) -> String {
+        guard chapterID.unicodeScalars.count > 110 else { return AppPaths.safeName(chapterID) }
+        let code = chapterID.utf8.reduce(UInt64(14_695_981_039_346_656_037)) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }
+        return AppPaths.safeName(String(chapterID.prefix(90))) + "-" + String(code, radix: 16)
     }
 
     func reloadFromDisk() {

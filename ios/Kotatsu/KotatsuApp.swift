@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct KotatsuApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var contentSettings = ContentSettingsStore.shared
     @StateObject private var readerSettings = ReaderSettingsStore.shared
     @StateObject private var progressStore = ReadingProgressStore.shared
@@ -35,10 +36,16 @@ struct KotatsuApp: App {
                 .appLock(appLock)
                 .modifier(AppearanceModifier())
                 .task { WidgetBridge.update(progress: progressStore, library: library) }
+                .task { PhoneSearch.shared.update(library: library, registry: registry, isLocked: appLock.isEnabled) }
                 .task { await SiteListUpdater.shared.checkIfDue(registry: registry) }
+                .task { await AppUpdates.shared.checkIfDue() }
                 .task { await autoSyncLoop() }
+                #if DEBUG
+                .task { AnimationWatch.startIfAsked(); HangWatch.startIfAsked() }
+                #endif
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
                     CrashReporter.shared.markRunning(false)
+                    BackgroundSaver.flushAll()
                 }
                 .onChange(of: progressStore.entries) { _, _ in
                     WidgetBridge.update(progress: progressStore, library: library)
@@ -47,17 +54,24 @@ struct KotatsuApp: App {
                     switch phase {
                     case .background:
                         CrashReporter.shared.markRunning(false)
+                        BackgroundSaver.flushAll()
+                        WidgetBridge.update(progress: progressStore, library: library, isLeaving: true)
+                        PhoneSearch.shared.update(library: library, registry: registry, isLocked: appLock.isEnabled)
                         FolderSync.shared.appIsActive = false
                         alerts.schedule()
                         syncFolder()
                     case .active:
                         CrashReporter.shared.markRunning(true)
                         FolderSync.shared.appIsActive = true
+                        downloads.resumeAfterInterruption()
                         SmartDownloads.shared.resumeWaiting(downloads: downloads)
+                        // Before syncing, so a removal that comes from another device can be undone too.
+                        AutoBackup.shared.backUpIfDue(library: library, progress: progressStore, bookmarks: bookmarks, registry: registry)
                         Task {
                             await FolderSync.shared.sync(library: library, progress: progressStore, bookmarks: bookmarks, registry: registry)
                             await alerts.checkIfDue(library: library, registry: registry)
                         }
+                        Task { await Tracker.sendPendingEverywhere() }
                     default:
                         break
                     }
@@ -71,6 +85,7 @@ struct KotatsuApp: App {
         .backgroundTask(.appRefresh(ChapterAlerts.taskIdentifier)) {
             await ChapterAlerts.shared.schedule()
             await ChapterAlerts.shared.runCheck(library: LibraryStore.shared, registry: SourceRegistry.shared)
+            BackgroundSaver.flushAll()
         }
     }
 
@@ -90,6 +105,7 @@ struct KotatsuApp: App {
         let task = UIApplication.shared.beginBackgroundTask(withName: "kotatsu-sync")
         Task {
             await FolderSync.shared.sync(library: library, progress: progressStore, bookmarks: bookmarks, registry: registry)
+            BackgroundSaver.flushAll()
             UIApplication.shared.endBackgroundTask(task)
         }
     }

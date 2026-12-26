@@ -16,13 +16,49 @@ struct LibraryView: View {
     @State private var bulkStatus: String?
     @State private var bulkMessage: String?
     @State private var confirmRemove = false
+    @AppStorage("kotatsu.library.filter.v1") private var show: LibraryFilter = .all
+    @AppStorage("kotatsu.library.filter-downloaded.v1") private var downloadedOnly = false
+    @AppStorage("kotatsu.library.show-unread.v1") private var showUnread = true
+    @AppStorage("kotatsu.library.show-continue.v1") private var showContinue = true
+    @AppStorage("kotatsu.library.show-layout.v1") private var layout: CoverSize = .medium
+    @AppStorage("kotatsu.library.show-grouping.v1") private var grouping: LibraryGrouping = .none
+    @State private var closedGroups = Set<String>()
+    /// Opened by "Surprise me" or a notification.
+    @State private var openedTitle: Manga?
+    @State private var titlesToMove: TitlesToMove?
+    @State private var readerRoute: ReaderRoute?
+    @ObservedObject private var router = AppRouter.shared
+    @ObservedObject private var outages = SiteOutages.shared
+    @ObservedObject private var notes = NotesStore.shared
+    @ObservedObject private var looks = PersonalLooks.shared
+    @ObservedObject private var ratings = PersonalRatings.shared
 
     private var items: [FavouriteEntry] {
         var list = library.entries(in: selectedCategory)
         if !filter.isEmpty {
-            list = list.filter { $0.manga.title.localizedCaseInsensitiveContains(filter) }
+            list = list.filter { $0.matches(filter, siteName: registry.sourceName($0.manga.sourceID), note: notes.text(for: $0.id) + "\n" + looks.name(for: $0.id)) }
         }
-        return sort.apply(list) { progressStore.progress(for: $0)?.updatedAt }
+        if downloadedOnly {
+            let saved = Set(downloads.library.map(\.id))
+            list = list.filter { saved.contains($0.id) }
+        }
+        if show != .all {
+            let lastRead = Dictionary(progressStore.entries.map { ($0.mangaKey, $0.updatedAt) }, uniquingKeysWith: max)
+            list = list.filter { entry in
+                let read = progressStore.readChapters[entry.id] ?? []
+                return show.includes(unread: UnreadCounts.shared.count(entry, read: read), newChapters: entry.newChapterCount,
+                                     started: lastRead[entry.id] != nil || !read.isEmpty, lastRead: lastRead[entry.id])
+            }
+        }
+        return sort.apply(list, title: { looks.title(for: $0.id, original: $0.manga.title) }, stars: { ratings.stars(for: $0) }) { progressStore.progress(for: $0)?.updatedAt }
+    }
+
+    private var isFiltering: Bool { show != .all || downloadedOnly }
+
+    /// The last titles read, for the row at the top of the library.
+    private var recentlyRead: [ReadingProgress] {
+        guard showContinue, !isSelecting, !isFiltering, filter.isEmpty, selectedCategory == nil else { return [] }
+        return Array(progressStore.entries.prefix(10))
     }
 
     private var selectedEntries: [FavouriteEntry] { library.entries.filter { selection.contains($0.id) } }
@@ -50,24 +86,53 @@ struct LibraryView: View {
                             .padding(.horizontal)
                         }
                         if let error = library.lastUpdateError {
-                            Text(error)
-                                .font(.footnote)
+                            NavigationLink {
+                                UpdateProblemsView()
+                            } label: {
+                                Label("\(error) See why", systemImage: "exclamationmark.circle")
+                                    .font(.footnote)
+                            }
+                            .padding(.horizontal)
+                        }
+                        if library.isCheckingUpdates {
+                            Text("Checking for new chapters: \(library.updateProgress.done) of \(library.updateProgress.total)")
+                                .font(.footnote.monospacedDigit())
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal)
                         }
-                        LazyVGrid(columns: GridLayout.columns(for: typeSize), spacing: 16) {
-                            ForEach(items) { entry in
-                                cell(for: entry)
+                        if !isSelecting, filter.isEmpty { outageBanners }
+                        continueRow
+                        let shown = items
+                        if shown.isEmpty, isFiltering {
+                            ContentUnavailableView {
+                                Label("Nothing matches your filter", systemImage: "line.3.horizontal.decrease.circle")
+                            } actions: {
+                                Button("Show everything") { clearFilter() }
+                            }
+                        }
+                        LazyVGrid(
+                            columns: layout == .list ? [GridItem(.flexible())] : GridLayout.columns(for: typeSize, covers: layout),
+                            spacing: layout == .list ? 12 : 16
+                        ) {
+                            if grouping == .none {
+                                ForEach(shown) { entry in cell(for: entry) }
+                            } else {
+                                groupedCells(shown)
                             }
                         }
                         .padding(.horizontal)
                     }
                     .refreshable { await library.checkForUpdates(using: registry) }
-                    .searchable(text: $filter, prompt: "Filter library")
+                    .searchable(text: $filter, prompt: "Title, author, tag, site or note")
                 }
             }
             .navigationTitle(isSelecting ? "\(selection.count) selected" : "Library")
             .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
+            .navigationDestination(isPresented: Binding(get: { openedTitle != nil }, set: { if !$0 { openedTitle = nil } })) {
+                if let openedTitle { MangaDetailsView(manga: openedTitle) }
+            }
+            .readerPresenter($readerRoute)
+            .task(id: router.pending) { openTitleIfAsked() }
             .toolbar { toolbarContent }
             .overlay {
                 if let bulkStatus {
@@ -83,23 +148,98 @@ struct LibraryView: View {
             }
             .confirmationDialog("Remove \(selection.count) title(s) from your library?", isPresented: $confirmRemove, titleVisibility: .visible) {
                 Button("Remove", role: .destructive) {
-                    library.remove(mangaKeys: selection)
+                    UndoCenter.shared.remove(selection, from: library)
                     endSelection()
                 }
             }
+            .sheet(item: $titlesToMove, onDismiss: endSelection) { MoveTitlesView(entries: $0.entries) }
             .sheet(isPresented: $showManageCategories) {
                 ManageCategoriesView()
             }
         }
     }
 
+    /// A tapped notification.
+    private func openTitleIfAsked() {
+        guard case let .title(key)? = router.pending else { return }
+        router.pending = nil
+        openedTitle = library.entries.first { $0.id == key }?.manga
+    }
+
+    private func clearFilter() {
+        show = .all
+        downloadedOnly = false
+    }
+
+    /// Opens a random title from what's on screen, preferring ones with something left to read.
+    private func openSurprise() {
+        let candidates = items
+        let unread = candidates.filter { UnreadCounts.shared.count($0, read: progressStore.readChapters[$0.id] ?? []) != 0 }
+        openedTitle = (unread.isEmpty ? candidates : unread).randomElement()?.manga
+    }
+
+    @ViewBuilder
+    private var continueRow: some View {
+        let recent = recentlyRead
+        if !recent.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Continue reading").font(.headline).padding(.horizontal)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(recent) { progress in
+                            let shown = looks.apply(progress.manga)
+                            Button {
+                                readerRoute = ReaderRoute(manga: progress.manga, chapter: progress.chapter, chapters: nil, resume: true)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    CoverImage(url: shown.coverURL, cornerRadius: 8)
+                                        .frame(width: 84, height: 116)
+                                    Text(shown.title).font(.caption.weight(.medium)).lineLimit(1)
+                                    Text(progress.chapter.displayTitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                .frame(width: 84)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityLabel("Continue \(shown.title), \(progress.chapter.displayTitle)")
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+            }
+            .padding(.bottom, 12)
+        }
+    }
+
+    private func groupedCells(_ shown: [FavouriteEntry]) -> some View {
+        let read = progressStore.readChapters
+        let opened = Set(progressStore.entries.map(\.mangaKey))
+        let groups = grouping.groups(
+            shown,
+            siteName: { registry.sourceName($0) },
+            unread: { UnreadCounts.shared.count($0, read: read[$0.id] ?? []) },
+            started: { opened.contains($0.id) || !(read[$0.id] ?? []).isEmpty }
+        )
+        return ForEach(groups) { group in
+            // Everything stays visible while selecting, so nothing hidden gets changed.
+            let isOpen = isSelecting || !closedGroups.contains(group.id)
+            Section {
+                if isOpen {
+                    ForEach(group.entries) { entry in cell(for: entry) }
+                }
+            } header: {
+                LibraryGroupHeader(title: group.title, count: group.entries.count, isOpen: isOpen) {
+                    if closedGroups.remove(group.id) == nil { closedGroups.insert(group.id) }
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     private func cell(for entry: FavouriteEntry) -> some View {
-        let gridCell = MangaGridCell(
-            manga: entry.manga,
-            badge: entry.newChapterCount,
-            progress: progressStore.progress(for: entry.id)?.fraction
-        )
+        let progress = progressStore.progress(for: entry.id)
+        let gridCell = titleCell(for: entry, progress: progress)
         if isSelecting {
             Button {
                 if selection.contains(entry.id) { selection.remove(entry.id) } else { selection.insert(entry.id) }
@@ -120,6 +260,13 @@ struct LibraryView: View {
             NavigationLink(value: entry.manga) { gridCell }
                 .buttonStyle(.plain)
                 .contextMenu {
+                    if let progress {
+                        Button {
+                            readerRoute = ReaderRoute(manga: entry.manga, chapter: progress.chapter, chapters: nil, resume: true)
+                        } label: {
+                            Label("Continue reading", systemImage: "book")
+                        }
+                    }
                     Button {
                         isSelecting = true
                         selection = [entry.id]
@@ -127,11 +274,22 @@ struct LibraryView: View {
                         Label("Select", systemImage: "checkmark.circle")
                     }
                     Button(role: .destructive) {
-                        library.remove(mangaKey: entry.id)
+                        UndoCenter.shared.remove([entry.id], from: library)
                     } label: {
                         Label("Remove from library", systemImage: "heart.slash")
                     }
                 }
+        }
+    }
+
+    @ViewBuilder
+    private func titleCell(for entry: FavouriteEntry, progress: ReadingProgress?) -> some View {
+        let unread = showUnread ? UnreadCounts.shared.count(entry, read: progressStore.readChapters[entry.id] ?? []) : nil
+        if layout == .list {
+            LibraryListRow(manga: looks.apply(entry.manga), siteName: registry.sourceName(entry.manga.sourceID),
+                           newChapters: entry.newChapterCount, unread: unread, progress: progress)
+        } else {
+            MangaGridCell(manga: entry.manga, badge: entry.newChapterCount, progress: progress?.fraction, unread: unread)
         }
     }
 
@@ -167,6 +325,13 @@ struct LibraryView: View {
                 } label: {
                     Label("Download unread", systemImage: "arrow.down.circle")
                 }
+                Spacer()
+                Button {
+                    titlesToMove = TitlesToMove(entries: selectedEntries)
+                } label: {
+                    Label("Move to another site", systemImage: "arrow.left.arrow.right")
+                }
+                .disabled(selection.isEmpty)
                 Spacer()
                 Menu {
                     Section("Add to") {
@@ -205,10 +370,34 @@ struct LibraryView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    Picker("Show", selection: $show) {
+                        ForEach(LibraryFilter.allCases) { Text($0.title).tag($0) }
+                    }
+                    Toggle("Downloaded only", isOn: $downloadedOnly)
+                } label: {
+                    Image(systemName: isFiltering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                }
+                .disabled(library.entries.isEmpty)
+                .accessibilityLabel(isFiltering ? "Filter, on" : "Filter")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        openSurprise()
+                    } label: {
+                        Label("Surprise me", systemImage: "dice")
+                    }
+                    .disabled(library.entries.isEmpty)
                     Picker(selection: $sort) {
                         ForEach(LibrarySort.allCases) { Text($0.title).tag($0) }
                     } label: {
                         Label("Sort by", systemImage: "arrow.up.arrow.down")
+                    }
+                    .pickerStyle(.menu)
+                    Picker(selection: $grouping) {
+                        ForEach(LibraryGrouping.allCases) { Text($0.title).tag($0) }
+                    } label: {
+                        Label("Group by", systemImage: "rectangle.3.group")
                     }
                     .pickerStyle(.menu)
                     Button {
@@ -224,6 +413,12 @@ struct LibraryView: View {
                         Label("Check for new chapters", systemImage: "arrow.clockwise")
                     }
                     .disabled(library.isCheckingUpdates)
+                    Picker("Layout", selection: $layout) {
+                        ForEach(CoverSize.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.menu)
+                    Toggle("Show unread counts", isOn: $showUnread)
+                    Toggle("Show Continue reading", isOn: $showContinue)
                     Button {
                         showManageCategories = true
                     } label: {
@@ -261,7 +456,7 @@ struct LibraryView: View {
         var lists: [(FavouriteEntry, [Chapter])] = []
         var failures = 0
         for entry in selectedEntries {
-            guard let repository = registry.repository(for: entry.manga.sourceID),
+            guard let repository = registry.filledRepository(for: entry.manga.sourceID),
                   let details = try? await repository.mangaDetails(id: entry.manga.id) else {
                 failures += 1
                 continue
@@ -299,12 +494,29 @@ struct LibraryView: View {
         return message
     }
 
+    /// At most two, so they never push the library off the screen.
+    @ViewBuilder
+    private var outageBanners: some View {
+        AppUpdateBanner(updates: .shared)
+        let sources = registry.repositories.map(\.source)
+        let notices = outages.notices(for: library.entries, knownSites: Set(sources.map(\.id)), knownDown: Set(sources.filter(\.isDown).map(\.id)))
+        ForEach(notices.prefix(2)) { notice in
+            SiteOutageBanner(
+                notice: notice,
+                siteName: registry.sourceName(notice.sourceID),
+                since: outages.outages[notice.sourceID]?.since,
+                onMove: { titlesToMove = TitlesToMove(entries: library.entries.filter { $0.manga.sourceID == notice.sourceID }) },
+                onHide: { outages.hide(notice.sourceID, isMissing: notice.isMissing) }
+            )
+        }
+    }
+
     private var categoryChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 chip(title: "All", count: library.entries.count, id: nil)
                 ForEach(library.categories) { category in
-                    chip(title: category.title, count: library.entries(in: category.id).count, id: category.id)
+                    chip(title: category.title, count: library.count(in: category.id), id: category.id)
                 }
             }
             .padding(.horizontal)
@@ -328,6 +540,11 @@ struct LibraryView: View {
     }
 }
 
+private struct TitlesToMove: Identifiable {
+    let id = UUID()
+    let entries: [FavouriteEntry]
+}
+
 struct ManageCategoriesView: View {
     @EnvironmentObject private var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
@@ -343,7 +560,7 @@ struct ManageCategoriesView: View {
                         HStack {
                             Text(category.title)
                             Spacer()
-                            Text("\(library.entries(in: category.id).count)")
+                            Text("\(library.count(in: category.id))")
                                 .foregroundStyle(.secondary)
                         }
                         .swipeActions {

@@ -65,6 +65,9 @@ struct WordPressSite: Codable, Sendable {
         options = try c.decodeIfPresent([String: String].self, forKey: .options) ?? [:]
     }
 
+    /// The day a check of every site found this one closed or changed ("2026-12-24"), see ios/scripts/mark_sites.py.
+    var down: String? { options["down"] }
+
     private func flag(_ key: String) -> Bool { options[key] == "true" }
 
     var datePattern: String? { options["datePattern"] }
@@ -116,7 +119,8 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             coverage: UserSites.isUserSite(site.id) ? "Added by you (\(site.engine.label) engine)" : "\(site.engine.label) site (ported from Android)",
             isAdultOnly: site.isAdult,
             domain: site.domain,
-            family: site.engine.label
+            family: site.engine.label,
+            isDown: site.down != nil
         )
     }
 
@@ -148,18 +152,45 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         case .madtheme: return try await madthemeList(query: trimmed, order: order, page: page, filter: filter)
         default: break
         }
-        let html: String
-        switch site.engine {
-        case .madara:
-            // Filters go through the theme's search page, which every Madara site has.
-            html = site.withoutAjax || !filter.isEmpty
-                ? try await getHTML(madaraSearchURL(query: trimmed, order: order, page: page, filter: filter))
-                : try await postHTML(url(path: "/wp-admin/admin-ajax.php"), form: madaraAjaxForm(query: trimmed, order: order, page: page))
-        default:
-            html = try await getHTML(mangaReaderListURL(query: trimmed, order: order, page: page, filter: filter))
+        if site.engine == .madara { return try await madaraList(query: trimmed, order: order, page: page, filter: filter) }
+        let html = try await getHTML(mangaReaderListURL(query: trimmed, order: order, page: page, filter: filter))
+        return try parseMangaReaderList(SwiftSoup.parse(html, baseURL.absoluteString))
+    }
+
+    /// Most Madara sites answer the theme's "load more" request. Some have switched it off (HTTP 400 or an
+    /// empty answer); those, and every filtered list, go through the search page, which they all have.
+    private func madaraList(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
+        var loadMoreAnswered = false
+        if !site.withoutAjax && filter.isEmpty {
+            do {
+                let html = try await postHTML(url(path: "/wp-admin/admin-ajax.php"), form: madaraAjaxForm(query: query, order: order, page: page))
+                let found = try parseMadaraList(SwiftSoup.parse(html, baseURL.absoluteString))
+                if !found.isEmpty || page > 0 { return found }
+                loadMoreAnswered = true
+            } catch {
+                if error is CancellationError || error.verificationURL != nil { throw error }
+            }
         }
-        let document = try SwiftSoup.parse(html, baseURL.absoluteString)
-        return try site.engine == .madara ? parseMadaraList(document) : parseMangaReaderList(document)
+        do {
+            let html = try await getHTML(madaraSearchURL(query: query, order: order, page: page, filter: filter))
+            let document = try SwiftSoup.parse(html, baseURL.absoluteString)
+            let found = try parseMadaraList(document)
+            if !found.isEmpty || page > 0 { return found }
+            if !query.isEmpty { return try AnyThemeParser(repository: self).titles(document, query: query) }
+            guard filter.isEmpty else { return [] }
+        } catch {
+            if error is CancellationError { throw error }
+            // Nothing found, or past the last page.
+            if loadMoreAnswered && !query.isEmpty { return [] }
+            if page > 0, error.userMessage.contains("HTTP 404") { return [] }
+            guard page == 0, query.isEmpty, filter.isEmpty, error.verificationURL == nil else { throw error }
+        }
+        // A theme of the site's own: read its list of titles instead.
+        var list = site.listUrl ?? "manga/"
+        if !list.hasPrefix("/") { list = "/" + list }
+        let document = try SwiftSoup.parse(try await getHTML(url(path: list)), baseURL.absoluteString)
+        let found = try parseMadaraList(document)
+        return found.isEmpty ? try AnyThemeParser(repository: self).titles(document) : found
     }
 
     private func madaraSearchURL(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter = MangaFilter()) -> URL {
@@ -402,23 +433,35 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         let inline = try parseMadaraChapters(document)
         let hasAsyncHolder = try !document.select(site.selectTestAsync ?? "div.listing-chapters_wrap").array().isEmpty
         if hasAsyncHolder && !inline.isEmpty { return inline }
-        do {
-            let html: String
-            if site.postReq {
-                let mangaID = try document.select("div#manga-chapters-holder").attr("data-id")
-                let prefix = site.postDataReq ?? "action=manga_get_chapters&manga="
-                html = try await postHTML(url(path: "/wp-admin/admin-ajax.php"), rawBody: prefix + mangaID)
-            } else {
-                var mangaPath = path
-                while mangaPath.hasSuffix("/") { mangaPath.removeLast() }
-                html = try await postHTML(url(path: mangaPath + "/ajax/chapters/"), form: [])
+        // The theme has two ways to ask for chapters; sites switch between them with updates, so try both.
+        var failure: Error?
+        for byID in [site.postReq, !site.postReq] {
+            do {
+                let html: String
+                if byID {
+                    let mangaID = try document.select("div#manga-chapters-holder").attr("data-id")
+                    if mangaID.isEmpty && !site.postReq { continue }
+                    let prefix = site.postDataReq ?? "action=manga_get_chapters&manga="
+                    html = try await postHTML(url(path: "/wp-admin/admin-ajax.php"), rawBody: prefix + mangaID)
+                } else {
+                    var mangaPath = path
+                    while mangaPath.hasSuffix("/") { mangaPath.removeLast() }
+                    html = try await postHTML(url(path: mangaPath + "/ajax/chapters/"), form: [])
+                }
+                let answer = try SwiftSoup.parse(html, baseURL.absoluteString)
+                let ajax = try parseMadaraChapters(answer)
+                if !ajax.isEmpty { return ajax }
+                let links = try AnyThemeParser(repository: self).chapters(answer, path: path)
+                if !links.isEmpty { return links }
+            } catch {
+                if error is CancellationError { throw error }
+                failure = failure ?? error
             }
-            let ajax = try parseMadaraChapters(SwiftSoup.parse(html, baseURL.absoluteString))
-            return ajax.isEmpty ? inline : ajax
-        } catch {
             if !inline.isEmpty { return inline }
-            throw error
         }
+        let links = try AnyThemeParser(repository: self).chapters(document, path: path)
+        if links.isEmpty, let failure { throw failure }
+        return links
     }
 
     func parseMadaraChapters(_ document: Document) throws -> [Chapter] {
@@ -503,7 +546,12 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         let document = try SwiftSoup.parse(html, pageURL.absoluteString)
         let urls: [URL]
         switch site.engine {
-        case .madara: urls = try madaraPageURLs(document)
+        case .madara:
+            if try document.select(".content-blocked, .login-required").first() != nil,
+               try document.select("#chapter-protector-data").first() == nil {
+                throw RepositoryError.signInRequired(message: "\(site.name) only shows this chapter to members.", url: pageURL)
+            }
+            urls = try madaraPageURLs(document)
         case .mangareader: urls = try mangaReaderPageURLs(document)
         case .zeistmanga: urls = try zeistPageURLs(document)
         case .onemanga: urls = try oneMangaPageURLs(document)
@@ -511,7 +559,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         case .madtheme: urls = try madthemePageURLs(document)
         }
         guard !urls.isEmpty else {
-            throw RepositoryError.unavailable("No images were found. This chapter may need a sign-in on the website.")
+            throw RepositoryError.signInRequired(message: "No pictures were found. \(site.name) may only show this chapter to members.", url: pageURL)
         }
         return urls.enumerated().map { Page(index: $0.offset, url: $0.element, headers: imageHeaders) }
     }
@@ -520,12 +568,9 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         if let protector = try document.select("#chapter-protector-data").first() {
             return try Self.decryptProtectedChapter(protector)
         }
-        if try document.select(".content-blocked, .login-required").first() != nil {
-            throw RepositoryError.unavailable("This chapter needs a sign-in on the website.")
-        }
         var root = try document.select(site.selectBodyPage ?? "div.main-col-inner div.reading-content").first()
         if root == nil { root = try document.select("div.reading-content").first() }
-        guard let root else { return [] }
+        guard let root else { return try AnyThemeParser(repository: self).pages(document) }
         let images = try root.select((site.selectPage ?? "div.page-break") + " img").array()
         let fallback = try images.isEmpty ? root.select("img").array() : images
         return uniqueURLs(fallback.compactMap(Self.imageURL))
@@ -548,7 +593,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             }
         }
         if let script, let images = Self.tsReaderImages(script), !images.isEmpty {
-            return uniqueURLs(images.compactMap { URL(string: $0) })
+            return uniqueURLs(images.compactMap { URL(string: $0.hasPrefix("//") ? "https:" + $0 : $0) })
         }
         let images = try document.select(site.selectPage ?? "div#readerarea img").array()
         return uniqueURLs(images.compactMap(Self.imageURL))
@@ -556,7 +601,9 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
 
     static func tsReaderImages(_ script: String) -> [String]? {
         guard let open = script.firstIndex(of: "("), let close = script.lastIndex(of: ")"), open < close else { return nil }
+        // Some sites leave a comma after the last picture, which isn't allowed in JSON.
         let json = String(script[script.index(after: open)..<close])
+            .replacingOccurrences(of: #",\s*([\]}])"#, with: "$1", options: .regularExpression)
         guard let data = json.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let sources = object["sources"] as? [[String: Any]],

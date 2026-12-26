@@ -3,22 +3,38 @@ import UIKit
 
 struct ReaderView: View {
     let manga: Manga
+    /// Opens the same chapter from another site in place of this one.
+    var onSwitchSite: ((ReaderRoute) -> Void)?
     @StateObject private var viewModel: ReaderViewModel
     @StateObject private var autoScroller = AutoScroller()
     @EnvironmentObject private var settings: ReaderSettingsStore
     @EnvironmentObject private var bookmarks: BookmarksStore
     @Environment(\.dismiss) private var dismiss
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showControls = true
     @State private var showSettings = false
     @State private var mode: ReaderMode = .webtoon
     @State private var webtoonPosition: Int?
+    @State private var isSliding = false
+    @State private var showPages = false
+    /// Where the reader was before the slider or the page overview moved it, to go back.
+    @State private var jumpedFrom: Int?
     @State private var verticalPosition: Int?
     @State private var sliderValue: Double = 0
     @State private var didStart = false
     @State private var autoScrollOn = false
+    @State private var readsAloud = false
+    @StateObject private var speaker = PageSpeaker()
     @State private var toast: String?
     @State private var isShowingSpreads = false
+    /// Pages of this chapter that are drawn as two pages at once.
+    @State private var widePages: Set<Int> = []
+    /// The panels found on each page, by the page's address.
+    @State private var panels: [URL: [CGRect]] = [:]
+    @State private var panelPlace = PanelPlace()
+    /// Pairs pages 1 and 2 instead of leaving the first alone, for chapters where the halves of a picture end up apart.
+    @State private var pairsFromFirstPage = false
     @State private var screenSize: CGSize = .zero
     @State private var strip = WebtoonStripState()
     @State private var sharedPage: SharedPage?
@@ -26,14 +42,23 @@ struct ReaderView: View {
     @State private var noteDraft = ""
     @State private var showNoteEditor = false
     @State private var isWorkingOnPage = false
+    @State private var showChapters = false
+    @State private var showElsewhere = false
+    @State private var showSimilar = false
+    /// Minutes until auto-scroll stops and the screen may lock; 0 is off.
+    @State private var sleepMinutes = 0
+    @State private var isAsleep = false
 
-    init(manga: Manga, chapter: Chapter, chapters: [Chapter]?, startPage: Int? = nil, repository: MangaRepository?, progressStore: ReadingProgressStore, downloads: DownloadManager) {
+    init(manga: Manga, chapter: Chapter, chapters: [Chapter]?, startPage: Int? = nil, resume: Bool = false, repository: MangaRepository?, progressStore: ReadingProgressStore, downloads: DownloadManager,
+         onSwitchSite: ((ReaderRoute) -> Void)? = nil) {
         self.manga = manga
+        self.onSwitchSite = onSwitchSite
         _viewModel = StateObject(wrappedValue: ReaderViewModel(
             manga: manga,
             chapter: chapter,
             chapters: chapters,
             startPage: startPage,
+            resume: resume,
             repository: repository,
             progressStore: progressStore,
             downloads: downloads
@@ -43,6 +68,15 @@ struct ReaderView: View {
     var body: some View {
         ZStack {
             settings.background.color.ignoresSafeArea()
+                .task(id: readAloudKey) { await runReadAloud() }
+                .onChange(of: readsAloud) { _, isOn in
+                    if isOn {
+                        autoScrollOn = false
+                        speaker.begin()
+                    } else {
+                        speaker.end(keepsSession: settings.volumeButtons)
+                    }
+                }
 
             Group {
                 if viewModel.isLoading {
@@ -54,8 +88,13 @@ struct ReaderView: View {
                         StateMessage(title: "Could not open chapter", message: errorMessage, actionTitle: "Try again") {
                             await start()
                         }
+                        if onSwitchSite != nil {
+                            Button("Look for this chapter on other sites") { showElsewhere = true }
+                                .buttonStyle(.bordered)
+                                .padding(.bottom, 40)
+                        }
                         if let url = viewModel.verificationURL {
-                            VerifyInBrowserButton(url: url) { await start() }
+                            VerifyInBrowserButton(url: url, signIn: viewModel.needsSignIn) { await start() }
                                 .padding(.bottom, 40)
                         }
                     }
@@ -68,6 +107,7 @@ struct ReaderView: View {
                 }
             }
             .modifier(ColorFilterModifier(filter: settings.colorFilter))
+            .modifier(EveningShadeModifier())
 
             VolumeButtonCatcher(isEnabled: settings.volumeButtons && !showSettings) { up in
                 handleVolumeButton(up: up)
@@ -75,12 +115,21 @@ struct ReaderView: View {
             .frame(width: 1, height: 1)
             .allowsHitTesting(false)
 
+            // Off while a sheet or the note field is open, so typing there never turns pages.
+            if !showSettings, !showChapters, !showElsewhere, !showPages, !showNoteEditor, sharedPage == nil, translationText == nil {
+                ReaderKeyboard { handleKey($0) }
+            }
+
             if !showControls && settings.showPageNumbers && !viewModel.pages.isEmpty && !viewModel.isLoading {
                 pageNumberBadge
             }
 
             if showControls {
+                // Always dark, like the pages' surroundings, so the buttons stay readable over any page.
                 controls
+                    .environment(\.colorScheme, .dark)
+                    .tint(.white)
+                    .onDisappear { jumpedFrom = nil }
             }
 
             if let toast {
@@ -111,7 +160,9 @@ struct ReaderView: View {
         .task {
             guard !didStart else { return }
             didStart = true
-            mode = settings.mode(for: manga.key)
+            // A title opened from History carries no tags; the library has them.
+            let tags = manga.tags.isEmpty ? LibraryStore.shared.entry(for: manga.key)?.manga.tags ?? [] : manga.tags
+            mode = settings.mode(for: manga.key, tags: tags)
             autoScroller.onReachedEnd = { [weak viewModel] in
                 guard let next = viewModel?.nextChapter else {
                     autoScrollOn = false
@@ -132,20 +183,65 @@ struct ReaderView: View {
             Text("Saves this page as a bookmark with your note.")
         }
         .sheet(isPresented: $showSettings) {
-            ReaderSettingsSheet(mode: modeBinding, autoScrollOn: $autoScrollOn)
+            ReaderSettingsSheet(mode: modeBinding, autoScrollOn: $autoScrollOn, sleepMinutes: $sleepMinutes)
                 .environmentObject(settings)
                 .presentationDetents([.medium, .large])
         }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = settings.keepScreenOn }
+        .sheet(isPresented: $showChapters) {
+            ReaderChapterList(manga: manga, chapters: viewModel.chapters, currentID: viewModel.chapter.id) { chapter in
+                showChapters = false
+                if chapter.id != viewModel.chapter.id { open(chapter) }
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showPages) { pageOverview }
+        .sheet(isPresented: $showSimilar) { SimilarTitlesSheet(manga: manga) }
+        .sheet(isPresented: $showElsewhere) {
+            ChapterElsewhereView(manga: manga, chapter: viewModel.chapter) { match in
+                onSwitchSite?(ReaderRoute(manga: match.details.manga, chapter: match.chapter, chapters: match.details.chapters))
+            }
+        }
+        .task(id: sleepMinutes) { await runSleepTimer() }
+        .onChange(of: pageWidth, initial: true) { _, value in viewModel.pageWidth = value }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = settings.keepScreenOn
+            RotationLock.shared.readerOpened(settings.rotation)
+        }
+        .onChange(of: settings.rotation) { _, value in RotationLock.shared.change(to: value) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { savePlaceInPage() }
+            if phase == .background { readsAloud = false }
+        }
         .onDisappear {
+            if readsAloud { speaker.end(keepsSession: false) }
+            savePlaceInPage()
+            RotationLock.shared.readerClosed()
             UIApplication.shared.isIdleTimerDisabled = false
             autoScroller.stop()
             ReadingStatsStore.shared.endSession()
             viewModel.cleanUpFinishedChapters(includingCurrent: true)
         }
+        .onChange(of: viewModel.chapter.id) { _, _ in
+            widePages = []
+            pairsFromFirstPage = false
+            jumpedFrom = nil
+            panels = [:]
+            panelPlace = PanelPlace(page: viewModel.currentPage)
+        }
         .onChange(of: settings.keepScreenOn) { _, value in UIApplication.shared.isIdleTimerDisabled = value }
-        .onChange(of: viewModel.currentPage) { _, value in sliderValue = Double(value) }
-        .onChange(of: autoScrollOn) { _, _ in updateAutoScroller() }
+        .onChange(of: viewModel.currentPage) { _, value in
+            sliderValue = Double(value)
+            // After a swipe or a jump, start at the page's first panel.
+            if panelPlace.page != value { panelPlace = PanelPlace(page: value) }
+            wakeUp()
+        }
+        .onChange(of: autoScrollOn) { _, isOn in
+            if isOn {
+                readsAloud = false
+                wakeUp()
+            }
+            updateAutoScroller()
+        }
         .onChange(of: activeMode) { _, _ in
             // The layout switched (rotate, unfold, split screen): keep the reader on the same page.
             let page = min(viewModel.currentPage, max(viewModel.pages.count - 1, 0))
@@ -158,10 +254,24 @@ struct ReaderView: View {
 
     /// What the screen shape turns the chosen mode into: a book when wide, a scroll down when tall.
     private var layout: AdaptiveLayout.Result {
-        AdaptiveLayout.resolve(chosen: mode, size: screenSize, enabled: settings.adaptiveLayout)
+        var result = AdaptiveLayout.resolve(chosen: mode, size: screenSize, enabled: settings.adaptiveLayout,
+                                            keepsPages: settings.panelView || settings.pageTurn == .curl)
+        if settings.panelView { result.book = false }
+        return result
     }
 
     private var activeMode: ReaderMode { layout.mode }
+
+    /// The pixel width pages are loaded at in the current layout.
+    private var pageWidth: CGFloat {
+        if activeMode == .webtoon { return Self.webtoonWidth }
+        let isSpread = activeMode != .vertical && !settings.panelView && (layout.book || settings.doublePages.isActive(size: screenSize))
+        return isSpread ? Self.spreadWidth : Self.singleWidth
+    }
+
+    private static let webtoonWidth: CGFloat = 1800
+    private static let spreadWidth: CGFloat = 2000
+    private static let singleWidth: CGFloat = 3000
 
     private var modeBinding: Binding<ReaderMode> {
         Binding(
@@ -202,6 +312,28 @@ struct ReaderView: View {
         }
     }
 
+    // MARK: Sleep timer
+
+    private func runSleepTimer() async {
+        guard sleepMinutes > 0 else { return }
+        try? await Task.sleep(for: .seconds(sleepMinutes * 60))
+        guard !Task.isCancelled else { return }
+        let what = readsAloud ? "reading aloud" : "auto-scroll"
+        autoScrollOn = false
+        readsAloud = false
+        isAsleep = true
+        UIApplication.shared.isIdleTimerDisabled = false
+        showToast("Sleep timer: \(what) stopped")
+        sleepMinutes = 0
+    }
+
+    /// Reading on after the sleep timer keeps the screen on again.
+    private func wakeUp() {
+        guard isAsleep else { return }
+        isAsleep = false
+        UIApplication.shared.isIdleTimerDisabled = settings.keepScreenOn
+    }
+
     // MARK: Auto-scroll
 
     private func updateAutoScroller() {
@@ -216,16 +348,19 @@ struct ReaderView: View {
     /// Paged modes turn the page on a timer instead of scrolling (Android's page dwell).
     private var pagedAutoScrollKey: String {
         guard autoScrollOn, activeMode.isPaged, !viewModel.isLoading else { return "off" }
-        return "\(viewModel.chapter.id)#\(viewModel.currentPage)#\(settings.autoScrollSpeed)"
+        return "\(viewModel.chapter.id)#\(viewModel.currentPage)#\(panelPlace.panel)#\(settings.autoScrollSpeed)"
     }
 
     private func runPagedAutoScroll() async {
         guard pagedAutoScrollKey != "off" else { return }
-        try? await Task.sleep(for: .seconds(settings.autoScrollPageSeconds))
+        // A page's time is shared by its panels, but each is shown for at least a second.
+        let share = settings.autoScrollPageSeconds / Double(panelCount)
+        try? await Task.sleep(for: .seconds(max(share, 1)))
         guard !Task.isCancelled, autoScrollOn, activeMode.isPaged else { return }
+        if stepPanel(forward: true) { return }
         let next = viewModel.currentPage + 1
         if next < viewModel.pages.count {
-            withAnimation { goToPage(next) }
+            withAnimation(turnAnimation) { goToPage(next) }
         } else if let nextChapter = viewModel.nextChapter {
             open(nextChapter)
         } else {
@@ -234,14 +369,77 @@ struct ReaderView: View {
         }
     }
 
+    // MARK: Read aloud
+
+    private var readAloudKey: String {
+        guard readsAloud, !viewModel.isLoading, !viewModel.pages.isEmpty else { return "off" }
+        return "\(viewModel.chapter.id)#\(viewModel.currentPage)"
+    }
+
+    /// Reads the page's text and goes on to the next page, until it's switched off or the last chapter ends.
+    private func runReadAloud() async {
+        guard readAloudKey != "off" else { return }
+        let current = min(viewModel.currentPage, viewModel.pages.count - 1)
+        // In two-page view both pages are read before turning.
+        let onScreen = (isShowingSpreads ? PageSpreads.spread(containing: current, in: spreads) : nil) ?? [current]
+        for index in onScreen where index < viewModel.pages.count {
+            let page = viewModel.pages[index]
+            let image = try? await ImageLoader.shared.image(for: page.url, headers: page.headers, maxWidth: 3000)
+            var bubbles: [SpeechBubble] = []
+            if let image { bubbles = (try? await PageTextRecognizer.bubbles(in: image, rightToLeft: mode == .rightToLeft)) ?? [] }
+            guard !Task.isCancelled else { return }
+            // Time to look at a page without words.
+            if bubbles.isEmpty { try? await Task.sleep(for: .seconds(3)) }
+            for bubble in bubbles {
+                guard !Task.isCancelled else { return }
+                if readsPanels { panelPlace = PanelPlace(page: index, panel: bubble.panel) }
+                if let image { scrollStrip(to: bubble.top, page: index, image: image.size) }
+                await speaker.speak(bubble.text)
+            }
+            guard !Task.isCancelled else { return }
+        }
+        let next = (onScreen.last ?? current) + 1
+        if next < viewModel.pages.count {
+            panelPlace = .entering(next, forward: true)
+            withAnimation(turnAnimation) { goToPage(next) }
+        } else if let chapter = viewModel.nextChapter {
+            open(chapter)
+        } else {
+            readsAloud = false
+            showToast("That was the last chapter")
+        }
+    }
+
+    /// Brings the bubble being read into view on a long webtoon page.
+    private func scrollStrip(to place: CGFloat, page: Int, image: CGSize) {
+        guard activeMode == .webtoon, strip.topPage == page, image.width > 0, let scrollView = autoScroller.scrollView else { return }
+        let height = scrollView.bounds.width * settings.webtoonWidth * image.height / image.width
+        guard height > scrollView.bounds.height else { return }
+        let pageTop = scrollView.contentOffset.y - strip.top.height
+        let bottom = max(0, scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom)
+        let target = pageTop + max(1, place * height - scrollView.bounds.height * 0.3)
+        scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: min(target, bottom)), animated: true)
+    }
+
     // MARK: Webtoon
 
     private var webtoonReader: some View {
         ScrollView {
             LazyVStack(spacing: settings.webtoonGaps ? 8 : 0) {
                 ForEach(viewModel.pages) { page in
-                    pageImage(page, maxWidth: 1800, zoomable: false, onSettled: { strip.setSettled(page.index, $0) })
+                    pageImage(page, maxWidth: Self.webtoonWidth, zoomable: false, onSettled: {
+                        strip.setSettled(page.index, $0)
+                        recordEndIfReached()
+                        if $0 { returnToPlaceInPage(page.index) }
+                    })
                         .id(page.index)
+                        .onGeometryChange(for: WebtoonStripState.TopSlice?.self) { proxy in
+                            let frame = proxy.frame(in: .scrollView)
+                            guard frame.minY <= 1, frame.maxY > 1, frame.height > 0 else { return nil }
+                            return WebtoonStripState.TopSlice(percent: Int(-frame.minY / frame.height * 100), height: frame.height)
+                        } action: { slice in
+                            if let slice { strip.setTop(page.index, slice) }
+                        }
                         .onGeometryChange(for: Bool.self) { proxy in
                             // On screen at all: auto-scroll waits while such a page is still loading.
                             let frame = proxy.frame(in: .scrollView)
@@ -255,7 +453,7 @@ struct ReaderView: View {
                         } action: { atTop in
                             // Auto-scroll moves the scroll view directly, which SwiftUI's scroll position
                             // doesn't see, so the page counter follows the strip here instead.
-                            if atTop, autoScroller.isRunning, viewModel.currentPage != page.index {
+                            if atTop, autoScroller.isRunning || autoScroller.wasMovedByKeys, viewModel.currentPage != page.index, !hasReachedEnd {
                                 viewModel.recordPage(page.index)
                             }
                         }
@@ -263,8 +461,17 @@ struct ReaderView: View {
                 }
                 chapterEndFooter
                     .id(-1)
+                    .onGeometryChange(for: Bool.self) { proxy in
+                        let height = proxy.bounds(of: .scrollView)?.height ?? 0
+                        return proxy.frame(in: .scrollView).minY < height
+                    } action: { isVisible in
+                        strip.isEndVisible = isVisible
+                        recordEndIfReached()
+                    }
+                    .onDisappear { strip.isEndVisible = false }
             }
             .scrollTargetLayout()
+            .padding(.horizontal, max(0, screenSize.width * (1 - settings.webtoonWidth) / 2))
             .background(ScrollViewLocator { scrollView in
                 autoScroller.scrollView = scrollView
                 autoScroller.canAdvance = { [strip] in !strip.isWaitingForPages }
@@ -272,9 +479,32 @@ struct ReaderView: View {
         }
         .scrollPosition(id: $webtoonPosition, anchor: .top)
         .onChange(of: webtoonPosition) { _, value in
-            if let value, value >= 0 { viewModel.recordPage(value) }
+            if let value, value >= 0, !hasReachedEnd { viewModel.recordPage(value) }
         }
         .ignoresSafeArea(edges: .horizontal)
+    }
+
+    /// Pages of a webtoon can be many screens tall, so the page number alone isn't enough to continue from.
+    private func savePlaceInPage() {
+        guard activeMode == .webtoon, !viewModel.isLoading, !viewModel.pages.isEmpty else { return }
+        viewModel.savePageOffset(strip.offset(in: viewModel.currentPage), page: viewModel.currentPage)
+    }
+
+    private func returnToPlaceInPage(_ page: Int) {
+        Task {
+            // The page takes its full height a moment after its picture has loaded.
+            try? await Task.sleep(for: .milliseconds(300))
+            guard activeMode == .webtoon, let offset = viewModel.takeRestoredOffset(for: page),
+                  strip.topPage == page, strip.top.percent < 3 else { return }
+            autoScroller.jump(byPoints: strip.top.height * offset)
+        }
+    }
+
+    private var hasReachedEnd: Bool { strip.hasReachedEnd(pageCount: viewModel.pages.count) }
+
+    private func recordEndIfReached() {
+        let last = viewModel.pages.count - 1
+        if last >= 0, hasReachedEnd, viewModel.currentPage != last { viewModel.recordPage(last) }
     }
 
     // MARK: Vertical paged
@@ -283,7 +513,7 @@ struct ReaderView: View {
         ScrollView(.vertical) {
             LazyVStack(spacing: 0) {
                 ForEach(viewModel.pages) { page in
-                    pageImage(page, maxWidth: 3000, zoomable: true)
+                    pageImage(page, maxWidth: Self.singleWidth, zoomable: true)
                         .containerRelativeFrame([.horizontal, .vertical])
                         .id(page.index)
                 }
@@ -324,7 +554,7 @@ struct ReaderView: View {
 
     private var pagedReader: some View {
         GeometryReader { proxy in
-            let active = (layout.book || settings.doublePages.isActive(size: proxy.size)) && viewModel.pages.count > 1
+            let active = !settings.panelView && (layout.book || settings.doublePages.isActive(size: proxy.size)) && viewModel.pages.count > 1
             Group {
                 if active { spreadReader } else { singlePageReader }
             }
@@ -334,7 +564,22 @@ struct ReaderView: View {
         .ignoresSafeArea()
     }
 
-    private var spreads: [[Int]] { PageSpreads.make(count: viewModel.pages.count) }
+    private var spreads: [[Int]] { PageSpreads.make(count: viewModel.pages.count, coverAlone: !pairsFromFirstPage, wide: widePages) }
+
+    /// A page turned out to be a double page. If that splits the spread on screen, reading goes on from its first page.
+    private func noteWidePage(_ page: Int) {
+        guard !widePages.contains(page) else { return }
+        let before = PageSpreads.spread(containing: viewModel.currentPage, in: spreads)
+        widePages.insert(page)
+        if isShowingSpreads, let before, before.count > 1, before.contains(page) { viewModel.recordPage(before[0]) }
+    }
+
+    private func shiftPairs() {
+        let current = min(viewModel.currentPage, viewModel.pages.count - 1)
+        pairsFromFirstPage.toggle()
+        // The spreads have other first pages now, so select the one that holds this page.
+        goToPage(PageSpreads.spread(containing: current, in: spreads)?.first ?? current)
+    }
 
     /// Selection by spread: the tag is the spread's first page; reading progress records its last page.
     private var spreadSelection: Binding<Int> {
@@ -354,24 +599,54 @@ struct ReaderView: View {
         )
     }
 
+    @ViewBuilder
     private var spreadReader: some View {
+        if settings.pageTurn == .curl {
+            curlingPages(spreads.map { $0[0] }, selection: spreadSelection) { first in
+                spreadPages(PageSpreads.spread(containing: first, in: spreads) ?? [first])
+            }
+        } else {
+            slidingSpreads
+        }
+    }
+
+    /// `pages` in reading order; the end of the chapter comes after them.
+    private func curlingPages<Content: View>(_ pages: [Int], selection: Binding<Int>, @ViewBuilder content: @escaping (Int) -> Content) -> some View {
+        let count = viewModel.pages.count
+        let ordered = pages + [count]
+        let isRightToLeft = activeMode == .rightToLeft
+        return CurlingPages(items: isRightToLeft ? ordered.reversed() : ordered,
+                            selection: selection.wrappedValue,
+                            spineOnRight: isRightToLeft,
+                            background: settings.background.color,
+                            onSelect: { selection.wrappedValue = $0 }) { item in
+            if item >= count { chapterEndFooter } else if item < viewModel.pages.count { content(item) }
+        }
+        .ignoresSafeArea()
+        .id("curl-\(viewModel.chapter.id)-\(activeMode)-\(isShowingSpreads)")
+    }
+
+    private func spreadPages(_ spread: [Int]) -> some View {
+        HStack(spacing: 0) {
+            let ordered = activeMode == .rightToLeft ? Array(spread.reversed()) : spread
+            ForEach(Array(ordered.enumerated()), id: \.element) { position, pageIndex in
+                let isLeft = position == 0
+                pageImage(viewModel.pages[pageIndex], maxWidth: Self.spreadWidth, zoomable: true) { point in
+                    // Report the tap as a position on the whole spread, so tap zones still work.
+                    spread.count == 1 ? point : CGPoint(x: (isLeft ? 0 : 0.5) + point.x / 2, y: point.y)
+                }
+            }
+        }
+    }
+
+    private var slidingSpreads: some View {
         let list = activeMode == .rightToLeft ? Array(spreads.reversed()) : spreads
         return TabView(selection: spreadSelection) {
             if activeMode == .rightToLeft {
                 chapterEndFooter.tag(viewModel.pages.count)
             }
             ForEach(list, id: \.self) { spread in
-                HStack(spacing: 0) {
-                    let ordered = activeMode == .rightToLeft ? Array(spread.reversed()) : spread
-                    ForEach(Array(ordered.enumerated()), id: \.element) { position, pageIndex in
-                        let isLeft = position == 0
-                        pageImage(viewModel.pages[pageIndex], maxWidth: 2000, zoomable: true) { point in
-                            // Report the tap as a position on the whole spread, so tap zones still work.
-                            spread.count == 1 ? point : CGPoint(x: (isLeft ? 0 : 0.5) + point.x / 2, y: point.y)
-                        }
-                    }
-                }
-                .tag(spread[0])
+                spreadPages(spread).tag(spread[0])
             }
             if activeMode != .rightToLeft {
                 chapterEndFooter.tag(viewModel.pages.count)
@@ -381,14 +656,25 @@ struct ReaderView: View {
         .id("spread-\(activeMode)")
     }
 
+    @ViewBuilder
     private var singlePageReader: some View {
+        if settings.pageTurn == .curl {
+            curlingPages(Array(viewModel.pages.indices), selection: pagedSelection) { index in
+                pageImage(viewModel.pages[index], maxWidth: Self.singleWidth, zoomable: true)
+            }
+        } else {
+            slidingPages
+        }
+    }
+
+    private var slidingPages: some View {
         let ordered = activeMode == .rightToLeft ? Array(viewModel.pages.reversed()) : viewModel.pages
         return TabView(selection: pagedSelection) {
             if activeMode == .rightToLeft {
                 chapterEndFooter.tag(viewModel.pages.count)
             }
             ForEach(ordered) { page in
-                pageImage(page, maxWidth: 3000, zoomable: true)
+                pageImage(page, maxWidth: Self.singleWidth, zoomable: true)
                     .tag(page.index)
             }
             if activeMode != .rightToLeft {
@@ -408,12 +694,16 @@ struct ReaderView: View {
             isBookmarked: bookmarks.contains(mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: page.index),
             sharpness: settings.sharpness,
             trim: pageTrim,
+            panelOrder: readsPanels ? activeMode : nil,
+            focus: focus(on: page),
+            onPanels: { panels[page.url] = $0 },
             onTap: { point in
                 autoScroller.pauseBriefly()
-                if zoomable { handlePagedTap(tapPosition(point)) } else { showControls.toggle() }
+                if zoomable { handlePagedTap(tapPosition(point)) } else { handleStripTap(point) }
             },
             onBookmark: { toggleBookmark(page.index) },
-            onSettled: onSettled
+            onSettled: onSettled,
+            onSize: { if zoomable, PageSpreads.isWide($0) { noteWidePage(page.index) } }
         )
     }
 
@@ -431,14 +721,70 @@ struct ReaderView: View {
         turnPage(forward: up == settings.volumeButtonsInverted)
     }
 
+    private func handleKey(_ key: ReaderKeyAction) {
+        switch key {
+        case .close: dismiss()
+        case .controls: showControls.toggle()
+        case .bookmark: toggleBookmark(viewModel.currentPage)
+        case .nextChapter: if let next = viewModel.nextChapter { open(next) }
+        case .previousChapter: if let previous = viewModel.previousChapter { open(previous) }
+        case .left, .right, .up, .down, .space:
+            guard !viewModel.pages.isEmpty, !viewModel.isLoading else { return }
+            switch key.movement(in: activeMode) {
+            case let .page(forward)?: turnPage(forward: forward)
+            case let .scroll(part)?: autoScroller.scroll(byScreens: part)
+            case nil: break
+            }
+        }
+    }
+
+    // MARK: Panel by panel
+
+    private var readsPanels: Bool { settings.panelView && (activeMode == .leftToRight || activeMode == .rightToLeft) }
+
+    /// 1 when the page is read as a whole.
+    private var panelCount: Int {
+        guard readsPanels, viewModel.pages.indices.contains(viewModel.currentPage) else { return 1 }
+        return max(panels[viewModel.pages[viewModel.currentPage].url]?.count ?? 1, 1)
+    }
+
+    /// Goes to the page's next or previous panel. False when the page has to turn instead.
+    private func stepPanel(forward: Bool) -> Bool {
+        guard readsPanels, let next = panelPlace.step(forward: forward, count: panelCount) else { return false }
+        panelPlace = next
+        return true
+    }
+
+    private func focus(on page: Page) -> CGRect? {
+        guard readsPanels, page.index == viewModel.currentPage, let found = panels[page.url], found.count > 1 else { return nil }
+        return found[panelPlace.index(of: found.count)]
+    }
+
     private func turnPage(forward: Bool) {
+        if stepPanel(forward: forward) { return }
         var target = viewModel.currentPage + (forward ? 1 : -1)
         // In two-page view, step a whole spread.
         if activeMode.isPaged, isShowingSpreads, let spread = PageSpreads.spread(containing: viewModel.currentPage, in: spreads) {
             target = forward ? (spread.last ?? viewModel.currentPage) + 1 : (spread.first ?? viewModel.currentPage) - 1
         }
         guard target >= 0, target <= viewModel.pages.count else { return }
-        withAnimation { goToPage(target) }
+        panelPlace = .entering(target, forward: forward)
+        withAnimation(turnAnimation) { goToPage(target) }
+    }
+
+    private var turnAnimation: Animation? {
+        settings.pageTurn == .instant && activeMode != .webtoon ? nil : .default
+    }
+
+    /// `point` is on the screen, since a webtoon page can be much taller than it.
+    private func handleStripTap(_ point: CGPoint) {
+        guard settings.tapToScroll, !autoScroller.isRunning, screenSize.height > 0,
+              let part = AutoScroller.tapScroll(at: point.y / screenSize.height) else {
+            showControls.toggle()
+            return
+        }
+        showControls = false
+        autoScroller.scroll(byScreens: part)
     }
 
     private func handlePagedTap(_ point: CGPoint) {
@@ -492,6 +838,18 @@ struct ReaderView: View {
             } else {
                 Text("You're all caught up.")
                     .foregroundStyle(.secondary)
+                if manga.sourceID != LocalRepository.source.id {
+                    VStack(spacing: 4) {
+                        Text("How was it?").font(.subheadline)
+                        RatingStars(mangaKey: manga.key)
+                    }
+                    Button {
+                        showSimilar = true
+                    } label: {
+                        Label("Find similar titles", systemImage: "sparkles")
+                    }
+                    .buttonStyle(.bordered)
+                }
             }
             Button("Back to chapters") { dismiss() }
                 .buttonStyle(.bordered)
@@ -507,7 +865,10 @@ struct ReaderView: View {
     private var pageNumberBadge: some View {
         VStack {
             Spacer()
-            Text("\(min(viewModel.currentPage, viewModel.pages.count - 1) + 1) / \(viewModel.pages.count)")
+            HStack(spacing: 8) {
+                Text("\(min(viewModel.currentPage, viewModel.pages.count - 1) + 1) / \(viewModel.pages.count)")
+                if settings.showClock { ReaderClock() }
+            }
                 .font(.caption2.monospacedDigit().weight(.semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 8)
@@ -558,13 +919,41 @@ struct ReaderView: View {
             }
             Button {
                 withCurrentPage { image in
+                    showToast(PersonalLooks.shared.setCover(image, for: manga.key) ? "This page is now the cover" : "The cover couldn't be saved")
+                }
+            } label: {
+                Label("Use as cover", systemImage: "book.closed")
+            }
+            Button {
+                withCurrentPage { image in
                     Task {
-                        let text = (try? await PageTextRecognizer.text(in: image)) ?? ""
+                        let text = (try? await PageTextRecognizer.text(in: image, rightToLeft: mode == .rightToLeft)) ?? ""
                         if text.isEmpty { showToast("No text found on this page") } else { translationText = text }
                     }
                 }
             } label: {
                 Label("Translate page", systemImage: "translate")
+            }
+            Button {
+                readsAloud.toggle()
+                if readsAloud {
+                    showControls = false
+                    showToast("Reading aloud")
+                }
+            } label: {
+                Label(readsAloud ? "Stop reading aloud" : "Read aloud", systemImage: readsAloud ? "speaker.slash" : "speaker.wave.2")
+            }
+            if isShowingSpreads {
+                Button { shiftPairs() } label: {
+                    Label("Pair pages differently", systemImage: "book.pages")
+                }
+            }
+            if onSwitchSite != nil {
+                Button {
+                    showElsewhere = true
+                } label: {
+                    Label("Read this chapter on another site", systemImage: "arrow.triangle.swap")
+                }
             }
             Button {
                 noteDraft = bookmarks.bookmark(mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: viewModel.currentPage)?.note ?? ""
@@ -577,7 +966,7 @@ struct ReaderView: View {
                 if isWorkingOnPage {
                     ProgressView()
                 } else {
-                    Image(systemName: "ellipsis.circle").font(.title3)
+                    Image(systemName: readsAloud ? "speaker.wave.2.circle.fill" : "ellipsis.circle").font(.title3)
                 }
             }
             .frame(width: 36, height: 36)
@@ -636,17 +1025,26 @@ struct ReaderView: View {
                         .frame(width: 36, height: 36)
                 }
                 .accessibilityLabel("Close reader")
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(manga.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    HStack(spacing: 6) {
-                        Text(viewModel.chapter.displayTitle).lineLimit(1)
-                        if viewModel.isOffline {
-                            Image(systemName: "arrow.down.circle.fill").accessibilityLabel("Downloaded")
+                Button {
+                    showChapters = true
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(PersonalLooks.shared.title(for: manga.key, original: manga.title)).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            .foregroundStyle(Color.primary)
+                        HStack(spacing: 6) {
+                            Text(viewModel.chapter.displayTitle).lineLimit(1)
+                            Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                            if viewModel.isOffline {
+                                Image(systemName: "arrow.down.circle.fill").accessibilityLabel("Downloaded")
+                            }
                         }
+                        .font(.caption)
+                        .foregroundStyle(Color.secondary)
                     }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows all chapters")
                 Spacer()
                 if !settings.leftHanded { topActions }
             }
@@ -655,6 +1053,8 @@ struct ReaderView: View {
             .background(.ultraThinMaterial)
 
             Spacer()
+
+            aboveSlider
 
             HStack(spacing: 12) {
                 Button {
@@ -685,6 +1085,7 @@ struct ReaderView: View {
                         step: 1
                     ) { editing in
                         autoScroller.pauseBriefly()
+                        isSliding = editing
                         if !editing { jump(to: Int(sliderValue)) }
                     }
                     .environment(\.layoutDirection, activeMode == .rightToLeft ? .rightToLeft : .leftToRight)
@@ -692,9 +1093,16 @@ struct ReaderView: View {
                     Spacer()
                 }
 
-                Text("\(min(viewModel.currentPage, max(viewModel.pages.count - 1, 0)) + 1)/\(max(viewModel.pages.count, 1))")
-                    .font(.caption.monospacedDigit())
-                    .frame(minWidth: 52)
+                Button { showPages = true } label: {
+                    Text("\(shownPage + 1)/\(max(viewModel.pages.count, 1))")
+                        .font(.caption.monospacedDigit())
+                        .underline()
+                        .frame(minWidth: 52, minHeight: 32)
+                        .contentShape(Rectangle())
+                }
+                .disabled(viewModel.pages.count < 2)
+                .accessibilityLabel("Page \(shownPage + 1) of \(max(viewModel.pages.count, 1))")
+                .accessibilityHint("Shows all pages")
 
                 Button {
                     if let next = viewModel.nextChapter { open(next) }
@@ -711,7 +1119,43 @@ struct ReaderView: View {
         .transition(.opacity)
     }
 
+    /// The page the slider is on while it's being dragged, otherwise the one being read.
+    private var shownPage: Int {
+        min(isSliding ? Int(sliderValue) : viewModel.currentPage, max(viewModel.pages.count - 1, 0))
+    }
+
+    @ViewBuilder
+    private var aboveSlider: some View {
+        if isSliding, viewModel.pages.indices.contains(shownPage) {
+            PagePreview(page: viewModel.pages[shownPage], count: viewModel.pages.count)
+                .id(shownPage)
+                .padding(.bottom, 8)
+        } else if let from = jumpedFrom, from != viewModel.currentPage {
+            Button {
+                jump(to: from)
+                jumpedFrom = nil
+            } label: {
+                Label("Back to page \(from + 1)", systemImage: "arrow.uturn.backward")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(.ultraThinMaterial, in: Capsule())
+            }
+            .padding(.bottom, 8)
+        }
+    }
+
+    private var pageOverview: some View {
+        let marked = viewModel.pages.indices.filter {
+            bookmarks.contains(mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: $0)
+        }
+        return PageOverview(pages: viewModel.pages, currentPage: shownPage, bookmarked: Set(marked)) { jump(to: $0) }
+            .presentationDetents([.medium, .large])
+    }
+
     private func jump(to page: Int) {
+        // One page over is easy to undo by hand.
+        if abs(page - viewModel.currentPage) > 1 { jumpedFrom = min(viewModel.currentPage, viewModel.pages.count - 1) }
         goToPage(page)
         viewModel.recordPage(page)
     }
@@ -740,8 +1184,10 @@ struct ColorFilterModifier: ViewModifier {
 struct ReaderSettingsSheet: View {
     @Binding var mode: ReaderMode
     @Binding var autoScrollOn: Bool
+    @Binding var sleepMinutes: Int
     @EnvironmentObject private var settings: ReaderSettingsStore
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(PageSpeaker.speedKey) private var speechSpeed = 1.0
 
     var body: some View {
         NavigationStack {
@@ -754,6 +1200,16 @@ struct ReaderSettingsSheet: View {
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()
+                }
+
+                Section {
+                    Toggle("Panel by panel", isOn: $settings.panelView)
+                        .onChange(of: settings.panelView) { _, isOn in
+                            // It needs separate pages, so switching it on in a strip has to change the mode.
+                            if isOn, mode == .webtoon || mode == .vertical { mode = .rightToLeft }
+                        }
+                } footer: {
+                    Text("Zooms in on one panel at a time; tap to go to the next. For the left-to-right and right-to-left modes. Pages without clear gaps between the panels are shown whole.")
                 }
 
                 Section {
@@ -770,10 +1226,25 @@ struct ReaderSettingsSheet: View {
                             Image(systemName: "hare")
                         }
                     }
+                    Picker("Sleep timer", selection: $sleepMinutes) {
+                        Text("Off").tag(0)
+                        ForEach([10, 20, 30, 45, 60], id: \.self) { Text("\($0) minutes").tag($0) }
+                    }
                 } header: {
                     Text("Auto-scroll")
                 } footer: {
-                    Text("Webtoon mode scrolls smoothly; page modes turn the page on a timer. Touching the screen pauses it, and it moves on to the next chapter at the end.")
+                    Text("Webtoon mode scrolls smoothly; page modes turn the page on a timer. Touching the screen pauses it, and it moves on to the next chapter at the end. The sleep timer stops it and lets the screen lock.")
+                }
+
+                Section {
+                    LabeledContent("Speed: \(Int((speechSpeed * 100).rounded()))%") {
+                        Slider(value: $speechSpeed, in: PageSpeaker.speeds, step: 0.1)
+                            .accessibilityLabel("Reading speed")
+                    }
+                } header: {
+                    Text("Read aloud")
+                } footer: {
+                    Text("Start it from the page tools (⋯) in the reader. The phone reads the speech bubbles and turns the pages. It works best with clearly lettered text.")
                 }
 
                 Section {
@@ -798,23 +1269,47 @@ struct ReaderSettingsSheet: View {
                     Text("Color filter")
                 }
 
+                EveningShadeSettings()
+
                 Section {
                     Toggle("Fit layout to screen shape", isOn: $settings.adaptiveLayout)
+                    #if !targetEnvironment(macCatalyst)
+                    Picker("Rotation", selection: $settings.rotation) {
+                        ForEach(ReaderRotation.allCases) { Text($0.title).tag($0) }
+                    }
+                    #endif
                 } header: {
                     Text("Screen shape")
                 } footer: {
                     Text("When the screen is wide (landscape, an unfolded foldable, or a big split-screen window), manga opens like a book with two pages side by side. When it is tall like a normal iPhone, pages scroll down. Webtoons stay a long strip. It switches by itself when you rotate, unfold or resize.")
                 }
 
+                Section {
+                    Toggle("Skip duplicate chapters", isOn: $settings.skipDuplicates)
+                    Toggle("Load ahead only on Wi-Fi", isOn: $settings.loadAheadWifiOnly)
+                } header: {
+                    Text("Chapters")
+                } footer: {
+                    Text("When several groups translated the same chapter, you only read it once. The next chapter loads while you finish this one, so it opens faster.")
+                }
+
                 Section("Display") {
                     Toggle("Show page numbers", isOn: $settings.showPageNumbers)
+                    if settings.showPageNumbers {
+                        Toggle("Show time and battery", isOn: $settings.showClock)
+                    }
                     Toggle("Keep screen on", isOn: $settings.keepScreenOn)
                     Toggle("Tap to turn pages", isOn: $settings.tapToTurn)
                     if settings.tapToTurn {
                         NavigationLink("Tap zones") { TapZonesEditor() }
                     }
+                    Toggle("Tap top or bottom to scroll webtoons", isOn: $settings.tapToScroll)
                     Toggle("Gaps between webtoon pages", isOn: $settings.webtoonGaps)
                     Toggle("Trim blank space between webtoon pages", isOn: $settings.trimWebtoonGaps)
+                    LabeledContent("Webtoon width: \(Int((settings.webtoonWidth * 100).rounded()))%") {
+                        Slider(value: $settings.webtoonWidth, in: 0.3...1, step: 0.05)
+                            .accessibilityLabel("Webtoon width")
+                    }
                     Toggle("Crop page borders", isOn: $settings.cropBorders)
                 }
 
@@ -826,7 +1321,7 @@ struct ReaderSettingsSheet: View {
                 } header: {
                     Text("Buttons")
                 } footer: {
-                    Text("Volume down goes to the next page unless you swap it. The volume stays the same while the reader is open.")
+                    Text("Volume down goes to the next page unless you swap it. The volume stays the same while the reader is open.\n\nWith a keyboard: arrow keys and space move, N and P change chapter, B bookmarks, M shows the menu and Esc closes.")
                 }
 
                 Section {
@@ -837,13 +1332,20 @@ struct ReaderSettingsSheet: View {
                     Text("Moves the reader's buttons to the left and swaps the left and right tap zones.")
                 }
 
-                Section("Layout") {
+                Section {
+                    Picker("Turning pages", selection: $settings.pageTurn) {
+                        ForEach(PageTurnStyle.allCases) { Text($0.title).tag($0) }
+                    }
                     Picker("Two pages side by side", selection: $settings.doublePages) {
                         ForEach(DoublePageMode.allCases) { Text($0.title).tag($0) }
                     }
                     Picker("Background", selection: $settings.background) {
                         ForEach(ReaderBackground.allCases) { Text($0.title).tag($0) }
                     }
+                } header: {
+                    Text("Layout")
+                } footer: {
+                    Text("Curl works in the left-to-right and right-to-left modes. No animation is for taps, keys and volume buttons; swiping still slides the page.")
                 }
             }
             .navigationTitle("Reader settings")
@@ -863,6 +1365,30 @@ struct ReaderSettingsSheet: View {
     }
 }
 
+/// One webtoon page on its own, to pinch or double-tap into small text.
+private struct ZoomedPage: View {
+    let image: UIImage
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ZoomableImageView(image: image, onTap: { _ in dismiss() })
+            .ignoresSafeArea()
+            .background(Color.black.ignoresSafeArea())
+            .overlay(alignment: .topTrailing) {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title)
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(.white)
+                }
+                .padding()
+                .accessibilityLabel("Close")
+            }
+    }
+}
+
 /// Loads one page image with progress, retry and an error message.
 struct ReaderPageImage: View {
     let page: Page
@@ -871,27 +1397,34 @@ struct ReaderPageImage: View {
     var isBookmarked = false
     var sharpness: Double = 0
     var trim: BorderTrim = .none
+    /// Set when the page is read panel by panel, in this direction.
+    var panelOrder: ReaderMode?
+    var focus: CGRect?
+    var onPanels: (([CGRect]) -> Void)?
+    /// Where the page was tapped, from 0 to 1. For a page that can't be zoomed: the point on the screen.
     var onTap: (CGPoint) -> Void
     var onBookmark: (() -> Void)? = nil
     /// Told when the page has finished loading (or failed), and again if it starts over.
     var onSettled: ((Bool) -> Void)? = nil
+    var onSize: ((CGSize) -> Void)? = nil
 
     @State private var image: UIImage?
     @State private var error: String?
     @State private var attempt = 0
+    @State private var isZoomed = false
 
     var body: some View {
         Group {
             if let image {
                 if zoomable {
-                    ZoomableImageView(image: image, onTap: onTap)
+                    ZoomableImageView(image: image, focus: focus, onTap: onTap)
                 } else {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFit()
                         .frame(maxWidth: .infinity)
                         .contentShape(Rectangle())
-                        .onTapGesture { onTap(CGPoint(x: 0.5, y: 0.5)) }
+                        .onTapGesture(coordinateSpace: .global) { onTap($0) }
                 }
             } else if let error {
                 VStack(spacing: 10) {
@@ -908,18 +1441,25 @@ struct ReaderPageImage: View {
                 .frame(maxWidth: .infinity, minHeight: 420)
                 .padding()
                 .contentShape(Rectangle())
-                .onTapGesture { onTap(CGPoint(x: 0.5, y: 0.5)) }
+                .onTapGesture(coordinateSpace: .global) { onTap(zoomable ? CGPoint(x: 0.5, y: 0.5) : $0) }
             } else {
                 ProgressView("Page \(page.index + 1)")
                     .tint(.white)
                     .foregroundStyle(.gray)
                     .frame(maxWidth: .infinity, minHeight: 520)
                     .contentShape(Rectangle())
-                    .onTapGesture { onTap(CGPoint(x: 0.5, y: 0.5)) }
+                    .onTapGesture(coordinateSpace: .global) { onTap(zoomable ? CGPoint(x: 0.5, y: 0.5) : $0) }
             }
         }
         .contextMenu {
             if let image {
+                if !zoomable {
+                    Button {
+                        isZoomed = true
+                    } label: {
+                        Label("Zoom in", systemImage: "plus.magnifyingglass")
+                    }
+                }
                 ShareLink(item: Image(uiImage: image), preview: SharePreview("Page \(page.index + 1)", image: Image(uiImage: image))) {
                     Label("Share or save page", systemImage: "square.and.arrow.up")
                 }
@@ -934,6 +1474,9 @@ struct ReaderPageImage: View {
                     Label(isBookmarked ? "Remove bookmark" : "Bookmark page", systemImage: isBookmarked ? "bookmark.slash" : "bookmark")
                 }
             }
+        }
+        .fullScreenCover(isPresented: $isZoomed) {
+            if let image { ZoomedPage(image: image) }
         }
         .task(id: "\(page.url.absoluteString)#\(attempt)#\(sharpness)#\(trim.rawValue)") {
             error = nil
@@ -951,12 +1494,28 @@ struct ReaderPageImage: View {
                 }
             }
         }
-        .onChange(of: image != nil || error != nil, initial: true) { _, settled in onSettled?(settled) }
+        .task(id: panelKey) {
+            guard let panelOrder, let picture = image?.cgImage else { return }
+            let found = await Task.detached(priority: .userInitiated) {
+                PanelFinder.panels(in: picture, rightToLeft: panelOrder == .rightToLeft)
+            }.value
+            if !Task.isCancelled { onPanels?(found) }
+        }
+        .onChange(of: image != nil || error != nil, initial: true) { _, settled in
+            onSettled?(settled)
+            if let image { onSize?(image.size) }
+        }
         .accessibilityLabel("Page \(page.index + 1)")
     }
 }
 
 extension ReaderPageImage {
+    /// Changes when the panels have to be looked for (again).
+    private var panelKey: String {
+        guard let panelOrder, let image else { return "off" }
+        return "\(panelOrder.rawValue)#\(ObjectIdentifier(image).hashValue)"
+    }
+
     /// Sharpening runs off the main thread so scrolling stays smooth.
     /// Crops margins and sharpens off the main thread; returns the image as is when both are off.
     static func processed(_ image: UIImage, sharpness: Double, trim: BorderTrim) async -> UIImage {

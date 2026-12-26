@@ -8,7 +8,31 @@ final class AlternativesViewModel: ObservableObject {
         let manga: Manga
         let sourceName: String
         let score: Double
+        /// Filled in after the search, for close matches.
+        var chapters: ChapterSummary?
+        /// How many chapters it has that the title's own site doesn't.
+        var extraChapters = 0
         var id: String { manga.key }
+    }
+
+    /// How far a site is with a title, to pick the best one to read or move to.
+    struct ChapterSummary: Hashable, Sendable {
+        let count: Int
+        let latest: Double
+        let updatedAt: Date?
+
+        init(_ chapters: [Chapter]) {
+            count = chapters.count
+            latest = MoveTitlesViewModel.latestNumber(chapters)
+            updatedAt = chapters.compactMap(\.publishedAt).max()
+        }
+
+        var text: String {
+            if count == 0 { return "No chapters" }
+            var parts = [latest > 0 ? "Up to chapter \(latest.formatted(.number.grouping(.never)))" : count == 1 ? "1 chapter" : "\(count) chapters"]
+            if let updatedAt { parts.append(updatedAt.formatted(date: .abbreviated, time: .omitted)) }
+            return parts.joined(separator: " · ")
+        }
     }
 
     @Published private(set) var results: [Result] = []
@@ -18,9 +42,19 @@ final class AlternativesViewModel: ObservableObject {
     @Published private(set) var failedSources = 0
 
     let manga: Manga
+    /// What the title's own site lists; empty when that isn't known.
+    private let ownChapters: [Chapter]
+    private var chapterLists: [String: [Chapter]] = [:]
 
-    init(manga: Manga) {
+    init(manga: Manga, chapters: [Chapter] = []) {
         self.manga = manga
+        ownChapters = chapters.filter { ChapterFills.origin(of: $0.id) == nil }
+    }
+
+    /// Shows the chapters `result` has and the title's own site doesn't in the title's own list.
+    func fillGaps(from result: Result, fills: ChapterFills = .shared) {
+        guard let chapters = chapterLists[result.id] else { return }
+        fills.set(.init(manga: result.manga, chapters: chapters), for: manga.key)
     }
 
     func search(registry: SourceRegistry) async {
@@ -54,13 +88,54 @@ final class AlternativesViewModel: ObservableObject {
                     results.append(contentsOf: matches)
                 }
             }
-            results.sort { $0.score == $1.score ? $0.sourceName < $1.sourceName : $0.score > $1.score }
+            results.sort(by: Self.isBetter)
         }
         isSearching = false
+        await compareChapters(registry: registry)
+    }
+
+    /// Likest title first, then the site that is furthest along.
+    nonisolated static func isBetter(_ a: Result, _ b: Result) -> Bool {
+        if a.score != b.score { return a.score > b.score }
+        let left = a.chapters?.latest ?? -1, right = b.chapters?.latest ?? -1
+        return left == right ? a.sourceName < b.sourceName : left > right
+    }
+
+    /// Opens the closest matches, a few at a time, to show how many chapters each site has.
+    private func compareChapters(registry: SourceRegistry) async {
+        var waiting: [(manga: Manga, repository: MangaRepository)] = []
+        let language = registry.repository(for: manga.sourceID)?.source.language
+        for result in results.filter({ $0.score >= 0.85 }).prefix(12) {
+            if let repository = registry.repository(for: result.manga.sourceID) { waiting.append((result.manga, repository)) }
+        }
+        await withTaskGroup(of: (Manga, [Chapter]?).self) { group in
+            func startNext() {
+                guard !waiting.isEmpty else { return }
+                let (candidate, repository) = waiting.removeFirst()
+                group.addTask {
+                    let details = try? await GlobalSearchViewModel.withTimeout(20) { try await repository.mangaDetails(id: candidate.id) }
+                    return (candidate, details?.chapters)
+                }
+            }
+            for _ in 0..<4 { startNext() }
+            for await (candidate, chapters) in group {
+                if let chapters, let index = results.firstIndex(where: { $0.id == candidate.key }) {
+                    results[index].chapters = ChapterSummary(chapters)
+                    // Chapters in another language wouldn't help.
+                    if !ownChapters.isEmpty, registry.repository(for: candidate.sourceID)?.source.language == language {
+                        chapterLists[candidate.key] = chapters
+                        results[index].extraChapters = ChapterFills.missing(from: ownChapters, in: chapters).count
+                    }
+                }
+                startNext()
+            }
+        }
+        guard !Task.isCancelled else { return }
+        results.sort(by: Self.isBetter)
     }
 
     /// 0...1 likeness of two titles, ignoring case, punctuation and word order.
-    static func similarity(_ a: String, _ b: String) -> Double {
+    nonisolated static func similarity(_ a: String, _ b: String) -> Double {
         let left = normalize(a), right = normalize(b)
         if left.isEmpty || right.isEmpty { return 0 }
         if left.joined(separator: " ") == right.joined(separator: " ") { return 1 }
@@ -72,7 +147,7 @@ final class AlternativesViewModel: ObservableObject {
         return max(jaccard, containment * 0.8)
     }
 
-    static func normalize(_ title: String) -> [String] {
+    nonisolated static func normalize(_ title: String) -> [String] {
         let folded = title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
         return folded
             .components(separatedBy: CharacterSet.alphanumerics.inverted)
@@ -80,19 +155,20 @@ final class AlternativesViewModel: ObservableObject {
     }
 
     /// The chapter on the new site that matches the one the user was on, by chapter number.
-    static func matchingChapter(for chapter: Chapter, in chapters: [Chapter]) -> Chapter? {
+    nonisolated static func matchingChapter(for chapter: Chapter, in chapters: [Chapter]) -> Chapter? {
         guard let target = number(of: chapter) else { return nil }
         return chapters.first { number(of: $0) == target }
     }
 
-    static func number(of chapter: Chapter) -> Double? {
+    nonisolated static func number(of chapter: Chapter) -> Double? {
         chapter.chapterNumber.flatMap { Double($0) } ?? SiteClient.chapterNumber(chapter.title).flatMap { Double($0) }
     }
 
-    /// Moves the library entry, reading position and read chapters to `target`.
+    /// Moves the library entry, reading position and read chapters to `target`, or copies them and keeps the old entry.
     /// Returns a short message for the user.
     func migrate(
         to target: Manga,
+        keepingOld: Bool = false,
         registry: SourceRegistry,
         library: LibraryStore,
         progress: ReadingProgressStore
@@ -104,21 +180,17 @@ final class AlternativesViewModel: ObservableObject {
         } catch {
             return error.userMessage
         }
-        library.replace(oldKey: manga.key, with: details.manga, chapters: details.chapters)
-
+        if keepingOld {
+            let added = "Added from \(registry.sourceName(target.sourceID)). The old one stays in your library."
+            let place = TitleMover.copy(manga, to: details, library: library, progress: progress)
+            return place.map { "\(added) Your place there is \($0.displayTitle)." } ?? added
+        }
+        let hadPlace = progress.progress(for: manga.key) != nil
         var moved = "Moved to \(registry.sourceName(target.sourceID))."
-        if let saved = progress.progress(for: manga.key) {
-            if let chapter = Self.matchingChapter(for: saved.chapter, in: details.chapters) {
-                progress.save(manga: details.manga, chapter: chapter, pageIndex: 0, pageCount: 0, now: saved.updatedAt)
-                // Chapters numbered below the current one count as read, as on the old site.
-                if let current = Self.number(of: chapter) {
-                    let read = details.chapters.filter { (Self.number(of: $0) ?? .infinity) < current }.map(\.id)
-                    progress.setRead(true, chapterIDs: read, mangaKey: details.manga.key)
-                }
-                moved += " Your place is kept at \(chapter.displayTitle)."
-            } else {
-                moved += " Your reading place could not be matched to a chapter there."
-            }
+        if let chapter = TitleMover.move(manga, to: details, library: library, progress: progress) {
+            moved += " Your place is kept at \(chapter.displayTitle)."
+        } else if hadPlace {
+            moved += " Your reading place could not be matched to a chapter there."
         }
         return moved
     }
@@ -133,10 +205,11 @@ struct AlternativesView: View {
     @State private var migrateTarget: Manga?
     @State private var message: String?
     @State private var isMigrating = false
+    @ObservedObject private var fills = ChapterFills.shared
 
-    init(manga: Manga) {
+    init(manga: Manga, chapters: [Chapter] = []) {
         self.manga = manga
-        _viewModel = StateObject(wrappedValue: AlternativesViewModel(manga: manga))
+        _viewModel = StateObject(wrappedValue: AlternativesViewModel(manga: manga, chapters: chapters))
     }
 
     var body: some View {
@@ -149,7 +222,7 @@ struct AlternativesView: View {
                             .foregroundStyle(.secondary)
                     }
                 } else if viewModel.total == 0 {
-                    Text("Turn on more sites in Settings › Sources to search them.")
+                    Text("Turn on more sites in Settings › Sites and content › Sources to search them.")
                         .foregroundStyle(.secondary)
                 } else {
                     Text("Searched \(viewModel.total) sites" + (viewModel.failedSources > 0 ? ", \(viewModel.failedSources) could not be reached." : "."))
@@ -163,7 +236,7 @@ struct AlternativesView: View {
                 Section {
                     ForEach(viewModel.results) { result in
                         NavigationLink(value: result.manga) {
-                            MangaRow(manga: result.manga, subtitle: result.sourceName)
+                            MangaRow(manga: result.manga, subtitle: [result.sourceName, result.chapters?.text].compactMap { $0 }.joined(separator: " · "))
                         }
                         .swipeActions {
                             if library.isFavourite(manga) {
@@ -179,6 +252,7 @@ struct AlternativesView: View {
                                 }
                             }
                         }
+                        if result.extraChapters > 0 { fillButton(result) }
                     }
                 } footer: {
                     if library.isFavourite(manga) {
@@ -190,7 +264,7 @@ struct AlternativesView: View {
         .navigationTitle("Other sites")
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
-            if isMigrating { ProgressView("Moving…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)) }
+            if isMigrating { ProgressView("Opening the new site…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)) }
         }
         .task { if viewModel.results.isEmpty && !viewModel.isSearching { await viewModel.search(registry: registry) } }
         .confirmationDialog(
@@ -198,21 +272,40 @@ struct AlternativesView: View {
             isPresented: Binding(get: { migrateTarget != nil }, set: { if !$0 { migrateTarget = nil } }),
             titleVisibility: .visible
         ) {
-            Button("Move") {
-                guard let target = migrateTarget else { return }
-                isMigrating = true
-                Task {
-                    message = await viewModel.migrate(to: target, registry: registry, library: library, progress: progressStore)
-                    isMigrating = false
-                }
-            }
+            Button("Move") { migrate(keepingOld: false) }
+            Button("Keep both") { migrate(keepingOld: true) }
         } message: {
-            Text("The library entry and your reading place move to the new site.")
+            Text("The library entry and your reading place move to the new site. Keep both adds the new site's copy and leaves this one in your library.")
         }
         .alert("Move", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(message ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private func fillButton(_ result: AlternativesViewModel.Result) -> some View {
+        if fills.fill(for: manga.key)?.manga.key == result.manga.key {
+            Label("Its chapters fill the gaps in your title", systemImage: "checkmark.circle.fill")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        } else {
+            Button {
+                viewModel.fillGaps(from: result)
+            } label: {
+                Label(result.extraChapters == 1 ? "Add the chapter you're missing" : "Add the \(result.extraChapters) chapters you're missing", systemImage: "puzzlepiece")
+                    .font(.footnote)
+            }
+        }
+    }
+
+    private func migrate(keepingOld: Bool) {
+        guard let target = migrateTarget else { return }
+        isMigrating = true
+        Task {
+            message = await viewModel.migrate(to: target, keepingOld: keepingOld, registry: registry, library: library, progress: progressStore)
+            isMigrating = false
         }
     }
 }

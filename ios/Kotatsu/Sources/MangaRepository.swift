@@ -11,6 +11,8 @@ struct MangaSource: Identifiable, Hashable, Sendable {
     var domain: String? = nil
     /// Site family ("Madara", "MangaReader", …) or "Custom" for hand-ported sites.
     var family: String = "Custom"
+    /// Didn't work in the last check of every site; it stays available but isn't suggested or searched.
+    var isDown: Bool = false
 }
 
 /// Sort orders offered in Explore, matching the common Android `MangaSortOrder` values.
@@ -105,10 +107,16 @@ extension MangaRepository {
 /// All sites the iPhone app knows about, plus which ones the user turned on.
 @MainActor
 final class SourceRegistry: ObservableObject {
-    static let shared = SourceRegistry(repositories: SourceCatalog.all())
+    static let shared = {
+        let registry = SourceRegistry(repositories: SourceCatalog.all())
+        registry.workingIDs = GeneratedSites.workingIDs
+        return registry
+    }()
 
     @Published private(set) var repositories: [MangaRepository]
     @Published private(set) var enabledIDs: Set<String>
+    /// Sites where a chapter opened in the last check of every site.
+    @Published var workingIDs: Set<String> = []
 
     private let defaults: UserDefaults
     private let key = "kotatsu.sources.enabled.v1"
@@ -125,6 +133,11 @@ final class SourceRegistry: ObservableObject {
 
     var enabled: [MangaRepository] {
         repositories.filter { enabledIDs.contains($0.source.id) }
+    }
+
+    /// The same sites with those that worked in the last check first.
+    func workingFirst(_ list: [MangaRepository]) -> [MangaRepository] {
+        list.filter { workingIDs.contains($0.source.id) } + list.filter { !workingIDs.contains($0.source.id) }
     }
 
     func repository(for sourceID: String) -> MangaRepository? {
@@ -196,9 +209,19 @@ struct SourceHTTP: Sendable {
 
     static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
 
+    /// Sent to MangaDex, which asks apps to say what they are: it answers a browser-like User-Agent
+    /// with a browser check page instead of data (since November 2026), on its image servers too.
+    static let appUserAgent = "Kotatsu-iOS/1.0"
+
+    static func userAgent(for url: URL?) -> String {
+        let host = (url?.host ?? "").lowercased()
+        let isMangaDex = ["mangadex.org", "mangadex.network"].contains { host == $0 || host.hasSuffix("." + $0) }
+        return isMangaDex ? appUserAgent : userAgent
+    }
+
     func data(for url: URL, headers: [String: String] = [:]) async throws -> Data {
         var request = URLRequest(url: url)
-        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(Self.userAgent(for: url), forHTTPHeaderField: "User-Agent")
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         return try await data(for: request)
     }

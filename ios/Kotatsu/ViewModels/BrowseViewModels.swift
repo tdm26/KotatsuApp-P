@@ -18,10 +18,20 @@ final class SearchViewModel: ObservableObject {
 
     let repository: MangaRepository
     private var page = 0
+    /// Goes up with every reload, so a slow answer to an older choice doesn't replace a newer one.
+    private var reloadCount = 0
 
-    init(repository: MangaRepository) {
+    init(repository: MangaRepository, saved: SavedSearch? = nil) {
         self.repository = repository
         self.order = repository.sortOrders.first ?? .popular
+        if let saved { fill(from: saved) }
+    }
+
+    /// Takes over a saved search. A sort order the site no longer has is left as it is.
+    func fill(from saved: SavedSearch) {
+        query = saved.query
+        if let wanted = MangaSortOrder(rawValue: saved.order), repository.sortOrders.contains(wanted) { order = wanted }
+        filter = saved.filter
     }
 
     func updateQuery(_ query: String) {
@@ -42,32 +52,39 @@ final class SearchViewModel: ObservableObject {
         errorMessage = nil
         verificationURL = nil
         page = 0
+        reloadCount += 1
+        let ticket = reloadCount
         do {
             let items = try await repository.listManga(query: query.trimmingCharacters(in: .whitespacesAndNewlines), order: order, page: 0, filter: filter)
+            guard ticket == reloadCount else { return }
             results = Self.unique(items)
             canLoadMore = !items.isEmpty
             hasLoaded = true
         } catch is CancellationError {
         } catch {
+            guard ticket == reloadCount else { return }
             errorMessage = error.userMessage
             verificationURL = error.verificationURL
         }
-        isLoading = false
+        if ticket == reloadCount { isLoading = false }
     }
 
-    func loadMoreIfNeeded(current manga: Manga) async {
-        guard canLoadMore, !isLoading, !isLoadingMore, manga.id == results.last?.id else { return }
+    func loadMore() async {
+        guard canLoadMore, !isLoading, !isLoadingMore else { return }
         isLoadingMore = true
+        let ticket = reloadCount
+        defer { isLoadingMore = false }
         do {
             let next = try await repository.listManga(query: query.trimmingCharacters(in: .whitespacesAndNewlines), order: order, page: page + 1, filter: filter)
+            guard ticket == reloadCount else { return }
             page += 1
             let before = results.count
             results = Self.unique(results + next)
             canLoadMore = results.count > before
         } catch {
-            canLoadMore = false
+            // Scrolling away cancels the request; that says nothing about the site.
+            if ticket == reloadCount, !Task.isCancelled { canLoadMore = false }
         }
-        isLoadingMore = false
     }
 
     /// Loads the site's genres and statuses once, for the filter sheet.
@@ -311,12 +328,19 @@ final class MangaDetailsViewModel: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var verificationURL: URL?
 
+    /// When the shown chapters were saved, while they come from the saved copy and not from the site.
+    @Published private(set) var savedCopyDate: Date?
+    /// Goes up each time the site answers, also when nothing changed.
+    @Published private(set) var refreshCount = 0
+
     private let repository: MangaRepository?
+    private let cache: DetailsCache
     let mangaID: String
 
-    init(mangaID: String, repository: MangaRepository?) {
+    init(mangaID: String, repository: MangaRepository?, cache: DetailsCache = .shared) {
         self.mangaID = mangaID
         self.repository = repository
+        self.cache = cache
     }
 
     func load() async {
@@ -327,8 +351,21 @@ final class MangaDetailsViewModel: ObservableObject {
         isLoading = details == nil
         errorMessage = nil
         verificationURL = nil
+        let key = MangaKey.make(sourceID: repository.source.id, mangaID: mangaID)
+        if details == nil, let saved = await cache.load(key: key) {
+            savedCopyDate = saved.date
+            details = saved.details
+            isLoading = false
+        }
         do {
-            details = try await repository.mangaDetails(id: mangaID)
+            let fresh = try await repository.mangaDetails(id: mangaID)
+            // A site that has trouble sometimes answers with an empty page; keep the saved chapters then.
+            if !(fresh.chapters.isEmpty && savedCopyDate != nil) {
+                details = fresh
+                savedCopyDate = nil
+                refreshCount += 1
+                if !ReadingProgressStore.shared.incognito { await cache.save(fresh, key: key) }
+            }
         } catch is CancellationError {
         } catch {
             errorMessage = error.userMessage

@@ -1,0 +1,53 @@
+- Year in review: your time, pages, longest streak and most read titles of a year, with a picture to share (History › Statistics)
+- Two more sites in English: ManhwaZ and KdtScans. Both ask you to pass a robot check first
+- After the last chapter: rate the title and find similar ones. "Similar titles" is also in the ⋯ menu of every title
+- Choose the screen the app opens on: library, history, explore or downloads (Settings › Appearance › Open the app on)
+- Two more sites in English: ComicHubFree (Western comics) and ReadOnePiece
+- Tracking: add the titles on your AniList, MyAnimeList or Kitsu list to your library, with the chapters you've read (Settings › Tracking › Add titles from my list)
+- Two more sites: Arc-Relight (Steins;Gate and other science adventure manga) and AssortedScans, both in English
+- Rate titles with one to five stars on the title page, and sort the library by your rating
+- Missing chapters: add the ones your site doesn't have from another site, and read them in the same list with your place kept (title page › Find on other sites)
+- Three more sites: ReadComicsOnline (English comics), AnzMangasHd (Spanish) and ScanVf (French)
+- Tracking: MangaUpdates, next to AniList, MyAnimeList and Kitsu (Settings › Tracking)
+- Reader: tap the top or bottom of the screen to scroll a webtoon (reader settings › Tap top or bottom to scroll webtoons)
+- Upcoming: show one library category at a time
+- Comic files (CBZ) keep the day a chapter came out, when you save them and when you open them
+- Reader: let the phone read the speech bubbles aloud and turn the pages for you (page tools ⋯ › Read aloud)
+- Translate page: text is found in long webtoon pages too, and bubbles side by side no longer get mixed up
+- Reader: read panel by panel. The page zooms in on one panel, and a tap goes to the next (reader settings › Panel by panel)
+- Six more sites: DeathTollScans, Mangatellers and Seinagi (English), Menudo Fansub (Spanish), ReadNifTeam (Italian) and Weloma (Japanese)
+- Reader: choose how pages turn: slide, curl like paper, or no animation (reader settings › Layout)
+- Title page: translate a description that isn't in your language
+- Other sites: "Keep both" adds another site's copy with your place in it, and leaves the old one in your library
+- Updates: several new chapters of one title are now one row. Tap it to see them, or play to start with the oldest unread one
+- Reader: swipe a chapter in the chapter list to download it or mark it as read
+- Statistics: set a daily reading goal, and see totals and your most read titles for a week, a month or a year
+- One more site: HoneyManga (Ukrainian)
+- Save downloaded chapters as comic files (CBZ) for other apps, a computer or an e-reader: Downloads › hold a title, or title page › ⋯
+- Hide what you don't want to see while browsing: touch and hold a cover, or add words and genres in Settings › Sites and content › Hidden titles
+- Touch and hold a cover to add it to your library. Titles you already have show a heart
+- Save a search on a site with its genres, status and sort order: open the site and tap the bookmark. Saved searches are in Explore and in backups
+- History: show only chapters you didn't finish or one site, and select several titles to remove
+- Faster with a big library or a long history: turning pages and scrolling the library no longer wait for saving and counting
+- Choose for each title whether you're notified and whether new chapters are downloaded: title page › ⋯ › New chapters
+- Find library titles with the iPhone's own search. Turn it off in Settings › Privacy
+- Undo: a button to take it back after removing a title from your library or history
+- Lock Screen widget: the title you read last, tap it to read on
+- Three more sites: ManhwaBreakup (Thai), Manhwa-Es (Spanish), YomuComics (Portuguese)
+- Library: group titles by site, by what you've read, or by ongoing and finished (⋯ › Group by)
+- Reader: warmer, darker pages in the evening, in the reader settings. In two-page view, pair the pages differently when a picture is split
+- Tracking: link many library titles to AniList, MyAnimeList or Kitsu at once in Settings › Tracking
+- Tracking: chapters finished without a connection are sent later, and titles stay linked when you move them to another site
+- Reader: the page slider shows the page you're about to jump to, with a button to go back. Tap the page number to see all pages
+- Automatic daily backups: the last seven are in Settings › Sync and backup, to bring back something removed by mistake
+- Sync: what you remove from your library, history or bookmarks now goes away on your other devices too, instead of coming back
+- New chapters that wait for Wi-Fi or charging are no longer forgotten when the app closes
+- Give a title your own name and cover: title page › ⋯ › Change name or cover, or Use as cover in the reader
+- Covers keep their shape everywhere, and no longer run into the text next to them
+- Explore › New on your sites shows what every site you use updated last, in one place
+- When titles can't be checked for new chapters, the library now shows which ones and why
+- Updates: show one library category at a time, and download every unread chapter listed
+- Settings are split into short pages, and you can search them
+- Tap a new-chapter notification to open that title, or its Read button to go straight to the chapter
+- The widget opens the title you tap
+- ManhuaTop: series with hundreds of chapters load again, and much faster

@@ -21,13 +21,22 @@ struct FavouriteEntry: Codable, Identifiable, Hashable, Sendable {
     var knownChapterIDs: [String]
     var newChapterCount: Int
     var lastCheckedAt: Date?
+    /// Parallel to `knownChapterIDs`, see `groupKeys(for:)`. Nil in libraries saved by older builds.
+    var chapterKeys: [String]? = nil
+    /// When the latest chapters came out, newest first; used to guess the next one.
+    var releaseDates: [Date]? = nil
 
     var id: String { manga.key }
+
+    func forecast(now: Date = Date()) -> ReleaseForecast? {
+        guard !manga.isFinished, let releaseDates else { return nil }
+        return ReleaseForecast.make(from: releaseDates, now: now)
+    }
 }
 
 /// How the library grid is ordered (Android's favourites sort orders).
 enum LibrarySort: String, CaseIterable, Identifiable, Sendable {
-    case recentlyAdded, oldestAdded, title, lastRead, newChapters, source
+    case recentlyAdded, oldestAdded, title, lastRead, newChapters, rating, source
 
     var id: String { rawValue }
     var title: String {
@@ -37,14 +46,16 @@ enum LibrarySort: String, CaseIterable, Identifiable, Sendable {
         case .title: return "Title (A to Z)"
         case .lastRead: return "Last read"
         case .newChapters: return "Most new chapters"
+        case .rating: return "My rating"
         case .source: return "Site"
         }
     }
 
     /// Orders entries; `lastRead` gives the time a title was last opened in the reader.
-    func apply(_ entries: [FavouriteEntry], lastRead: (String) -> Date? = { _ in nil }) -> [FavouriteEntry] {
-        let byTitle: (FavouriteEntry, FavouriteEntry) -> Bool = {
-            $0.manga.title.localizedStandardCompare($1.manga.title) == .orderedAscending
+    /// `title` is the name shown, when it isn't the site's.
+    func apply(_ entries: [FavouriteEntry], title: (FavouriteEntry) -> String = { $0.manga.title }, stars: (String) -> Int = { _ in 0 }, lastRead: (String) -> Date? = { _ in nil }) -> [FavouriteEntry] {
+        func byTitle(_ lhs: FavouriteEntry, _ rhs: FavouriteEntry) -> Bool {
+            title(lhs).localizedStandardCompare(title(rhs)) == .orderedAscending
         }
         switch self {
         case .recentlyAdded: return entries.sorted { $0.addedAt > $1.addedAt }
@@ -57,6 +68,11 @@ enum LibrarySort: String, CaseIterable, Identifiable, Sendable {
             }
         case .newChapters:
             return entries.sorted { $0.newChapterCount == $1.newChapterCount ? byTitle($0, $1) : $0.newChapterCount > $1.newChapterCount }
+        case .rating:
+            return entries.sorted {
+                let a = stars($0.id), b = stars($1.id)
+                return a == b ? byTitle($0, $1) : a > b
+            }
         case .source:
             return entries.sorted { $0.manga.sourceID == $1.manga.sourceID ? byTitle($0, $1) : $0.manga.sourceID < $1.manga.sourceID }
         }
@@ -73,11 +89,18 @@ final class LibraryStore: ObservableObject {
     static let shared = LibraryStore()
 
     @Published private(set) var categories: [FavouriteCategory]
-    @Published private(set) var entries: [FavouriteEntry]
+    @Published private(set) var entries: [FavouriteEntry] { didSet { places = nil } }
+    /// Where each title is in `entries`, made when it's needed.
+    private var places: [String: Int]?
     @Published private(set) var isCheckingUpdates = false
     @Published private(set) var lastUpdateError: String?
+    /// The titles behind `lastUpdateError`.
+    @Published private(set) var updateProblems: [UpdateProblem] = []
+    /// Titles checked so far during an update check.
+    @Published private(set) var updateProgress: (done: Int, total: Int) = (0, 0)
 
     private let file: JSONFileStore<LibrarySnapshot>?
+    private let saver = BackgroundSaver(label: "library")
 
     /// Pass `persist: false` for tests.
     init(filename: String? = "library.json") {
@@ -92,7 +115,18 @@ final class LibraryStore: ObservableObject {
     }
 
     func entry(for mangaKey: String) -> FavouriteEntry? {
-        entries.first { $0.id == mangaKey }
+        let index: [String: Int]
+        if let places {
+            index = places
+        } else {
+            index = Dictionary(entries.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
+            places = index
+        }
+        return index[mangaKey].map { entries[$0] }
+    }
+
+    func count(in categoryID: UUID) -> Int {
+        entries.reduce(0) { $0 + ($1.categoryIDs.contains(categoryID) ? 1 : 0) }
     }
 
     func isFavourite(_ manga: Manga) -> Bool {
@@ -135,7 +169,9 @@ final class LibraryStore: ObservableObject {
                 addedAt: Date(),
                 knownChapterIDs: chapters.map(\.id),
                 newChapterCount: 0,
-                lastCheckedAt: chapters.isEmpty ? nil : Date()
+                lastCheckedAt: chapters.isEmpty ? nil : Date(),
+                chapterKeys: FavouriteEntry.groupKeys(for: chapters),
+                releaseDates: ReleaseForecast.recentDates(in: chapters)
             ))
         }
         save()
@@ -155,13 +191,23 @@ final class LibraryStore: ObservableObject {
             addedAt: old.addedAt,
             knownChapterIDs: chapters.map(\.id),
             newChapterCount: 0,
-            lastCheckedAt: Date()
+            lastCheckedAt: Date(),
+            chapterKeys: FavouriteEntry.groupKeys(for: chapters),
+            releaseDates: ReleaseForecast.recentDates(in: chapters)
         ), at: min(index, entries.count))
         save()
     }
 
     func remove(mangaKey: String) {
         entries.removeAll { $0.id == mangaKey }
+        save()
+    }
+
+    /// Puts removed titles back where they were, with their categories and new-chapter counts.
+    func restore(_ removed: [(index: Int, entry: FavouriteEntry)]) {
+        for item in removed where !entries.contains(where: { $0.id == item.entry.id }) {
+            entries.insert(item.entry, at: min(item.index, entries.count))
+        }
         save()
     }
 
@@ -242,6 +288,8 @@ final class LibraryStore: ObservableObject {
     func markSeen(mangaKey: String, chapters: [Chapter]) {
         guard let index = entries.firstIndex(where: { $0.id == mangaKey }) else { return }
         entries[index].knownChapterIDs = chapters.map(\.id)
+        entries[index].chapterKeys = FavouriteEntry.groupKeys(for: chapters)
+        entries[index].releaseDates = ReleaseForecast.recentDates(in: chapters)
         entries[index].newChapterCount = 0
         entries[index].lastCheckedAt = Date()
         save()
@@ -252,41 +300,102 @@ final class LibraryStore: ObservableObject {
     @discardableResult
     func checkForUpdates(using registry: SourceRegistry) async -> [(manga: Manga, newChapters: Int)] {
         guard !isCheckingUpdates else { return [] }
-        var found: [(manga: Manga, newChapters: Int)] = []
-        var freshChapters: [(manga: Manga, chapters: [Chapter])] = []
         isCheckingUpdates = true
         lastUpdateError = nil
-        var failures = 0
-        for entry in entries {
-            guard let repository = registry.repository(for: entry.manga.sourceID) else { continue }
+
+        // One lane per site: different sites are checked at the same time, but each site still gets
+        // one request at a time. A slow site only holds up its own titles.
+        let skipFinished = UserDefaults.standard.bool(forKey: Self.skipFinishedKey)
+        let toCheck = skipFinished ? entries.filter { !$0.manga.isFinished } : entries
+        let order = Dictionary(entries.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
+        var lanes = Dictionary(grouping: toCheck, by: \.manga.sourceID)
+            .compactMap { sourceID, titles in registry.filledRepository(for: sourceID).map { (repository: $0, titles: titles) } }
+            .sorted { $0.titles.count > $1.titles.count }
+        updateProgress = (0, lanes.reduce(0) { $0 + $1.titles.count })
+
+        var results: [LaneResult] = []
+        await withTaskGroup(of: LaneResult.self) { group in
+            func startNextLane() {
+                guard !lanes.isEmpty else { return }
+                let lane = lanes.removeFirst()
+                group.addTask { await self.checkLane(lane.titles, repository: lane.repository) }
+            }
+            for _ in 0..<Self.sitesCheckedAtOnce { startNextLane() }
+            for await result in group {
+                results.append(result)
+                startNextLane()
+            }
+        }
+
+        updateProblems = results.flatMap(\.problems)
+        if !updateProblems.isEmpty {
+            lastUpdateError = "\(updateProblems.count) title(s) could not be checked."
+        }
+        if !Task.isCancelled {
+            SiteOutages.shared.record(answered: Set(results.filter(\.answered).map(\.sourceID)),
+                                      silent: Set(results.filter(\.isSilent).map(\.sourceID)).subtracting([LocalRepository.source.id]))
+        }
+        isCheckingUpdates = false
+        let position: (Manga) -> Int = { order[$0.key] ?? .max }
+        let fresh = results.flatMap(\.fresh).sorted { position($0.manga) < position($1.manga) }
+            .map { (manga: $0.manga, chapters: $0.chapters) }
+        SmartDownloads.shared.handleNewChapters(fresh, downloads: DownloadManager.shared)
+        UpdatesFeed.shared.record(fresh)
+        return results.flatMap(\.found).sorted { position($0.manga) < position($1.manga) }
+            .map { (manga: $0.manga, newChapters: $0.newChapters) }
+    }
+
+    private static let sitesCheckedAtOnce = 6
+    static let skipFinishedKey = "kotatsu.chapter-alerts.skip-finished"
+
+    private struct LaneResult: Sendable {
+        struct Found: Sendable { let manga: Manga; let newChapters: Int }
+        struct Fresh: Sendable { let manga: Manga; let chapters: [Chapter] }
+        var found: [Found] = []
+        var fresh: [Fresh] = []
+        var problems: [UpdateProblem] = []
+        var sourceID = ""
+        /// At least one title loaded, or the site asked for its browser check, so it's still there.
+        var answered = false
+        var isSilent: Bool { !problems.isEmpty && !answered }
+    }
+
+    /// Checks one site's titles in turn.
+    private func checkLane(_ titles: [FavouriteEntry], repository: MangaRepository) async -> LaneResult {
+        var result = LaneResult()
+        result.sourceID = repository.source.id
+        for entry in titles {
+            // iOS can end a background check early; stop asking the site then.
+            if Task.isCancelled { break }
             do {
                 let details = try await repository.mangaDetails(id: entry.manga.id)
+                result.answered = true
+                await DetailsCache.shared.save(details, key: entry.id)
                 let known = Set(entry.knownChapterIDs)
                 let isFirstCheck = entry.lastCheckedAt == nil && known.isEmpty
-                let fresh = applyUpdate(mangaKey: entry.id, chapters: details.chapters)
-                if fresh > 0 {
-                    found.append((entry.manga, fresh))
+                let count = applyUpdate(mangaKey: entry.id, chapters: details.chapters, info: details.manga, saveNow: false)
+                if count > 0 {
+                    result.found.append(.init(manga: entry.manga, newChapters: count))
                     if !isFirstCheck {
-                        freshChapters.append((entry.manga, details.chapters.filter { !known.contains($0.id) }))
+                        result.fresh.append(.init(manga: entry.manga, chapters: details.chapters.filter { !known.contains($0.id) }))
                     }
                 }
             } catch {
-                failures += 1
+                if Task.isCancelled { break }
+                result.problems.append(.init(manga: entry.manga, reason: error.userMessage))
+                if error.verificationURL != nil { result.answered = true }
             }
+            updateProgress.done += 1
         }
-        if failures > 0 {
-            lastUpdateError = "\(failures) title(s) could not be checked."
-        }
-        isCheckingUpdates = false
-        SmartDownloads.shared.handleNewChapters(freshChapters, downloads: DownloadManager.shared)
-        UpdatesFeed.shared.record(freshChapters)
-        return found
+        save()
+        return result
     }
 
     /// Records the chapters a site lists now and returns how many are new since the last check.
     @discardableResult
-    func applyUpdate(mangaKey: String, chapters: [Chapter]) -> Int {
+    func applyUpdate(mangaKey: String, chapters: [Chapter], info: Manga? = nil, saveNow: Bool = true) -> Int {
         guard let index = entries.firstIndex(where: { $0.id == mangaKey }) else { return 0 }
+        if let info { entries[index].manga = entries[index].manga.refreshed(from: info) }
         let known = Set(entries[index].knownChapterIDs)
         var fresh = 0
         if entries[index].lastCheckedAt == nil && known.isEmpty {
@@ -296,8 +405,10 @@ final class LibraryStore: ObservableObject {
             entries[index].newChapterCount += fresh
             entries[index].knownChapterIDs = chapters.map(\.id)
         }
+        entries[index].chapterKeys = FavouriteEntry.groupKeys(for: chapters)
+        entries[index].releaseDates = ReleaseForecast.recentDates(in: chapters)
         entries[index].lastCheckedAt = Date()
-        save()
+        if saveNow { save() }
         return fresh
     }
 
@@ -336,6 +447,8 @@ final class LibraryStore: ObservableObject {
     }
 
     private func save() {
-        file?.save(LibrarySnapshot(categories: categories, entries: entries))
+        guard let file else { return }
+        let snapshot = LibrarySnapshot(categories: categories, entries: entries)
+        saver.save { file.save(snapshot) }
     }
 }

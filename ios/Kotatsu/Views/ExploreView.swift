@@ -7,6 +7,7 @@ struct ExploreView: View {
     @StateObject private var globalSearch = GlobalSearchViewModel()
     @State private var query = ""
     @State private var submittedQuery = ""
+    @State private var renamingSearch: SavedSearch?
     @State private var showImporter = false
     @State private var importMessage: String?
     /// Language shown in Explore and used by the search across sources ("all" for every language).
@@ -16,6 +17,7 @@ struct ExploreView: View {
     @AppStorage("kotatsu.explore.search-all-sites.v2") private var searchAllSites = true
     @ObservedObject private var health = SourceHealthChecker.shared
     @ObservedObject private var router = AppRouter.shared
+    @ObservedObject private var recent = RecentSearches.shared
 
     /// Enabled sources in the chosen language (multilingual sites always count).
     private var sourcesInLanguage: [MangaRepository] {
@@ -29,10 +31,12 @@ struct ExploreView: View {
     private var searchSources: [MangaRepository] {
         guard searchAllSites else { return sourcesInLanguage }
         let hideAdult = contentSettings.mode == .safe
-        return registry.repositories.filter { repository in
+        return registry.workingFirst(registry.repositories).filter { repository in
             let source = repository.source
             if source.id == LocalRepository.source.id { return false }
             if hideAdult && source.isAdultOnly { return false }
+            // Sites known to be closed only slow the search down.
+            if source.isDown && !registry.isEnabled(source.id) { return false }
             return language == "all" || source.language == language || source.language == "multi"
         }
     }
@@ -41,13 +45,18 @@ struct ExploreView: View {
         globalSearch.start(submittedQuery, in: searchSources)
     }
 
+    private func search(for text: String) {
+        query = text
+        submittedQuery = text
+        if !ReadingProgressStore.shared.incognito { recent.add(text) }
+        runSearch()
+    }
+
     /// "Search" from Shortcuts or Siri.
     private func searchIfAsked() {
         guard case let .search(text)? = router.pending else { return }
         router.pending = nil
-        query = text
-        submittedQuery = text
-        runSearch()
+        search(for: text)
     }
 
     private var enabledLanguages: [String] {
@@ -67,6 +76,8 @@ struct ExploreView: View {
                 if !submittedQuery.isEmpty {
                     globalResults
                 } else {
+                    recentSearches
+                    SavedSearchesSection(renaming: $renamingSearch)
                     Section {
                         NavigationLink {
                             SourcesSettingsView()
@@ -75,6 +86,11 @@ struct ExploreView: View {
                         }
                     }
                     Section {
+                        NavigationLink {
+                            NewOnSitesView(repositories: sourcesInLanguage)
+                        } label: {
+                            Label("New on your sites", systemImage: "clock.arrow.circlepath")
+                        }
                         NavigationLink {
                             RecommendationsView()
                         } label: {
@@ -122,11 +138,9 @@ struct ExploreView: View {
                 }
             }
             .navigationTitle("Explore")
+            .modifier(RenameSavedSearch(search: $renamingSearch))
             .searchable(text: $query, prompt: "Search all your sites, e.g. a title")
-            .onSubmit(of: .search) {
-                submittedQuery = query
-                runSearch()
-            }
+            .onSubmit(of: .search) { search(for: query) }
             .onChange(of: language) { _, _ in
                 guard !submittedQuery.isEmpty else { return }
                 runSearch()
@@ -164,6 +178,11 @@ struct ExploreView: View {
                     SourceBrowseView(repository: repository)
                 }
             }
+            .navigationDestination(for: SavedSearch.self) { search in
+                if let repository = registry.repository(for: search.sourceID) {
+                    SourceBrowseView(repository: repository, saved: search)
+                }
+            }
             .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
             .fileImporter(isPresented: $showImporter, allowedContentTypes: LocalRepository.importTypes, allowsMultipleSelection: true) { result in
                 importMessage = LocalImport.handle(result)
@@ -172,6 +191,34 @@ struct ExploreView: View {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(importMessage ?? "")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var recentSearches: some View {
+        if !recent.items.isEmpty {
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(recent.items, id: \.self) { text in
+                            Button(text) { search(for: text) }
+                                .buttonStyle(.bordered)
+                                .buttonBorderShape(.capsule)
+                                .lineLimit(1)
+                                .contextMenu {
+                                    Button("Remove", systemImage: "trash", role: .destructive) { recent.remove(text) }
+                                }
+                        }
+                    }
+                }
+            } header: {
+                HStack {
+                    Text("Recent searches")
+                    Spacer()
+                    Button("Clear") { recent.clear() }
+                        .font(.caption)
+                }
             }
         }
     }
@@ -216,7 +263,7 @@ struct ExploreView: View {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(result.items, id: \.key) { manga in
                             NavigationLink(value: manga) {
-                                MangaGridCell(manga: manga)
+                                BrowseCell(manga: manga)
                                     .frame(width: 104)
                             }
                             .buttonStyle(.plain)
@@ -433,11 +480,30 @@ struct SourceBrowseView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var contentSettings: ContentSettingsStore
     @StateObject private var viewModel: SearchViewModel
-    @State private var searchText = ""
+    @State private var searchText: String
     @State private var showFilters = false
+    @EnvironmentObject private var library: LibraryStore
+    @ObservedObject private var hidden = HiddenTitles.shared
 
-    init(repository: MangaRepository) {
-        _viewModel = StateObject(wrappedValue: SearchViewModel(repository: repository))
+    /// Without what the reader hid. A search on the site shows everything it finds, and so do comics on the phone.
+    private var shown: [Manga] {
+        guard viewModel.query.isEmpty, viewModel.repository.source.id != LocalRepository.source.id else { return viewModel.results }
+        return hidden.visible(viewModel.results, owned: Set(library.entries.map(\.id)))
+    }
+
+    init(repository: MangaRepository, saved: SavedSearch? = nil) {
+        _viewModel = StateObject(wrappedValue: SearchViewModel(repository: repository, saved: saved))
+        _searchText = State(initialValue: saved?.query ?? "")
+    }
+
+    private func open(_ search: SavedSearch) {
+        let before = (viewModel.order, viewModel.filter)
+        viewModel.fill(from: search)
+        searchText = search.query
+        // A new order or filter reloads by itself.
+        if before == (viewModel.order, viewModel.filter) {
+            Task { await viewModel.reload() }
+        }
     }
 
     var body: some View {
@@ -458,17 +524,28 @@ struct SourceBrowseView: View {
             } else if viewModel.hasLoaded && viewModel.results.isEmpty {
                 StateMessage(title: "No manga found", message: "Try a different title, or check your content setting.", systemImage: "magnifyingglass")
             } else {
+                let shown = self.shown
+                let last = shown.last?.key
                 ScrollView {
                     LazyVGrid(columns: GridLayout.columns(for: typeSize), spacing: 16) {
-                        ForEach(viewModel.results, id: \.key) { manga in
+                        ForEach(shown, id: \.key) { manga in
                             NavigationLink(value: manga) {
-                                MangaGridCell(manga: manga)
+                                BrowseCell(manga: manga)
                             }
                             .buttonStyle(.plain)
-                            .task { await viewModel.loadMoreIfNeeded(current: manga) }
+                            // Runs again when a new page brought only hidden titles.
+                            .task(id: manga.key == last ? viewModel.results.count : 0) {
+                                if manga.key == last { await viewModel.loadMore() }
+                            }
                         }
                     }
                     .padding(.horizontal)
+                    if shown.isEmpty {
+                        StateMessage(title: "Everything here is hidden", message: "You chose to hide these titles in Settings › Sites and content › Hidden titles.",
+                                     systemImage: "eye.slash", actionTitle: viewModel.canLoadMore ? "Load more" : nil) {
+                            await viewModel.loadMore()
+                        }
+                    }
                     if viewModel.isLoadingMore {
                         ProgressView().padding()
                     }
@@ -492,6 +569,9 @@ struct SourceBrowseView: View {
             Task { await viewModel.reload() }
         }
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                SavedSearchMenu(viewModel: viewModel, onOpen: open)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showFilters = true

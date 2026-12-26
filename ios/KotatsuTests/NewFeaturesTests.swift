@@ -1,4 +1,5 @@
 import Foundation
+import SwiftSoup
 import XCTest
 @testable import Kotatsu
 
@@ -17,6 +18,15 @@ final class NewFeaturesTests: XCTestCase {
         let sites = SiteListUpdater.decodeSites(Data(json.utf8))
         XCTAssertEqual(sites?.map(\.id), ["A"])
         XCTAssertNil(SiteListUpdater.decodeSites(Data("not json".utf8)))
+        XCTAssertEqual(SiteListUpdater.version(of: Data(json.utf8)), 0)
+        XCTAssertEqual(SiteListUpdater.version(of: Data(#"[{"listVersion":7},{"id":"A"}]"#.utf8)), 7)
+        XCTAssertGreaterThan(GeneratedSites.bundledVersion, 0)
+        XCTAssertEqual(SiteListUpdater.workingIDs(in: Data(#"[{"listVersion":7,"working":["A","mangadex"]},{"id":"A"}]"#.utf8)), ["A", "mangadex"])
+        XCTAssertGreaterThan(GeneratedSites.workingIDs.count, 50)
+        // The mark must belong to a site the app has, or it helps nobody.
+        XCTAssertTrue(GeneratedSites.workingIDs.isSubset(of: SourceCatalog.all().map(\.source.id)))
+        let ids = SourceCatalog.all().map(\.source.id)
+        XCTAssertEqual(Set(ids).count, ids.count)
     }
 
     func testSiteListMustLookComplete() {
@@ -131,5 +141,62 @@ final class NewFeaturesTests: XCTestCase {
         XCTAssertEqual(CheckForNewChaptersIntent.summary([], total: 4), "No new chapters since the last check. You have 4 unread.")
         XCTAssertEqual(CheckForNewChaptersIntent.summary([2, 1], total: 3), "3 new chapters in 2 titles.")
         XCTAssertEqual(CheckForNewChaptersIntent.summary([1], total: 1), "1 new chapter in 1 title.")
+    }
+}
+
+final class LongChapterListTests: XCTestCase {
+    /// Prints how long a very long chapter list takes, to tell a slow app from a slow site.
+    func testFourThousandChaptersAreRead() throws {
+        let rows = (1...4000).map {
+            #"<div x-data="{}"><a href="/chapters/ID\#($0)"><span class="flex"><span>Chapter \#($0)</span></span><time datetime="2026-12-01T10:00:00.000Z"></time></a></div>"#
+        }.joined()
+        let start = Date()
+        let document = try SwiftSoup.parse("<html><body>\(rows)</body></html>", "https://weebcentral.com/series/A")
+        let parsed = Date()
+        let chapters = try WeebCentralRepository(policy: .all).parseChapters(document)
+        print("LONG LIST: html \(parsed.timeIntervalSince(start)) s, chapters \(Date().timeIntervalSince(parsed)) s")
+        XCTAssertEqual(chapters.count, 4000)
+        XCTAssertNotNil(chapters.first?.publishedAt)
+    }
+}
+
+@MainActor
+final class AppUpdatesTests: XCTestCase {
+    private func answer(ipa: String, mac: String) -> Data {
+        Data(#"""
+        {"body":"Latest iPhone build from x (abc1234), build 84. Install.\n\nWhat's new:\n- One thing\n- Another","assets":[{"name":"Kotatsu.ipa","updated_at":"\#(ipa)"},{"name":"Kotatsu-Mac.zip","updated_at":"\#(mac)"}]}
+        """#.utf8)
+    }
+
+    func testReleaseIsRead() {
+        let data = answer(ipa: "2026-12-25T00:24:20Z", mac: "2026-12-24T23:45:00Z")
+        XCTAssertEqual(AppUpdates.parse(data, forMac: false), AppUpdates.Release(build: 84, notes: ["One thing", "Another"]))
+        XCTAssertNil(AppUpdates.parse(data, forMac: true), "The Mac file is still the old one")
+        XCTAssertEqual(AppUpdates.parse(answer(ipa: "2026-12-25T00:24:20Z", mac: "2026-12-25T00:34:54Z"), forMac: true)?.build, 84)
+    }
+
+    func testOnlyNewerBuildsAreAnnouncedUntilHidden() throws {
+        let suite = "app-updates-test"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(try JSONEncoder().encode(AppUpdates.Release(build: 84, notes: [])), forKey: "kotatsu.app-updates.latest")
+        XCTAssertNil(AppUpdates(defaults: defaults, installedBuild: 84).announced)
+        XCTAssertNil(AppUpdates(defaults: defaults, installedBuild: 2).announced, "Built in Xcode")
+        let updates = AppUpdates(defaults: defaults, installedBuild: 80)
+        XCTAssertEqual(updates.announced?.build, 84)
+        updates.hide()
+        XCTAssertNil(updates.announced)
+        XCTAssertEqual(updates.newer?.build, 84, "Settings still offer it")
+    }
+}
+
+final class SettingsSearchTests: XCTestCase {
+    func testSettingsAreFoundByNameOnTheirPage() {
+        XCTAssertEqual(SettingsPage.search("wi-fi").map(\.page), [.downloads])
+        XCTAssertEqual(SettingsPage.search("Dark").map(\.page), [.appearance])
+        XCTAssertEqual(SettingsPage.search("restore tachi").map(\.page), [.sync])
+        XCTAssertTrue(SettingsPage.search("  ").isEmpty)
+        XCTAssertTrue(SettingsPage.search("zzz").isEmpty)
+        XCTAssertTrue(SettingsPage.allCases.allSatisfy { !$0.settings.isEmpty })
     }
 }

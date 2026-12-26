@@ -1,0 +1,200 @@
+import XCTest
+
+/// Uses the real app in the simulator: the tour, every Settings page, and reading a comic file from the phone.
+/// The build puts "Sample Story.cbz" in the app's Local folder first (scripts/make_sample_comic.py),
+/// so nothing here depends on a website. Runs from the KotatsuUITests scheme.
+final class AppWalkthroughTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = false
+        app = XCUIApplication()
+    }
+
+    override func tearDown() {
+        if let run = testRun, run.totalFailureCount > 0 {
+            picture("49-failed-\(name.filter(\.isLetter).suffix(20))")
+            // Only what can be read or pressed; the full tree is mostly unnamed containers.
+            let named = app.debugDescription.split(separator: "\n").filter { $0.contains("label:") }
+            print("UI TREE\n" + named.prefix(110).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n"))
+        }
+    }
+
+    /// Named so it runs first: the tour only shows on a fresh install.
+    func test1TourLeadsToTheLibrary() {
+        app.launch()
+        let next = app.buttons["Next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 30))
+        picture("40-tour")
+        for _ in 0..<4 {
+            next.tap()
+            Thread.sleep(forTimeInterval: 0.6)
+        }
+        app.buttons["Start reading"].tap()
+        XCTAssertTrue(app.staticTexts["Your library is empty"].waitForExistence(timeout: 10))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Your library is empty"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["Next"].exists, "The tour only shows once")
+    }
+
+    func test2EverySettingsPageOpens() {
+        launch()
+        tab("Settings")
+        for page in ["Appearance", "Reader", "Sites and content", "New chapters", "Downloads and storage", "Privacy", "Tracking", "Sync and backup", "Updates, help and about"] {
+            let row = app.staticTexts[page].firstMatch
+            if !row.waitForExistence(timeout: 20) || !row.isHittable { app.swipeUp() }
+            row.tap()
+            XCTAssertTrue(app.navigationBars[page].waitForExistence(timeout: 20), page)
+            back()
+            XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 20), "Back from \(page)")
+        }
+    }
+
+    func test3ReadAComicAndContinueIt() {
+        launch()
+        tab("Explore")
+        app.staticTexts["On this iPhone"].firstMatch.tap()
+        let title = app.staticTexts["Sample Story"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 15))
+        title.tap()
+        let add = app.buttons["Add to library"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 15))
+        XCTAssertTrue(shows("Chapter 2"))
+        picture("41-title")
+
+        app.buttons["Start reading"].firstMatch.tap()
+        let close = app.buttons["Close reader"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 1.5)
+        picture("42-reader")
+
+        press("Page 1 of 5")
+        XCTAssertTrue(app.navigationBars["Pages"].waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1.5)
+        picture("47-pages")
+        press("Page 4")
+        XCTAssertTrue(app.buttons["Back to page 1"].waitForExistence(timeout: 20))
+        picture("48-back-to-page")
+        press("Back to page 1")
+        XCTAssertTrue(app.buttons["Page 1 of 5"].waitForExistence(timeout: 20))
+
+        press("Next chapter")
+        XCTAssertTrue(shows("Sample Story, Chapter 2"))
+        press("Reader settings")
+        Thread.sleep(forTimeInterval: 1)
+        picture("43-reader-settings")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(close.waitForExistence(timeout: 20))
+        press("Close reader")
+        XCTAssertTrue(app.buttons["Continue"].firstMatch.waitForExistence(timeout: 10), "The place was saved")
+
+        add.tap()
+        XCTAssertTrue(app.buttons["Edit library categories"].waitForExistence(timeout: 20), "The heart adds it right away")
+
+        app.buttons["More"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Change name or cover"].waitForExistence(timeout: 10))
+        // A tap while the menu is still opening is lost on a slow build machine.
+        Thread.sleep(forTimeInterval: 1.5)
+        app.buttons["Change name or cover"].tap()
+        XCTAssertTrue(app.navigationBars["Name and cover"].waitForExistence(timeout: 60))
+        let name = app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.textViews.firstMatch
+        name.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        name.typeText("Renamed Tale")
+        picture("46-name-and-cover")
+        XCTAssertEqual(name.value as? String, "Renamed Tale")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.navigationBars["Renamed Tale"].waitForExistence(timeout: 20))
+
+        tab("Library")
+        XCTAssertTrue(shows("Renamed Tale"))
+        picture("44-library")
+        tab("History")
+        XCTAssertTrue(shows("Renamed Tale"))
+        picture("45-history")
+    }
+
+    func test4PagesCurl() {
+        launch(["-kotatsu.reader.mode.v1", "leftToRight", "-kotatsu.reader.page-turn.v1", "curl", "-kotatsu.reader.adaptive-layout.v1", "<false/>"])
+        openSample(chapter: 1)
+        XCTAssertTrue(app.buttons["Page 1 of 5"].waitForExistence(timeout: 20))
+        let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+        right.tap()
+        XCTAssertTrue(app.buttons["Page 2 of 5"].waitForExistence(timeout: 20), "A tap turns the page")
+        right.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)))
+        XCTAssertTrue(app.buttons["Page 3 of 5"].waitForExistence(timeout: 20), "A swipe turns the page")
+        picture("48-curl")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Page 2 of 5"].waitForExistence(timeout: 20), "And back")
+    }
+
+    func test5PanelByPanel() {
+        launch(["-kotatsu.reader.mode.v1", "leftToRight", "-kotatsu.reader.panel-view.v1", "YES"])
+        openSample(chapter: 4)
+        XCTAssertTrue(app.buttons["Page 1 of 2"].waitForExistence(timeout: 20))
+        // Finding the panels and zooming to the first.
+        Thread.sleep(forTimeInterval: 2)
+        picture("48-panel-1")
+        let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+        for panel in 2...4 {
+            right.tap()
+            Thread.sleep(forTimeInterval: 1.5)
+            if panel == 4 { picture("48-panel-4") }
+            XCTAssertTrue(app.buttons["Page 1 of 2"].exists, "Panel \(panel) is on the same page")
+        }
+        right.tap()
+        XCTAssertTrue(app.buttons["Page 2 of 2"].waitForExistence(timeout: 20), "The page turns after its last panel")
+    }
+
+    // MARK: Helpers
+
+    private func openSample(chapter: Int) {
+        tab("Explore")
+        app.staticTexts["On this iPhone"].firstMatch.tap()
+        // The title may have been renamed by test3.
+        let title = app.staticTexts.matching(NSPredicate(format: "label == 'Sample Story' OR label == 'Renamed Tale'")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 15))
+        title.tap()
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Chapter \(chapter)'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        row.tap()
+        XCTAssertTrue(app.buttons["Close reader"].firstMatch.waitForExistence(timeout: 15))
+    }
+
+    /// Without the tour, also when test1 didn't run.
+    private func launch(_ settings: [String] = []) {
+        app.launchArguments = ["-kotatsu.onboarding.done.v1", "YES"] + settings
+        if let log = ProcessInfo.processInfo.environment["ANIMATION_LOG"] { app.launchEnvironment["ANIMATION_LOG"] = log }
+        app.launch()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+    }
+
+    private func tab(_ name: String) {
+        let button = app.tabBars.buttons[name].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 15), "Tab \(name)")
+        button.tap()
+    }
+
+    /// Rows and cards are read out as one element, so the text can be part of a longer label on any kind of element.
+    private func shows(_ text: String) -> Bool {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.waitForExistence(timeout: 10)
+    }
+
+    /// The reader also has invisible buttons with the same names, for keyboard shortcuts.
+    private func press(_ name: String) {
+        let button = app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex.first(where: \.isHittable)
+        XCTAssertNotNil(button, "Button \(name)")
+        button?.tap()
+    }
+
+    private func back() {
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+    }
+
+    private func picture(_ name: String) {
+        guard let folder = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"],
+              let data = XCUIScreen.main.screenshot().image.jpegData(compressionQuality: 0.4) else { return }
+        try? data.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".jpg"))
+    }
+}

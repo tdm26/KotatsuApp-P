@@ -46,6 +46,12 @@ enum ReaderMode: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
+    /// Tags sites give to comics drawn as one long strip.
+    static func isLongStrip(tags: [String]) -> Bool {
+        let names: Set<String> = ["webtoon", "webtoons", "long strip", "manhwa", "manhua"]
+        return tags.contains { names.contains($0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) }
+    }
+
     var systemImage: String {
         switch self {
         case .leftToRight: return "arrow.right.square"
@@ -76,6 +82,8 @@ final class ReaderSettingsStore: ObservableObject {
 
     @Published var defaultMode: ReaderMode { didSet { defaults.set(defaultMode.rawValue, forKey: Keys.mode) } }
     @Published var tapToTurn: Bool { didSet { defaults.set(tapToTurn, forKey: Keys.tap) } }
+    /// Taps near the top and bottom of a webtoon scroll by most of a screen.
+    @Published var tapToScroll: Bool { didSet { defaults.set(tapToScroll, forKey: Keys.tapToScroll) } }
     @Published var keepScreenOn: Bool { didSet { defaults.set(keepScreenOn, forKey: Keys.screenOn) } }
     @Published var background: ReaderBackground { didSet { defaults.set(background.rawValue, forKey: Keys.background) } }
     @Published var webtoonGaps: Bool { didSet { defaults.set(webtoonGaps, forKey: Keys.gaps) } }
@@ -104,6 +112,22 @@ final class ReaderSettingsStore: ObservableObject {
     @Published var volumeButtonsInverted: Bool { didSet { defaults.set(volumeButtonsInverted, forKey: Keys.volumeInverted) } }
     /// Puts the reader's buttons on the left and swaps the tap zones, for left-handed use.
     @Published var leftHanded: Bool { didSet { defaults.set(leftHanded, forKey: Keys.leftHanded) } }
+    /// Next/previous skips the same chapter from another translation group.
+    @Published var skipDuplicates: Bool { didSet { defaults.set(skipDuplicates, forKey: Keys.skipDuplicates) } }
+    /// Load upcoming pages and chapters early only on Wi-Fi.
+    @Published var loadAheadWifiOnly: Bool { didSet { defaults.set(loadAheadWifiOnly, forKey: Keys.loadAheadWifiOnly) } }
+    /// Width of the webtoon strip as a part of the screen, so pages aren't huge on an iPad or Mac.
+    @Published var webtoonWidth: Double { didSet { defaults.set(webtoonWidth, forKey: Keys.webtoonWidth) } }
+    /// Shows the time and battery level next to the page number.
+    @Published var showClock: Bool { didSet { defaults.set(showClock, forKey: Keys.showClock) } }
+    /// Webtoons, manhwa and manhua open as a long strip even when the default mode turns pages.
+    @Published var stripForWebtoons: Bool { didSet { defaults.set(stripForWebtoons, forKey: Keys.stripForWebtoons) } }
+    /// Keeps the reader upright or sideways, whatever the device does.
+    @Published var rotation: ReaderRotation { didSet { defaults.set(rotation.rawValue, forKey: Keys.rotation) } }
+    /// How pages turn in the paged modes.
+    @Published var pageTurn: PageTurnStyle { didSet { defaults.set(pageTurn.rawValue, forKey: Keys.pageTurn) } }
+    /// Zooms from panel to panel in the left-to-right and right-to-left modes.
+    @Published var panelView: Bool { didSet { defaults.set(panelView, forKey: Keys.panelView) } }
     /// Per-manga override, like Android's per-title reader mode.
     @Published private(set) var perManga: [String: ReaderMode]
 
@@ -120,6 +144,7 @@ final class ReaderSettingsStore: ObservableObject {
         static let pageNumbers = "kotatsu.reader.page-numbers.v1"
         static let colorFilter = "kotatsu.reader.color-filter.v1"
         static let tapZones = "kotatsu.reader.tap-zones.v1"
+        static let tapToScroll = "kotatsu.reader.tap-to-scroll.v1"
         static let sharpness = "kotatsu.reader.sharpness.v1"
         static let doublePages = "kotatsu.reader.double-pages.v1"
         static let adaptiveLayout = "kotatsu.reader.adaptive-layout.v1"
@@ -128,12 +153,21 @@ final class ReaderSettingsStore: ObservableObject {
         static let volumeButtons = "kotatsu.reader.volume-buttons.v1"
         static let volumeInverted = "kotatsu.reader.volume-inverted.v1"
         static let leftHanded = "kotatsu.reader.left-handed.v1"
+        static let skipDuplicates = "kotatsu.reader.skip-duplicates.v1"
+        static let loadAheadWifiOnly = "kotatsu.reader.load-ahead-wifi.v1"
+        static let webtoonWidth = "kotatsu.reader.webtoon-width.v1"
+        static let showClock = "kotatsu.reader.show-clock.v1"
+        static let rotation = "kotatsu.reader.rotation.v1"
+        static let panelView = "kotatsu.reader.panel-view.v1"
+        static let pageTurn = "kotatsu.reader.page-turn.v1"
+        static let stripForWebtoons = "kotatsu.reader.strip-for-webtoons.v1"
     }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         defaultMode = ReaderMode(rawValue: defaults.string(forKey: Keys.mode) ?? "") ?? .webtoon
         tapToTurn = defaults.object(forKey: Keys.tap) as? Bool ?? true
+        tapToScroll = defaults.bool(forKey: Keys.tapToScroll)
         keepScreenOn = defaults.object(forKey: Keys.screenOn) as? Bool ?? true
         background = ReaderBackground(rawValue: defaults.string(forKey: Keys.background) ?? "") ?? .black
         webtoonGaps = defaults.object(forKey: Keys.gaps) as? Bool ?? false
@@ -149,6 +183,14 @@ final class ReaderSettingsStore: ObservableObject {
         volumeButtons = defaults.bool(forKey: Keys.volumeButtons)
         volumeButtonsInverted = defaults.bool(forKey: Keys.volumeInverted)
         leftHanded = defaults.bool(forKey: Keys.leftHanded)
+        skipDuplicates = defaults.object(forKey: Keys.skipDuplicates) as? Bool ?? true
+        loadAheadWifiOnly = defaults.object(forKey: Keys.loadAheadWifiOnly) as? Bool ?? false
+        webtoonWidth = min(max(defaults.object(forKey: Keys.webtoonWidth) as? Double ?? 1, 0.3), 1)
+        showClock = defaults.object(forKey: Keys.showClock) as? Bool ?? false
+        stripForWebtoons = defaults.object(forKey: Keys.stripForWebtoons) as? Bool ?? true
+        rotation = ReaderRotation(rawValue: defaults.string(forKey: Keys.rotation) ?? "") ?? .automatic
+        panelView = defaults.bool(forKey: Keys.panelView)
+        pageTurn = PageTurnStyle(rawValue: defaults.string(forKey: Keys.pageTurn) ?? "") ?? .slide
         let raw = defaults.dictionary(forKey: Keys.perManga) as? [String: String] ?? [:]
         perManga = raw.compactMapValues(ReaderMode.init(rawValue:))
     }
@@ -158,6 +200,7 @@ final class ReaderSettingsStore: ObservableObject {
         let fresh = ReaderSettingsStore(defaults: defaults)
         defaultMode = fresh.defaultMode
         tapToTurn = fresh.tapToTurn
+        tapToScroll = fresh.tapToScroll
         keepScreenOn = fresh.keepScreenOn
         background = fresh.background
         webtoonGaps = fresh.webtoonGaps
@@ -173,6 +216,14 @@ final class ReaderSettingsStore: ObservableObject {
         volumeButtons = fresh.volumeButtons
         volumeButtonsInverted = fresh.volumeButtonsInverted
         leftHanded = fresh.leftHanded
+        skipDuplicates = fresh.skipDuplicates
+        loadAheadWifiOnly = fresh.loadAheadWifiOnly
+        webtoonWidth = fresh.webtoonWidth
+        showClock = fresh.showClock
+        stripForWebtoons = fresh.stripForWebtoons
+        rotation = fresh.rotation
+        pageTurn = fresh.pageTurn
+        panelView = fresh.panelView
         perManga = fresh.perManga
     }
 
@@ -185,8 +236,10 @@ final class ReaderSettingsStore: ObservableObject {
     /// Seconds to stay on a page in paged modes (45 s … 1.5 s).
     var autoScrollPageSeconds: Double { AutoScrollMath.pageSeconds(autoScrollSpeed) }
 
-    func mode(for mangaKey: String) -> ReaderMode {
-        perManga[mangaKey] ?? defaultMode
+    /// The mode chosen for this title, or the one that suits it.
+    func mode(for mangaKey: String, tags: [String] = []) -> ReaderMode {
+        if let chosen = perManga[mangaKey] { return chosen }
+        return stripForWebtoons && defaultMode.isPaged && ReaderMode.isLongStrip(tags: tags) ? .webtoon : defaultMode
     }
 
     func setMode(_ mode: ReaderMode, for mangaKey: String) {
@@ -244,17 +297,21 @@ enum DoublePageMode: String, CaseIterable, Identifiable, Sendable {
 
 /// Groups pages into two-page spreads. The first page (usually the cover) stays alone, like a book.
 enum PageSpreads {
-    static func make(count: Int, coverAlone: Bool = true) -> [[Int]] {
+    /// `wide` pages are already drawn as two pages, so they stay alone too.
+    static func make(count: Int, coverAlone: Bool = true, wide: Set<Int> = []) -> [[Int]] {
         guard count > 0 else { return [] }
         var result: [[Int]] = []
         var index = 0
         if coverAlone { result.append([0]); index = 1 }
         while index < count {
-            result.append(index + 1 < count ? [index, index + 1] : [index])
-            index += 2
+            let pairs = index + 1 < count && !wide.contains(index) && !wide.contains(index + 1)
+            result.append(pairs ? [index, index + 1] : [index])
+            index += pairs ? 2 : 1
         }
         return result
     }
+
+    static func isWide(_ size: CGSize) -> Bool { size.width > size.height * 1.15 }
 
     static func spread(containing page: Int, in spreads: [[Int]]) -> [Int]? {
         spreads.first { $0.contains(page) }
@@ -279,7 +336,8 @@ enum AdaptiveLayout {
         return .other
     }
 
-    static func resolve(chosen: ReaderMode, size: CGSize, enabled: Bool) -> Result {
+    /// `keepsPages`: something that needs separate pages is on, so a tall screen doesn't turn them into a strip.
+    static func resolve(chosen: ReaderMode, size: CGSize, enabled: Bool, keepsPages: Bool = false) -> Result {
         guard enabled else { return Result(mode: chosen, book: false) }
         switch shape(of: size) {
         case .wide:
@@ -287,7 +345,7 @@ enum AdaptiveLayout {
             if chosen == .webtoon { return Result(mode: .webtoon, book: false) }
             return Result(mode: chosen == .rightToLeft ? .rightToLeft : .leftToRight, book: true)
         case .tall:
-            if chosen == .leftToRight || chosen == .rightToLeft { return Result(mode: .webtoon, book: false) }
+            if !keepsPages, chosen == .leftToRight || chosen == .rightToLeft { return Result(mode: .webtoon, book: false) }
             return Result(mode: chosen, book: false)
         case .other:
             return Result(mode: chosen, book: false)

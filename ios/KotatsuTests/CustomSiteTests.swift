@@ -117,6 +117,35 @@ final class CustomSiteTests: XCTestCase {
         XCTAssertEqual(MangaBoxRepository.searchSlug("One Piece!"), "one_piece")
         XCTAssertNotNil(MangaBoxRepository.parseDate("Jan-05-2024 10:00"))
     }
+
+    func testMangaBoxChapterListAndScriptPages() throws {
+        let json: [String: Any] = ["success": true, "data": ["chapters": [
+            ["chapter_name": "Chapter 2.5", "chapter_slug": "chapter-2-5", "chapter_num": 2.5, "updated_at": "2026-12-24 10:00:00"],
+            ["chapter_name": "Chapter 1", "chapter_slug": "chapter-1", "chapter_num": 1, "updated_at": "2026-12-23T10:00:00.000000Z"]
+        ]]]
+        let chapters = MangaBoxRepository.parseChapters(json, mangaPath: "/manga/hero")
+        XCTAssertEqual(chapters.map(\.id), ["/manga/hero/chapter-1", "/manga/hero/chapter-2-5"])
+        XCTAssertEqual(chapters.map(\.chapterNumber), ["1", "2.5"])
+        XCTAssertFalse(chapters.contains { $0.publishedAt == nil })
+
+        let script = #"<script>var cdns = ["https:\/\/img.test\/"]; var chapterImages = ["hero\/1.webp","hero\/2.webp"];</script>"#
+        XCTAssertEqual(try MangaBoxRepository.pageURLs(SwiftSoup.parse(script)).map(\.absoluteString),
+                       ["https://img.test/hero/1.webp", "https://img.test/hero/2.webp"])
+    }
+
+    func testMangaDexIsToldTheAppNotABrowser() {
+        for host in ["api.mangadex.org", "uploads.mangadex.org", "node.mangadex.network"] {
+            XCTAssertEqual(SourceHTTP.userAgent(for: URL(string: "https://\(host)/x")), SourceHTTP.appUserAgent)
+        }
+        XCTAssertEqual(SourceHTTP.userAgent(for: URL(string: "https://notmangadex.org/x")), SourceHTTP.userAgent)
+    }
+
+    func testSiteMarkedDownIsKeptButFlagged() throws {
+        let json = #"{"id":"T_DOWN","name":"T","language":"en","domain":"t.example.test","engine":"madara","options":{"down":"2026-12-24"}}"#
+        let site = try JSONDecoder().decode(WordPressSite.self, from: Data(json.utf8))
+        XCTAssertTrue(WordPressRepository(site: site, policy: .all).source.isDown)
+        XCTAssertFalse(MangaDexRepository.source.isDown)
+    }
 }
 
 final class FilterTests: XCTestCase {

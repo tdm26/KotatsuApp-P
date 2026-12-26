@@ -9,7 +9,7 @@ enum SettingsSync {
     /// app lock, download limits, notification timing) stay out.
     static let syncedPrefixes = [
         "kotatsu.reader.", "kotatsu.theme.", "kotatsu.explore.", "kotatsu.sources.",
-        "kotatsu.library.sort", "kotatsu.feed.", "kotatsu.content-filter", "kotatsu.mangadex."
+        "kotatsu.library.sort", "kotatsu.library.show-", "kotatsu.feed.", "kotatsu.content-filter", "kotatsu.mangadex."
     ]
 
     private static let hashKey = "kotatsu.sync.settings-hash"

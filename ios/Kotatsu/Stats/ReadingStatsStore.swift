@@ -21,6 +21,7 @@ final class ReadingStatsStore: ObservableObject {
 
     @Published private(set) var records: [ReadingStatRecord]
     private let store: JSONFileStore<[ReadingStatRecord]>?
+    private let saver = BackgroundSaver(label: "stats")
     private var lastActivity: (key: String, date: Date)?
 
     init(store: JSONFileStore<[ReadingStatRecord]>? = JSONFileStore(filename: "stats.json")) {
@@ -51,7 +52,13 @@ final class ReadingStatsStore: ObservableObject {
                 tags: manga.tags, day: day, seconds: seconds, pages: 1
             ))
         }
-        store?.save(records)
+        save()
+    }
+
+    private func save() {
+        guard let store else { return }
+        let records = records
+        saver.save { store.save(records) }
     }
 
     /// The reader closed: the next page turn starts a new session.
@@ -61,7 +68,7 @@ final class ReadingStatsStore: ObservableObject {
 
     func clear() {
         records = []
-        store?.save(records)
+        save()
     }
 
     // MARK: Summaries
@@ -98,6 +105,23 @@ final class ReadingStatsStore: ObservableObject {
         }
     }
 
+    /// Days in a row with reading. Today only counts once something was read, but doesn't break the streak before that.
+    func streak(now: Date = Date(), calendar: Calendar = .current) -> Int {
+        let days = Set(records.filter { $0.pages > 0 }.map(\.day))
+        var date = calendar.startOfDay(for: now)
+        if !days.contains(Self.dayString(date, calendar: calendar)) {
+            guard let yesterday = calendar.date(byAdding: .day, value: -1, to: date) else { return 0 }
+            date = yesterday
+        }
+        var count = 0
+        while days.contains(Self.dayString(date, calendar: calendar)) {
+            count += 1
+            guard let previous = calendar.date(byAdding: .day, value: -1, to: date) else { break }
+            date = previous
+        }
+        return count
+    }
+
     struct TitleTotal: Identifiable, Equatable {
         let mangaKey: String
         let title: String
@@ -106,9 +130,10 @@ final class ReadingStatsStore: ObservableObject {
         var id: String { mangaKey }
     }
 
-    func topTitles(limit: Int = 10) -> [TitleTotal] {
+    func topTitles(since: Date? = nil, limit: Int = 10) -> [TitleTotal] {
+        let from = since.map { Self.dayString($0) } ?? ""
         var map: [String: TitleTotal] = [:]
-        for record in records {
+        for record in records where record.day >= from {
             let old = map[record.mangaKey]
             map[record.mangaKey] = TitleTotal(
                 mangaKey: record.mangaKey, title: record.mangaTitle,
@@ -129,6 +154,11 @@ final class ReadingStatsStore: ObservableObject {
         for record in records { for tag in record.tags { add(tag, 1 + record.seconds / 600) } }
         for manga in library { for tag in manga.tags { add(tag, 2) } }
         return weights.values.sorted { $0.weight > $1.weight }.prefix(limit).map { ($0.title, $0.weight) }
+    }
+
+    /// Days with at least `minutes` of reading, of the last `days` days.
+    func daysReachingGoal(minutes: Int, days: Int, now: Date = Date()) -> Int {
+        lastDays(days, now: now).filter { $0.minutes >= Double(minutes) }.count
     }
 
     static func durationText(_ seconds: Double) -> String {
