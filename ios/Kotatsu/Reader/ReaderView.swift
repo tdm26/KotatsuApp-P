@@ -693,6 +693,7 @@ struct ReaderView: View {
             zoomable: zoomable,
             isBookmarked: bookmarks.contains(mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: page.index),
             sharpness: settings.sharpness,
+            cleans: settings.cleansScans,
             trim: pageTrim,
             panelOrder: readsPanels ? activeMode : nil,
             focus: focus(on: page),
@@ -1318,6 +1319,7 @@ struct ReaderSettingsSheet: View {
                             .accessibilityLabel("Webtoon width")
                     }
                     Toggle("Crop page borders", isOn: $settings.cropBorders)
+                    Toggle("Whiten yellow or grey scans", isOn: $settings.cleansScans)
                 }
 
                 Section {
@@ -1403,6 +1405,7 @@ struct ReaderPageImage: View {
     let zoomable: Bool
     var isBookmarked = false
     var sharpness: Double = 0
+    var cleans = false
     var trim: BorderTrim = .none
     /// Set when the page is read panel by panel, in this direction.
     var panelOrder: ReaderMode?
@@ -1485,17 +1488,17 @@ struct ReaderPageImage: View {
         .fullScreenCover(isPresented: $isZoomed) {
             if let image { ZoomedPage(image: image) }
         }
-        .task(id: "\(page.url.absoluteString)#\(attempt)#\(sharpness)#\(trim.rawValue)") {
+        .task(id: "\(page.url.absoluteString)#\(attempt)#\(sharpness)#\(cleans)#\(trim.rawValue)") {
             error = nil
             do {
                 let loaded = try await ImageLoader.shared.image(for: page.url, headers: page.headers, maxWidth: maxWidth)
-                image = await Self.processed(loaded, sharpness: sharpness, trim: trim)
+                image = await Self.processed(loaded, sharpness: sharpness, cleans: cleans, trim: trim)
             } catch is CancellationError {
                 return
             } catch {
                 // One automatic retry for flaky connections, then show the error.
                 if let retried = try? await ImageLoader.shared.image(for: page.url, headers: page.headers, maxWidth: maxWidth) {
-                    image = await Self.processed(retried, sharpness: sharpness, trim: trim)
+                    image = await Self.processed(retried, sharpness: sharpness, cleans: cleans, trim: trim)
                 } else {
                     self.error = error.userMessage
                 }
@@ -1523,12 +1526,11 @@ extension ReaderPageImage {
         return "\(panelOrder.rawValue)#\(ObjectIdentifier(image).hashValue)"
     }
 
-    /// Sharpening runs off the main thread so scrolling stays smooth.
-    /// Crops margins and sharpens off the main thread; returns the image as is when both are off.
-    static func processed(_ image: UIImage, sharpness: Double, trim: BorderTrim) async -> UIImage {
-        guard sharpness > 0.01 || trim != .none else { return image }
+    /// Cleans, crops margins and sharpens off the main thread, so scrolling stays smooth; returns the image as is when all are off.
+    static func processed(_ image: UIImage, sharpness: Double, cleans: Bool, trim: BorderTrim) async -> UIImage {
+        guard sharpness > 0.01 || cleans || trim != .none else { return image }
         return await Task.detached(priority: .userInitiated) {
-            PageSharpener.sharpen(BorderCropper.crop(image, trim: trim), amount: sharpness)
+            PageSharpener.sharpen(BorderCropper.crop(cleans ? ScanCleaner.clean(image) : image, trim: trim), amount: sharpness)
         }.value
     }
 
