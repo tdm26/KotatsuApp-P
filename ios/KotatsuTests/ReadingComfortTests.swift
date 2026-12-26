@@ -774,3 +774,18 @@ final class YearReviewTests: XCTestCase {
         XCTAssertNil(YearReview.make(year: 2024, records: records).busiestMonth)
     }
 }
+
+@MainActor
+final class ReadingPaceTests: XCTestCase {
+    func testTimeLeftFollowsYourPace() {
+        let stats = ReadingStatsStore(store: nil)
+        let slow = Manga(id: "slow", sourceID: "s", title: "Slow"), other = Manga(id: "other", sourceID: "s", title: "Other")
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertNil(stats.timeLeftText(pages: 20, mangaKey: slow.key, now: start), "Nothing read yet")
+        for page in 0..<41 { stats.recordPage(manga: slow, now: start.addingTimeInterval(Double(page) * 15)) }
+        XCTAssertEqual(stats.timeLeftText(pages: 20, mangaKey: slow.key, now: start), "5 min left")
+        XCTAssertEqual(stats.timeLeftText(pages: 20, mangaKey: other.key, now: start), "5 min left", "A new title goes by the others")
+        XCTAssertNil(stats.timeLeftText(pages: 1, mangaKey: slow.key, now: start))
+        XCTAssertNil(stats.timeLeftText(pages: 0, mangaKey: slow.key, now: start))
+    }
+}

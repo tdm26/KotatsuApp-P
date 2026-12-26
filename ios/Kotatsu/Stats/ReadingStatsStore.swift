@@ -161,6 +161,23 @@ final class ReadingStatsStore: ObservableObject {
         lastDays(days, now: now).filter { $0.minutes >= Double(minutes) }.count
     }
 
+    /// How long you take for a page: of this title once enough was read, otherwise of what you read lately.
+    func secondsPerPage(mangaKey: String, now: Date = Date()) -> Double? {
+        func pace(_ list: [ReadingStatRecord]) -> Double? {
+            let pages = list.reduce(0) { $0 + $1.pages }, seconds = list.reduce(0) { $0 + $1.seconds }
+            return pages >= 30 && seconds > 0 ? seconds / Double(pages) : nil
+        }
+        let recently = Self.dayString(now.addingTimeInterval(-60 * 86_400))
+        return pace(records.filter { $0.mangaKey == mangaKey }) ?? pace(records.filter { $0.day >= recently })
+    }
+
+    /// "4 min left", or nil when it can't be told or hardly anything is left.
+    func timeLeftText(pages: Int, mangaKey: String, now: Date = Date()) -> String? {
+        guard pages > 0, let pace = secondsPerPage(mangaKey: mangaKey, now: now) else { return nil }
+        let minutes = Int((Double(pages) * pace / 60).rounded())
+        return minutes < 1 ? nil : "\(Self.durationText(Double(minutes) * 60)) left"
+    }
+
     static func durationText(_ seconds: Double) -> String {
         let minutes = Int(seconds / 60)
         if minutes < 1 { return seconds > 0 ? "<1 min" : "0 min" }

@@ -1,3 +1,5 @@
+- Title pages take on the colours of the cover. Turn it off in Settings › Appearance
+- Reader: the top bar shows about how long the rest of the chapter takes you, going by how fast you read
 - Paste a title's address from a site into the search in Explore to open it in the app. A chapter's address usually works too. There's also an "Open link" action for the Shortcuts app
 - Library search: put - before a word to leave titles out, or search one place with genre:, author: or site:, such as genre:"slice of life" -romance
 - Downloads stop with a message when the device has less than 500 MB free, instead of filling it up

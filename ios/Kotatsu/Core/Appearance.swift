@@ -95,6 +95,7 @@ struct AppearanceSection: View {
     @AppStorage(AccentTheme.key) private var accent = AccentTheme.kotatsu
     @AppStorage(PureBlack.key) private var pureBlack = false
     @AppStorage(StartScreen.key) private var start = StartScreen.lastUsed
+    @AppStorage(CoverBackdrop.isOnKey) private var coverBackdrop = true
 
     var body: some View {
         Section("Appearance") {
@@ -114,6 +115,7 @@ struct AppearanceSection: View {
                 }
             }
             .pickerStyle(.navigationLink)
+            Toggle("Cover colours on title pages", isOn: $coverBackdrop)
             AppIconPicker()
         }
         Section {

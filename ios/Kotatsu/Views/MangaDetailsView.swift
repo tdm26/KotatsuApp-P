@@ -70,7 +70,9 @@ struct MangaDetailsView: View {
             Section {
                 header
                     .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
                 actionButtons
+                    .listRowBackground(Color.clear)
             }
             if !notes.text(for: manga.key).isEmpty {
                 Section("My note") {
@@ -215,6 +217,8 @@ struct MangaDetailsView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background { CoverBackdrop(url: looks.coverURL(for: manga.key) ?? displayManga.coverURL) }
         .navigationTitle(looks.title(for: manga.key, original: displayManga.title))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }

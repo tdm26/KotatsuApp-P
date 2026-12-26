@@ -1034,6 +1034,9 @@ struct ReaderView: View {
                         HStack(spacing: 6) {
                             Text(viewModel.chapter.displayTitle).lineLimit(1)
                             Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                            if let left = ReadingStatsStore.shared.timeLeftText(pages: viewModel.pages.count - shownPage - 1, mangaKey: manga.key) {
+                                Text(left).lineLimit(1).fixedSize()
+                            }
                             if viewModel.isOffline {
                                 Image(systemName: "arrow.down.circle.fill").accessibilityLabel("Downloaded")
                             }
