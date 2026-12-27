@@ -788,7 +788,8 @@ struct ReaderView: View {
     }
 
     private var turnAnimation: Animation? {
-        settings.pageTurn == .instant && activeMode != .webtoon ? nil : .default
+        // Pages sliding by are what "Reduce Motion" is there to stop.
+        (settings.pageTurn == .instant || UIAccessibility.isReduceMotionEnabled) && activeMode != .webtoon ? nil : .default
     }
 
     /// `point` is on the screen, since a webtoon page can be much taller than it.

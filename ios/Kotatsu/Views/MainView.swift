@@ -32,6 +32,10 @@ struct MainView: View {
                 importMessage = LocalImport.handle(.success([url]))
                 tab = .explore
             }
+            .modifier(ComicDrop { files in
+                importMessage = LocalImport.handle(.success(files))
+                tab = .explore
+            })
             // A library title found with the iPhone's search.
             .onContinueUserActivity(CSSearchableItemActionType) { activity in
                 guard let key = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return }

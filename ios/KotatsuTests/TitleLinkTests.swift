@@ -85,6 +85,15 @@ final class TitleTopicTests: XCTestCase {
         for (id, site, title) in [("1", "a", "The Tower!"), ("2", "b", "Tower"), ("3", "a", "Other")] {
             library.add(Manga(id: id, sourceID: site, title: title))
         }
-        XCTAssertEqual(library.duplicateGroups.map { $0.map(\.manga.id) }, [["1", "2"]])
+        XCTAssertEqual(library.duplicateGroups().map { $0.map(\.manga.id) }, [["1", "2"]])
+        // Linked to the same entry of a tracking service, under another name.
+        let linked = library.duplicateGroups { $0.hasSuffix("1") || $0.hasSuffix("3") ? ["anilist:5"] : [] }
+        XCTAssertEqual(linked.map { $0.map(\.manga.id) }, [["1", "2", "3"]])
+    }
+
+    func testNamesOfDroppedFiles() {
+        XCTAssertEqual(ComicDrop.fileName("Unknown.cbz", suggested: "Volume 1"), "Volume 1.cbz")
+        XCTAssertEqual(ComicDrop.fileName("x.cbz", suggested: "Volume 1.CBZ"), "Volume 1.CBZ")
+        XCTAssertEqual(ComicDrop.fileName("x.cbz", suggested: nil), "x.cbz")
     }
 }

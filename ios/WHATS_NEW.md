@@ -1,3 +1,6 @@
+- Drag comics or folders of comics onto the app to add them: from Finder on a Mac, or from Files next to it on an iPad
+- "Find duplicates" also finds copies with different names, when both are linked to the same title on AniList, MyAnimeList, Kitsu or MangaUpdates
+- Pages no longer slide when Reduce Motion is on in the iPhone's settings
 - Hold the app's icon to go straight to one of the last three titles you read, or to your new chapters
 - Turn pages with a game controller: A and the shoulder buttons turn pages, the triggers change chapter, X bookmarks, Y shows the menu and B closes
 - Six more sites: Komiku (Indonesian), NetTruyenVie (Vietnamese), MangaLib, SlashLib and ReManga (Russian) and Baozimh (Chinese). Some may ask for a robot check first or not answer in every country

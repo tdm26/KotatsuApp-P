@@ -153,12 +153,29 @@ final class LibraryStore: ObservableObject {
         return entries.filter { $0.id != manga.key && Self.titleKey($0.manga.title) == key }
     }
 
-    /// Titles that are in the library more than once, by name. The copy that was added first leads.
-    var duplicateGroups: [[FavouriteEntry]] {
-        Dictionary(grouping: entries) { Self.titleKey($0.manga.title) }
-            .filter { !$0.key.isEmpty && $0.value.count > 1 }
-            .sorted { $0.key < $1.key }
-            .map { $0.value.sorted { $0.addedAt < $1.addedAt } }
+    /// Titles that are in the library more than once, by name or because they're linked to the same entry
+    /// of a tracking service, whatever they're called. The copy that was added first leads.
+    func duplicateGroups(tracked: (String) -> [String] = { _ in [] }) -> [[FavouriteEntry]] {
+        var groups: [[FavouriteEntry]] = []
+        var groupOf: [String: Int] = [:]
+        for entry in entries.sorted(by: { $0.addedAt < $1.addedAt }) {
+            let name = Self.titleKey(entry.manga.title)
+            let marks = (name.isEmpty ? [] : ["name:" + name]) + tracked(entry.id)
+            let known = Set(marks.compactMap { groupOf[$0] }).sorted()
+            let home = known.first ?? groups.count
+            if known.isEmpty { groups.append([]) }
+            groups[home].append(entry)
+            // This one can be what two groups have in common.
+            for other in known.dropFirst() {
+                groups[home] += groups[other]
+                groups[other] = []
+                for (mark, index) in groupOf where index == other { groupOf[mark] = home }
+            }
+            for mark in marks { groupOf[mark] = home }
+        }
+        return groups.filter { $0.count > 1 }
+            .map { $0.sorted { $0.addedAt < $1.addedAt } }
+            .sorted { Self.titleKey($0[0].manga.title) < Self.titleKey($1[0].manga.title) }
     }
 
     /// "The Beginning After the End!" and "beginning after the end" give the same key.

@@ -394,6 +394,11 @@ final class Tracker: ObservableObject, Identifiable {
         return true
     }
 
+    /// The entries a title is linked to, such as "anilist:30013".
+    static func entries(for mangaKey: String) -> [String] {
+        all.compactMap { tracker in tracker.links[mangaKey].map { "\(tracker.id):\($0.mediaID)" } }
+    }
+
     static func sendPendingEverywhere() async {
         for tracker in all { await tracker.sendPending() }
     }

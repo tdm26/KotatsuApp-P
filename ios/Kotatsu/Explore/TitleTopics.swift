@@ -136,7 +136,7 @@ struct DuplicatesView: View {
     @ObservedObject private var looks = PersonalLooks.shared
 
     var body: some View {
-        let groups = library.duplicateGroups
+        let groups = library.duplicateGroups(tracked: Tracker.entries)
         List {
             ForEach(groups, id: \.first?.id) { group in
                 Section(group.first.map { looks.title(for: $0.id, original: $0.manga.title) } ?? "") {
