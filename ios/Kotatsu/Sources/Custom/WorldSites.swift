@@ -149,13 +149,14 @@ struct MangaInUaRepository: MangaRepository, @unchecked Sendable {
 
     func chapterPages(chapterID: String) async throws -> [Page] {
         let document = try await client.document(client.url(chapterID))
-        guard let comic = try document.select("#comics").first(), let visitor = Self.visitor(in: try document.html()) else {
-            throw RepositoryError.decodingFailed
-        }
+        // The number in "/chapters/123-name.html" is the same one.
+        let known = try document.select("#comics[data-news_id], [data-news_id]").first()?.attr("data-news_id") ?? ""
+        let number = known.isEmpty ? String(chapterID.split(separator: "/").last?.prefix { $0.isNumber } ?? "") : known
+        guard !number.isEmpty, let visitor = Self.visitor(in: try document.html()) else { throw RepositoryError.decodingFailed }
         let list = try await client.document(client.url("/engine/ajax/controller.php", [
-            ("mod", "load_chapters_image"), ("news_id", try comic.attr("data-news_id")), ("action", "show"), ("user_hash", visitor)
+            ("mod", "load_chapters_image"), ("news_id", number), ("action", "show"), ("user_hash", visitor)
         ]))
-        return try JSONSite.pages(try list.select("li img").array().compactMap(SiteClient.imageURL), referer: client.referer)
+        return try JSONSite.pages(try list.select("img").array().compactMap(SiteClient.imageURL), referer: client.referer)
     }
 }
 

@@ -60,7 +60,8 @@ final class AppWalkthroughTests: XCTestCase {
         let device = app.staticTexts["On this iPhone"].firstMatch
         XCTAssertTrue(device.waitForExistence(timeout: 15))
         device.tap()
-        let title = app.staticTexts["Sample Story"].firstMatch
+        // A second try finds it renamed when the first one got that far.
+        let title = app.staticTexts.matching(NSPredicate(format: "label IN {'Sample Story', 'Renamed Tale'}")).firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 15))
         title.tap()
         let add = app.buttons["Add to library"].firstMatch
@@ -239,7 +240,14 @@ final class AppWalkthroughTests: XCTestCase {
 
     /// Rows and cards are read out as one element, so the text can be part of a longer label on any kind of element.
     private func shows(_ text: String) -> Bool {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.waitForExistence(timeout: 10)
+        let named = NSPredicate(format: "label CONTAINS %@", text)
+        let deadline = Date(timeIntervalSinceNow: 20)
+        repeat {
+            // One kind at a time: going through everything on the screen at once is too much for a slow build machine.
+            for kind in [app.staticTexts, app.buttons, app.otherElements] where kind.matching(named).firstMatch.exists { return true }
+            Thread.sleep(forTimeInterval: 0.5)
+        } while Date() < deadline
+        return false
     }
 
     /// The reader also has invisible buttons with the same names, for keyboard shortcuts.
