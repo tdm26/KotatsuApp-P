@@ -26,13 +26,22 @@ enum ComicExport {
 
     /// "Moon Ledger - Chapter 012.5.cbz": sorts in reading order in any file list.
     static func fileName(title: String, chapter: Chapter, format: Format = .cbz) -> String {
-        var name = chapter.title.isEmpty ? "Chapter" : chapter.title
-        if let number = chapter.chapterNumber, let value = Double(number) {
-            let whole = String(format: "%03d", Int(value))
-            let rest = number.split(separator: ".").dropFirst().first.map { ".\($0)" } ?? ""
-            name = "Chapter " + whole + rest
-        }
+        let name = paddedNumber(chapter).map { "Chapter " + $0 } ?? (chapter.title.isEmpty ? "Chapter" : chapter.title)
         return clean(title, limit: 80) + " - " + clean(name, limit: 60) + "." + format.rawValue
+    }
+
+    /// "Moon Ledger - Chapters 001-010.cbz" for several chapters in one file.
+    static func fileName(_ items: [Item], format: Format) -> String {
+        guard let first = items.first, let last = items.last else { return "Comic." + format.rawValue }
+        guard items.count > 1 else { return fileName(title: first.title, chapter: first.chapter, format: format) }
+        let range = paddedNumber(first.chapter).flatMap { from in paddedNumber(last.chapter).map { "Chapters \(from)-\($0)" } }
+        return clean(first.title, limit: 80) + " - " + (range ?? "\(items.count) chapters") + "." + format.rawValue
+    }
+
+    /// "12.5" is "012.5".
+    private static func paddedNumber(_ chapter: Chapter) -> String? {
+        guard let number = chapter.chapterNumber, let value = Double(number) else { return nil }
+        return String(format: "%03d", Int(value)) + (number.split(separator: ".").dropFirst().first.map { ".\($0)" } ?? "")
     }
 
     private static func clean(_ text: String, limit: Int) -> String {
@@ -72,7 +81,12 @@ enum ComicExport {
 
     /// Writes one chapter's file into `folder`.
     static func write(_ item: Item, as format: Format = .cbz, to folder: URL) throws -> URL {
-        let name = fileName(title: item.title, chapter: item.chapter, format: format)
+        try write([item], as: format, to: folder)
+    }
+
+    /// Writes the chapters into one file. `progress` is told after each of them.
+    static func write(_ items: [Item], as format: Format, to folder: URL, progress: (Int) -> Void = { _ in }) throws -> URL {
+        let name = fileName(items, format: format)
         var url = folder.appendingPathComponent(name)
         var copy = 2
         // Two groups can have the same chapter.
@@ -81,23 +95,37 @@ enum ComicExport {
             copy += 1
         }
         switch format {
-        case .cbz: try comicArchive(item).write(to: url, options: .atomic)
-        case .pdf: try writePDF(item, to: url)
-        case .epub: try epub(item).write(to: url, options: .atomic)
+        case .cbz: try writeArchive(items, to: url, progress: progress)
+        case .pdf: try writePDF(items, to: url, progress: progress)
+        case .epub: try writeEPUB(items, to: url, progress: progress)
         }
         return url
     }
 
-    private static func comicArchive(_ item: Item) throws -> Data {
-        var zip = ZipWriter()
-        for (index, page) in item.pages.enumerated() {
-            let type = page.pathExtension.isEmpty ? "jpg" : page.pathExtension
-            try autoreleasepool {
-                zip.add(name: String(format: "%04d.", index + 1) + type, data: try Data(contentsOf: page))
+    /// One chapter's pages lie in the file itself; several chapters get a folder each.
+    private static func writeArchive(_ items: [Item], to url: URL, progress: (Int) -> Void) throws {
+        let zip = try ZipFileWriter(url: url)
+        for (place, item) in items.enumerated() {
+            try Task.checkCancellation()
+            let folder = items.count == 1 ? "" : String(format: "%04d ", place + 1) + clean(item.chapter.displayTitle, limit: 60) + "/"
+            for (index, page) in item.pages.enumerated() {
+                let type = page.pathExtension.isEmpty ? "jpg" : page.pathExtension
+                try autoreleasepool {
+                    try zip.add(name: folder + String(format: "%04d.", index + 1) + type, data: try Data(contentsOf: page))
+                }
             }
+            try zip.add(name: folder + "ComicInfo.xml", data: Data(comicInfo(item).utf8))
+            progress(place + 1)
         }
-        zip.add(name: "ComicInfo.xml", data: Data(comicInfo(item).utf8))
-        return zip.finish()
+        if items.count > 1, let first = items.first {
+            let whole = Item(manga: first.manga, title: first.title, chapter: Chapter(id: "", title: "\(items.count) chapters"), pages: items.flatMap(\.pages))
+            try zip.add(name: "ComicInfo.xml", data: Data(comicInfo(whole).utf8))
+        }
+        try zip.finish()
+    }
+
+    private static func bookTitle(_ items: [Item]) -> String {
+        (fileName(items, format: .cbz) as NSString).deletingPathExtension
     }
 
     /// A picture that every e-reader shows: JPEG and PNG stay as they are, WebP and others become JPEG.
@@ -117,60 +145,68 @@ enum ComicExport {
         }
     }
 
-    private static func writePDF(_ item: Item, to url: URL) throws {
-        let details: [CFString: Any] = [kCGPDFContextTitle: "\(item.title) - \(item.chapter.displayTitle)",
-                                        kCGPDFContextAuthor: item.manga.authors.joined(separator: ", ")]
+    private static func writePDF(_ items: [Item], to url: URL, progress: (Int) -> Void) throws {
+        let details: [CFString: Any] = [kCGPDFContextTitle: bookTitle(items),
+                                        kCGPDFContextAuthor: (items.first?.manga.authors ?? []).joined(separator: ", ")]
         guard let context = CGContext(url as CFURL, mediaBox: nil, details as CFDictionary) else { throw CocoaError(.fileWriteUnknown) }
         defer { context.closePDF() }
-        for page in item.pages {
-            try autoreleasepool {
-                let picture = try plainPicture(page)
-                guard let source = CGImageSourceCreateWithData(picture.data as CFData, nil),
-                      let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { throw CocoaError(.fileReadCorruptFile) }
-                // PDF pages can't be longer than 14,400 points, and webtoon strips can.
-                let scale = min(1, 595 / picture.size.width, 14_400 / picture.size.height)
-                var box = CGRect(x: 0, y: 0, width: picture.size.width * scale, height: picture.size.height * scale)
-                context.beginPage(mediaBox: &box)
-                context.draw(image, in: box)
-                context.endPage()
+        for (place, item) in items.enumerated() {
+            try Task.checkCancellation()
+            for page in item.pages {
+                try autoreleasepool {
+                    let picture = try plainPicture(page)
+                    guard let source = CGImageSourceCreateWithData(picture.data as CFData, nil),
+                          let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { throw CocoaError(.fileReadCorruptFile) }
+                    // PDF pages can't be longer than 14,400 points, and webtoon strips can.
+                    let scale = min(1, 595 / picture.size.width, 14_400 / picture.size.height)
+                    var box = CGRect(x: 0, y: 0, width: picture.size.width * scale, height: picture.size.height * scale)
+                    context.beginPage(mediaBox: &box)
+                    context.draw(image, in: box)
+                    context.endPage()
+                }
             }
+            progress(place + 1)
         }
     }
 
     /// A fixed-layout EPUB with one picture on each page.
-    private static func epub(_ item: Item) throws -> Data {
-        var zip = ZipWriter()
+    private static func writeEPUB(_ items: [Item], to url: URL, progress: (Int) -> Void) throws {
+        let zip = try ZipFileWriter(url: url)
         // Readers want this entry first.
-        zip.add(name: "mimetype", data: Data("application/epub+zip".utf8))
-        func add(_ name: String, _ text: String) { zip.add(name: name, data: Data(("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" + text).utf8)) }
-        add("META-INF/container.xml", """
+        try zip.add(name: "mimetype", data: Data("application/epub+zip".utf8))
+        func add(_ name: String, _ text: String) throws { try zip.add(name: name, data: Data(("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" + text).utf8)) }
+        try add("META-INF/container.xml", """
         <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>
         """)
-        let title = escape("\(item.title) - \(item.chapter.displayTitle)")
-        var manifest = "", spine = ""
-        for (index, page) in item.pages.enumerated() {
-            try autoreleasepool {
+        let title = escape(bookTitle(items))
+        var manifest = "", spine = "", contents = "", index = 0
+        for (place, item) in items.enumerated() {
+            try Task.checkCancellation()
+            contents += "<li><a href=\"p\(String(format: "%04d", index + 1)).xhtml\">\(escape(item.chapter.displayTitle))</a></li>"
+            for page in item.pages { try autoreleasepool {
                 let picture = try plainPicture(page)
                 let number = String(format: "%04d", index + 1)
                 let file = "\(number).\(picture.type == "png" ? "png" : "jpg")"
                 let width = Int(picture.size.width), height = Int(picture.size.height)
-                zip.add(name: "OEBPS/images/\(file)", data: picture.data)
-                add("OEBPS/p\(number).xhtml", """
+                try zip.add(name: "OEBPS/images/\(file)", data: picture.data)
+                try add("OEBPS/p\(number).xhtml", """
                 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>\(index + 1)</title><meta name="viewport" content="width=\(width), height=\(height)"/><style>body{margin:0}img{display:block;width:\(width)px;height:\(height)px}</style></head><body><img src="images/\(file)" alt="Page \(index + 1)"/></body></html>
                 """)
                 manifest += "<item id=\"i\(number)\" href=\"images/\(file)\" media-type=\"image/\(picture.type)\"\(index == 0 ? " properties=\"cover-image\"" : "")/>"
                 manifest += "<item id=\"p\(number)\" href=\"p\(number).xhtml\" media-type=\"application/xhtml+xml\"/>"
                 spine += "<itemref idref=\"p\(number)\"/>"
-            }
+                index += 1
+            } }
+            progress(place + 1)
         }
-        add("OEBPS/nav.xhtml", """
-        <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>\(title)</title></head><body><nav epub:type="toc"><ol><li><a href="p0001.xhtml">\(escape(item.chapter.displayTitle))</a></li></ol></nav></body></html>
+        try add("OEBPS/nav.xhtml", """
+        <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>\(title)</title></head><body><nav epub:type="toc"><ol>\(contents)</ol></nav></body></html>
         """)
-        let authors = item.manga.authors.map { "<dc:creator>\(escape($0))</dc:creator>" }.joined()
-        add("OEBPS/book.opf", """
+        let authors = (items.first?.manga.authors ?? []).map { "<dc:creator>\(escape($0))</dc:creator>" }.joined()
+        try add("OEBPS/book.opf", """
         <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:\(UUID().uuidString)</dc:identifier><dc:title>\(title)</dc:title><dc:language>und</dc:language>\(authors)<meta property="dcterms:modified">\(Date().formatted(.iso8601))</meta><meta property="rendition:layout">pre-paginated</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>\(manifest)</manifest><spine>\(spine)</spine></package>
         """)
-        return zip.finish()
+        try zip.finish()
     }
 }
 
@@ -182,7 +218,7 @@ final class ComicExporter: ObservableObject {
     @Published var problem: String?
     private var folder: URL?
 
-    func make(_ items: [ComicExport.Item], as format: ComicExport.Format) async {
+    func make(_ items: [ComicExport.Item], as format: ComicExport.Format, together: Bool) async {
         cleanUp()
         isWorking = true
         defer { isWorking = false }
@@ -191,14 +227,24 @@ final class ComicExporter: ObservableObject {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             var made: [URL] = []
-            for item in items {
+            if together, items.count > 1 {
+                let task = Task.detached(priority: .userInitiated) { [weak self] in
+                    try ComicExport.write(items, as: format, to: folder) { count in
+                        Task { @MainActor in self?.done = count }
+                    }
+                }
+                made = [try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }]
+            } else { for item in items {
                 try Task.checkCancellation()
                 made.append(try await Task.detached(priority: .userInitiated) { try ComicExport.write(item, as: format, to: folder) }.value)
                 done = made.count
-            }
+            } }
             files = made
         } catch is CancellationError {
             cleanUp()
+        } catch let error as ZipError {
+            cleanUp()
+            problem = error.userMessage
         } catch {
             cleanUp()
             problem = "The files couldn't be made. There may not be enough free space on this device."
@@ -222,6 +268,7 @@ struct ComicExportView: View {
     @StateObject private var exporter = ComicExporter()
     @State private var left: Set<String> = []
     @AppStorage("kotatsu.export.format") private var format = ComicExport.Format.cbz
+    @AppStorage("kotatsu.export.together") private var together = false
     @State private var showMover = false
     @State private var work: Task<Void, Never>?
 
@@ -236,6 +283,7 @@ struct ComicExportView: View {
                             ForEach(ComicExport.Format.allCases) { Text($0.title).tag($0) }
                         }
                         .pickerStyle(.segmented)
+                        if chapters.count > 1 { Toggle("Put all chapters in one file", isOn: $together) }
                     } header: {
                         Text("Kind of file")
                     } footer: {
@@ -265,7 +313,7 @@ struct ComicExportView: View {
                                 .font(.caption)
                         }
                     } footer: {
-                        Text("Makes one file for each chapter.")
+                        Text("Picked chapters go into the files in reading order.")
                     }
                     .disabled(exporter.isWorking)
                 } else {
@@ -307,7 +355,7 @@ struct ComicExportView: View {
         Group {
             if exporter.isWorking {
                 ProgressView(value: Double(exporter.done), total: Double(max(chosen.count, 1))) {
-                    Text("Making file \(min(exporter.done + 1, chosen.count)) of \(chosen.count)").font(.footnote)
+                    Text("Chapter \(min(exporter.done + 1, chosen.count)) of \(chosen.count)").font(.footnote)
                 }
             } else {
                 Button {
@@ -321,9 +369,9 @@ struct ComicExportView: View {
                         exporter.problem = "The pages of these chapters are missing on this device. Download them again first."
                         return
                     }
-                    work = Task { await exporter.make(items, as: format) }
+                    work = Task { await exporter.make(items, as: format, together: together) }
                 } label: {
-                    Text(chosen.count == 1 ? "Make 1 file" : "Make \(chosen.count) files").frame(maxWidth: .infinity)
+                    Text(chosen.count == 1 || together ? "Make 1 file" : "Make \(chosen.count) files").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)

@@ -380,6 +380,34 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertTrue(book.title?.hasPrefix("Two & Two - ") == true)
     }
 
+    func testSeveralChaptersInOneFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: 30, height: 40)).pngData { $0.fill(CGRect(x: 0, y: 0, width: 30, height: 40)) }
+        let page = folder.appendingPathComponent("p.png")
+        try picture.write(to: page)
+        let items = (1...3).map { number in
+            ComicExport.Item(manga: Manga(id: "m", title: "Moon"), title: "Moon", chapter: Chapter(id: "\(number)", title: "", chapterNumber: "\(number)"),
+                             pages: Array(repeating: page, count: number))
+        }
+        var steps: [Int] = []
+        let cbz = try ComicExport.write(items, as: .cbz, to: folder) { steps.append($0) }
+        XCTAssertEqual(steps, [1, 2, 3])
+        XCTAssertEqual(cbz.lastPathComponent, "Moon - Chapters 001-003.cbz")
+        let zip = try ZipReader(url: cbz)
+        XCTAssertEqual(LocalRepository.chapterFolders(zip.entries.map(\.name)), ["0001 Chapter 1/", "0002 Chapter 2/", "0003 Chapter 3/"])
+        XCTAssertEqual(try zip.contents(of: try XCTUnwrap(zip.entry(named: "0003 Chapter 3/0003.png"))), picture)
+
+        let pdf = try ComicExport.write(items, as: .pdf, to: folder)
+        XCTAssertEqual(PDFDocument(url: pdf)?.pageCount, 6)
+
+        let book = try ZipReader(url: try ComicExport.write(items, as: .epub, to: folder))
+        XCTAssertEqual(try EpubComic(book).images.count, 6)
+        let contents = String(decoding: try book.contents(of: try XCTUnwrap(book.entry(named: "OEBPS/nav.xhtml"))), as: UTF8.self)
+        XCTAssertTrue(contents.contains(#"<a href="p0004.xhtml">Chapter 3</a>"#), contents)
+    }
+
     func testFinishedChaptersStartOver() {
         let manga = Manga(id: "m", title: "M")
         func place(_ page: Int) -> ReadingProgress {

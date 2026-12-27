@@ -7,12 +7,14 @@ enum ZipError: LocalizedError {
     case notAZip
     case unsupported(String)
     case corrupt(String)
+    case tooBig
 
     var errorDescription: String? {
         switch self {
         case .notAZip: return "This file is not a ZIP archive."
         case .unsupported(let what): return "This archive uses \(what), which isn't supported."
         case .corrupt(let what): return "The archive is damaged (\(what))."
+        case .tooBig: return "This is too much for one file. Pick fewer chapters."
         }
     }
 }
@@ -118,14 +120,54 @@ struct ZipReader {
 /// Writes a ZIP with stored entries, readable by Android's ZipInputStream.
 struct ZipWriter {
     private var body = Data()
-    private var central = Data()
-    private var count: UInt16 = 0
+    private var directory = ZipDirectory()
 
     mutating func add(name: String, data: Data, date: Date = Date()) {
+        body.append(directory.add(name: name, data: data, date: date))
+        body.append(data)
+    }
+
+    func finish() -> Data { body + directory.end() }
+}
+
+/// The same, straight to a file, for more pictures than fit in memory.
+final class ZipFileWriter {
+    private let handle: FileHandle
+    private var directory = ZipDirectory()
+
+    init(url: URL) throws {
+        try Data().write(to: url)
+        handle = try FileHandle(forWritingTo: url)
+    }
+
+    func add(name: String, data: Data) throws {
+        guard directory.hasRoom(for: data) else { throw ZipError.tooBig }
+        try handle.write(contentsOf: directory.add(name: name, data: data, date: Date()))
+        try handle.write(contentsOf: data)
+    }
+
+    func finish() throws {
+        try handle.write(contentsOf: directory.end())
+        try handle.close()
+    }
+}
+
+/// Keeps track of what is in a ZIP while it's written.
+private struct ZipDirectory {
+    private var central = Data()
+    private var count = 0
+    private var offset = 0
+
+    /// Plain ZIP files end at 4 GB and 65,535 entries.
+    func hasRoom(for data: Data) -> Bool {
+        count < Int(UInt16.max) && offset + data.count + central.count + 100_000 < Int(UInt32.max)
+    }
+
+    /// Notes an entry and returns the header that goes before its data.
+    mutating func add(name: String, data: Data, date: Date) -> Data {
         let nameData = Data(name.utf8)
         let crc = CRC32.checksum(data)
         let (dosTime, dosDate) = Self.dosDateTime(date)
-        let offset = UInt32(body.count)
 
         var local = Data()
         local.append(le32: 0x04034b50)
@@ -140,8 +182,6 @@ struct ZipWriter {
         local.append(le16: UInt16(nameData.count))
         local.append(le16: 0)
         local.append(nameData)
-        body.append(local)
-        body.append(data)
 
         central.append(le32: 0x02014b50)
         central.append(le16: 20)          // version made by
@@ -159,22 +199,23 @@ struct ZipWriter {
         central.append(le16: 0)           // disk
         central.append(le16: 0)           // internal attributes
         central.append(le32: 0)           // external attributes
-        central.append(le32: offset)
+        central.append(le32: UInt32(offset))
         central.append(nameData)
         count += 1
+        offset += local.count + data.count
+        return local
     }
 
-    func finish() -> Data {
-        var out = body
-        let centralOffset = UInt32(out.count)
-        out.append(central)
+    /// Everything after the last entry.
+    func end() -> Data {
+        var out = central
         out.append(le32: 0x06054b50)
         out.append(le16: 0)
         out.append(le16: 0)
-        out.append(le16: count)
-        out.append(le16: count)
+        out.append(le16: UInt16(count))
+        out.append(le16: UInt16(count))
         out.append(le32: UInt32(central.count))
-        out.append(le32: centralOffset)
+        out.append(le32: UInt32(offset))
         out.append(le16: 0)
         return out
     }
