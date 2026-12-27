@@ -28,12 +28,34 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
         let chapter: String
         /// The link inside a chapter's row.
         let chapterLink: String
+        /// Most sites list the newest chapter at the top.
+        var oldestFirst = false
         /// Added to a chapter's address for the page that has every image.
         var chapterSuffix = ""
         let image: String
     }
 
+    /// Sites on Android's CupFox theme.
+    private static func cupFox(_ id: String, _ name: String, _ domain: String, _ language: String) -> Site {
+        Site(id: id, name: name, domain: domain, language: language, orders: [.popular, .updated],
+             list: { query, order, page in
+                 guard query.isEmpty else {
+                     return ("/search/\(query.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? query)/\(page)", [])
+                 }
+                 return ("/category/order/\(order == .popular ? "hits" : "addtime")/page/\(page)", [])
+             },
+             item: "ul.row li, ul.stui-vodlist li, ul.clearfix li.dm-list, ul.ewave-vodlist li", itemLink: "a", itemTitle: "h3, h4, p.dm-bn",
+             cover: "div.img-wrapper, .stui-vodlist__thumb, div.ewave-vodlist__thumb, img.dm-thumb",
+             summary: "div.vod-list:contains(Résumé) div.more-box, div.stui-pannel__head:contains(Résumé), div.book-desc div.info-text, #desc",
+             genres: "div.info span a[href*=tags], p.data a[href*=tags], div.book-main-right p.info-text a[href*=tags]",
+             chapter: "div.episode-box ul li, ul.stui-content__playlist li, ul.cnxh-ul li, ul.ewave-content__playlist li", chapterLink: "a",
+             oldestFirst: true, image: "div.more-box li img, ul.main li img")
+    }
+
     static let sites = [
+        cupFox("MANGAHAUS", "MangaHaus", "www.mangahaus.com", "de"),
+        cupFox("MANGAKOINU", "MangaKoinu", "www.mangakoinu.com", "ja"),
+        cupFox("SEINEMANGA", "SeineManga", "www.seinemanga.com", "fr"),
         // MyComicList moved to ComicHubFree.
         Site(id: "MYCOMICLIST", name: "ComicHubFree", domain: "comichubfree.com", coverage: "Western comics", orders: [.popular, .updated, .newest],
              list: { query, order, page in
@@ -142,7 +164,7 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
         )
     }
 
-    /// Oldest first; the sites list the newest at the top.
+    /// Oldest first.
     func parseChapters(_ document: Document) throws -> [Chapter] {
         var seen = Set<String>()
         let chapters = try document.select(site.chapter).array().compactMap { row -> Chapter? in
@@ -151,7 +173,7 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
             let title = try link.text()
             return Chapter(id: id, title: title, chapterNumber: Self.number(title))
         }
-        return chapters.reversed()
+        return site.oldestFirst ? chapters : chapters.reversed()
     }
 
     /// Comics count with "#12".
