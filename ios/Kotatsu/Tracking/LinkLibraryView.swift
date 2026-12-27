@@ -100,7 +100,7 @@ final class LinkLibraryViewModel: ObservableObject {
             }
             try? await Task.sleep(nanoseconds: tracker.backend.pause)
         }
-        var message = "Linked \(linked) title(s)."
+        var message = "Linked \(counted(linked, "title"))."
         if linked < chosen.count { message += " \(chosen.count - linked) could not be linked. \(tracker.lastError ?? "Try again later.")" }
         return message
     }

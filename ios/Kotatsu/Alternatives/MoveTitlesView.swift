@@ -119,7 +119,7 @@ final class MoveTitlesViewModel: ObservableObject {
             moved += 1
         }
         items.removeAll { $0.chosen != nil }
-        var message = "Moved \(moved) title(s)."
+        var message = "Moved \(counted(moved, "title"))."
         if lostPlace > 0 { message += " The reading place of \(lostPlace) could not be matched, so it stays in History under the old site." }
         return message
     }

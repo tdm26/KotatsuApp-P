@@ -113,7 +113,7 @@ struct DownloadsView: View {
                     }
                 }
             }
-            .confirmationDialog("Delete \(read.count) read chapter(s) from this device?", isPresented: $confirmDeleteRead, titleVisibility: .visible) {
+            .confirmationDialog("Delete \(counted(read.count, "read chapter")) from this device?", isPresented: $confirmDeleteRead, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { downloads.delete(read) }
             } message: {
                 Text("Your reading history stays. You can download them again.")

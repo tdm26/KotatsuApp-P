@@ -251,6 +251,7 @@ struct ReaderView: View {
             verticalPosition = page
             updateAutoScroller()
         }
+        .onChange(of: settings.holdToScroll) { _, value in autoScroller.canHold = value }
         .onChange(of: settings.autoScrollSpeed) { _, _ in autoScroller.speed = settings.autoScrollPointsPerSecond }
     }
 
@@ -340,6 +341,7 @@ struct ReaderView: View {
 
     private func updateAutoScroller() {
         autoScroller.speed = settings.autoScrollPointsPerSecond
+        autoScroller.canHold = settings.holdToScroll
         if autoScrollOn && activeMode == .webtoon {
             autoScroller.start()
         } else {
@@ -475,6 +477,7 @@ struct ReaderView: View {
             .scrollTargetLayout()
             .padding(.horizontal, max(0, screenSize.width * (1 - settings.webtoonWidth) / 2))
             .background(ScrollViewLocator { scrollView in
+                autoScroller.canHold = settings.holdToScroll
                 autoScroller.scrollView = scrollView
                 autoScroller.canAdvance = { [strip] in !strip.isWaitingForPages }
             })
@@ -1324,6 +1327,7 @@ struct ReaderSettingsSheet: View {
                         NavigationLink("Tap zones") { TapZonesEditor() }
                     }
                     Toggle("Tap top or bottom to scroll webtoons", isOn: $settings.tapToScroll)
+                    Toggle("Hold top or bottom to keep scrolling", isOn: $settings.holdToScroll)
                     Toggle("Gaps between webtoon pages", isOn: $settings.webtoonGaps)
                     Toggle("Trim blank space between webtoon pages", isOn: $settings.trimWebtoonGaps)
                     LabeledContent("Webtoon width: \(Int((settings.webtoonWidth * 100).rounded()))%") {

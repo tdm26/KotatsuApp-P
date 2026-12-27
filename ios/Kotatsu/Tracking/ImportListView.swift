@@ -107,7 +107,7 @@ final class ImportListViewModel: ObservableObject {
             added += 1
         }
         items.removeAll { $0.chosen != nil }
-        return "Added \(added) title(s) to your library, with the chapters you've read."
+        return "Added \(counted(added, "title")) to your library, with the chapters you've read."
     }
 
     /// Adds a title with everything up to chapter `read` marked as read, so Continue goes to the one after.

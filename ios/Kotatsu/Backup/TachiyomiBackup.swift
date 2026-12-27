@@ -394,7 +394,7 @@ struct TachiyomiRestoreSummary: Equatable {
         if history > 0 { parts.append("\(history) reading positions") }
         var text = parts.isEmpty ? "Nothing new was added from the Tachiyomi/Mihon backup." : "Restored from Tachiyomi/Mihon: " + parts.joined(separator: ", ") + "."
         if unmatchedTitles > 0 {
-            text += " \(unmatchedTitles) title(s) were left out because their site isn't in this app or couldn't be reached"
+            text += " Left out \(counted(unmatchedTitles, "title")) whose site isn't in this app or couldn't be reached"
             if !unmatchedSources.isEmpty { text += " (" + unmatchedSources.prefix(8).joined(separator: ", ") + (unmatchedSources.count > 8 ? ", …" : "") + ")" }
             text += ". You can find them on other sites with Find alternatives."
         }

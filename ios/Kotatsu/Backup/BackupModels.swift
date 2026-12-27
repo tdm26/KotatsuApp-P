@@ -257,7 +257,7 @@ struct RestoreSummary: Equatable {
         if sources > 0 { parts.append("\(sources) sites turned on") }
         var text = parts.isEmpty ? "Nothing new was found in this backup." : "Restored " + parts.joined(separator: ", ") + "."
         if unmatched > 0 {
-            text += " \(unmatched) history or bookmark item(s) could not be matched to a chapter, because the site changed or could not be reached."
+            text += " \(counted(unmatched, "history or bookmark item")) could not be matched to a chapter, because the site changed or could not be reached."
         }
         return text
     }

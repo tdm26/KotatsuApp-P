@@ -112,7 +112,7 @@ struct NewOnSitesView: View {
             }
             if !viewModel.sitesWithout.isEmpty {
                 Section {
-                    DisclosureGroup("Nothing from \(viewModel.sitesWithout.count) site(s)") {
+                    DisclosureGroup("Nothing from \(counted(viewModel.sitesWithout.count, "site"))") {
                         ForEach(viewModel.sitesWithout) { row in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(row.source.name)

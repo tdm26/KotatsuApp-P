@@ -345,7 +345,7 @@ final class LibraryStore: ObservableObject {
 
         updateProblems = results.flatMap(\.problems)
         if !updateProblems.isEmpty {
-            lastUpdateError = "\(updateProblems.count) title(s) could not be checked."
+            lastUpdateError = "\(counted(updateProblems.count, "title")) could not be checked."
         }
         if !Task.isCancelled {
             SiteOutages.shared.record(answered: Set(results.filter(\.answered).map(\.sourceID)),

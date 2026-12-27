@@ -7,7 +7,14 @@ import UIKit
 final class AutoScroller: ObservableObject {
     @Published private(set) var isRunning = false
 
-    weak var scrollView: UIScrollView?
+    weak var scrollView: UIScrollView? {
+        didSet { if let scrollView, scrollView !== oldValue { holdSensor.attach(to: scrollView) } }
+    }
+    /// Whether holding a finger near the top or bottom scrolls.
+    var canHold = false
+    /// Points per second while a finger is held on the screen; below zero goes up.
+    private var holdSpeed: Double?
+    private lazy var holdSensor = HoldSensor(owner: self)
     /// Points per second.
     var speed: Double = 120
     /// Called once the strip can't scroll further for a moment (the end of the chapter).
@@ -33,15 +40,49 @@ final class AutoScroller: ObservableObject {
         lastTimestamp = 0
         ramp = 0
         blockedSeconds = 0
+        startLink()
+    }
+
+    func stop() {
+        isRunning = false
+        holdSpeed = nil
+        stopLink()
+    }
+
+    private func startLink() {
+        guard displayLink == nil else { return }
         let link = CADisplayLink(target: DisplayLinkProxy(owner: self), selector: #selector(DisplayLinkProxy.tick(_:)))
         link.add(to: .main, forMode: .common)
         displayLink = link
     }
 
-    func stop() {
-        isRunning = false
+    private func stopLink() {
         displayLink?.invalidate()
         displayLink = nil
+    }
+
+    /// Screens per second for a finger held at `height`, from 0 (top) to 1. Faster near the edges, and still in the middle.
+    nonisolated static func holdSpeed(at height: Double) -> Double {
+        if height < 0.3 { return -(0.5 + 1.5 * (0.3 - max(height, 0)) / 0.3) }
+        return height > 0.6 ? 0.5 + 1.5 * (min(height, 1) - 0.6) / 0.4 : 0
+    }
+
+    fileprivate func hold(at height: Double) {
+        guard let scrollView else { return }
+        if holdSpeed == nil {
+            lastTimestamp = 0
+            ramp = 0
+        }
+        holdSpeed = Self.holdSpeed(at: height) * scrollView.bounds.height
+        wasMovedByKeys = true
+        startLink()
+    }
+
+    fileprivate func endHold() {
+        guard holdSpeed != nil else { return }
+        holdSpeed = nil
+        pauseBriefly()
+        if !isRunning { stopLink() }
     }
 
     /// Call after the user interacts (tap, slider) so scrolling waits before resuming.
@@ -77,11 +118,18 @@ final class AutoScroller: ObservableObject {
     }
 
     fileprivate func tick(_ link: CADisplayLink) {
-        guard isRunning, let scrollView else { return }
+        guard isRunning || holdSpeed != nil, let scrollView else { return }
         let now = link.timestamp
         defer { lastTimestamp = now }
         guard lastTimestamp > 0 else { return }
         let frame = min(max(now - lastTimestamp, 0), 0.1)
+        if let holdSpeed {
+            ramp = min(1, ramp + frame / 0.35)
+            let top = -scrollView.adjustedContentInset.top
+            let bottom = max(top, scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom)
+            scrollView.contentOffset.y = min(max(scrollView.contentOffset.y + holdSpeed * ramp * frame, top), bottom)
+            return
+        }
         if scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating || scrollView.isZooming {
             pauseBriefly()
             return
@@ -162,6 +210,38 @@ final class WebtoonStripState {
         isEndVisible = false
         visible = []
         settled = []
+    }
+}
+
+/// Notices a finger held on the strip. Once it does, that finger neither drags nor taps.
+@MainActor
+private final class HoldSensor: NSObject, UIGestureRecognizerDelegate {
+    private weak var owner: AutoScroller?
+    private lazy var recognizer: UILongPressGestureRecognizer = {
+        let recognizer = UILongPressGestureRecognizer(target: self, action: #selector(changed(_:)))
+        recognizer.minimumPressDuration = 0.35
+        recognizer.delegate = self
+        return recognizer
+    }()
+
+    init(owner: AutoScroller) { self.owner = owner }
+
+    func attach(to view: UIView) { view.addGestureRecognizer(recognizer) }
+
+    private func height(of recognizer: UIGestureRecognizer) -> Double {
+        guard let window = recognizer.view?.window else { return 0.5 }
+        return recognizer.location(in: window).y / max(window.bounds.height, 1)
+    }
+
+    func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        owner?.canHold == true && AutoScroller.holdSpeed(at: height(of: recognizer)) != 0
+    }
+
+    @objc private func changed(_ recognizer: UILongPressGestureRecognizer) {
+        switch recognizer.state {
+        case .began, .changed: owner?.hold(at: height(of: recognizer))
+        default: owner?.endHold()
+        }
     }
 }
 

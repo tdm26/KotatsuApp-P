@@ -1,3 +1,4 @@
+- Reader: hold a finger near the top or bottom of a webtoon to keep scrolling, faster near the edge (Reader settings › Hold top or bottom to keep scrolling)
 - Explore: your sites are near the top now. Touch and hold one to pin it. Files, folders and home servers are together under Your own comics
 - Learning a language? Reader › page tools ⋯ › Look up words shows the page's text. Tap a word for its reading, the dictionary or a translation, and save it. Saved words are in History › Statistics, and can be exported for flash cards
 - Read from Kavita, Ubooquity, Calibre and other home servers that have an OPDS catalog (Explore › Your own comics)

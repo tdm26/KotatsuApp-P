@@ -292,14 +292,14 @@ struct ExploreView: View {
         if !globalSearch.sitesWithNothing.isEmpty || !globalSearch.sitesWithErrors.isEmpty {
             Section {
                 if !globalSearch.sitesWithNothing.isEmpty {
-                    DisclosureGroup("Not found on \(globalSearch.sitesWithNothing.count) site(s)") {
+                    DisclosureGroup("Not found on \(counted(globalSearch.sitesWithNothing.count, "site"))") {
                         ForEach(globalSearch.sitesWithNothing) { result in
                             Text(result.source.name).foregroundStyle(.secondary)
                         }
                     }
                 }
                 if !globalSearch.sitesWithErrors.isEmpty {
-                    DisclosureGroup("Couldn't search \(globalSearch.sitesWithErrors.count) site(s)") {
+                    DisclosureGroup("Couldn't search \(counted(globalSearch.sitesWithErrors.count, "site"))") {
                         ForEach(globalSearch.sitesWithErrors) { result in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(result.source.name)
@@ -328,7 +328,7 @@ struct ExploreView: View {
                             .buttonStyle(.borderless)
                     }
                     ProgressView(value: Double(globalSearch.searched), total: Double(max(globalSearch.total, 1)))
-                    Text(found == 0 ? "Results show up here as each site answers." : "Found on \(found) site(s) so far")
+                    Text(found == 0 ? "Results show up here as each site answers." : "Found on \(counted(found, "site")) so far")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -367,7 +367,7 @@ private struct SiteResultsHeader: View {
                 Text(result.source.name)
                 Text(isOn
                      ? (result.items.count == 1 ? "1 result" : "\(result.items.count) results")
-                     : "\(result.items.count) result(s) · not turned on yet")
+                     : "\(counted(result.items.count, "result")) · not turned on yet")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

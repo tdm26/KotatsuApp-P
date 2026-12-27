@@ -262,7 +262,7 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertTrue(found.allSatisfy { $0.newChapters == 2 })
         XCTAssertEqual(found.prefix(2).map(\.manga.key), ["site-0:x", "site-0:y"])
         XCTAssertEqual(library.updateProgress.done, 16)
-        XCTAssertEqual(library.lastUpdateError, "2 title(s) could not be checked.")
+        XCTAssertEqual(library.lastUpdateError, "2 titles could not be checked.")
         XCTAssertFalse(library.isCheckingUpdates)
         XCTAssertEqual(library.updateProblems.map(\.id), ["site-3:x", "site-3:y"])
         XCTAssertFalse(library.updateProblems[0].reason.isEmpty)
@@ -406,6 +406,14 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(try EpubComic(book).images.count, 6)
         let contents = String(decoding: try book.contents(of: try XCTUnwrap(book.entry(named: "OEBPS/nav.xhtml"))), as: UTF8.self)
         XCTAssertTrue(contents.contains(#"<a href="p0004.xhtml">Chapter 3</a>"#), contents)
+    }
+
+    func testHoldingScrollsFasterNearTheEdges() {
+        XCTAssertEqual(AutoScroller.holdSpeed(at: 0), -2, accuracy: 0.001)
+        XCTAssertEqual(AutoScroller.holdSpeed(at: 0.45), 0)
+        XCTAssertEqual(AutoScroller.holdSpeed(at: 0.8), 1.25, accuracy: 0.001)
+        XCTAssertEqual(AutoScroller.holdSpeed(at: 1.2), 2, accuracy: 0.001)
+        XCTAssertEqual([1, 2, 0].map { counted($0, "title") }, ["1 title", "2 titles", "0 titles"])
     }
 
     func testPinnedSitesComeFirst() {

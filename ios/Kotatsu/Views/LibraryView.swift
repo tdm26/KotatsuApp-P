@@ -148,7 +148,7 @@ struct LibraryView: View {
             } message: {
                 Text(bulkMessage ?? "")
             }
-            .confirmationDialog("Remove \(selection.count) title(s) from your library?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            .confirmationDialog("Remove \(counted(selection.count, "title")) from your library?", isPresented: $confirmRemove, titleVisibility: .visible) {
                 Button("Remove", role: .destructive) {
                     UndoCenter.shared.remove(selection, from: library)
                     endSelection()
@@ -480,7 +480,7 @@ struct LibraryView: View {
             progressStore.setRead(read, chapterIDs: chapters.map(\.id), mangaKey: entry.id)
             if read { library.markSeen(mangaKey: entry.id, chapters: chapters) }
         }
-        var message = "Marked \(result.lists.count) title(s) as \(read ? "read" : "unread")."
+        var message = "Marked \(counted(result.lists.count, "title")) as \(read ? "read" : "unread")."
         if result.failures > 0 { message += " \(result.failures) could not be reached." }
         return message
     }
@@ -497,8 +497,8 @@ struct LibraryView: View {
             downloads.enqueue(manga: entry.manga, chapters: unread)
             queued += unread.count
         }
-        var message = queued == 0 ? "Everything unread is already downloaded." : "Queued \(queued) chapter(s) for download."
-        if result.failures > 0 { message += " \(result.failures) title(s) could not be reached." }
+        var message = queued == 0 ? "Everything unread is already downloaded." : "Queued \(counted(queued, "chapter")) for download."
+        if result.failures > 0 { message += " \(counted(result.failures, "title")) could not be reached." }
         return message
     }
 
