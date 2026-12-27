@@ -50,6 +50,11 @@ struct StatsView: View {
                         Label("Year in review", systemImage: "calendar")
                     }
                 }
+                NavigationLink {
+                    SavedWordsView()
+                } label: {
+                    Label("Saved words", systemImage: "character.book.closed")
+                }
             } footer: {
                 Text("Suggestions are popular titles in the genres you read most, from the sites you have turned on.")
             }

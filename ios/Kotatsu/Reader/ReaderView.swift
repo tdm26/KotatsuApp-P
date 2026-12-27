@@ -38,6 +38,7 @@ struct ReaderView: View {
     @State private var screenSize: CGSize = .zero
     @State private var strip = WebtoonStripState()
     @State private var sharedPage: SharedPage?
+    @State private var pageText: PageText?
     @State private var translationText: String?
     @State private var noteDraft = ""
     @State private var showNoteEditor = false
@@ -175,6 +176,7 @@ struct ReaderView: View {
         .task(id: pagedAutoScrollKey) { await runPagedAutoScroll() }
         .sheet(item: $sharedPage) { ShareSheet(items: [$0.image]).presentationDetents([.medium, .large]) }
         .modifier(PageTranslationModifier(text: $translationText))
+        .sheet(item: $pageText) { PageWordsView(page: $0, title: manga.title) }
         .alert("Bookmark note", isPresented: $showNoteEditor) {
             TextField("Note", text: $noteDraft, axis: .vertical)
             Button("Save") { saveNote() }
@@ -935,6 +937,16 @@ struct ReaderView: View {
                 }
             } label: {
                 Label("Translate page", systemImage: "translate")
+            }
+            Button {
+                withCurrentPage { image in
+                    Task {
+                        let bubbles = (try? await PageTextRecognizer.bubbles(in: image, rightToLeft: mode == .rightToLeft)) ?? []
+                        if bubbles.isEmpty { showToast("No text found on this page") } else { pageText = PageText(bubbles: bubbles.map(\.text)) }
+                    }
+                }
+            } label: {
+                Label("Look up words", systemImage: "character.book.closed")
             }
             Button {
                 readsAloud.toggle()
