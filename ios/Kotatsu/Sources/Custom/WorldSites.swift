@@ -33,7 +33,7 @@ struct MangaInUaRepository: MangaRepository, @unchecked Sendable {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let address: URL
         if words.isEmpty {
-            address = client.url("\(filter.tags.first ?? "/mangas")/page/\(page + 1)/")
+            address = client.url((filter.tags.first ?? "/mangas") + (page == 0 ? "/" : "/page/\(page + 1)/"))
         } else {
             address = client.url("/index.php", [("do", "search"), ("subaction", "search"), ("search_start", String(page + 1)),
                                                 ("full_search", "1"), ("story", words), ("titleonly", "3")])
@@ -42,17 +42,34 @@ struct MangaInUaRepository: MangaRepository, @unchecked Sendable {
         return try parseList(try await client.document(address)).filter { policy.allows($0.contentRating) }
     }
 
+    /// A title's address is /mangas/genre/123-name.html. Its card has several such links: on the picture and on the name.
     func parseList(_ document: Document) throws -> [Manga] {
-        SiteClient.uniqueManga(try document.select("#site-content div.col-6").array().compactMap { item -> Manga? in
-            guard let link = try item.select("a").first(), let path = client.relativePath(try link.attr("href")),
-                  let title = try item.select("h3.card__title").first()?.text(), !title.isEmpty else { return nil }
-            let tags = SiteClient.texts(try item.select("div.card__category a"))
-            let adult = try item.select("ul.card__list li").last()?.text() == "18+"
-            return Manga(id: path, sourceID: source.id, title: title,
-                         coverURL: try item.select("header.card__cover img").first().flatMap(SiteClient.imageURL),
-                         contentRating: adult ? .erotica : WordPressRepository.rating(for: tags),
-                         webURL: client.absoluteURL(path), tags: tags)
-        })
+        var order: [String] = []
+        var names: [String: String] = [:]
+        var covers: [String: URL] = [:]
+        var adult = Set<String>()
+        for link in try document.select("a[href~=/mangas/[^/]+/\\d+-]").array() {
+            guard let path = client.relativePath(try link.attr("href")) else { continue }
+            if !order.contains(path) { order.append(path) }
+            var name = try link.text()
+            if name.isEmpty { name = try link.attr("title") }
+            if name.isEmpty { name = try link.select("img").first()?.attr("alt") ?? "" }
+            if names[path, default: ""].isEmpty { names[path] = name }
+            // The card is the largest box around the link with no other title in it.
+            var card: Element = link
+            for box in link.parents().array().prefix(6) {
+                let paths = try box.select("a[href~=/mangas/[^/]+/\\d+-]").array().compactMap { client.relativePath(try $0.attr("href")) }
+                guard Set(paths).count == 1 else { break }
+                card = box
+            }
+            if covers[path] == nil { covers[path] = try card.select("img").first().flatMap(SiteClient.imageURL) }
+            if try card.text().contains("18+") { adult.insert(path) }
+        }
+        return order.compactMap { path in
+            guard let name = names[path], !name.isEmpty else { return nil }
+            return Manga(id: path, sourceID: source.id, title: name, coverURL: covers[path],
+                         contentRating: adult.contains(path) ? .erotica : .unknown, webURL: client.absoluteURL(path))
+        }
     }
 
     func mangaDetails(id: String) async throws -> MangaDetails {
