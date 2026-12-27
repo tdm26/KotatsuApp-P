@@ -148,7 +148,7 @@ struct UpdatesFeedView: View {
         .readerPresenter($readerRoute)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(value: Page.upcoming) {
+                NavigationLink(value: Screen.upcoming) {
                     Label("Upcoming", systemImage: "calendar")
                 }
             }
@@ -182,7 +182,7 @@ struct UpdatesFeedView: View {
     }
 
     private func link(_ item: FeedItem) -> some View {
-        NavigationLink(value: Page.manga(item.manga)) {
+        NavigationLink(value: Screen.manga(item.manga)) {
             row(item)
         }
         .swipeActions(edge: .leading) { markButton([item]) }

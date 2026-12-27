@@ -89,7 +89,7 @@ struct NewOnSitesView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(alignment: .top, spacing: 12) {
                             ForEach(hidden.visible(row.items, owned: saved), id: \.key) { manga in
-                                NavigationLink(value: Page.manga(manga)) {
+                                NavigationLink(value: Screen.manga(manga)) {
                                     BrowseCell(manga: manga)
                                         .frame(width: 104)
                                 }
@@ -99,7 +99,7 @@ struct NewOnSitesView: View {
                         .padding(.vertical, 4)
                     }
                 } header: {
-                    NavigationLink(value: Page.source(row.source.id)) {
+                    NavigationLink(value: Screen.source(row.source.id)) {
                         HStack {
                             Text(row.source.name).font(.headline).foregroundStyle(Color.primary)
                             Spacer()

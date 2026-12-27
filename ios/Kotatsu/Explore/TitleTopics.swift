@@ -108,7 +108,7 @@ struct LibraryCopyRow: View {
     @ObservedObject private var looks = PersonalLooks.shared
 
     var body: some View {
-        NavigationLink(value: Page.manga(entry.manga)) {
+        NavigationLink(value: Screen.manga(entry.manga)) {
             HStack(spacing: 12) {
                 CoverImage(url: looks.coverURL(for: entry.id) ?? entry.manga.coverURL, cornerRadius: 6)
                     .frame(width: 48, height: 68)

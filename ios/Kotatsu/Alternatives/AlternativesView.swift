@@ -235,7 +235,7 @@ struct AlternativesView: View {
             if !viewModel.results.isEmpty {
                 Section {
                     ForEach(viewModel.results) { result in
-                        NavigationLink(value: Page.manga(result.manga)) {
+                        NavigationLink(value: Screen.manga(result.manga)) {
                             MangaRow(manga: result.manga, subtitle: [result.sourceName, result.chapters?.text].compactMap { $0 }.joined(separator: " · "))
                         }
                         .swipeActions {

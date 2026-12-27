@@ -2,9 +2,9 @@ import SwiftUI
 
 /// Every page that leads on to other pages.
 ///
-/// All of them go through one `PageStack`, as values. A page opened by a plain link (`NavigationLink { … }`) must be
+/// All of them go through one `ScreenStack`, as values. A page opened by a plain link (`NavigationLink { … }`) must be
 /// a last stop: SwiftUI puts whatever is opened from it by value underneath it, so nothing seems to happen.
-enum Page: Hashable {
+enum Screen: Hashable {
     case manga(Manga)
     /// A site, or the comics on this device.
     case source(String)
@@ -34,41 +34,41 @@ enum Page: Hashable {
 }
 
 /// Opens a page on top of the current one, for menus and buttons that aren't links.
-struct OpenPageAction {
-    var open: @MainActor (Page) -> Void = { _ in }
-    @MainActor func callAsFunction(_ page: Page) { open(page) }
+struct OpenScreenAction {
+    var open: @MainActor (Screen) -> Void = { _ in }
+    @MainActor func callAsFunction(_ screen: Screen) { open(screen) }
 }
 
-private struct OpenPageKey: EnvironmentKey {
-    static let defaultValue = OpenPageAction()
+private struct OpenScreenKey: EnvironmentKey {
+    static let defaultValue = OpenScreenAction()
 }
 
 extension EnvironmentValues {
-    var openPage: OpenPageAction {
-        get { self[OpenPageKey.self] }
-        set { self[OpenPageKey.self] = newValue }
+    var openScreen: OpenScreenAction {
+        get { self[OpenScreenKey.self] }
+        set { self[OpenScreenKey.self] = newValue }
     }
 }
 
-/// A navigation stack that can show every `Page`.
-struct PageStack<Root: View>: View {
-    @Binding var path: [Page]
+/// A navigation stack that can show every `Screen`.
+struct ScreenStack<Root: View>: View {
+    @Binding var path: [Screen]
     @ViewBuilder let root: () -> Root
 
     var body: some View {
         NavigationStack(path: $path) {
-            root().navigationDestination(for: Page.self) { PageView(page: $0) }
+            root().navigationDestination(for: Screen.self) { ScreenView(screen: $0) }
         }
-        .environment(\.openPage, OpenPageAction { path.append($0) })
+        .environment(\.openScreen, OpenScreenAction { path.append($0) })
     }
 }
 
-private struct PageView: View {
-    let page: Page
+private struct ScreenView: View {
+    let screen: Screen
     @EnvironmentObject private var registry: SourceRegistry
 
     var body: some View {
-        switch page {
+        switch screen {
         case .manga(let manga):
             MangaDetailsView(manga: manga).id(manga.key)
         case .source(let id):

@@ -9,7 +9,7 @@ struct LibraryView: View {
     @EnvironmentObject private var downloads: DownloadManager
     @State private var selectedCategory: UUID?
     @State private var showManageCategories = false
-    @State private var path: [Page] = []
+    @State private var path: [Screen] = []
     @State private var filter = ""
     @AppStorage("kotatsu.library.sort.v1") private var sort: LibrarySort = .recentlyAdded
     @State private var isSelecting = false
@@ -63,7 +63,7 @@ struct LibraryView: View {
     private var selectedEntries: [FavouriteEntry] { library.entries.filter { selection.contains($0.id) } }
 
     var body: some View {
-        PageStack(path: $path) {
+        ScreenStack(path: $path) {
             Group {
                 if library.entries.isEmpty {
                     ContentUnavailableView {
@@ -85,7 +85,7 @@ struct LibraryView: View {
                             .padding(.horizontal)
                         }
                         if let error = library.lastUpdateError {
-                            NavigationLink(value: Page.updateProblems) {
+                            NavigationLink(value: Screen.updateProblems) {
                                 Label("\(error) See why", systemImage: "exclamationmark.circle")
                                     .font(.footnote)
                             }
@@ -253,7 +253,7 @@ struct LibraryView: View {
             .buttonStyle(.plain)
             .accessibilityAddTraits(selection.contains(entry.id) ? .isSelected : [])
         } else {
-            NavigationLink(value: Page.manga(entry.manga)) { gridCell }
+            NavigationLink(value: Screen.manga(entry.manga)) { gridCell }
                 .buttonStyle(.plain)
                 .contextMenu {
                     if let progress {
@@ -359,7 +359,7 @@ struct LibraryView: View {
             }
         } else {
             ToolbarItem(placement: .topBarLeading) {
-                NavigationLink(value: Page.updates) {
+                NavigationLink(value: Screen.updates) {
                     Label("Updates", systemImage: "bell")
                 }
             }

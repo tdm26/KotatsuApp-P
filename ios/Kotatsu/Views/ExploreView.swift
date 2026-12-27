@@ -9,7 +9,7 @@ struct ExploreView: View {
     @State private var submittedQuery = ""
     @State private var renamingSearch: SavedSearch?
     @AppStorage(PinnedSites.key) private var pinned = PinnedSites(rawValue: "")
-    @State private var path: [Page] = []
+    @State private var path: [Screen] = []
     /// Language shown in Explore and used by the search across sources ("all" for every language).
     @AppStorage("kotatsu.explore.language.v1") private var language = "all"
     /// Also search sites that are turned off, to find the title on sites you haven't added yet.
@@ -84,7 +84,7 @@ struct ExploreView: View {
     }
 
     var body: some View {
-        PageStack(path: $path) {
+        ScreenStack(path: $path) {
             List {
                 if !submittedQuery.isEmpty {
                     globalResults
@@ -92,13 +92,13 @@ struct ExploreView: View {
                     recentSearches
                     SavedSearchesSection(renaming: $renamingSearch)
                     Section {
-                        NavigationLink(value: Page.newOnSites(sourcesInLanguage.map(\.source.id))) {
+                        NavigationLink(value: Screen.newOnSites(sourcesInLanguage.map(\.source.id))) {
                             Label("New on your sites", systemImage: "clock.arrow.circlepath")
                         }
-                        NavigationLink(value: Page.recommended) {
+                        NavigationLink(value: Screen.recommended) {
                             Label("Recommended for you", systemImage: "sparkles")
                         }
-                        NavigationLink(value: Page.ownComics) {
+                        NavigationLink(value: Screen.ownComics) {
                             Label("Your own comics", systemImage: "folder")
                         }
                     }
@@ -165,7 +165,7 @@ struct ExploreView: View {
 
     private func siteRow(_ repository: MangaRepository) -> some View {
         let id = repository.source.id
-        return NavigationLink(value: Page.source(id)) {
+        return NavigationLink(value: Screen.source(id)) {
             HStack {
                 SourceLabel(source: repository.source)
                 Spacer()
@@ -234,7 +234,7 @@ struct ExploreView: View {
         if !globalSearch.matches.isEmpty {
             Section {
                 ForEach(globalSearch.matches) { match in
-                    NavigationLink(value: Page.titleSources(match)) {
+                    NavigationLink(value: Screen.titleSources(match)) {
                         TitleMatchRow(match: match)
                     }
                 }
@@ -250,7 +250,7 @@ struct ExploreView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(result.items, id: \.key) { manga in
-                            NavigationLink(value: Page.manga(manga)) {
+                            NavigationLink(value: Screen.manga(manga)) {
                                 BrowseCell(manga: manga)
                                     .frame(width: 104)
                             }
@@ -399,7 +399,7 @@ struct TitleSourcesView: View {
         List {
             Section {
                 ForEach(match.hits) { hit in
-                    NavigationLink(value: Page.manga(hit.manga)) {
+                    NavigationLink(value: Screen.manga(hit.manga)) {
                         HitRow(hit: hit, health: health.result(for: hit.source.id))
                     }
                 }
@@ -513,7 +513,7 @@ struct SourceBrowseView: View {
                 ScrollView {
                     LazyVGrid(columns: GridLayout.columns(for: typeSize), spacing: 16) {
                         ForEach(shown, id: \.key) { manga in
-                            NavigationLink(value: Page.manga(manga)) {
+                            NavigationLink(value: Screen.manga(manga)) {
                                 BrowseCell(manga: manga)
                             }
                             .buttonStyle(.plain)

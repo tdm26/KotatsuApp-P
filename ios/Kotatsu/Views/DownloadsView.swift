@@ -8,7 +8,7 @@ struct DownloadsView: View {
     @State private var confirmDeleteRead = false
     @State private var packsForTrip = false
     @State private var exporting: Manga?
-    @State private var path: [Page] = []
+    @State private var path: [Screen] = []
 
     /// Downloaded chapters already read to the end.
     private var readChapters: [DownloadedChapter] {
@@ -17,7 +17,7 @@ struct DownloadsView: View {
 
     var body: some View {
         let read = readChapters
-        PageStack(path: $path) {
+        ScreenStack(path: $path) {
             List {
                 if !downloads.queue.isEmpty {
                     Section {
@@ -65,7 +65,7 @@ struct DownloadsView: View {
                 } else if !downloads.library.isEmpty {
                     Section {
                         ForEach(sort.sorted(downloads.library)) { item in
-                            NavigationLink(value: Page.manga(item.manga)) {
+                            NavigationLink(value: Screen.manga(item.manga)) {
                                 MangaRow(manga: item.manga, subtitle: "\(item.chapters.count) chapters · \(item.byteCount.byteString)")
                             }
                             .swipeActions {

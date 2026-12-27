@@ -18,7 +18,7 @@ struct MangaDetailsView: View {
     @ObservedObject private var notes = NotesStore.shared
     @EnvironmentObject private var readerSettings: ReaderSettingsStore
     @State private var showNote = false
-    @Environment(\.openPage) private var openPage
+    @Environment(\.openScreen) private var openScreen
     @State private var showExport = false
     @State private var confirmsDelete = false
     @Environment(\.dismiss) private var dismiss
@@ -114,7 +114,7 @@ struct MangaDetailsView: View {
                     if let url = viewModel.verificationURL {
                         VerifyInBrowserButton(url: url) { await viewModel.load() }
                     }
-                    NavigationLink(value: Page.alternatives(displayManga)) {
+                    NavigationLink(value: Screen.alternatives(displayManga)) {
                         Label("Look on other sites", systemImage: "arrow.triangle.swap")
                     }
                 }
@@ -155,7 +155,7 @@ struct MangaDetailsView: View {
                 }
                 if viewModel.details != nil, let message = ChapterGaps.message(for: chapters) {
                     Section {
-                        NavigationLink(value: Page.alternatives(displayManga, chapters: chapters)) {
+                        NavigationLink(value: Screen.alternatives(displayManga, chapters: chapters)) {
                             Label("\(message) Look on other sites", systemImage: "exclamationmark.magnifyingglass")
                                 .font(.footnote)
                         }
@@ -397,9 +397,9 @@ struct MangaDetailsView: View {
                         ForEach(displayManga.tags, id: \.self) { tag in
                             Menu {
                                 if manga.sourceID != LocalRepository.source.id {
-                                    Button("More on \(registry.sourceName(manga.sourceID))", systemImage: "globe") { openPage(.topic(.genre(tag), sourceID: manga.sourceID)) }
+                                    Button("More on \(registry.sourceName(manga.sourceID))", systemImage: "globe") { openScreen(.topic(.genre(tag), sourceID: manga.sourceID)) }
                                 }
-                                Button("In your library", systemImage: "heart") { openPage(.topic(.library(TitleTopic.search("genre", tag)), sourceID: manga.sourceID)) }
+                                Button("In your library", systemImage: "heart") { openScreen(.topic(.library(TitleTopic.search("genre", tag)), sourceID: manga.sourceID)) }
                             } label: {
                                 Text(tag)
                                     .font(.caption)
@@ -423,7 +423,7 @@ struct MangaDetailsView: View {
             ForEach(authors, id: \.self) { author in
                 Section(author) {
                     Button("Search all sites", systemImage: "magnifyingglass") { AppRouter.shared.pending = .search(author) }
-                    Button("In your library", systemImage: "heart") { openPage(.topic(.library(TitleTopic.search("author", author)), sourceID: manga.sourceID)) }
+                    Button("In your library", systemImage: "heart") { openScreen(.topic(.library(TitleTopic.search("author", author)), sourceID: manga.sourceID)) }
                 }
             }
         } label: {
@@ -599,7 +599,7 @@ struct MangaDetailsView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
-            NavigationLink(value: Page.alternatives(displayManga, chapters: chapters)) {
+            NavigationLink(value: Screen.alternatives(displayManga, chapters: chapters)) {
                 Label("Find on other sites", systemImage: "magnifyingglass.circle")
             }
         }
@@ -607,7 +607,7 @@ struct MangaDetailsView: View {
             Menu {
                 if manga.sourceID != LocalRepository.source.id {
                     Button {
-                        openPage(.similar(displayManga))
+                        openScreen(.similar(displayManga))
                     } label: {
                         Label("Similar titles", systemImage: "sparkles")
                     }

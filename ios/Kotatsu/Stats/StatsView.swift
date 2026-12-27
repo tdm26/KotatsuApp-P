@@ -38,7 +38,7 @@ struct StatsView: View {
     var body: some View {
         List {
             Section {
-                NavigationLink(value: Page.suggestions) {
+                NavigationLink(value: Screen.suggestions) {
                     Label("Suggestions for you", systemImage: "sparkles")
                 }
                 if !stats.records.isEmpty {
@@ -230,7 +230,7 @@ struct SuggestionsView: View {
                 Text(message).foregroundStyle(.secondary)
             }
             ForEach(viewModel.items) { item in
-                NavigationLink(value: Page.manga(item.manga)) {
+                NavigationLink(value: Screen.manga(item.manga)) {
                     MangaRow(manga: item.manga, subtitle: "\(item.reason) · \(item.sourceName)")
                 }
             }

@@ -98,7 +98,7 @@ struct SavedSearchesSection: View {
         if !items.isEmpty {
             Section("Saved searches") {
                 ForEach(items) { search in
-                    NavigationLink(value: Page.savedSearch(search)) {
+                    NavigationLink(value: Screen.savedSearch(search)) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(search.name).lineLimit(2)
                             Text(registry.sourceName(search.sourceID))

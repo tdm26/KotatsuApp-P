@@ -28,10 +28,10 @@ struct HistoryView: View {
         withAnimation { editMode = .inactive }
     }
 
-    @State private var path: [Page] = []
+    @State private var path: [Screen] = []
 
     var body: some View {
-        PageStack(path: $path) {
+        ScreenStack(path: $path) {
             Group {
                 if progressStore.entries.isEmpty {
                     ContentUnavailableView(
@@ -76,7 +76,7 @@ struct HistoryView: View {
             .navigationTitle(isSelecting && !selected.isEmpty ? "\(selected.count) selected" : "History")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink(value: Page.statistics) {
+                    NavigationLink(value: Screen.statistics) {
                         Label("Statistics", systemImage: "chart.bar")
                     }
                 }
