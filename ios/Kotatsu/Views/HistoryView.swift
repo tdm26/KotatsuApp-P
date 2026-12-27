@@ -54,7 +54,7 @@ struct HistoryView: View {
                                         readerRoute = ReaderRoute(manga: progress.manga, chapter: progress.chapter, chapters: nil, resume: true)
                                     }
                                     .background {
-                                        if !isSelecting { NavigationLink("", value: Page.manga(progress.manga)).opacity(0) }
+                                        if !isSelecting { NavigationLink("", value: Screen.manga(progress.manga)).opacity(0) }
                                     }
                                     .tag(progress.mangaKey)
                                     .swipeActions {
