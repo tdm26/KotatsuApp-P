@@ -204,7 +204,7 @@ jobs:
             mkdir -p "$LOCAL"
             python3 scripts/make_sample_comic.py "$LOCAL/Sample Story.cbz"
             # Stops before the step's own limit, so what happened up to then is still printed.
-            ( sleep 1440; pkill xcodebuild ) > /dev/null 2>&1 &
+            ( sleep 1380; pkill xcodebuild ) > /dev/null 2>&1 &
             run test-without-building "${repeat[@]}" >> build-walk.log 2>&1 || status=$?
             # A slow machine sometimes can't start the tests at all; that says nothing about the app.
             if [ $status -ne 0 ] && grep -q "failed to initialize for UI testing" build-walk.log; then
@@ -226,7 +226,8 @@ jobs:
           HANGS="$TEST_RUNNER_ANIMATION_LOG.hangs"
           if [ -s "$HANGS" ]; then
             echo "HANG-BEGIN"
-            tail -400 "$HANGS" | xcrun swift-demangle --simplified | cut -c1-260 || true
+            # As it is: on a slow machine the tool that makes the names readable took longer than the step may.
+            tail -400 "$HANGS" | cut -c1-260 || true
             echo "HANG-END"
           fi
           echo "WALK-END status $status"
