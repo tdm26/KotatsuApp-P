@@ -191,6 +191,9 @@ private final class SampleLibrary {
         for _ in 0..<3 { SiteOutages.shared.record(answered: ["sample"], silent: ["closed"], now: now.addingTimeInterval(-5 * 86_400)) }
         UpdatesFeed.shared.clear()
         UpdatesFeed.shared.record([(titles[0], Array(chapters.suffix(2))), (titles[1], [chapters[11]])])
+        ReadNextList.shared.clear()
+        ReadNextList.shared.add(titles[3], now: now)
+        ReadNextList.shared.add(titles[4], now: now)
         RecentSearches.shared.clear()
         for query in ["Moon", "Paper Swords", "garden story"] { RecentSearches.shared.add(query) }
     }

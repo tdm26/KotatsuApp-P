@@ -13,7 +13,7 @@ struct EzManhwaRepository: MangaRepository, @unchecked Sendable {
     /// EZMANGA, SURYASCANS and MAGUSMANGA keep the ids they had on their old platforms, so libraries still match.
     static let sites: [Site] = [
         Site(id: "EZMANGA", name: "EzManga", domain: "ezmanga.org"),
-        Site(id: "SURYASCANS", name: "GenzToon", domain: "genztoons.net"),
+        Site(id: "SURYASCANS", name: "GenzToon", domain: "genztoons.net", apiPrefix: "api"),
         Site(id: "MAGUSMANGA", name: "MagusToon", domain: "magustoon.org", apiPrefix: "api"),
         Site(id: "QIMANGA", name: "Qi Manga", domain: "qimanga.com", apiPrefix: "api")
     ]

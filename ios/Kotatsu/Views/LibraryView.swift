@@ -103,6 +103,7 @@ struct LibraryView: View {
                         }
                         if !isSelecting, filter.isEmpty { outageBanners }
                         continueRow
+                        if !isSelecting, !isFiltering, filter.isEmpty, selectedCategory == nil { ReadNextRow() }
                         let shown = items
                         if shown.isEmpty, isFiltering {
                             ContentUnavailableView {
@@ -131,10 +132,12 @@ struct LibraryView: View {
             .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
             .navigationDestination(isPresented: $showDuplicates) { DuplicatesView() }
             .navigationDestination(isPresented: Binding(get: { openedTitle != nil }, set: { if !$0 { openedTitle = nil } })) {
-                if let openedTitle { MangaDetailsView(manga: openedTitle) }
+                if let openedTitle { MangaDetailsView(manga: openedTitle).id(openedTitle.key) }
             }
             .readerPresenter($readerRoute)
             .task(id: router.pending) { openTitleIfAsked() }
+            // The task waits while another page is on top.
+            .onChange(of: router.pending) { _, _ in openTitleIfAsked() }
             .toolbar { toolbarContent }
             .overlay {
                 if let bulkStatus {
@@ -269,6 +272,7 @@ struct LibraryView: View {
                             Label("Continue reading", systemImage: "book")
                         }
                     }
+                    ReadNextButton(manga: entry.manga)
                     Button {
                         isSelecting = true
                         selection = [entry.id]

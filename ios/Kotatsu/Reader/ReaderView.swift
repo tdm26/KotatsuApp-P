@@ -9,6 +9,7 @@ struct ReaderView: View {
     @StateObject private var autoScroller = AutoScroller()
     @EnvironmentObject private var settings: ReaderSettingsStore
     @EnvironmentObject private var bookmarks: BookmarksStore
+    @EnvironmentObject private var progressStore: ReadingProgressStore
     @Environment(\.dismiss) private var dismiss
 
     @Environment(\.scenePhase) private var scenePhase
@@ -46,6 +47,8 @@ struct ReaderView: View {
     @State private var showChapters = false
     @State private var showElsewhere = false
     @State private var showSimilar = false
+    /// The Read next title opened from the end of the last chapter.
+    @State private var readNext: Manga?
     /// Minutes until auto-scroll stops and the screen may lock; 0 is off.
     @State private var sleepMinutes = 0
     @State private var isAsleep = false
@@ -198,6 +201,7 @@ struct ReaderView: View {
         }
         .sheet(isPresented: $showPages) { pageOverview }
         .sheet(isPresented: $showSimilar) { SimilarTitlesSheet(manga: manga) }
+        .sheet(item: $readNext) { ReadNextSheet(manga: $0) }
         .sheet(isPresented: $showElsewhere) {
             ChapterElsewhereView(manga: manga, chapter: viewModel.chapter) { match in
                 onSwitchSite?(ReaderRoute(manga: match.details.manga, chapter: match.chapter, chapters: match.details.chapters))
@@ -845,6 +849,14 @@ struct ReaderView: View {
             } else {
                 Text("You're all caught up.")
                     .foregroundStyle(.secondary)
+                if let waiting = ReadNextList.shared.waiting(lastRead: { progressStore.progress(for: $0)?.updatedAt }).first(where: { $0.key != manga.key }) {
+                    Button {
+                        readNext = waiting
+                    } label: {
+                        Label("Read next: \(PersonalLooks.shared.apply(waiting).title)", systemImage: "arrow.right.circle.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
                 if manga.sourceID != LocalRepository.source.id {
                     VStack(spacing: 4) {
                         Text("How was it?").font(.subheadline)

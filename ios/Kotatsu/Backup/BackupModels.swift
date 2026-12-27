@@ -230,6 +230,8 @@ struct IOSBackupState: Codable {
     var ratings: [String: MangaNote]? = nil
     /// Words kept while reading; missing in older backups.
     var words: [String: SavedWord]? = nil
+    /// The Read next list; missing in older backups.
+    var readNext: [String: ReadNextItem]? = nil
     /// Missing in older backups. Sync leaves them alone: a removed one would come back.
     var savedSearches: [SavedSearch]?
     var hidden: HiddenTitles.Rules?

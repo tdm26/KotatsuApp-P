@@ -104,6 +104,7 @@ final class BackupManager: ObservableObject {
             names: PersonalLooks.shared.names,
             ratings: PersonalRatings.shared.all,
             words: SavedWords.shared.all,
+            readNext: ReadNextList.shared.all,
             savedSearches: SavedSearches.shared.items,
             hidden: HiddenTitles.shared.rules,
             removed: removals?.removed,
@@ -179,6 +180,7 @@ final class BackupManager: ObservableObject {
             PersonalLooks.shared.mergeNames(state.names ?? [:])
             PersonalRatings.shared.merge(state.ratings ?? [:])
             SavedWords.shared.merge(state.words ?? [:])
+            ReadNextList.shared.merge(state.readNext ?? [:])
             if prepare == nil {
                 SavedSearches.shared.merge(state.savedSearches ?? [])
                 HiddenTitles.shared.merge(state.hidden ?? .init())

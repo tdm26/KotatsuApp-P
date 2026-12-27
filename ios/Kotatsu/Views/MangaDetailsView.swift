@@ -658,6 +658,7 @@ struct MangaDetailsView: View {
                     TitleRulesMenu(mangaKey: manga.key)
                 }
                 Section {
+                    ReadNextButton(manga: displayManga)
                     Button {
                         showNote = true
                     } label: {
