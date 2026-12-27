@@ -6,10 +6,7 @@ struct RecommendationRow: View {
     var showsReason = false
 
     var body: some View {
-        NavigationLink {
-            AlternativesView(manga: Manga(id: item.id, sourceID: "RECOMMENDATION", title: item.title, coverURL: item.coverURL))
-                .navigationTitle(item.title)
-        } label: {
+        NavigationLink(value: Page.alternatives(Manga(id: item.id, sourceID: "RECOMMENDATION", title: item.title, coverURL: item.coverURL), title: item.title)) {
             HStack(spacing: 12) {
                 CoverImage(url: item.coverURL)
                     .frame(width: 52, height: 74)
@@ -88,11 +85,11 @@ struct SimilarTitlesView: View {
 struct SimilarTitlesSheet: View {
     let manga: Manga
     @Environment(\.dismiss) private var dismiss
+    @State private var path: [Page] = []
 
     var body: some View {
-        NavigationStack {
+        PageStack(path: $path) {
             SimilarTitlesView(manga: manga)
-                .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Close") { dismiss() }

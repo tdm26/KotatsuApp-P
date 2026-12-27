@@ -21,7 +21,7 @@ struct HomeServerView: View {
             if !servers.isEmpty {
                 Section("Connected") {
                     ForEach(servers) { server in
-                        NavigationLink(value: SourceRoute(sourceID: server.id)) {
+                        NavigationLink(value: Page.source(server.id)) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(server.name)
                                 Text(server.baseURL.absoluteString).font(.caption).foregroundStyle(.secondary)

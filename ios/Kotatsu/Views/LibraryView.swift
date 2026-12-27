@@ -9,7 +9,7 @@ struct LibraryView: View {
     @EnvironmentObject private var downloads: DownloadManager
     @State private var selectedCategory: UUID?
     @State private var showManageCategories = false
-    @State private var showDuplicates = false
+    @State private var path: [Page] = []
     @State private var filter = ""
     @AppStorage("kotatsu.library.sort.v1") private var sort: LibrarySort = .recentlyAdded
     @State private var isSelecting = false
@@ -24,8 +24,6 @@ struct LibraryView: View {
     @AppStorage("kotatsu.library.show-layout.v1") private var layout: CoverSize = .medium
     @AppStorage("kotatsu.library.show-grouping.v1") private var grouping: LibraryGrouping = .none
     @State private var closedGroups = Set<String>()
-    /// Opened by "Surprise me" or a notification.
-    @State private var openedTitle: Manga?
     @State private var titlesToMove: TitlesToMove?
     @State private var readerRoute: ReaderRoute?
     @ObservedObject private var router = AppRouter.shared
@@ -65,7 +63,7 @@ struct LibraryView: View {
     private var selectedEntries: [FavouriteEntry] { library.entries.filter { selection.contains($0.id) } }
 
     var body: some View {
-        NavigationStack {
+        PageStack(path: $path) {
             Group {
                 if library.entries.isEmpty {
                     ContentUnavailableView {
@@ -87,9 +85,7 @@ struct LibraryView: View {
                             .padding(.horizontal)
                         }
                         if let error = library.lastUpdateError {
-                            NavigationLink {
-                                UpdateProblemsView()
-                            } label: {
+                            NavigationLink(value: Page.updateProblems) {
                                 Label("\(error) See why", systemImage: "exclamationmark.circle")
                                     .font(.footnote)
                             }
@@ -129,11 +125,6 @@ struct LibraryView: View {
                 }
             }
             .navigationTitle(isSelecting ? "\(selection.count) selected" : "Library")
-            .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
-            .navigationDestination(isPresented: $showDuplicates) { DuplicatesView() }
-            .navigationDestination(isPresented: Binding(get: { openedTitle != nil }, set: { if !$0 { openedTitle = nil } })) {
-                if let openedTitle { MangaDetailsView(manga: openedTitle).id(openedTitle.key) }
-            }
             .readerPresenter($readerRoute)
             .task(id: router.pending) { openTitleIfAsked() }
             // The task waits while another page is on top.
@@ -168,7 +159,7 @@ struct LibraryView: View {
     private func openTitleIfAsked() {
         guard case let .title(key)? = router.pending else { return }
         router.pending = nil
-        openedTitle = library.entries.first { $0.id == key }?.manga
+        if let manga = library.entries.first(where: { $0.id == key })?.manga { path = [.manga(manga)] }
     }
 
     private func clearFilter() {
@@ -180,7 +171,7 @@ struct LibraryView: View {
     private func openSurprise() {
         let candidates = items
         let unread = candidates.filter { UnreadCounts.shared.count($0, read: progressStore.readChapters[$0.id] ?? []) != 0 }
-        openedTitle = (unread.isEmpty ? candidates : unread).randomElement()?.manga
+        if let manga = (unread.isEmpty ? candidates : unread).randomElement()?.manga { path.append(.manga(manga)) }
     }
 
     @ViewBuilder
@@ -262,7 +253,7 @@ struct LibraryView: View {
             .buttonStyle(.plain)
             .accessibilityAddTraits(selection.contains(entry.id) ? .isSelected : [])
         } else {
-            NavigationLink(value: entry.manga) { gridCell }
+            NavigationLink(value: Page.manga(entry.manga)) { gridCell }
                 .buttonStyle(.plain)
                 .contextMenu {
                     if let progress {
@@ -368,9 +359,7 @@ struct LibraryView: View {
             }
         } else {
             ToolbarItem(placement: .topBarLeading) {
-                NavigationLink {
-                    UpdatesFeedView()
-                } label: {
+                NavigationLink(value: Page.updates) {
                     Label("Updates", systemImage: "bell")
                 }
             }
@@ -426,7 +415,7 @@ struct LibraryView: View {
                     Toggle("Show unread counts", isOn: $showUnread)
                     Toggle("Show Continue reading", isOn: $showContinue)
                     Button {
-                        showDuplicates = true
+                        path.append(.duplicates)
                     } label: {
                         Label("Find duplicates", systemImage: "square.on.square")
                     }

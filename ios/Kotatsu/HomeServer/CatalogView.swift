@@ -74,13 +74,7 @@ struct CatalogView: View {
     }
 
     private func row(_ manga: Manga, isComic: Bool = false) -> some View {
-        NavigationLink {
-            if isComic || manga.id.hasPrefix("book ") {
-                MangaDetailsView(manga: manga)
-            } else {
-                CatalogView(repository: repository, manga: manga)
-            }
-        } label: {
+        NavigationLink(value: isComic || manga.id.hasPrefix("book ") ? Page.manga(manga) : .folder(manga, sourceID: repository.source.id)) {
             label(manga.title, cover: manga.coverURL)
         }
     }

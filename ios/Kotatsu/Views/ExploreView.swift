@@ -9,10 +9,7 @@ struct ExploreView: View {
     @State private var submittedQuery = ""
     @State private var renamingSearch: SavedSearch?
     @AppStorage(PinnedSites.key) private var pinned = PinnedSites(rawValue: "")
-    @State private var openedLink: URL?
-    /// A new number starts the tab over at its first page. The stack has no `path` on purpose: with one,
-    /// titles and sites on a page that was opened by a plain link (such as Your own comics) can't be opened.
-    @State private var visit = 0
+    @State private var path: [Page] = []
     /// Language shown in Explore and used by the search across sources ("all" for every language).
     @AppStorage("kotatsu.explore.language.v1") private var language = "all"
     /// Also search sites that are turned off, to find the title on sites you haven't added yet.
@@ -51,7 +48,7 @@ struct ExploreView: View {
     private func search(for text: String) {
         if let link = TitleLink.url(in: text) {
             query = ""
-            openedLink = link
+            path.append(.link(link))
             return
         }
         query = text
@@ -66,12 +63,11 @@ struct ExploreView: View {
         case let .search(text)?:
             router.pending = nil
             // The results are on the first page, and this can come from a title further in.
-            visit += 1
-            openedLink = nil
+            path = []
             search(for: text)
         case let .link(url)?:
             router.pending = nil
-            openedLink = url
+            path = [.link(url)]
         default: break
         }
     }
@@ -88,7 +84,7 @@ struct ExploreView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        PageStack(path: $path) {
             List {
                 if !submittedQuery.isEmpty {
                     globalResults
@@ -96,19 +92,13 @@ struct ExploreView: View {
                     recentSearches
                     SavedSearchesSection(renaming: $renamingSearch)
                     Section {
-                        NavigationLink {
-                            NewOnSitesView(repositories: sourcesInLanguage)
-                        } label: {
+                        NavigationLink(value: Page.newOnSites(sourcesInLanguage.map(\.source.id))) {
                             Label("New on your sites", systemImage: "clock.arrow.circlepath")
                         }
-                        NavigationLink {
-                            RecommendationsView()
-                        } label: {
+                        NavigationLink(value: Page.recommended) {
                             Label("Recommended for you", systemImage: "sparkles")
                         }
-                        NavigationLink {
-                            OwnComicsView()
-                        } label: {
+                        NavigationLink(value: Page.ownComics) {
                             Label("Your own comics", systemImage: "folder")
                         }
                     }
@@ -170,29 +160,12 @@ struct ExploreView: View {
                 guard !submittedQuery.isEmpty else { return }
                 runSearch()
             }
-            .navigationDestination(for: SourceRoute.self) { route in
-                if let repository = registry.repository(for: route.sourceID) {
-                    if let catalog = repository as? CatalogRepository {
-                        CatalogView(repository: catalog)
-                    } else {
-                        SourceBrowseView(repository: repository)
-                    }
-                }
-            }
-            .navigationDestination(item: $openedLink) { TitleLinkView(link: $0) }
-            .navigationDestination(for: SavedSearch.self) { search in
-                if let repository = registry.repository(for: search.sourceID) {
-                    SourceBrowseView(repository: repository, saved: search)
-                }
-            }
-            .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
         }
-        .id(visit)
     }
 
     private func siteRow(_ repository: MangaRepository) -> some View {
         let id = repository.source.id
-        return NavigationLink(value: SourceRoute(sourceID: id)) {
+        return NavigationLink(value: Page.source(id)) {
             HStack {
                 SourceLabel(source: repository.source)
                 Spacer()
@@ -261,9 +234,7 @@ struct ExploreView: View {
         if !globalSearch.matches.isEmpty {
             Section {
                 ForEach(globalSearch.matches) { match in
-                    NavigationLink {
-                        TitleSourcesView(match: match)
-                    } label: {
+                    NavigationLink(value: Page.titleSources(match)) {
                         TitleMatchRow(match: match)
                     }
                 }
@@ -279,7 +250,7 @@ struct ExploreView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(result.items, id: \.key) { manga in
-                            NavigationLink(value: manga) {
+                            NavigationLink(value: Page.manga(manga)) {
                                 BrowseCell(manga: manga)
                                     .frame(width: 104)
                             }
@@ -420,7 +391,7 @@ private struct TitleMatchRow: View {
 }
 
 /// Every site a title was found on, to pick where to read it.
-private struct TitleSourcesView: View {
+struct TitleSourcesView: View {
     let match: GlobalSearchViewModel.TitleMatch
     @ObservedObject private var health = SourceHealthChecker.shared
 
@@ -428,7 +399,7 @@ private struct TitleSourcesView: View {
         List {
             Section {
                 ForEach(match.hits) { hit in
-                    NavigationLink(value: hit.manga) {
+                    NavigationLink(value: Page.manga(hit.manga)) {
                         HitRow(hit: hit, health: health.result(for: hit.source.id))
                     }
                 }
@@ -467,10 +438,6 @@ private struct HitRow: View {
                 .foregroundStyle(.secondary)
         }
     }
-}
-
-struct SourceRoute: Hashable {
-    let sourceID: String
 }
 
 struct SourceLabel: View {
@@ -546,7 +513,7 @@ struct SourceBrowseView: View {
                 ScrollView {
                     LazyVGrid(columns: GridLayout.columns(for: typeSize), spacing: 16) {
                         ForEach(shown, id: \.key) { manga in
-                            NavigationLink(value: manga) {
+                            NavigationLink(value: Page.manga(manga)) {
                                 BrowseCell(manga: manga)
                             }
                             .buttonStyle(.plain)

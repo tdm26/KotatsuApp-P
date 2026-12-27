@@ -11,7 +11,7 @@ struct OwnComicsView: View {
     var body: some View {
         List {
             Section {
-                NavigationLink(value: SourceRoute(sourceID: LocalRepository.source.id)) {
+                NavigationLink(value: Page.source(LocalRepository.source.id)) {
                     Label("On this iPhone", systemImage: "iphone")
                 }
                 Button {
@@ -37,11 +37,9 @@ struct OwnComicsView: View {
             }
             Section("Servers at home") {
                 ForEach(registry.repositories.map(\.source).filter { HomeServer.isServer($0.id) }) { source in
-                    NavigationLink(value: SourceRoute(sourceID: source.id)) { SourceLabel(source: source) }
+                    NavigationLink(value: Page.source(source.id)) { SourceLabel(source: source) }
                 }
-                NavigationLink {
-                    HomeServerView()
-                } label: {
+                NavigationLink(value: Page.homeServers) {
                     Label("Connect Komga, Kavita or another server", systemImage: "server.rack")
                 }
             }

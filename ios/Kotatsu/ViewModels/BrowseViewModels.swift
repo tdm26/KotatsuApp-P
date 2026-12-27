@@ -119,8 +119,8 @@ final class GlobalSearchViewModel: ObservableObject {
     }
 
     /// One title and every site it was found on, best site first.
-    struct TitleMatch: Identifiable {
-        struct Hit: Identifiable {
+    struct TitleMatch: Identifiable, Hashable {
+        struct Hit: Identifiable, Hashable {
             let manga: Manga
             let source: MangaSource
             let seconds: Double

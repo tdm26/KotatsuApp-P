@@ -18,8 +18,7 @@ struct MangaDetailsView: View {
     @ObservedObject private var notes = NotesStore.shared
     @EnvironmentObject private var readerSettings: ReaderSettingsStore
     @State private var showNote = false
-    @State private var showSimilar = false
-    @State private var topic: TitleTopic?
+    @Environment(\.openPage) private var openPage
     @State private var showExport = false
     @State private var confirmsDelete = false
     @Environment(\.dismiss) private var dismiss
@@ -115,9 +114,7 @@ struct MangaDetailsView: View {
                     if let url = viewModel.verificationURL {
                         VerifyInBrowserButton(url: url) { await viewModel.load() }
                     }
-                    NavigationLink {
-                        AlternativesView(manga: displayManga)
-                    } label: {
+                    NavigationLink(value: Page.alternatives(displayManga)) {
                         Label("Look on other sites", systemImage: "arrow.triangle.swap")
                     }
                 }
@@ -158,9 +155,7 @@ struct MangaDetailsView: View {
                 }
                 if viewModel.details != nil, let message = ChapterGaps.message(for: chapters) {
                     Section {
-                        NavigationLink {
-                            AlternativesView(manga: displayManga, chapters: chapters)
-                        } label: {
+                        NavigationLink(value: Page.alternatives(displayManga, chapters: chapters)) {
                             Label("\(message) Look on other sites", systemImage: "exclamationmark.magnifyingglass")
                                 .font(.footnote)
                         }
@@ -256,8 +251,6 @@ struct MangaDetailsView: View {
         } message: {
             Text("This deletes the comic itself. It can't be undone.")
         }
-        .navigationDestination(item: $topic) { TitleTopicView(topic: $0, sourceID: manga.sourceID) }
-        .navigationDestination(isPresented: $showSimilar) { SimilarTitlesView(manga: displayManga) }
         .sheet(isPresented: $showNote) { NoteEditorSheet(mangaKey: manga.key) }
         .readerPresenter($readerRoute)
         .alert("Already in your library?", isPresented: Binding(get: { duplicateOf != nil }, set: { if !$0 { duplicateOf = nil } })) {
@@ -404,9 +397,9 @@ struct MangaDetailsView: View {
                         ForEach(displayManga.tags, id: \.self) { tag in
                             Menu {
                                 if manga.sourceID != LocalRepository.source.id {
-                                    Button("More on \(registry.sourceName(manga.sourceID))", systemImage: "globe") { topic = .genre(tag) }
+                                    Button("More on \(registry.sourceName(manga.sourceID))", systemImage: "globe") { openPage(.topic(.genre(tag), sourceID: manga.sourceID)) }
                                 }
-                                Button("In your library", systemImage: "heart") { topic = .library(TitleTopic.search("genre", tag)) }
+                                Button("In your library", systemImage: "heart") { openPage(.topic(.library(TitleTopic.search("genre", tag)), sourceID: manga.sourceID)) }
                             } label: {
                                 Text(tag)
                                     .font(.caption)
@@ -430,7 +423,7 @@ struct MangaDetailsView: View {
             ForEach(authors, id: \.self) { author in
                 Section(author) {
                     Button("Search all sites", systemImage: "magnifyingglass") { AppRouter.shared.pending = .search(author) }
-                    Button("In your library", systemImage: "heart") { topic = .library(TitleTopic.search("author", author)) }
+                    Button("In your library", systemImage: "heart") { openPage(.topic(.library(TitleTopic.search("author", author)), sourceID: manga.sourceID)) }
                 }
             }
         } label: {
@@ -606,9 +599,7 @@ struct MangaDetailsView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
-            NavigationLink {
-                AlternativesView(manga: displayManga, chapters: chapters)
-            } label: {
+            NavigationLink(value: Page.alternatives(displayManga, chapters: chapters)) {
                 Label("Find on other sites", systemImage: "magnifyingglass.circle")
             }
         }
@@ -616,7 +607,7 @@ struct MangaDetailsView: View {
             Menu {
                 if manga.sourceID != LocalRepository.source.id {
                     Button {
-                        showSimilar = true
+                        openPage(.similar(displayManga))
                     } label: {
                         Label("Similar titles", systemImage: "sparkles")
                     }

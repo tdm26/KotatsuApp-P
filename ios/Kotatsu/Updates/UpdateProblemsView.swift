@@ -24,7 +24,7 @@ struct UpdateProblemsView: View {
             ForEach(Self.bySite(library.updateProblems), id: \.sourceID) { group in
                 Section(registry.sourceName(group.sourceID)) {
                     ForEach(group.problems) { problem in
-                        NavigationLink(value: problem.manga) {
+                        NavigationLink(value: Page.manga(problem.manga)) {
                             MangaRow(manga: problem.manga, subtitle: problem.reason)
                         }
                     }

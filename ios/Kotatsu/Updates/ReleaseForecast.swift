@@ -85,7 +85,7 @@ struct UpcomingView: View {
             ForEach(groups) { group in
                 Section(group.day) {
                     ForEach(group.items, id: \.entry.id) { item in
-                        NavigationLink(value: item.entry.manga) {
+                        NavigationLink(value: Page.manga(item.entry.manga)) {
                             MangaRow(manga: item.entry.manga, subtitle: item.forecast.intervalText)
                         }
                     }

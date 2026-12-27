@@ -89,7 +89,7 @@ struct ReadNextRow: View {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(waiting, id: \.key) { manga in
                             let shown = looks.apply(manga)
-                            NavigationLink(value: manga) {
+                            NavigationLink(value: Page.manga(manga)) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     CoverImage(url: shown.coverURL, cornerRadius: 8)
                                         .frame(width: 84, height: 116)
@@ -116,11 +116,11 @@ struct ReadNextRow: View {
 struct ReadNextSheet: View {
     let manga: Manga
     @Environment(\.dismiss) private var dismiss
+    @State private var path: [Page] = []
 
     var body: some View {
-        NavigationStack {
+        PageStack(path: $path) {
             MangaDetailsView(manga: manga)
-                .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Close") { dismiss() }

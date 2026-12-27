@@ -28,8 +28,10 @@ struct HistoryView: View {
         withAnimation { editMode = .inactive }
     }
 
+    @State private var path: [Page] = []
+
     var body: some View {
-        NavigationStack {
+        PageStack(path: $path) {
             Group {
                 if progressStore.entries.isEmpty {
                     ContentUnavailableView(
@@ -52,7 +54,7 @@ struct HistoryView: View {
                                         readerRoute = ReaderRoute(manga: progress.manga, chapter: progress.chapter, chapters: nil, resume: true)
                                     }
                                     .background {
-                                        if !isSelecting { NavigationLink("", value: progress.manga).opacity(0) }
+                                        if !isSelecting { NavigationLink("", value: Page.manga(progress.manga)).opacity(0) }
                                     }
                                     .tag(progress.mangaKey)
                                     .swipeActions {
@@ -72,12 +74,9 @@ struct HistoryView: View {
                 }
             }
             .navigationTitle(isSelecting && !selected.isEmpty ? "\(selected.count) selected" : "History")
-            .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink {
-                        StatsView()
-                    } label: {
+                    NavigationLink(value: Page.statistics) {
                         Label("Statistics", systemImage: "chart.bar")
                     }
                 }
