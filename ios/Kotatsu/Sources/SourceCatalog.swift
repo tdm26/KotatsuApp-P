@@ -24,7 +24,6 @@ enum SourceCatalog {
             TeamXRepository(),
             InMangaRepository(),
             HoneyMangaRepository(),
-            MangaInUaRepository(),
             ReMangaRepository(),
             BaozimhRepository(),
             LocalRepository()

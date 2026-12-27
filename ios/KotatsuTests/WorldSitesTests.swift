@@ -26,25 +26,6 @@ final class WorldSitesTests: XCTestCase {
         XCTAssertEqual(site.parseTags(try json(#"{"data":[{"id":3,"name":"A","site_ids":[1]},{"id":4,"name":"B","site_ids":[3]}]}"#), prefix: "g").map(\.key), ["g3"])
     }
 
-    func testMangaInUa() throws {
-        let site = MangaInUaRepository()
-        let list = try site.parseList(SwiftSoup.parse("""
-        <main id="site-content"><div class="col-6"><article><header class="card__cover"><a href="https://manga.in.ua/mangas/demons/1-x.html"><img data-src="/uploads/x.webp"></a></header>
-        <h3 class="card__title"><a href="https://manga.in.ua/mangas/demons/1-x.html">Назва</a></h3><ul class="card__list"><li>18+</li></ul></article></div></main>
-        """, "https://manga.in.ua/"))
-        XCTAssertEqual(list.map(\.id), ["/mangas/demons/1-x.html"])
-        XCTAssertEqual(list.first?.contentRating, .erotica)
-        XCTAssertEqual(list.first?.coverURL?.absoluteString, "https://manga.in.ua/uploads/x.webp")
-
-        let chapters = try site.parseChapters(SwiftSoup.parse("""
-        <div class="ltcitems"><a href="/chapters/1.html">Том: 1. Розділ: 1</a><div class="ltcright">02.01.2026</div></div>
-        <div class="ltcitems" style="background: #eee"><a href="/chapters/2.html">Альтернативний переклад: Команда</a></div>
-        """))
-        XCTAssertEqual(chapters.map(\.chapterNumber), ["1", "1"])
-        XCTAssertEqual(chapters.map(\.scanlator), [nil, "Команда"])
-        XCTAssertEqual(MangaInUaRepository.visitor(in: "var site_login_hash = 'abc';"), "abc")
-    }
-
     func testReManga() throws {
         let site = ReMangaRepository()
         let manga = try XCTUnwrap(site.parseManga(try json(#"{"dir":"x","main_name":"X","cover":{"mid":"/media/x.jpg"},"age_limit":{"id":2},"status":{"id":1},"description":"<p>A</p>"}"#)))
