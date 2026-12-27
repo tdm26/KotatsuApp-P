@@ -690,7 +690,7 @@ final class ReadingComfortTests: XCTestCase {
         let reopened = ReaderViewModel(manga: manga, chapter: chapter("c1", "1"), repository: repository, progressStore: store)
         await reopened.load()
         XCTAssertEqual(reopened.chapter.id, "c1")
-        XCTAssertEqual(reopened.restoredPageIndex, 7)
+        XCTAssertEqual(reopened.restoredPageIndex, 0, "A finished chapter that is picked again starts over")
 
         store.save(manga: manga, chapter: chapter("c1", "1"), pageIndex: 3, pageCount: 8)
         let halfway = ReaderViewModel(manga: manga, chapter: chapter("c1", "1"), resume: true, repository: repository, progressStore: store)
