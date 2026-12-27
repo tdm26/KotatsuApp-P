@@ -72,3 +72,4 @@ The iPhone/Mac app and the Android app are both distributed under the repository
 - **Comics from files**: CBZ, ZIP, PDF and EPUB comics open in the app. A folder of them can be added as one title with a chapter for each file (`Local/LocalSeries.swift`), and deleted again on its title page.
 - **Saving downloads as files**: downloaded chapters can be saved as CBZ, PDF or EPUB, one file for each chapter or several chapters in one file (`Downloads/ComicExport.swift`).
 - **Komga**: the comics on your own Komga server can be read in the app. Read marks go both ways (`HomeServer/`). Servers with an OPDS catalog, such as Kavita, are read page by page (`CatalogRepository.swift`); their keys are kept out of ids, backups and sync.
+- **Looking up words**: the page tools list the text of a page, with a reading, the dictionary and a translation for each word. Saved words go into backups and can be exported for flash cards (`Reader/PageWords.swift`).
