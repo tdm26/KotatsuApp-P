@@ -469,7 +469,7 @@ struct MangaDetailsView: View {
         if let nextAfterFinished {
             return ReaderRoute(manga: displayManga, chapter: nextAfterFinished, chapters: chapters)
         }
-        if let savedProgress, let chapter = chapters.first(where: { $0.id == savedProgress.chapterID }) {
+        if let savedProgress, let chapter = savedProgress.place(in: chapters) {
             return ReaderRoute(manga: displayManga, chapter: chapter, chapters: chapters)
         }
         guard let first = chapters.first else { return nil }
@@ -479,13 +479,13 @@ struct MangaDetailsView: View {
     /// The chapter to read next when the last one was read to the end.
     private var nextAfterFinished: Chapter? {
         guard let savedProgress, savedProgress.isChapterFinished,
-              let finished = chapters.first(where: { $0.id == savedProgress.chapterID }) else { return nil }
+              let finished = savedProgress.place(in: chapters) else { return nil }
         return ChapterNavigator.next(after: finished, in: chapters, skipDuplicates: readerSettings.skipDuplicates)
     }
 
     private var continueTitle: String {
         if nextAfterFinished != nil { return "Next chapter" }
-        if let savedProgress, chapters.contains(where: { $0.id == savedProgress.chapterID }) {
+        if let savedProgress, savedProgress.place(in: chapters) != nil {
             return "Continue"
         }
         return "Start reading"

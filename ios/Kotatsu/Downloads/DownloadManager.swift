@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import UIKit
 
 struct DownloadedChapter: Codable, Identifiable, Hashable, Sendable {
@@ -77,10 +78,20 @@ final class DownloadManager: ObservableObject {
     init(registry: SourceRegistry, root: URL? = nil, fetchPage: ((Page) async throws -> Data)? = nil) {
         self.registry = registry
         self.root = root ?? AppPaths.downloadsDirectory
-        self.fetchPage = fetchPage ?? { try await ImageLoader.shared.data(for: $0.url, headers: $0.headers) }
+        self.fetchPage = fetchPage ?? { page in
+            let data = try await ImageLoader.shared.data(for: page.url, headers: page.headers)
+            // Some sites answer with a web page when a picture is missing. Offline that would be a blank page.
+            guard Self.isPicture(data) else { throw RepositoryError.unavailable("The site sent something else instead of page \(page.index + 1).") }
+            return data
+        }
         queueStore = JSONFileStore(filename: "download-queue.json", directory: root ?? AppPaths.dataDirectory)
         reloadFromDisk()
         restoreQueue()
+    }
+
+    nonisolated static func isPicture(_ data: Data) -> Bool {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return false }
+        return CGImageSourceGetCount(source) > 0
     }
 
     private func restoreQueue() {
@@ -190,16 +201,16 @@ final class DownloadManager: ObservableObject {
 
     func delete(mangaKey: String, chapterID: String) {
         guard let item = index[mangaKey + "/" + chapterID] else { return }
-        try? FileManager.default.removeItem(at: chapterFolder(manga: item.manga, chapterID: chapterID))
-        reloadFromDisk()
+        delete([item])
     }
 
-    /// Deletes several chapters, reading the disk again only once.
     func delete(_ chapters: [DownloadedChapter]) {
         for item in chapters {
-            try? FileManager.default.removeItem(at: chapterFolder(manga: item.manga, chapterID: item.chapter.id))
+            let folder = chapterFolder(manga: item.manga, chapterID: item.chapter.id)
+            try? FileManager.default.removeItem(at: folder)
+            if !FileManager.default.fileExists(atPath: folder.path) { index[item.manga.key + "/" + item.chapter.id] = nil }
         }
-        reloadFromDisk()
+        rebuildLibrary()
     }
 
     func deleteManga(_ manga: Manga) {
@@ -321,7 +332,9 @@ final class DownloadManager: ObservableObject {
             try JSONEncoder.kotatsu.encode(record).write(to: folder.appendingPathComponent("manifest.json"), options: .atomic)
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(Self.partialMarker))
             queue.removeAll { $0.id == job.id }
-            reloadFromDisk()
+            // Looking through every file again after each chapter would make the app stutter.
+            index[job.id] = record
+            rebuildLibrary()
         } catch {
             guard queue.contains(where: { $0.id == job.id }) else {
                 removePartialFiles(job)
@@ -401,16 +414,22 @@ final class DownloadManager: ObservableObject {
     func reloadFromDisk() {
         var found: [String: DownloadedChapter] = [:]
         let fm = FileManager.default
-        if let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: nil) {
-            for case let url as URL in enumerator where url.lastPathComponent == "manifest.json" {
-                if let data = try? Data(contentsOf: url),
-                   let record = try? JSONDecoder.kotatsu.decode(DownloadedChapter.self, from: data) {
-                    found[record.manga.key + "/" + record.chapter.id] = record
-                }
+        // Site, title, chapter. The pages inside are left alone: there can be tens of thousands of them.
+        func folders(in folder: URL) -> [URL] {
+            ((try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey])) ?? []).filter(\.hasDirectoryPath)
+        }
+        for chapter in folders(in: root).flatMap({ folders(in: $0) }).flatMap({ folders(in: $0) }) {
+            if let data = try? Data(contentsOf: chapter.appendingPathComponent("manifest.json")),
+               let record = try? JSONDecoder.kotatsu.decode(DownloadedChapter.self, from: data) {
+                found[record.manga.key + "/" + record.chapter.id] = record
             }
         }
         index = found
-        let grouped = Dictionary(grouping: found.values, by: { $0.manga.key })
+        rebuildLibrary()
+    }
+
+    private func rebuildLibrary() {
+        let grouped = Dictionary(grouping: index.values, by: { $0.manga.key })
         library = grouped.values.compactMap { chapters -> DownloadedManga? in
             guard let first = chapters.first else { return nil }
             let sorted = chapters.sorted { lhs, rhs in

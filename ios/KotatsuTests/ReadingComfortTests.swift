@@ -116,6 +116,26 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(library.entry(for: manga.key)?.unreadCount(read: ["1b"]), 2)
     }
 
+    func testASitesMistakesAreNotNewChapters() {
+        let library = LibraryStore(filename: nil)
+        let manga = Manga(id: "m", title: "M")
+        let list = (1...4).map { chapter("c\($0)", "\($0)") }
+        library.add(manga, chapters: list)
+        // No list, half a list, then all of it again.
+        XCTAssertEqual(library.applyUpdate(mangaKey: manga.key, chapters: []), 0)
+        XCTAssertEqual(library.applyUpdate(mangaKey: manga.key, chapters: Array(list.prefix(2))), 0)
+        XCTAssertEqual(library.applyUpdate(mangaKey: manga.key, chapters: list + [chapter("c5", "5")]), 1)
+        // Every chapter named anew, and one more.
+        let renamed = (1...6).map { chapter("new-\($0)", "\($0)") }
+        XCTAssertEqual(library.entry(for: manga.key)?.newChapters(in: renamed).map(\.id), ["new-6"])
+        XCTAssertEqual(library.applyUpdate(mangaKey: manga.key, chapters: renamed), 1)
+        XCTAssertEqual(library.applyUpdate(mangaKey: manga.key, chapters: renamed), 0)
+        let place = ReadingProgress(manga: manga, chapter: list[2], pageIndex: 0, pageCount: 2, updatedAt: Date())
+        XCTAssertEqual(place.place(in: renamed)?.id, "new-3")
+        XCTAssertEqual(place.place(in: list)?.id, "c3")
+        XCTAssertFalse(DownloadManager.isPicture(Data("<html></html>".utf8)))
+    }
+
     func testLibrarySavedByOlderBuildsStillLoads() throws {
         let json = """
         {"manga":{"id":"m","sourceID":"S","title":"M"},"categoryIDs":[],"addedAt":"2026-01-01T00:00:00Z","knownChapterIDs":["a","b"],"newChapterCount":0}

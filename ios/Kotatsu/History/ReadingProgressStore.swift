@@ -20,6 +20,13 @@ struct ReadingProgress: Codable, Hashable, Identifiable, Sendable {
     var id: String { mangaKey }
     var mangaKey: String { MangaKey.make(sourceID: sourceID, mangaID: mangaID) }
 
+    /// The chapter this was in. A rebuilt site can name its chapters anew; the number then still finds it.
+    func place(in chapters: [Chapter]) -> Chapter? {
+        chapters.first { $0.id == chapterID } ?? chapterNumber.flatMap { number in
+            chapters.first { $0.chapterNumber == number && $0.volumeNumber == volumeNumber } ?? chapters.first { $0.chapterNumber == number }
+        }
+    }
+
     /// 0...1 progress through the current chapter.
     var fraction: Double {
         pageCount <= 1 ? 1 : Double(pageIndex + 1) / Double(pageCount)

@@ -25,8 +25,33 @@ struct FavouriteEntry: Codable, Identifiable, Hashable, Sendable {
     var chapterKeys: [String]? = nil
     /// When the latest chapters came out, newest first; used to guess the next one.
     var releaseDates: [Date]? = nil
+    /// Chapters the site listed once and doesn't now. They aren't new when they come back.
+    var goneChapterIDs: [String]? = nil
 
     var id: String { manga.key }
+
+    /// The chapters in the site's list that weren't there at the last check.
+    func newChapters(in chapters: [Chapter]) -> [Chapter] {
+        let known = Set(knownChapterIDs)
+        let unknown = chapters.filter { !known.contains($0.id) }
+        // A site that was rebuilt can name every chapter anew. Then only the ones past the old number are new.
+        if known.count >= 3, unknown.count == chapters.count, Set(goneChapterIDs ?? []).isDisjoint(with: chapters.map(\.id)) {
+            return Array(chapters.dropFirst(known.count))
+        }
+        let gone = Set(goneChapterIDs ?? [])
+        return unknown.filter { !gone.contains($0.id) }
+    }
+
+    /// Takes over the site's list. An empty one is a mistake of the site's when there were chapters before.
+    mutating func remember(_ chapters: [Chapter]) {
+        guard !chapters.isEmpty || knownChapterIDs.isEmpty else { return }
+        let listed = Set(chapters.map(\.id))
+        let gone = (knownChapterIDs + (goneChapterIDs ?? [])).filter { !listed.contains($0) }
+        goneChapterIDs = gone.isEmpty ? nil : Array(gone.prefix(3000))
+        knownChapterIDs = chapters.map(\.id)
+        chapterKeys = Self.groupKeys(for: chapters)
+        releaseDates = ReleaseForecast.recentDates(in: chapters)
+    }
 
     func forecast(now: Date = Date()) -> ReleaseForecast? {
         guard !manga.isFinished, let releaseDates else { return nil }
@@ -323,9 +348,7 @@ final class LibraryStore: ObservableObject {
     /// Records the chapters the user has just seen on the details screen.
     func markSeen(mangaKey: String, chapters: [Chapter]) {
         guard let index = entries.firstIndex(where: { $0.id == mangaKey }) else { return }
-        entries[index].knownChapterIDs = chapters.map(\.id)
-        entries[index].chapterKeys = FavouriteEntry.groupKeys(for: chapters)
-        entries[index].releaseDates = ReleaseForecast.recentDates(in: chapters)
+        entries[index].remember(chapters)
         entries[index].newChapterCount = 0
         entries[index].lastCheckedAt = Date()
         save()
@@ -410,6 +433,9 @@ final class LibraryStore: ObservableObject {
             do {
                 let details = try await repository.mangaDetails(id: entry.manga.id)
                 result.answered = true
+                guard !details.chapters.isEmpty || entry.knownChapterIDs.isEmpty else {
+                    throw RepositoryError.unavailable("The site lists no chapters for this title right now.")
+                }
                 await DetailsCache.shared.save(details, key: entry.id)
                 let known = Set(entry.knownChapterIDs)
                 let isFirstCheck = entry.lastCheckedAt == nil && known.isEmpty
@@ -417,7 +443,7 @@ final class LibraryStore: ObservableObject {
                 if count > 0 {
                     result.found.append(.init(manga: entry.manga, newChapters: count))
                     if !isFirstCheck {
-                        result.fresh.append(.init(manga: entry.manga, chapters: details.chapters.filter { !known.contains($0.id) }))
+                        result.fresh.append(.init(manga: entry.manga, chapters: entry.newChapters(in: details.chapters)))
                     }
                 }
             } catch {
@@ -438,15 +464,12 @@ final class LibraryStore: ObservableObject {
         if let info { entries[index].manga = entries[index].manga.refreshed(from: info) }
         let known = Set(entries[index].knownChapterIDs)
         var fresh = 0
-        if entries[index].lastCheckedAt == nil && known.isEmpty {
-            entries[index].knownChapterIDs = chapters.map(\.id)
-        } else {
-            fresh = chapters.filter { !known.contains($0.id) }.count
+        // The first list says nothing about what's new.
+        if entries[index].lastCheckedAt != nil || !known.isEmpty {
+            fresh = entries[index].newChapters(in: chapters).count
             entries[index].newChapterCount += fresh
-            entries[index].knownChapterIDs = chapters.map(\.id)
         }
-        entries[index].chapterKeys = FavouriteEntry.groupKeys(for: chapters)
-        entries[index].releaseDates = ReleaseForecast.recentDates(in: chapters)
+        entries[index].remember(chapters)
         entries[index].lastCheckedAt = Date()
         if saveNow { save() }
         return fresh

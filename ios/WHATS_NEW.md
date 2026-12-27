@@ -1,3 +1,5 @@
+- Fix: when a site briefly showed no chapters or renamed them all, every chapter was counted, announced and downloaded as new. "Continue" also keeps your place when chapters are renamed
+- Fix: downloads no longer save a site's error page as a blank page, and finishing a chapter no longer slows the app when you have many downloads
 - Drag comics or folders of comics onto the app to add them: from Finder on a Mac, or from Files next to it on an iPad
 - "Find duplicates" also finds copies with different names, when both are linked to the same title on AniList, MyAnimeList, Kitsu or MangaUpdates
 - Pages no longer slide when Reduce Motion is on in the iPhone's settings
