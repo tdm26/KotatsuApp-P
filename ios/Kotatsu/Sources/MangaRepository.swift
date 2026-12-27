@@ -247,13 +247,13 @@ struct SourceHTTP: Sendable {
 
     func data(for request: URLRequest) async throws -> Data {
         do {
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await answer(to: request)
             guard let http = response as? HTTPURLResponse else { throw RepositoryError.invalidResponse }
             guard (200..<300).contains(http.statusCode) else {
                 if http.statusCode == 403 || http.statusCode == 503 || http.statusCode == 429 {
                     let challenged = http.value(forHTTPHeaderField: "cf-mitigated") != nil
                         || (http.value(forHTTPHeaderField: "Server") ?? "").lowercased().contains("cloudflare")
-                    if challenged, let pageURL = request.url {
+                    if challenged, let pageURL = http.url ?? request.url {
                         var components = URLComponents(url: pageURL, resolvingAgainstBaseURL: false)
                         components?.path = "/"
                         components?.query = nil
@@ -272,6 +272,16 @@ struct SourceHTTP: Sendable {
             throw CancellationError()
         } catch {
             throw RepositoryError.requestFailed("\(sourceName) could not be reached. Check your connection and try again.")
+        }
+    }
+
+    /// A site that no longer answers may have moved, see `SiteMoves`.
+    private func answer(to request: URLRequest) async throws -> (Data, URLResponse) {
+        do {
+            return try await session.data(for: SiteMoves.shared.applied(to: request))
+        } catch let error as URLError where SiteMoves.canMeanMoved(error.code) {
+            guard let host = request.url?.host, await SiteMoves.shared.look(for: host, session: session) else { throw error }
+            return try await session.data(for: SiteMoves.shared.applied(to: request))
         }
     }
 

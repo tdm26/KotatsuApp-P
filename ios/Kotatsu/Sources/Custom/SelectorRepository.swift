@@ -69,7 +69,7 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
              item: "div.fs-card-container div.grid-item-container", itemLink: "a", itemTitle: "div.media-body", cover: "img",
              summary: "div.fs-comic-description",
              chapter: "div.fs-chapter-list div.element", chapterLink: "div.title a", image: "div.main-img img"),
-        Site(id: "TRUYENQQ", name: "TruyenQQ", domain: "truyenqqgo.com", language: "vi", orders: [.updated, .popular, .newest],
+        Site(id: "TRUYENQQ", name: "TruyenQQ", domain: "truyenqqko.com", language: "vi", orders: [.updated, .popular, .newest],
              list: { query, order, page in
                  if !query.isEmpty { return ("/tim-kiem/trang-\(page).html", [("q", query)]) }
                  let sort = order == .popular ? "4" : order == .newest ? "0" : "2"

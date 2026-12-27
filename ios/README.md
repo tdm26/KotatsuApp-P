@@ -76,3 +76,4 @@ The iPhone/Mac app and the Android app are both distributed under the repository
 - **Explore**: turned-on sites can be pinned to the top, and files, folders and home servers are on a page of their own (`Explore/OwnComicsView.swift`).
 - **Hold to scroll**: a finger held near the top or bottom of a webtoon keeps it scrolling (`Reader/AutoScroller.swift`).
 - **Pack for a trip**: downloads as many hours of unread chapters as asked, going by the reader's own pace (`Downloads/TripPacker.swift`).
+- **Sites that move**: when a site stops answering, the app follows its front page to the new address, if the name is clearly the same (`Sources/SiteMoves.swift`).

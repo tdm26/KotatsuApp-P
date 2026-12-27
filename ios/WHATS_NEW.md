@@ -1,3 +1,5 @@
+- When a site moves to a new address, the app finds it by itself in many cases. Your titles from it keep working
+- TruyenQQ works again at its new address
 - Pack for a trip: say how many hours you'll be offline, and the app downloads that much of the titles you're reading (Downloads › plane button)
 - Reader: hold a finger near the top or bottom of a webtoon to keep scrolling, faster near the edge (Reader settings › Hold top or bottom to keep scrolling)
 - Explore: your sites are near the top now. Touch and hold one to pin it. Files, folders and home servers are together under Your own comics

@@ -30,7 +30,7 @@ actor ImageLoader {
         request.setValue("image/avif,image/webp,image/png,image/jpeg,*/*", forHTTPHeaderField: "Accept")
         for (name, value) in HomeServers.shared.headers(for: url) { request.setValue(value, forHTTPHeaderField: name) }
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await session.data(for: SiteMoves.shared.applied(to: request))
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw RepositoryError.requestFailed("The image server returned HTTP \(http.statusCode).")
         }

@@ -438,6 +438,27 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(ids(nil, read: ["1", "2", "3", "4", "5"]), [])
     }
 
+    func testSitesThatMoveAreFollowed() throws {
+        XCTAssertTrue(SiteMoves.isSameSite("truyenqqgo.com", "truyenqqko.com"))
+        XCTAssertTrue(SiteMoves.isSameSite("mangasite.org", "www.mangasite.co.uk"))
+        XCTAssertFalse(SiteMoves.isSameSite("mangasite.org", "bestcasino.com"))
+        XCTAssertFalse(SiteMoves.isSameSite("mangakoma.org", "mangabuddy.com"))
+        XCTAssertFalse(SiteMoves.canMeanMoved(.notConnectedToInternet))
+
+        let suite = "SiteMoves-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        SiteMoves(defaults: defaults).record("Old.com", movedTo: "new.com")
+        let moves = SiteMoves(defaults: defaults)
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "https://old.com/list?page=2")))
+        request.setValue("https://old.com/", forHTTPHeaderField: "Referer")
+        let sent = moves.applied(to: request)
+        XCTAssertEqual(sent.url?.absoluteString, "https://new.com/list?page=2")
+        XCTAssertEqual(sent.value(forHTTPHeaderField: "Referer"), "https://new.com/")
+        let other = URLRequest(url: try XCTUnwrap(URL(string: "https://img.old.com/1.jpg")))
+        XCTAssertEqual(moves.applied(to: other).url, other.url)
+    }
+
     func testPinnedSitesComeFirst() {
         var pinned = PinnedSites(rawValue: "")
         XCTAssertEqual(pinned.sorted(["a", "b", "c"]) { $0 }, ["a", "b", "c"])
