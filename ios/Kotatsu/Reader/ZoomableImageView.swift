@@ -1,19 +1,28 @@
 import SwiftUI
 import UIKit
 
+/// Zoom that carries over from page to page.
+struct PageZoom {
+    var scale: CGFloat
+    /// Pages read from right to left start in their right corner.
+    var fromRight: Bool
+    var onChange: (CGFloat) -> Void
+}
+
 /// A pinch-to-zoom page (UIScrollView) that reports single taps with their horizontal position,
 /// so the reader can turn pages by tapping the left or right side like on Android.
 struct ZoomableImageView: UIViewRepresentable {
     let image: UIImage
     /// The part of the image to zoom to, from 0 to 1; nil leaves the zoom to the reader.
     var focus: CGRect?
+    var zoom: PageZoom?
     var onTap: (CGPoint) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(onTap: onTap) }
 
     func makeUIView(context: Context) -> UIScrollView {
         let scrollView = ResizeAwareScrollView()
-        scrollView.onResize = { [weak coordinator = context.coordinator] in coordinator?.showFocus(in: $0, animated: false) }
+        scrollView.onResize = { [weak coordinator = context.coordinator] in coordinator?.showFocus(in: $0, animated: false); coordinator?.showKeptZoom(in: $0) }
         scrollView.delegate = context.coordinator
         scrollView.minimumZoomScale = 1
         scrollView.maximumZoomScale = 4
@@ -53,7 +62,10 @@ struct ZoomableImageView: UIViewRepresentable {
             context.coordinator.imageView?.image = image
             scrollView.zoomScale = 1
             context.coordinator.focus = nil
+            context.coordinator.shownZoom = 1
         }
+        context.coordinator.zoom = zoom
+        context.coordinator.showKeptZoom(in: scrollView)
         if context.coordinator.focus != focus {
             context.coordinator.focus = focus
             context.coordinator.showFocus(in: scrollView, animated: scrollView.window != nil && !UIAccessibility.isReduceMotionEnabled)
@@ -68,6 +80,17 @@ struct ZoomableImageView: UIViewRepresentable {
         let part = CGRect(x: (view.width - size.width) / 2 + focus.minX * size.width, y: (view.height - size.height) / 2 + focus.minY * size.height,
                           width: focus.width * size.width, height: focus.height * size.height)
         return part.insetBy(dx: -part.width * 0.02, dy: -part.height * 0.02).intersection(CGRect(origin: .zero, size: view))
+    }
+
+    /// Where a zoomed page starts: its first corner, without the empty bars around the picture.
+    static func startOffset(image: CGSize, view: CGSize, scale: CGFloat, fromRight: Bool) -> CGPoint {
+        guard let picture = target(for: CGRect(x: 0, y: 0, width: 1, height: 1), image: image, view: view) else { return .zero }
+        func start(_ low: CGFloat, _ high: CGFloat, _ length: CGFloat, fromEnd: Bool) -> CGFloat {
+            // A side that fits is centred.
+            let offset = (high - low) * scale <= length ? (low + high) / 2 * scale - length / 2 : fromEnd ? high * scale - length : low * scale
+            return min(max(offset, 0), length * scale - length)
+        }
+        return CGPoint(x: start(picture.minX, picture.maxX, view.width, fromEnd: fromRight), y: start(picture.minY, picture.maxY, view.height, fromEnd: false))
     }
 
     /// Rotating or resizing moves the panel, so it has to be found again.
@@ -87,6 +110,9 @@ struct ZoomableImageView: UIViewRepresentable {
         var onTap: (CGPoint) -> Void
         weak var imageView: UIImageView?
         var focus: CGRect?
+        var zoom: PageZoom?
+        /// The kept zoom this page already took over, or gave.
+        var shownZoom: CGFloat = 1
 
         init(onTap: @escaping (CGPoint) -> Void) {
             self.onTap = onTap
@@ -100,6 +126,23 @@ struct ZoomableImageView: UIViewRepresentable {
             }
             guard let target = ZoomableImageView.target(for: focus, image: image.size, view: scrollView.bounds.size) else { return }
             scrollView.zoom(to: target, animated: animated)
+        }
+
+        /// Zooms in as far as the page before, once; after that the page is free to be zoomed.
+        func showKeptZoom(in scrollView: UIScrollView) {
+            guard let zoom, focus == nil, let image = imageView?.image, scrollView.bounds.width > 0, zoom.scale != shownZoom else { return }
+            shownZoom = zoom.scale
+            scrollView.layoutIfNeeded()
+            scrollView.setZoomScale(zoom.scale, animated: false)
+            guard zoom.scale > 1 else { return }
+            scrollView.contentOffset = ZoomableImageView.startOffset(image: image.size, view: scrollView.bounds.size, scale: zoom.scale, fromRight: zoom.fromRight)
+        }
+
+        func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+            // Only what the reader did on the page they see; pages next to it follow.
+            guard let zoom, focus == nil, scrollView.window != nil, scale != shownZoom else { return }
+            shownZoom = scale
+            DispatchQueue.main.async { zoom.onChange(scale) }
         }
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }

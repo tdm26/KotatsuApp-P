@@ -1,3 +1,4 @@
+- Reader: "Keep zoom on the next page" opens every page as far zoomed in as the last one, at its first corner (reader settings)
 - Private categories: titles in them stay hidden until you open them with Face ID or your passcode (Library › ⋯ › Manage categories, swipe left on one)
 - Open CBT comics, and CBR files that are really ZIP archives
 - Fixed: titles and sites often didn't open from pages inside a tab, such as Your own comics, New on your sites, Best matches in search, Updates and Statistics

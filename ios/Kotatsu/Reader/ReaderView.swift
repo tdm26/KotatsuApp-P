@@ -35,6 +35,8 @@ struct ReaderView: View {
     /// The panels found on each page, by the page's address.
     @State private var panels: [URL: [CGRect]] = [:]
     @State private var panelPlace = PanelPlace()
+    /// How far the last page was zoomed in, for "Keep zoom".
+    @State private var keptZoom: CGFloat = 1
     /// Pairs pages 1 and 2 instead of leaving the first alone, for chapters where the halves of a picture end up apart.
     @State private var pairsFromFirstPage = false
     @State private var screenSize: CGSize = .zero
@@ -523,7 +525,7 @@ struct ReaderView: View {
         ScrollView(.vertical) {
             LazyVStack(spacing: 0) {
                 ForEach(viewModel.pages) { page in
-                    pageImage(page, maxWidth: Self.singleWidth, zoomable: true)
+                    pageImage(page, maxWidth: Self.singleWidth, zoomable: true, canKeepZoom: true)
                         .containerRelativeFrame([.horizontal, .vertical])
                         .id(page.index)
                 }
@@ -670,7 +672,7 @@ struct ReaderView: View {
     private var singlePageReader: some View {
         if settings.pageTurn == .curl {
             curlingPages(Array(viewModel.pages.indices), selection: pagedSelection) { index in
-                pageImage(viewModel.pages[index], maxWidth: Self.singleWidth, zoomable: true)
+                pageImage(viewModel.pages[index], maxWidth: Self.singleWidth, zoomable: true, canKeepZoom: true)
             }
         } else {
             slidingPages
@@ -684,7 +686,7 @@ struct ReaderView: View {
                 chapterEndFooter.tag(viewModel.pages.count)
             }
             ForEach(ordered) { page in
-                pageImage(page, maxWidth: Self.singleWidth, zoomable: true)
+                pageImage(page, maxWidth: Self.singleWidth, zoomable: true, canKeepZoom: true)
                     .tag(page.index)
             }
             if activeMode != .rightToLeft {
@@ -696,7 +698,7 @@ struct ReaderView: View {
         .id(activeMode)
     }
 
-    private func pageImage(_ page: Page, maxWidth: CGFloat, zoomable: Bool, onSettled: ((Bool) -> Void)? = nil, tapPosition: @escaping (CGPoint) -> CGPoint = { $0 }) -> some View {
+    private func pageImage(_ page: Page, maxWidth: CGFloat, zoomable: Bool, canKeepZoom: Bool = false, onSettled: ((Bool) -> Void)? = nil, tapPosition: @escaping (CGPoint) -> CGPoint = { $0 }) -> some View {
         ReaderPageImage(
             page: page,
             maxWidth: maxWidth,
@@ -707,6 +709,7 @@ struct ReaderView: View {
             trim: pageTrim,
             panelOrder: readsPanels ? activeMode : nil,
             focus: focus(on: page),
+            zoom: canKeepZoom && settings.keepsZoom && !readsPanels ? PageZoom(scale: keptZoom, fromRight: activeMode == .rightToLeft) { keptZoom = $0 } : nil,
             onPanels: { panels[page.url] = $0 },
             onTap: { point in
                 autoScroller.pauseBriefly()
@@ -1371,6 +1374,7 @@ struct ReaderSettingsSheet: View {
                 }
 
                 Section {
+                    Toggle("Keep zoom on the next page", isOn: $settings.keepsZoom)
                     Picker("Turning pages", selection: $settings.pageTurn) {
                         ForEach(PageTurnStyle.allCases) { Text($0.title).tag($0) }
                     }
@@ -1439,6 +1443,8 @@ struct ReaderPageImage: View {
     /// Set when the page is read panel by panel, in this direction.
     var panelOrder: ReaderMode?
     var focus: CGRect?
+    /// Set when zoom carries over from page to page.
+    var zoom: PageZoom?
     var onPanels: (([CGRect]) -> Void)?
     /// Where the page was tapped, from 0 to 1. For a page that can't be zoomed: the point on the screen.
     var onTap: (CGPoint) -> Void
@@ -1456,7 +1462,7 @@ struct ReaderPageImage: View {
         Group {
             if let image {
                 if zoomable {
-                    ZoomableImageView(image: image, focus: focus, onTap: onTap)
+                    ZoomableImageView(image: image, focus: focus, zoom: zoom, onTap: onTap)
                 } else {
                     Image(uiImage: image)
                         .resizable()

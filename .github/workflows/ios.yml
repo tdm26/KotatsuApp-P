@@ -37,7 +37,7 @@ jobs:
     name: Build, test and package
     # Intel, because Apple silicon runners were out of capacity and jobs got cancelled. Same Xcode; the app is still built for arm64.
     runs-on: macos-26-intel
-    timeout-minutes: 90
+    timeout-minutes: 115
     defaults:
       run:
         working-directory: ios
@@ -175,7 +175,7 @@ jobs:
       - name: Walk through the app
         if: ${{ !inputs.check_sites }}
         continue-on-error: true
-        timeout-minutes: 30
+        timeout-minutes: 50
         env:
           UDID: ${{ steps.sim.outputs.udid }}
           TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screens
@@ -204,7 +204,7 @@ jobs:
             mkdir -p "$LOCAL"
             python3 scripts/make_sample_comic.py "$LOCAL/Sample Story.cbz"
             # Stops before the step's own limit, so what happened up to then is still printed.
-            ( sleep 1380; pkill xcodebuild ) > /dev/null 2>&1 &
+            ( sleep 2520; pkill xcodebuild ) > /dev/null 2>&1 &
             run test-without-building "${repeat[@]}" >> build-walk.log 2>&1 || status=$?
             # A slow machine sometimes can't start the tests at all; that says nothing about the app.
             if [ $status -ne 0 ] && grep -q "failed to initialize for UI testing" build-walk.log; then

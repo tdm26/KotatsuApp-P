@@ -710,6 +710,11 @@ final class ReadingComfortTests: XCTestCase {
         // Turning back starts at the last panel, whatever number that is.
         XCTAssertEqual(PanelPlace.entering(1, forward: false).step(forward: false, count: 4)?.panel, 2)
         // A 100 x 200 page in the middle of a 300 x 200 screen.
+        // A page of 100 by 200 on a view of 300 by 200 has empty bars of 100 at its sides.
+        let page = CGSize(width: 100, height: 200), view = CGSize(width: 300, height: 200)
+        XCTAssertEqual(ZoomableImageView.startOffset(image: page, view: view, scale: 2, fromRight: false), CGPoint(x: 150, y: 0))
+        XCTAssertEqual(ZoomableImageView.startOffset(image: page, view: view, scale: 4, fromRight: false).x, 392, accuracy: 9)
+        XCTAssertEqual(ZoomableImageView.startOffset(image: page, view: view, scale: 4, fromRight: true).x, 508, accuracy: 9)
         let target = try XCTUnwrap(ZoomableImageView.target(for: CGRect(x: 0, y: 0, width: 0.5, height: 0.5), image: CGSize(width: 100, height: 200), view: CGSize(width: 300, height: 200)))
         XCTAssertEqual(target.minX, 99, accuracy: 0.01)
         XCTAssertEqual(target.width, 52, accuracy: 0.01)
