@@ -124,9 +124,12 @@ final class SmartDownloads: ObservableObject {
 
     /// Queues chapters that were waiting, if the conditions are met now. Called when the app becomes active
     /// and when charging starts or Wi-Fi is back.
-    func resumeWaiting(downloads: DownloadManager) {
+    /// Chapters read in the meantime, and titles that left the library, are no longer wanted.
+    func resumeWaiting(downloads: DownloadManager, library: LibraryStore = .shared, progress: ReadingProgressStore = .shared) {
         guard !waiting.isEmpty else { return }
-        let items = waiting
+        let items = waiting.filter { library.entry(for: $0.manga.key) != nil }.map { item in
+            Waiting(manga: item.manga, chapters: item.chapters.filter { !progress.isRead(chapterID: $0.id, mangaKey: item.manga.key) })
+        }
         waiting = []
         handleNewChapters(items.map { (manga: $0.manga, chapters: $0.chapters) }, downloads: downloads)
     }

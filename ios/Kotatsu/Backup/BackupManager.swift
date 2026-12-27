@@ -108,7 +108,8 @@ final class BackupManager: ObservableObject {
             savedSearches: SavedSearches.shared.items,
             hidden: HiddenTitles.shared.rules,
             removed: removals?.removed,
-            revived: removals?.revived
+            revived: removals?.revived,
+            unread: removals == nil ? nil : progress.unreadMarks
         )
         zip.add(name: IOSBackupState.entryName, data: try JSONEncoder.kotatsu.encode(state), date: now)
         return zip.finish()
@@ -174,7 +175,8 @@ final class BackupManager: ObservableObject {
             let merged = library.mergeBackup(categories: state.categories, entries: state.entries)
             summary.favourites = merged.entries
             summary.categories = merged.categories
-            summary.history = progress.mergeBackup(progress: state.progress, readChapters: state.readChapters)
+            summary.history = progress.mergeBackup(progress: state.progress, readChapters: state.readChapters,
+                                                    unread: prepare == nil ? nil : state.unread ?? [:])
             summary.bookmarks = bookmarks.mergeBackup(state.bookmarks)
             NotesStore.shared.merge(state.notes ?? [:])
             PersonalLooks.shared.mergeNames(state.names ?? [:])

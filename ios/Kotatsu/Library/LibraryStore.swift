@@ -291,6 +291,26 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    /// Takes titles out of a category. One that is in no other category stays where it is, so it isn't lost.
+    func takeOut(mangaKeys: Set<String>, of categoryID: UUID) {
+        for index in entries.indices where mangaKeys.contains(entries[index].id) && entries[index].categoryIDs != [categoryID] {
+            entries[index].categoryIDs.remove(categoryID)
+        }
+        save()
+    }
+
+    /// Chapters that were read since no longer count as new, whichever way they were opened.
+    func trimNewChapters(read: [String: Set<String>]) {
+        var changed = entries
+        for index in changed.indices where changed[index].newChapterCount > 0 {
+            guard let unread = UnreadCounts.shared.count(changed[index], read: read[changed[index].id] ?? []) else { continue }
+            changed[index].newChapterCount = min(changed[index].newChapterCount, unread)
+        }
+        guard changed != entries else { return }
+        entries = changed
+        save()
+    }
+
     /// Clears the new-chapter badge of several titles.
     func clearNewChapters(mangaKeys: Set<String>) {
         for index in entries.indices where mangaKeys.contains(entries[index].id) {
@@ -499,10 +519,10 @@ final class LibraryStore: ObservableObject {
         for var entry in incomingEntries {
             let existingIDs = Set(categories.map(\.id))
             var mapped = Set(entry.categoryIDs.compactMap { id in idMap[id] ?? (existingIDs.contains(id) ? id : nil) })
-            if mapped.isEmpty { mapped = fallback }
             if let index = entries.firstIndex(where: { $0.id == entry.id }) {
                 entries[index].categoryIDs.formUnion(mapped)
             } else {
+                if mapped.isEmpty { mapped = fallback }
                 entry.categoryIDs = mapped
                 entries.append(entry)
                 newEntries += 1

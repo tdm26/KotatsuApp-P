@@ -238,6 +238,8 @@ struct IOSBackupState: Codable {
     /// Only in sync files, see `SyncRemovals`.
     var removed: [String: Date]?
     var revived: [String: Date]?
+    /// Only in sync files, see `ReadingProgressStore.unreadMarks`.
+    var unread: [String: [String: Date]]? = nil
 }
 
 struct RestoreSummary: Equatable {

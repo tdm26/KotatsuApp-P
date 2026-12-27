@@ -136,6 +136,32 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertFalse(DownloadManager.isPicture(Data("<html></html>".utf8)))
     }
 
+    func testReadingANewChapterTakesItOffTheBadge() {
+        let library = LibraryStore(filename: nil)
+        let manga = Manga(id: "badge", title: "M")
+        library.add(manga, chapters: [chapter("c1", "1")])
+        library.applyUpdate(mangaKey: manga.key, chapters: (1...3).map { chapter("c\($0)", "\($0)") })
+        library.trimNewChapters(read: [manga.key: ["c1"]])
+        XCTAssertEqual(library.totalNewChapters, 2)
+        library.trimNewChapters(read: [manga.key: ["c1", "c2"]])
+        XCTAssertEqual(library.totalNewChapters, 1)
+        library.trimNewChapters(read: [manga.key: ["c1", "c2", "c3"]])
+        XCTAssertEqual(library.totalNewChapters, 0)
+    }
+
+    func testAChapterFromHistoryIsFoundUnderItsNewName() async throws {
+        let store = ReadingProgressStore(defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)), key: "p")
+        let manga = Manga(id: "renamed", title: "M")
+        store.save(manga: manga, chapter: chapter("old-2", "2"), pageIndex: 1, pageCount: 3)
+        let place = try XCTUnwrap(store.progress(for: manga.key))
+        let site = RenamedRepository(manga: manga, chapters: [chapter("new-1", "1"), chapter("new-2", "2")])
+        let reader = ReaderViewModel(manga: manga, chapter: place.chapter, resume: true, repository: site, progressStore: store)
+        await reader.load()
+        XCTAssertNil(reader.errorMessage)
+        XCTAssertEqual(reader.chapter.id, "new-2")
+        XCTAssertEqual(reader.restoredPageIndex, 1)
+    }
+
     func testLibrarySavedByOlderBuildsStillLoads() throws {
         let json = """
         {"manga":{"id":"m","sourceID":"S","title":"M"},"categoryIDs":[],"addedAt":"2026-01-01T00:00:00Z","knownChapterIDs":["a","b"],"newChapterCount":0}
@@ -1050,5 +1076,19 @@ final class ReadingReminderTests: XCTestCase {
         XCTAssertEqual(reading.streak, 2)
         XCTAssertTrue(reading.readToday)
         XCTAssertEqual(reading.goal, 20)
+    }
+}
+
+/// A site that gave its chapters new ids.
+private struct RenamedRepository: MangaRepository {
+    let source = MangaSource(id: "renamed", name: "Renamed", coverage: "Tests")
+    let manga: Manga
+    let chapters: [Chapter]
+
+    func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] { [manga] }
+    func mangaDetails(id: String) async throws -> MangaDetails { MangaDetails(manga: manga, chapters: chapters) }
+    func chapterPages(chapterID: String) async throws -> [Page] {
+        guard chapters.contains(where: { $0.id == chapterID }) else { throw RepositoryError.invalidResponse }
+        return (0..<3).map { Page(index: $0, url: URL(string: "https://a.test/\($0)")!) }
     }
 }

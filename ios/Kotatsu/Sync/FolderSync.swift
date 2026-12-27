@@ -159,6 +159,7 @@ final class FolderSync: ObservableObject {
             guard let data = coordinatedRead(file), let zip = try? ZipReader(data: data) else { continue }
             _ = try await BackupManager.shared.restore(zip: zip, library: library, progress: progress, bookmarks: bookmarks, registry: registry) { state in
                 self.removals.merge(removed: state.removed ?? [:], revived: state.revived ?? [:])
+                self.removals.rename(library, like: state.categories)
                 self.removals.filter(&state)
             }
             seen[file.lastPathComponent] = modified

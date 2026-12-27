@@ -51,6 +51,7 @@ struct KotatsuApp: App {
                 .onChange(of: progressStore.entries) { _, _ in
                     WidgetBridge.update(progress: progressStore, library: library)
                 }
+                .onReceive(progressStore.$readChapters) { library.trimNewChapters(read: $0) }
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .background:

@@ -78,7 +78,12 @@ final class ReaderViewModel: ObservableObject {
                 pages = local
                 isOffline = true
             } else if let repository {
-                pages = try await onlinePages(from: repository)
+                do {
+                    pages = try await onlinePages(from: repository)
+                } catch {
+                    guard await findRenamedChapter() else { throw error }
+                    pages = try await repository.chapterPages(chapterID: chapter.id)
+                }
                 isOffline = false
             } else {
                 throw RepositoryError.unavailable("This chapter is not downloaded and its source is not available on iPhone.")
@@ -107,6 +112,20 @@ final class ReaderViewModel: ObservableObject {
             needsSignIn = error.needsSignIn
         }
         isLoading = false
+    }
+
+    /// A chapter opened from History has the id the site used back then. A rebuilt site has another one for it.
+    private func findRenamedChapter() async -> Bool {
+        guard chapters.count <= 1, let repository, let details = try? await repository.mangaDetails(id: manga.id),
+              !details.chapters.contains(where: { $0.id == chapter.id }) else { return false }
+        let old = ReadingProgress(manga: manga, chapter: chapter, pageIndex: 0, pageCount: 0, updatedAt: .distantPast)
+        guard let found = old.place(in: details.chapters) else { return false }
+        if pendingStartPage == nil, let saved = progressStore.progress(for: manga.key), saved.chapterID == chapter.id, !saved.isChapterFinished {
+            pendingStartPage = saved.pageIndex
+        }
+        chapters = details.chapters
+        chapter = found
+        return true
     }
 
     /// Where to open a chapter. One that was read to the end and is picked again starts over;
@@ -146,6 +165,7 @@ final class ReaderViewModel: ObservableObject {
         shouldResume = false
         guard let saved = progressStore.progress(for: manga.key), saved.chapterID == chapter.id, saved.isChapterFinished else { return }
         if chapters.count <= 1 { await loadChapterList() }
+        if !chapters.contains(where: { $0.id == chapter.id }), let renamed = saved.place(in: chapters) { chapter = renamed }
         if let next = nextChapter { chapter = next }
     }
 

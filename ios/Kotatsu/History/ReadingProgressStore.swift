@@ -105,6 +105,9 @@ final class ReadingProgressStore: ObservableObject {
         didSet { defaults.set(privateSites.sorted(), forKey: key + ".private-sites") }
     }
 
+    /// When chapters were marked unread, by title. Another device that still has them as read learns it from this.
+    private(set) var unreadMarks: [String: [String: Date]]
+
     /// Called when chapters are marked read or unread here, but not for marks that come from a backup, sync or a server.
     var marksChanged: ((_ mangaKey: String, _ chapterIDs: [String], _ read: Bool) -> Void)?
 
@@ -131,6 +134,10 @@ final class ReadingProgressStore: ObservableObject {
         } else {
             readChapters = [:]
         }
+        // Every device has synced after half a year.
+        let oldest = Date().addingTimeInterval(-180 * 86_400)
+        unreadMarks = (defaults.data(forKey: key + ".unread-marks").flatMap { try? JSONDecoder().decode([String: [String: Date]].self, from: $0) } ?? [:])
+            .mapValues { $0.filter { $0.value > oldest } }.filter { !$0.value.isEmpty }
         incognito = defaults.bool(forKey: key + ".incognito")
         privateTitles = Set(defaults.stringArray(forKey: key + ".private") ?? [])
         privateSites = Set(defaults.stringArray(forKey: key + ".private-sites") ?? [])
@@ -197,6 +204,12 @@ final class ReadingProgressStore: ObservableObject {
         var set = readChapters[mangaKey, default: []]
         let changed = chapterIDs.filter { set.contains($0) != read }
         if read { set.formUnion(chapterIDs) } else { set.subtract(chapterIDs) }
+        if !read, !changed.isEmpty {
+            // Whole seconds, because that's what sync files keep.
+            let now = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
+            for id in changed { unreadMarks[mangaKey, default: [:]][id] = now }
+            persistUnread()
+        }
         readChapters[mangaKey] = set
         persistRead()
         if !changed.isEmpty, !isPrivate(mangaKey) { marksChanged?(mangaKey, changed, read) }
@@ -211,8 +224,10 @@ final class ReadingProgressStore: ObservableObject {
 
     /// Adds history from a backup, keeping whichever position is newer for each title.
     /// Returns how many titles were added or moved forward.
+    /// `unread` is only given by sync. A backup that is restored by hand brings back everything in it.
     @discardableResult
-    func mergeBackup(progress incoming: [ReadingProgress], readChapters incomingRead: [String: Set<String>]) -> Int {
+    func mergeBackup(progress incoming: [ReadingProgress], readChapters incomingRead: [String: Set<String>],
+                     unread incomingUnread: [String: [String: Date]]? = nil) -> Int {
         var changed = 0
         for item in incoming {
             if let index = entries.firstIndex(where: { $0.mangaKey == item.mangaKey }) {
@@ -224,7 +239,19 @@ final class ReadingProgressStore: ObservableObject {
             changed += 1
         }
         entries.sort { $0.updatedAt > $1.updatedAt }
+        for (key, marks) in incomingUnread ?? [:] {
+            for (id, date) in marks where date > unreadMarks[key]?[id] ?? .distantPast {
+                unreadMarks[key, default: [:]][id] = date
+                readChapters[key]?.remove(id)
+            }
+        }
+        if incomingUnread?.isEmpty == false { persistUnread() }
         for (key, chapters) in incomingRead where !chapters.isEmpty {
+            var chapters = chapters
+            if let incomingUnread, let mine = unreadMarks[key] {
+                // The other device only counts for a chapter once it knows that it was marked unread here.
+                chapters = chapters.filter { id in mine[id].map { $0 <= incomingUnread[key]?[id] ?? .distantPast } ?? true }
+            }
             readChapters[key, default: []].formUnion(chapters)
         }
         persist()
@@ -266,6 +293,10 @@ final class ReadingProgressStore: ObservableObject {
 
     private func persistRead() {
         write(readChapters, key: key + ".read", saver: savers?.marks)
+    }
+
+    private func persistUnread() {
+        defaults.set(try? JSONEncoder().encode(unreadMarks), forKey: key + ".unread-marks")
     }
 
     private func write<Value: Encodable>(_ value: Value, key: String, saver: BackgroundSaver?) {

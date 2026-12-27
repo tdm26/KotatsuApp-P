@@ -58,6 +58,8 @@ final class ScreenshotTests: XCTestCase {
         }
         SavedSearches.shared.remove(search.id)
         try await draw("07-history", HistoryView(), sample)
+        let place = try XCTUnwrap(sample.progress.progress(for: manga.key))
+        try await draw("34-look-back", LookBackView(manga: manga, progress: place, chapters: sample.chapters) {}, sample)
         try await draw("18-name-and-cover", EditLooksSheet(manga: manga), sample)
         try await draw("17-new-on-sites", NavigationStack { NewOnSitesView(repositories: sample.registry.repositories) }, sample)
         try await draw("08-move", MoveTitlesView(entries: [entry]), sample)

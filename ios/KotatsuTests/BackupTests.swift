@@ -141,6 +141,57 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(SyncRemovals.current(library: library, progress: progress, bookmarks: bookmarks), remaining)
     }
 
+    func testSyncKeepsUnreadMarksAndCategoryChanges() async throws {
+        let (library, progress, bookmarks, registry) = makeStores()
+        let (library2, progress2, bookmarks2, registry2) = makeStores()
+        var removals = SyncRemovals(), removals2 = SyncRemovals()
+        /// One sync of a device, as `FolderSync` does it, with what the other one wrote last.
+        func sync(_ own: (LibraryStore, ReadingProgressStore, BookmarksStore, SourceRegistry), _ mine: inout SyncRemovals, from other: Data?) async throws -> Data {
+            var state = mine
+            state.update(current: SyncRemovals.current(library: own.0, progress: own.1, bookmarks: own.2))
+            if let other {
+                _ = try await BackupManager.shared.restore(zip: ZipReader(data: other), library: own.0, progress: own.1, bookmarks: own.2, registry: own.3) { incoming in
+                    state.merge(removed: incoming.removed ?? [:], revived: incoming.revived ?? [:])
+                    state.rename(own.0, like: incoming.categories)
+                    state.filter(&incoming)
+                }
+            }
+            state.apply(library: own.0, progress: own.1, bookmarks: own.2)
+            state.finish(current: SyncRemovals.current(library: own.0, progress: own.1, bookmarks: own.2))
+            mine = state
+            return try BackupManager.makeBackup(library: own.0, progress: own.1, bookmarks: own.2, registry: own.3, removals: state)
+        }
+        let phone = (library, progress, bookmarks, registry), tablet = (library2, progress2, bookmarks2, registry2)
+        let manga = Manga(id: "/manga/a/", sourceID: "MANHUATOP", title: "A")
+        let later = library.createCategory(title: "Later"), dropped = library.createCategory(title: "Dropped")
+        library.add(manga, to: [later.id, dropped.id])
+        progress.setRead(true, chapterIDs: ["c1", "c2"], mangaKey: manga.key)
+        var phoneFile = try await sync(phone, &removals, from: nil)
+        var tabletFile = try await sync(tablet, &removals2, from: phoneFile)
+        XCTAssertEqual(progress2.readChapters[manga.key], ["c1", "c2"])
+
+        progress.setRead(false, chapterIDs: ["c2"], mangaKey: manga.key)
+        library.assign(mangaKeys: [manga.key], to: later.id, exclusive: true)
+        library.deleteCategory(dropped.id)
+        library.renameCategory(later.id, to: "Weekend")
+        phoneFile = try await sync(phone, &removals, from: tabletFile)
+        XCTAssertEqual(progress.readChapters[manga.key], ["c1"], "The tablet's old file doesn't mark it as read again")
+        XCTAssertEqual(library.categories.map(\.title), ["Reading", "Weekend"])
+        XCTAssertEqual(library.entry(for: manga.key)?.categoryIDs, [later.id])
+
+        tabletFile = try await sync(tablet, &removals2, from: phoneFile)
+        XCTAssertEqual(progress2.readChapters[manga.key], ["c1"])
+        XCTAssertEqual(library2.categories.map(\.title), ["Reading", "Weekend"])
+        XCTAssertEqual(library2.entry(for: manga.key)?.categoryIDs, [later.id])
+
+        // Read again on the tablet: that counts on the phone.
+        progress2.setRead(true, chapterIDs: ["c2"], mangaKey: manga.key)
+        tabletFile = try await sync(tablet, &removals2, from: phoneFile)
+        XCTAssertEqual(progress2.readChapters[manga.key], ["c1", "c2"])
+        _ = try await sync(phone, &removals, from: tabletFile)
+        XCTAssertEqual(progress.readChapters[manga.key], ["c1", "c2"])
+    }
+
     func testBackupRoundTripKeepsEverything() async throws {
         let (library, progress, bookmarks, registry) = makeStores()
         let manga = Manga(id: "/manga/solo-leveling/", sourceID: "MANHUATOP", title: "Solo Leveling", tags: ["Action"], status: "Ongoing")

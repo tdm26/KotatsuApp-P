@@ -93,7 +93,8 @@ final class AppWalkthroughTests: XCTestCase {
         XCTAssertTrue(app.buttons["Page 1 of 5"].waitForExistence(timeout: 20))
 
         press("Next chapter")
-        XCTAssertTrue(shows("Sample Story, Chapter 2"))
+        // A second try finds the title renamed.
+        XCTAssertTrue(shows(isNew ? "Sample Story, Chapter 2" : ", Chapter 2"))
         press("Reader settings")
         Thread.sleep(forTimeInterval: 1)
         picture("43-reader-settings")

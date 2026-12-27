@@ -1,3 +1,7 @@
+- Fix: the new chapter badge goes down when you read the chapters from Continue reading, History or Updates too, not only when you open the title's page
+- Fix: with sync on, chapters you marked as unread no longer turn back to read, and categories you removed or renamed no longer come back from your other devices. Install this version on all of them
+- Fix: titles in your history still open after their site gave the chapters new addresses
+- Fix: chapters waiting for Wi-Fi or charging are no longer downloaded when you've read them in the meantime
 - Look back: when you return to a title after two weeks or more, its page offers the last pages you read before your place. It's also in the ⋯ menu of every title you started
 - Read a whole site privately: touch and hold it in Explore. What you read there stays out of your history, statistics and tracking lists
 - Check only some titles for new chapters: pull down in a library category, or select titles and tap Mark › Check for new chapters
