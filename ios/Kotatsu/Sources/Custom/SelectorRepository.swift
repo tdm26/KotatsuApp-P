@@ -31,6 +31,8 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
         /// Added to a chapter's address for the page that has every image.
         var chapterSuffix = ""
         let image: String
+        /// Where the chapters are, for sites that load them after the title's page.
+        var chapterList: (@Sendable (_ id: String, _ document: Document) throws -> String?)?
     }
 
     static let sites = [
@@ -77,8 +79,56 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
              },
              item: "#main_homepage li", itemLink: "a", itemTitle: ".book_name", cover: "img",
              summary: ".story-detail-info", genres: "ul.list01 li", status: ".status p.col-xs-9", author: "li.author a",
-             chapter: "div.list_chapter div.works-chapter-item", chapterLink: "a", image: ".chapter_content div.page-chapter img")
+             chapter: "div.list_chapter div.works-chapter-item", chapterLink: "a", image: ".chapter_content div.page-chapter img"),
+        Site(id: "KOMIKU", name: "Komiku", domain: "komiku.org", language: "id", orders: [.updated, .popular, .newest, .alphabetical],
+             list: { query, order, page in
+                 let start = page > 1 ? "/page/\(page)/" : "/"
+                 if !query.isEmpty { return ("https://api.komiku.org" + start + "?post_type=manga&s=" + SiteClient.escaped(query), []) }
+                 let sort = order == .popular ? "meta_value_num" : order == .newest ? "date" : order == .alphabetical ? "title" : "modified"
+                 return ("https://api.komiku.org/manga" + start + "?orderby=" + sort, [])
+             },
+             item: "div.bge", itemLink: "a:has(h3)", itemTitle: "h3", cover: "img",
+             summary: "#Sinopsis > p", genres: "ul.genre li.genre a", status: "table.inftable td:contains(Status) + td",
+             author: "table.inftable td:contains(Pengarang) + td",
+             chapter: "#Daftar_Chapter tr:has(td.judulseries)", chapterLink: "td.judulseries a", image: "#Baca_Komik img"),
+        Site(id: "TOPTRUYEN", name: "TopTruyen", domain: "www.toptruyentv11.com", language: "vi", orders: [.updated, .popular],
+             list: { query, order, page in
+                 let words = query.isEmpty ? [] : [("keyword", query)]
+                 return ("/tim-truyen", [("sort", order == .popular ? "2" : "1")] + words + [("page", String(page))])
+             },
+             item: "div.item-manga", itemLink: "h3 a", cover: "div.image-item img",
+             summary: "p.detail-summary", genres: "li.category p.detail-info a", status: "li.status p.detail-info", author: "li.author p.detail-info",
+             chapter: "li.row:has(a.chapter)", chapterLink: "a.chapter", image: "div.page-chapter img"),
+        Site(id: "NETTRUYENFE", name: "NetTruyenFE", domain: "nettruyen1905.com", language: "vi", orders: [.updated, .popular, .newest, .alphabetical],
+             list: { query, order, page in
+                 if !query.isEmpty { return ("/search/\(page)/", [("keyword", query)]) }
+                 let sort = order == .popular ? "views" : order == .newest ? "new" : order == .alphabetical ? "az" : "latest-updated"
+                 return ("/tim-kiem-nang-cao/\(page)/", [("genres", ""), ("notGenres", ""), ("sex", "All"), ("chapter_count", "0"), ("sort", sort)])
+             },
+             item: "div.items div.item", itemLink: "h3 a", cover: "div.image a img",
+             summary: "div.detail-content p", genres: "li.kind p.col-xs-8 a", status: "li.status p:not(.name)", author: "li.author p.col-xs-8",
+             chapter: "div.list-chapter li.row:not(.heading)", chapterLink: "a", image: "div.page-chapter img"),
+        Site(id: "NETTRUYENVIE", name: "NetTruyenVie", domain: "nettruyenvia.com", language: "vi", orders: [.updated, .popular, .newest],
+             list: netTruyenList,
+             item: "div.items div.item", itemLink: "h3 a", cover: "div.image a img",
+             summary: "div.detail-content > div", genres: "li.kind p.col-xs-8 a", status: "li.status p:not(.name)", author: "li.author p.col-xs-8",
+             chapter: "div.list-chapter li.row:not(.heading)", chapterLink: "a", image: "div.page-chapter > img",
+             chapterList: { id, _ in id.split(separator: "/").last.map { "/Comic/Services/ComicService.asmx/ChapterList?slug=\($0)" } }),
+        Site(id: "NEWTRUYEN", name: "NewTruyen", domain: "newtruyentranh4.com", language: "vi", orders: [.updated, .popular, .newest],
+             list: netTruyenList,
+             item: "div.items div.item", itemLink: "h3 a", cover: "div.image a img",
+             summary: "div.detail-content p", genres: "a.tr-theloai", status: "li.status p:not(.name)", author: "li.author p.col-xs-8",
+             chapter: "li.row:has(div.chapter a)", chapterLink: "div.chapter a", image: "div.page-chapter img",
+             chapterList: { _, document in
+                 try document.select("input#storyID").first().map { "/Story/ListChapterByStoryID?storyID=" + (try $0.attr("value")) }
+             })
     ]
+
+    /// The list NetTruyen and its copies share.
+    @Sendable private static func netTruyenList(query: String, order: MangaSortOrder, page: Int) -> (path: String, query: [(String, String)])? {
+        if !query.isEmpty { return ("/tim-truyen", [("keyword", query), ("page", String(page))]) }
+        return ("/tim-truyen", [("sort", order == .popular ? "10" : order == .newest ? "15" : "0"), ("page", String(page))])
+    }
 
     let site: Site
     let client: SiteClient
@@ -122,7 +172,21 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
         guard SiteClient.currentPolicy(policyOverride).allows(manga.contentRating) else {
             throw RepositoryError.unavailable("This manga is hidden by your content setting.")
         }
-        return MangaDetails(manga: manga, chapters: try parseChapters(document))
+        guard let address = try site.chapterList?(id, document) else { return MangaDetails(manga: manga, chapters: try parseChapters(document)) }
+        let answer = try await client.text(client.url(address))
+        return MangaDetails(manga: manga, chapters: try parseChapterFile(answer, id: id) ?? parseChapters(try SwiftSoup.parse(answer)))
+    }
+
+    /// NetTruyen's list of chapters as JSON, newest first. Nil when the answer is a page.
+    func parseChapterFile(_ text: String, id: String) throws -> [Chapter]? {
+        guard let json = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+              let items = json["data"] as? [[String: Any]] else { return nil }
+        return items.compactMap { item -> Chapter? in
+            guard let slug = item["chapter_slug"] as? String else { return nil }
+            let title = item["chapter_name"] as? String ?? slug
+            return Chapter(id: "\(id)/\(slug)", title: title, chapterNumber: Self.number(title),
+                           publishedAt: WordPressDates.parse(item["updated_at"] as? String, pattern: "yyyy-MM-dd HH:mm:ss", language: "en"))
+        }.reversed()
     }
 
     func parseManga(_ document: Document, id: String) throws -> Manga {
@@ -162,8 +226,8 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
 
     static func status(_ text: String?) -> String? {
         let text = text?.lowercased() ?? ""
-        if ["ongoing", "publishing", "en cours", "đang cập nhật"].contains(where: text.contains) { return "Ongoing" }
-        return ["completed", "terminé", "hoàn thành"].contains(where: text.contains) ? "Completed" : nil
+        if ["ongoing", "publishing", "en cours", "đang cập nhật", "đang tiến hành"].contains(where: text.contains) { return "Ongoing" }
+        return ["completed", "terminé", "hoàn thành", "tamat"].contains(where: text.contains) ? "Completed" : nil
     }
 
     func chapterPages(chapterID: String) async throws -> [Page] {

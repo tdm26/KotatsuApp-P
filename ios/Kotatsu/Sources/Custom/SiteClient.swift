@@ -20,14 +20,18 @@ struct SiteClient: Sendable {
 
     func url(_ path: String, _ query: [(String, String)] = []) -> URL {
         if let absolute = URL(string: path), absolute.scheme != nil { return absolute }
-        let strict = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_.~"))
         var string = baseURL.absoluteString + (path.hasPrefix("/") ? path : "/" + path)
         if !query.isEmpty {
             string += (string.contains("?") ? "&" : "?") + query.map {
-                "\($0.0)=\($0.1.addingPercentEncoding(withAllowedCharacters: strict) ?? $0.1)"
+                "\($0.0)=\(Self.escaped($0.1))"
             }.joined(separator: "&")
         }
         return URL(string: string) ?? URL(string: string.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "") ?? baseURL
+    }
+
+    /// Text as it can stand in the query of an address.
+    static func escaped(_ text: String) -> String {
+        text.addingPercentEncoding(withAllowedCharacters: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_.~"))) ?? text
     }
 
     func document(_ url: URL, headers: [String: String] = [:]) async throws -> Document {

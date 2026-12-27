@@ -138,3 +138,166 @@ struct HoneyMangaRepository: MangaRepository, @unchecked Sendable {
             .compactMap { URL(string: "\(images)/\($0.1)") }
     }
 }
+
+/// Port of Android's LibSocialParser: Russian sites that share one server.
+struct LibSocialRepository: MangaRepository, @unchecked Sendable {
+    struct Site: Sendable {
+        let id: String
+        let name: String
+        let domain: String
+        /// The site's number on the shared server.
+        let number: Int
+        var coverage = "Manga in Russian"
+    }
+
+    static let sites = [
+        Site(id: "MANGALIB", name: "MangaLib", domain: "mangalib.org", number: 1),
+        Site(id: "YAOILIB", name: "SlashLib", domain: "v2.slashlib.me", number: 2, coverage: "Boys' love in Russian")
+    ]
+    private static let statuses: [Int: String] = [1: "Ongoing", 2: "Completed", 3: "Upcoming", 4: "Hiatus", 5: "Cancelled"]
+
+    let site: Site
+    let client: SiteClient
+    let api: SiteClient
+    private let policyOverride: ContentPolicy?
+
+    init(site: Site, session: URLSession = .shared, policy: ContentPolicy? = nil) {
+        self.site = site
+        client = SiteClient(domain: site.domain, name: site.name, session: session)
+        api = SiteClient(domain: "api.cdnlibs.org", name: site.name, session: session)
+        policyOverride = policy
+    }
+
+    var source: MangaSource {
+        MangaSource(id: site.id, name: site.name, language: "ru", coverage: site.coverage, domain: site.domain, family: "LibSocial")
+    }
+    var sortOrders: [MangaSortOrder] { [.popular, .updated, .newest, .alphabetical] }
+
+    /// Titles go by the last part of their address, "7965--chainsaw-man".
+    func titleIDs(for link: URL) -> [String] {
+        let parts = link.pathComponents
+        guard let index = parts.firstIndex(of: "manga"), parts.indices.contains(index + 1) else { return [] }
+        return [parts[index + 1]]
+    }
+
+    private func load(_ path: String, _ query: [(String, String)] = []) async throws -> [String: Any] {
+        var headers = client.referer
+        headers["Site-Id"] = String(site.number)
+        return JSONSite.object(try await api.json(api.url(path, query), headers: headers))
+    }
+
+    func filterOptions() async throws -> FilterOptions {
+        async let genres = load("/api/genres")
+        async let tags = load("/api/tags")
+        let found = parseTags(try await genres, prefix: "g") + parseTags(try await tags, prefix: "t")
+        var seen = Set<String>()
+        return FilterOptions(tags: found.filter { seen.insert($0.title).inserted }, statuses: MangaStatusFilter.allCases)
+    }
+
+    func parseTags(_ json: [String: Any], prefix: String) -> [FilterTag] {
+        JSONSite.list(json["data"]).compactMap { item in
+            guard let id = JSONSite.text(item["id"]), let name = JSONSite.text(item["name"]),
+                  (item["site_ids"] as? [Int] ?? []).contains(site.number) else { return nil }
+            return FilterTag(key: prefix + id, title: name)
+        }
+    }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
+        try await listManga(query: query, order: order, page: page, filter: MangaFilter())
+    }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
+        var fields = [("site_id[]", String(site.number)), ("page", String(page + 1))]
+        let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !words.isEmpty { fields.append(("q", words)) }
+        for tag in filter.tags.sorted() {
+            fields.append((tag.hasPrefix("g") ? "genres[]" : "tags[]", String(tag.dropFirst())))
+        }
+        switch filter.status {
+        case .ongoing?: fields.append(("status[]", "1"))
+        case .completed?: fields.append(("status[]", "2"))
+        case .hiatus?: fields.append(("status[]", "4"))
+        case .cancelled?: fields.append(("status[]", "5"))
+        case nil: break
+        }
+        switch order {
+        case .updated: fields += [("sort_by", "last_chapter_at"), ("sort_type", "desc")]
+        case .newest: fields += [("sort_by", "created_at"), ("sort_type", "desc")]
+        case .alphabetical: fields += [("sort_by", "rus_name"), ("sort_type", "asc")]
+        default: fields += [("sort_by", "views"), ("sort_type", "desc")]
+        }
+        let found = JSONSite.list(try await load("/api/manga", fields)["data"]).compactMap(parseManga)
+        let policy = SiteClient.currentPolicy(policyOverride)
+        return SiteClient.uniqueManga(found).filter { policy.allows($0.contentRating) }
+    }
+
+    func parseManga(_ item: [String: Any]) -> Manga? {
+        guard let id = JSONSite.text(item["slug_url"]),
+              let title = JSONSite.text(item["rus_name"]) ?? JSONSite.text(item["name"]) else { return nil }
+        let cover = JSONSite.object(item["cover"])
+        let names = { (key: String) in JSONSite.list(item[key]).compactMap { JSONSite.text($0["name"]) } }
+        let tags = names("genres") + names("tags")
+        // 4 and up is "18+".
+        let age = JSONSite.object(item["ageRestriction"])["id"] as? Int ?? 0
+        return Manga(
+            id: id, sourceID: site.id, title: title,
+            description: JSONSite.text(item["summary"]) ?? "",
+            coverURL: (JSONSite.text(cover["default"]) ?? JSONSite.text(cover["thumbnail"])).flatMap { URL(string: $0) },
+            contentRating: age >= 4 ? .erotica : WordPressRepository.rating(for: tags),
+            webURL: client.absoluteURL("/ru/manga/\(id)"),
+            tags: tags,
+            authors: names("authors"),
+            status: (JSONSite.object(item["status"])["id"] as? Int).flatMap { Self.statuses[$0] }
+        )
+    }
+
+    func mangaDetails(id: String) async throws -> MangaDetails {
+        async let list = load("/api/manga/\(id)/chapters")
+        let fields = ["summary", "genres", "tags", "authors"].map { ("fields[]", $0) }
+        guard let manga = parseManga(JSONSite.object(try await load("/api/manga/\(id)", fields)["data"])) else { throw RepositoryError.decodingFailed }
+        try JSONSite.allow(manga, policyOverride)
+        return MangaDetails(manga: manga, chapters: Self.parseChapters(try await list, manga: id))
+    }
+
+    /// A chapter can have several translations; paid ones that aren't open yet are left out.
+    static func parseChapters(_ json: [String: Any], manga: String) -> [Chapter] {
+        JSONSite.list(json["data"]).flatMap { item -> [Chapter] in
+            guard let number = JSONSite.text(item["number"]) else { return [] }
+            let volume = JSONSite.text(item["volume"]) ?? "0"
+            return JSONSite.list(item["branches"]).compactMap { branch in
+                if JSONSite.object(branch["restricted_view"])["is_open"] as? Bool == false { return nil }
+                var id = "/api/manga/\(manga)/chapter?number=\(number)&volume=\(volume)"
+                if let version = JSONSite.text(branch["branch_id"]), version != "0" { id += "&branch_id=\(version)" }
+                return Chapter(id: id, title: JSONSite.text(item["name"]) ?? "Глава \(number)", chapterNumber: number,
+                               volumeNumber: volume == "0" ? nil : volume, publishedAt: JSONSite.date(branch["created_at"]),
+                               scanlator: JSONSite.list(branch["teams"]).first.flatMap { JSONSite.text($0["name"]) })
+            }
+        }
+    }
+
+    func chapterPages(chapterID: String) async throws -> [Page] {
+        async let constants = load("/api/constants", [("fields[]", "imageServers")])
+        let chapter = try await load(chapterID)
+        guard let server = imageServer(try await constants) else { throw RepositoryError.decodingFailed }
+        return try JSONSite.pages(Self.parsePages(chapter, server: server), referer: client.referer)
+    }
+
+    func imageServer(_ json: [String: Any]) -> String? {
+        let servers = JSONSite.list(JSONSite.object(json["data"])["imageServers"]).filter {
+            ($0["site_ids"] as? [Int] ?? []).contains(site.number)
+        }
+        for id in ["main", "download", "secondary"] {
+            if let server = servers.first(where: { JSONSite.text($0["id"]) == id }) { return JSONSite.text(server["url"]) }
+        }
+        return nil
+    }
+
+    static func parsePages(_ json: [String: Any], server: String) -> [URL] {
+        let start = server.hasSuffix("/") ? String(server.dropLast()) : server
+        return JSONSite.list(JSONSite.object(json["data"])["pages"]).compactMap { page in
+            guard let path = JSONSite.text(page["url"]) else { return nil }
+            let rest = String(path.drop { $0 == "/" })
+            return URL(string: "\(start)/\(rest.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? rest)")
+        }
+    }
+}
