@@ -6,6 +6,8 @@ enum AppRoute: Equatable {
     case continueReading
     case search(String)
     case library
+    /// The list of new chapters.
+    case updates
     /// A title's page, from a new-chapter notification.
     case title(String)
     /// Straight to where a title was left, from the widget or a notification's Read button.

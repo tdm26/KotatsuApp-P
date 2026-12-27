@@ -125,6 +125,7 @@ struct ReaderView: View {
             // Off while a sheet or the note field is open, so typing there never turns pages.
             if !showSettings, !showChapters, !showElsewhere, !showPages, !showNoteEditor, sharedPage == nil, translationText == nil {
                 ReaderKeyboard { handleKey($0) }
+                GamepadReader(mode: activeMode) { handleKey($0) }
             }
 
             if !showControls && settings.showPageNumbers && !viewModel.pages.isEmpty && !viewModel.isLoading {
@@ -1362,7 +1363,7 @@ struct ReaderSettingsSheet: View {
                 } header: {
                     Text("Buttons")
                 } footer: {
-                    Text("Volume down goes to the next page unless you swap it. The volume stays the same while the reader is open.\n\nWith a keyboard: arrow keys and space move, N and P change chapter, B bookmarks, M shows the menu and Esc closes.")
+                    Text("Volume down goes to the next page unless you swap it. The volume stays the same while the reader is open.\n\nWith a keyboard: arrow keys and space move, N and P change chapter, B bookmarks, M shows the menu and Esc closes.\n\nWith a game controller: A and the shoulder buttons turn pages, the triggers change chapter, X bookmarks, Y shows the menu and B closes.")
                 }
 
                 Section {

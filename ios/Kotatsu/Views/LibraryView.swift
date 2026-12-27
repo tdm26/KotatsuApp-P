@@ -166,6 +166,11 @@ struct LibraryView: View {
 
     /// A tapped notification.
     private func openTitleIfAsked() {
+        if router.pending == .updates {
+            router.pending = nil
+            path = [.updates]
+            return
+        }
         guard case let .title(key)? = router.pending else { return }
         router.pending = nil
         if let manga = library.entries.first(where: { $0.id == key })?.manga { path = [.manga(manga)] }

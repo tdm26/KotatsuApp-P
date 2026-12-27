@@ -1,3 +1,6 @@
+- Hold the app's icon to go straight to one of the last three titles you read, or to your new chapters
+- Turn pages with a game controller: A and the shoulder buttons turn pages, the triggers change chapter, X bookmarks, Y shows the menu and B closes
+- Six more sites: Komiku (Indonesian), NetTruyenVie (Vietnamese), MangaLib, SlashLib and ReManga (Russian) and Baozimh (Chinese). Some may ask for a robot check first or not answer in every country
 - Reader: "Keep zoom on the next page" opens every page as far zoomed in as the last one, at its first corner (reader settings)
 - Private categories: titles in them stay hidden until you open them with Face ID or your passcode (Library › ⋯ › Manage categories, swipe left on one)
 - Open CBT comics, and CBR files that are really ZIP archives

@@ -58,6 +58,7 @@ struct KotatsuApp: App {
                         BackgroundSaver.flushAll()
                         WidgetBridge.update(progress: progressStore, library: library, isLeaving: true)
                         PhoneSearch.shared.update(library: library, registry: registry, isLocked: appLock.isEnabled)
+                        QuickActions.update(progress: progressStore, library: library, isLocked: appLock.isEnabled)
                         FolderSync.shared.appIsActive = false
                         alerts.schedule()
                         ReadingReminder.plan()

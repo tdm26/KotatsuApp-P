@@ -75,6 +75,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         return true
     }
 
+    #if !targetEnvironment(macCatalyst)
+    /// Lets the menu on the app's icon reach the app, also when a choice there starts it.
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        if let item = options.shortcutItem { QuickActions.open(item) }
+        let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
+        if session.role == .windowApplication { configuration.delegateClass = QuickActionScene.self }
+        return configuration
+    }
+    #endif
+
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         guard let route = ChapterAlerts.route(action: response.actionIdentifier, userInfo: response.notification.request.content.userInfo) else { return }
         await MainActor.run { AppRouter.shared.pending = route }

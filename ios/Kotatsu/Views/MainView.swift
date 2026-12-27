@@ -88,7 +88,7 @@ struct MainView: View {
         switch route {
         case .continueReading, .read:
             tab = .history
-        case .title:
+        case .title, .updates:
             tab = .library
         case .search, .link:
             tab = .explore

@@ -76,10 +76,14 @@ struct MangaInUaRepository: MangaRepository, @unchecked Sendable {
         let document = try await client.document(client.url(id))
         let manga = try parseManga(document, id: id)
         try JSONSite.allow(manga, policyOverride)
-        guard let list = try document.select("#linkstocomics").first(), let visitor = Self.visitor(in: try document.html()) else {
-            return MangaDetails(manga: manga, chapters: [])
+        let list = try document.select("#linkstocomics, [data-news_id][data-news_category]").first()
+        // The number in "/mangas/drama/123-name.html" is the same one.
+        let number = String(id.split(separator: "/").last?.prefix { $0.isNumber } ?? "")
+        let known = try list?.attr("data-news_id") ?? ""
+        guard let visitor = Self.visitor(in: try document.html()) else {
+            return MangaDetails(manga: manga, chapters: try parseChapters(document))
         }
-        let fields = [("action", "show"), ("news_id", try list.attr("data-news_id")), ("news_category", try list.attr("data-news_category")),
+        let fields = [("action", "show"), ("news_id", known.isEmpty ? number : known), ("news_category", try list?.attr("data-news_category") ?? "1"),
                       ("this_link", ""), ("user_hash", visitor)]
         var request = URLRequest(url: client.url("/engine/ajax/controller.php", [("mod", "load_chapters")]))
         request.httpMethod = "POST"
@@ -108,7 +112,17 @@ struct MangaInUaRepository: MangaRepository, @unchecked Sendable {
     /// Oldest first already. Other translations of a chapter follow it, on a coloured background.
     func parseChapters(_ document: Document) throws -> [Chapter] {
         var last = ""
-        return try document.select(".ltcitems").array().compactMap { row -> Chapter? in
+        let rows = try document.select(".ltcitems").array()
+        // Without the usual rows, any link to a chapter will do.
+        guard !rows.isEmpty else {
+            var seen = Set<String>()
+            return try document.select("a[href*=/chapters/]").array().compactMap { link -> Chapter? in
+                guard let id = client.relativePath(try link.attr("href")), seen.insert(id).inserted else { return nil }
+                let name = try link.text()
+                return Chapter(id: id, title: name, chapterNumber: Self.number(name))
+            }
+        }
+        return try rows.compactMap { row -> Chapter? in
             guard let link = try row.select("a").first(), let id = client.relativePath(try link.attr("href")) else { return nil }
             let name = try link.text()
             let isOther = try row.attr("style").contains("background")
@@ -128,8 +142,9 @@ struct MangaInUaRepository: MangaRepository, @unchecked Sendable {
 
     /// The site hands this to every visitor and asks for it back.
     static func visitor(in html: String) -> String? {
-        guard let range = html.range(of: #"site_login_hash\s*=\s*'[^']+'"#, options: .regularExpression) else { return nil }
-        return String(html[range]).between("'", "'")
+        guard let range = html.range(of: #"site_login_hash['"]?\s*[=:]\s*['"][^'"]+['"]"#, options: .regularExpression) else { return nil }
+        // The value is the last thing in quotes.
+        return html[range].split { $0 == "'" || $0 == "\"" }.last.map(String.init)
     }
 
     func chapterPages(chapterID: String) async throws -> [Page] {
