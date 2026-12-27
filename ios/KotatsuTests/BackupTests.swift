@@ -20,7 +20,20 @@ final class ZipTests: XCTestCase {
         XCTAssertTrue(String(data: index, encoding: .utf8)!.contains("org.koitharu.kotatsu"))
     }
 
+    /// CBT files, with a long name written in the GNU way and in the POSIX way.
+    func testReadsTar() throws {
+        func zeros(_ count: Int) -> String { String(repeating: "A", count: count) }
+        let gnu: [String] = ["Vm9sIDEv", zeros(125), "DAwMDA2NDQAMDAwMDAwMAAwMDAwMDAwADAwMDAwMDAwMDAwADAwMDAwMDAwMDAwADAwNjU2MwAgNQ", zeros(132), "B1c3RhciAg", zeros(331), "uLy4vQExvbmdMaW5r", zeros(116), "MDAwMDAwMAAwMDAwMDAwADAwMDAwMDAAMDAwMDAwMDAyMDMAMDAwMDAwMDAwMDAAMDA3NzUwACBM", zeros(133), "HVzdGFyIC", zeros(331), "FZvbCAxL2FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYS5qcGc", zeros(509), "Vm9sIDEvYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYTAwMDA2NDQAMDAwMDAwMAAwMDAwMDAwADAwMDAwMDAwMDEyADAwMDAwMDAwMDAwADAzMDQxNwAgM", zeros(133), "B1c3RhciAg", zeros(330), "BwaWMgYWEuanBn", zeros(669), "C4vVm9sIDEvMDIuanBn", zeros(115), "wMDAwNjQ0ADAwMDAwMDAAMDAwMDAwMAAwMDAwMDAwMDAxMgAwMDAwMDAwMDAwMAAwMDc2MzcAID", zeros(134), "dXN0YXIgI", zeros(331), "cGljIDAyLmpwZw", zeros(800), "=="]
+        let posix: [String] = ["Vm9sIDEv", zeros(125), "DAwMDA2NDQAMDAwMDAwMAAwMDAwMDAwADAwMDAwMDAwMDAwADAwMDAwMDAwMDAwADAwNjYyMwAgNQ", zeros(132), "B1c3RhcgAwM", zeros(330), "uLy4vQFBheEhlYWRlcg", zeros(114), "MDAwMDAwMAAwMDAwMDAwADAwMDAwMDAAMDAwMDAwMDAyMTQAMDAwMDAwMDAwMDAAMDEwMjEyACB4", zeros(133), "HVzdGFyADAw", zeros(329), "DE0MCBwYXRoPVZvbCAxL2FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYS5qcGcK", zeros(496), "Vm9sIDEvYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYTAwMDA2NDQAMDAwMDAwMAAwMDAwMDAwADAwMDAwMDAwMDEyADAwMDAwMDAwMDAwADAzMDQ1NwAgM", zeros(133), "B1c3RhcgAwM", zeros(329), "BwaWMgYWEuanBn", zeros(669), "C4vVm9sIDEvMDIuanBn", zeros(115), "wMDAwNjQ0ADAwMDAwMDAAMDAwMDAwMAAwMDAwMDAwMDAxMgAwMDAwMDAwMDAwMAAwMDc2NzcAID", zeros(134), "dXN0YXIAMD", zeros(330), "cGljIDAyLmpwZw", zeros(800), "=="]
+        for file in [gnu, posix] {
+            let tar = try ZipReader(data: XCTUnwrap(Data(base64Encoded: file.joined())))
+            XCTAssertEqual(tar.entries.map(\.name), ["Vol 1/" + String(repeating: "a", count: 120) + ".jpg", "Vol 1/02.jpg"])
+            XCTAssertEqual(try tar.entries.map { String(data: try tar.contents(of: $0), encoding: .utf8) }, ["pic aa.jpg", "pic 02.jpg"])
+        }
+    }
+
     func testRejectsNonZip() {
+        XCTAssertThrowsError(try ZipReader(data: Data("Rar!\u{1A}\u{07}".utf8) + Data(count: 100)))
         XCTAssertThrowsError(try ZipReader(data: Data("not a zip at all, sorry".utf8)))
     }
 }

@@ -11,16 +11,19 @@ struct LocalRepository: MangaRepository {
         coverage: "CBZ, ZIP, EPUB and PDF files you imported", family: "Local"
     )
     static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "webp", "gif", "avif", "heic", "bmp"]
-    static let archiveExtensions: Set<String> = ["cbz", "zip", EpubComic.fileExtension]
+    /// Many files named CBR are ZIP archives; real RAR ones get a message.
+    static let archiveExtensions: Set<String> = ["cbz", "zip", "cbt", "tar", "cbr", EpubComic.fileExtension]
     static let pdfExtensions: Set<String> = ["pdf"]
     /// Every kind of file the app can open from the phone.
     static let fileExtensions = archiveExtensions.union(pdfExtensions)
-    static let importTypes: [UTType] = [cbzType, .zip, .epub, .pdf]
+    static let importTypes: [UTType] = [cbzType, .zip, .epub, .pdf, cbtType, cbrType] + [UTType("public.tar-archive")].compactMap { $0 }
     /// PDF pages are drawn at this width in pixels (sharp on any iPhone, still small on disk).
     static let pdfRenderWidth: CGFloat = 1600
 
     static func isPDF(_ fileName: String) -> Bool { pdfExtensions.contains((fileName as NSString).pathExtension.lowercased()) }
     static let cbzType = UTType(filenameExtension: "cbz", conformingTo: .zip) ?? .zip
+    static let cbtType = UTType(filenameExtension: "cbt") ?? .data
+    static let cbrType = UTType(filenameExtension: "cbr") ?? .data
 
     var source: MangaSource { Self.source }
     var sortOrders: [MangaSortOrder] { [.alphabetical, .newest] }
@@ -47,7 +50,7 @@ struct LocalRepository: MangaRepository {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         guard fileExtensions.contains(url.pathExtension.lowercased()) else {
-            throw RepositoryError.unavailable("Only CBZ, ZIP, EPUB and PDF files can be opened.")
+            throw RepositoryError.unavailable("Only CBZ, ZIP, CBT, EPUB and PDF files can be opened.")
         }
         if isPDF(url.lastPathComponent) {
             guard let document = PDFDocument(url: url), document.pageCount > 0 else {
@@ -173,7 +176,7 @@ struct LocalRepository: MangaRepository {
     private static func seriesDetails(id: String) -> MangaDetails {
         var manga = makeManga(fileName: id, withCover: true)
         let chapters = LocalSeries.chapters(of: id, in: directory)
-        if let first = chapters.first?.id.dropLast(), ["cbz", "zip"].contains((String(first) as NSString).pathExtension.lowercased()),
+        if let first = chapters.first?.id.dropLast(), !isPDF(String(first)), !EpubComic.isEpub(String(first)),
            let reader = try? ZipReader(url: directory.appendingPathComponent(String(first))),
            let entry = reader.entries.first(where: { ($0.name as NSString).lastPathComponent.lowercased() == "comicinfo.xml" }),
            let xml = (try? reader.contents(of: entry)).flatMap({ String(data: $0, encoding: .utf8) }) {

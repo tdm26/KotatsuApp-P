@@ -1,3 +1,4 @@
+- Open CBT comics, and CBR files that are really ZIP archives
 - Fixed: titles and sites often didn't open from pages inside a tab, such as Your own comics, New on your sites, Best matches in search, Updates and Statistics
 - Read next: line up titles for later (hold a cover or title page › ⋯ › Add to Read next). They show at the top of your library, the reader offers the first one after your last chapter, and a title leaves the list once you read it
 - When a site moves to a new address, the app finds it by itself in many cases. Your titles from it keep working

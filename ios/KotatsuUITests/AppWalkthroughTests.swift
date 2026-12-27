@@ -165,9 +165,43 @@ final class AppWalkthroughTests: XCTestCase {
         XCTAssertTrue(app.buttons["Page 2 of 2"].waitForExistence(timeout: 20), "The page turns after its last panel")
     }
 
+    /// Pages that lead on to other pages: what is opened from them has to end up on top.
+    func test6InnerPagesLeadOn() {
+        launch()
+        tab("History")
+        app.buttons["Statistics"].firstMatch.tap()
+        follow("Suggestions for you", to: "Suggestions")
+        tab("Library")
+        app.buttons["Updates"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Updates"].waitForExistence(timeout: 20))
+        app.buttons["Upcoming"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Upcoming"].waitForExistence(timeout: 20))
+        back()
+        XCTAssertTrue(app.navigationBars["Updates"].waitForExistence(timeout: 20))
+        back()
+
+        openSampleTitle()
+        app.buttons["More"].firstMatch.tap()
+        let add = app.buttons["Add to Read next"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        // A tap while the menu is still opening is lost on a slow build machine.
+        Thread.sleep(forTimeInterval: 1.5)
+        add.tap()
+        tab("Library")
+        XCTAssertTrue(shows("Read next"))
+        picture("48-read-next")
+    }
+
     // MARK: Helpers
 
-    private func openSample(chapter: Int) {
+    private func follow(_ link: String, to title: String) {
+        let row = app.staticTexts[link].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20), link)
+        row.tap()
+        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 20), title)
+    }
+
+    private func openSampleTitle() {
         tab("Explore")
         app.staticTexts["Your own comics"].firstMatch.tap()
         let device = app.staticTexts["On this iPhone"].firstMatch
@@ -177,6 +211,10 @@ final class AppWalkthroughTests: XCTestCase {
         let title = app.staticTexts.matching(NSPredicate(format: "label == 'Sample Story' OR label == 'Renamed Tale'")).firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 15))
         title.tap()
+    }
+
+    private func openSample(chapter: Int) {
+        openSampleTitle()
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Chapter \(chapter)'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 15))
         row.tap()

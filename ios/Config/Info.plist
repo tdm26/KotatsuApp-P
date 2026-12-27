@@ -49,6 +49,7 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>org.koitharu.kotatsu.cbz</string>
+				<string>org.koitharu.kotatsu.cbt</string>
 				<string>public.zip-archive</string>
 				<string>org.idpf.epub-container</string>
 			</array>
@@ -56,6 +57,23 @@
 	</array>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.koitharu.kotatsu.cbt</string>
+			<key>UTTypeDescription</key>
+			<string>Comic book archive (TAR)</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>cbt</string>
+				</array>
+			</dict>
+		</dict>
 		<dict>
 			<key>UTTypeIdentifier</key>
 			<string>org.koitharu.kotatsu.cbz</string>

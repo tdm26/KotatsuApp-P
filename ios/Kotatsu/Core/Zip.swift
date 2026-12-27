@@ -2,10 +2,11 @@ import Compression
 import Foundation
 
 /// Minimal ZIP support for backups and CBZ files: reads stored and deflated entries,
-/// writes stored (uncompressed) entries. ZIP64 is not supported.
+/// writes stored (uncompressed) entries. ZIP64 is not supported. Also reads TAR (CBT) files, as if all of it were stored.
 enum ZipError: LocalizedError {
     case notAZip
     case unsupported(String)
+    case rar
     case corrupt(String)
     case tooBig
 
@@ -13,6 +14,7 @@ enum ZipError: LocalizedError {
         switch self {
         case .notAZip: return "This file is not a ZIP archive."
         case .unsupported(let what): return "This archive uses \(what), which isn't supported."
+        case .rar: return "This is a RAR archive (CBR), which the app can't open. Turn it into a CBZ first, for example with Calibre on a computer."
         case .corrupt(let what): return "The archive is damaged (\(what))."
         case .tooBig: return "This is too much for one file. Pick fewer chapters."
         }
@@ -31,10 +33,13 @@ struct ZipEntry: Sendable {
 struct ZipReader {
     let data: Data
     let entries: [ZipEntry]
+    private let isTar: Bool
 
     init(data: Data) throws {
         self.data = data
-        entries = try Self.readCentralDirectory(data)
+        isTar = Self.text(data, at: 257, length: 5) == "ustar"
+        if data.starts(with: Array("Rar!".utf8)) { throw ZipError.rar }
+        entries = try isTar ? Self.readTar(data) : Self.readCentralDirectory(data)
     }
 
     init(url: URL) throws {
@@ -47,6 +52,10 @@ struct ZipReader {
 
     func contents(of entry: ZipEntry) throws -> Data {
         let base = entry.localHeaderOffset
+        if isTar {
+            guard base + entry.compressedSize <= data.count else { throw ZipError.corrupt("entry size") }
+            return data.subdata(in: (data.startIndex + base)..<(data.startIndex + base + entry.compressedSize))
+        }
         guard base + 30 <= data.count, data.uint32(at: base) == 0x04034b50 else { throw ZipError.corrupt("local header") }
         let nameLength = Int(data.uint16(at: base + 26))
         let extraLength = Int(data.uint16(at: base + 28))
@@ -61,6 +70,44 @@ struct ZipReader {
         default:
             throw ZipError.unsupported("compression method \(entry.method)")
         }
+    }
+
+    /// The text of a fixed-size field, up to its first zero byte.
+    private static func text(_ data: Data, at offset: Int, length: Int) -> String {
+        guard offset + length <= data.count else { return "" }
+        let field = data[(data.startIndex + offset)..<(data.startIndex + offset + length)].prefix { $0 != 0 }
+        return String(data: field, encoding: .utf8) ?? String(data: field, encoding: .isoLatin1) ?? ""
+    }
+
+    /// Files are 512-byte headers, each followed by the file filled up to 512 bytes.
+    private static func readTar(_ data: Data) throws -> [ZipEntry] {
+        var entries: [ZipEntry] = []
+        var offset = 0
+        /// A name too long for its header comes in a block of its own before it.
+        var longName: String?
+        while offset + 512 <= data.count, data[data.startIndex + offset] != 0 {
+            guard let size = Int(text(data, at: offset + 124, length: 12).trimmingCharacters(in: .whitespaces), radix: 8),
+                  size >= 0, size <= data.count - offset - 512 else { throw ZipError.corrupt("file size") }
+            let body = offset + 512
+            switch data[data.startIndex + offset + 156] {
+            case UInt8(ascii: "L"):
+                longName = text(data, at: body, length: size)
+            case UInt8(ascii: "x"):
+                // Lines of "27 path=folder/picture.jpg".
+                longName = text(data, at: body, length: size).split(separator: "\n")
+                    .compactMap { line in line.range(of: " path=").map { String(line[$0.upperBound...]) } }.first ?? longName
+            case 0, UInt8(ascii: "0"):
+                let folder = text(data, at: offset + 257, length: 6) == "ustar" ? text(data, at: offset + 345, length: 155) : ""
+                let name = longName ?? (folder.isEmpty ? "" : folder + "/") + text(data, at: offset, length: 100)
+                entries.append(ZipEntry(name: name.hasPrefix("./") ? String(name.dropFirst(2)) : name, method: 0,
+                                        compressedSize: size, uncompressedSize: size, localHeaderOffset: body))
+                longName = nil
+            default:
+                longName = nil
+            }
+            offset = body + (size + 511) / 512 * 512
+        }
+        return entries
     }
 
     private static func readCentralDirectory(_ data: Data) throws -> [ZipEntry] {
