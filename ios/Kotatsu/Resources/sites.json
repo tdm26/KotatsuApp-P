@@ -1,11 +1,14 @@
 [
 {
-"listVersion": 2026122602,
+"listVersion": 2026122700,
 "working": [
 "ALLPORN_COMIC",
+"ANZMANGASHD",
 "APOLL_COMICS",
+"ARCRELIGHT",
 "ASIALOTUSS",
 "ASQORG",
+"ASSORTEDSCANS",
 "ASURASCANS",
 "BEYONDTHEATARAXIA",
 "BORUTOEXPLORER",
@@ -14,6 +17,7 @@
 "CAT_300",
 "COMICSVALLEY",
 "DANKE",
+"DEATHTOLLSCANS",
 "DECADENCESCANS",
 "DEMONICSCANS",
 "DIAMONDFANSUB",
@@ -21,7 +25,6 @@
 "DOUJIN69",
 "DOUJINZA",
 "DRAGONTRANSLATIONORG",
-"DUOSCANLATORS",
 "DYNASTYSCANS",
 "ECCHIDOUJIN",
 "ENTHUNDERSCANS",
@@ -29,6 +32,8 @@
 "EZMANGA",
 "FLAMECOMICS",
 "FMTEAM",
+"FURYOSOCIETY",
+"GAIATOON",
 "GDSCANS",
 "GEDECOMIX",
 "GOURMETSCANS",
@@ -42,8 +47,8 @@
 "HIVECOMIC",
 "HMANGABAT",
 "HNISCANTRAD",
+"HONEYMANGA",
 "INMANGA",
-"INUMANGA",
 "KANZENIN",
 "KEWNSCANS",
 "KISSMANGA",
@@ -52,6 +57,7 @@
 "KOMIKSTATION",
 "KSGROUPSCANS",
 "LEITORKAMISAMA",
+"LEKMANGACOM",
 "LIANSCANS",
 "LIKEMANGANET",
 "LUPITEAM",
@@ -66,14 +72,15 @@
 "MANGAGG",
 "MANGAKIMI",
 "MANGALC",
+"MANGALEK",
 "MANGAMANIACS",
 "MANGAOWL_IO",
 "MANGAPILL",
 "MANGAREAD",
 "MANGASUSHI",
+"MANGATELLERS",
 "MANGATOWN",
 "MANGAWORLD",
-"MANGAWOW",
 "MANGA_DISTRICT",
 "MANHUABUG",
 "MANHUAPLUS",
@@ -81,10 +88,12 @@
 "MANHWABREAKUP",
 "MANHWADEN",
 "MANHWAINDOICU",
-"MANHWATOON",
 "MANHWATOP",
 "MARMOTA",
+"MENUDO_FANSUB",
+"MIHENTAI",
 "MUNDO_MANHWA",
+"MYCOMICLIST",
 "NIJITRANSLATIONS",
 "NTRMANGA",
 "OMEGASCANS",
@@ -97,14 +106,18 @@
 "RAGNAROKSCANLATION",
 "RAW1001",
 "RAWDEX",
+"READNIFTEAM",
+"READONEPIECE",
 "RICHTOSCAN",
 "ROKARICOMICS",
+"SCANTRADUNION",
+"SCANVF",
+"SEINAGI",
 "SEREINSCAN",
 "SHOJOSCANS",
 "SLEEPYTRANSLATIONS",
 "SODSAIME",
 "TANKOUHENTAI",
-"TANUKIMANGA",
 "TAROTSCANS",
 "TEAMXNOVEL",
 "TILKISCANS",
@@ -116,6 +129,7 @@
 "TORTUGACEVIRI",
 "TRITINIA",
 "TRMANGAOKU",
+"TRUYENQQ",
 "TRUYENTRANHDAMMYY",
 "TSUNDOKU",
 "TUTTOANIMEMANGA",
@@ -129,6 +143,7 @@
 "WEBTOONS_TH",
 "WEBTOONS_ZH",
 "WEEBCENTRAL",
+"WELOMA",
 "XMANHWA",
 "XOXOCOMICS",
 "mangadex"
@@ -221,7 +236,7 @@
 }
 },
 {
-"domain": "azoramoon.com",
+"domain": "azorafly.com",
 "engine": "madara",
 "id": "AZORAMOON",
 "language": "ar",
@@ -1860,7 +1875,7 @@
 }
 },
 {
-"domain": "lectormangaa.com",
+"domain": "lector-mangas.lat",
 "engine": "madara",
 "id": "LECTORMANGA",
 "language": "es",
@@ -2966,6 +2981,7 @@
 "language": "pt",
 "name": "WickedWitchScan",
 "options": {
+"down": "2026-12-27",
 "postReq": "true"
 }
 },
@@ -3105,7 +3121,8 @@
 "language": "th",
 "name": "MangaDeemak",
 "options": {
-"datePattern": "d MMMM yyyy"
+"datePattern": "d MMMM yyyy",
+"down": "2026-12-27"
 }
 },
 {
@@ -3427,7 +3444,8 @@
 "language": "tr",
 "name": "PiedpiperFansub",
 "options": {
-"datePattern": "d MMMM yyyy"
+"datePattern": "d MMMM yyyy",
+"down": "2026-12-27"
 }
 },
 {
@@ -4125,7 +4143,8 @@
 "language": "en",
 "name": "ReadKomik",
 "options": {
-"datePattern": "MMM d, yyyy"
+"datePattern": "MMM d, yyyy",
+"down": "2026-12-27"
 }
 },
 {
@@ -4436,7 +4455,7 @@
 }
 },
 {
-"domain": "kiryuu02.com",
+"domain": "kiryuu.io",
 "engine": "mangareader",
 "id": "KIRYUU",
 "language": "id",
@@ -4942,7 +4961,10 @@
 "engine": "mangareader",
 "id": "INUMANGA",
 "language": "th",
-"name": "InuManga"
+"name": "InuManga",
+"options": {
+"down": "2026-12-27"
+}
 },
 {
 "domain": "mangalami.com",
@@ -5023,11 +5045,14 @@
 "name": "ReaperTrans"
 },
 {
-"domain": "www.tanuki-manga.com",
+"domain": "www.tanuki-manga.net",
 "engine": "mangareader",
 "id": "TANUKIMANGA",
 "language": "th",
-"name": "TanukiManga"
+"name": "TanukiManga",
+"options": {
+"down": "2026-12-27"
+}
 },
 {
 "domain": "www.thaimanga.net",
@@ -5809,8 +5834,8 @@
 "options": {
 "datePattern": "dd MMM yy",
 "listUrl": "komik/",
-"tagPrefix": "genres/",
-"stylePage": ""
+"stylePage": "",
+"tagPrefix": "genres/"
 }
 }
 ]
