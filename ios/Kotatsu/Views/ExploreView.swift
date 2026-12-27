@@ -10,7 +10,9 @@ struct ExploreView: View {
     @State private var renamingSearch: SavedSearch?
     @AppStorage(PinnedSites.key) private var pinned = PinnedSites(rawValue: "")
     @State private var openedLink: URL?
-    @State private var path = NavigationPath()
+    /// A new number starts the tab over at its first page. The stack has no `path` on purpose: with one,
+    /// titles and sites on a page that was opened by a plain link (such as Your own comics) can't be opened.
+    @State private var visit = 0
     /// Language shown in Explore and used by the search across sources ("all" for every language).
     @AppStorage("kotatsu.explore.language.v1") private var language = "all"
     /// Also search sites that are turned off, to find the title on sites you haven't added yet.
@@ -64,7 +66,7 @@ struct ExploreView: View {
         case let .search(text)?:
             router.pending = nil
             // The results are on the first page, and this can come from a title further in.
-            path = NavigationPath()
+            visit += 1
             openedLink = nil
             search(for: text)
         case let .link(url)?:
@@ -86,7 +88,7 @@ struct ExploreView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack {
             List {
                 if !submittedQuery.isEmpty {
                     globalResults
@@ -185,6 +187,7 @@ struct ExploreView: View {
             }
             .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
         }
+        .id(visit)
     }
 
     private func siteRow(_ repository: MangaRepository) -> some View {

@@ -1,3 +1,4 @@
+- Fixed: tapping a title or "On this iPhone" on the pages inside Explore did nothing (Your own comics, New on your sites, Recommended for you)
 - When a site moves to a new address, the app finds it by itself in many cases. Your titles from it keep working
 - TruyenQQ works again at its new address
 - Pack for a trip: say how many hours you'll be offline, and the app downloads that much of the titles you're reading (Downloads › plane button)
