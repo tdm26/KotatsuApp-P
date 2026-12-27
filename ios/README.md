@@ -69,3 +69,6 @@ The iPhone/Mac app and the Android app are both distributed under the repository
 - **App updates**: once a day the app looks at the `ios-latest` release and tells the user when its build number is higher. The lines in `WHATS_NEW.md` go into the release text and the app shows them, so keep that file to what's new. The release also has `altstore.json`, a source for AltStore and SideStore.
 - **Upcoming**: `ReleaseForecast` guesses the next chapter's day from the median gap between recent release days.
 - **Keyboard** (Mac, or iPad with a keyboard): arrows and space move, N/P change chapter, B bookmarks, M shows the menu, Esc closes the reader.
+- **Comics from files**: CBZ, ZIP, PDF and EPUB comics open in the app. A folder of them can be added as one title with a chapter for each file (`Local/LocalSeries.swift`), and deleted again on its title page.
+- **Saving downloads as files**: downloaded chapters can be saved as CBZ, PDF or EPUB, one file for each chapter or several chapters in one file (`Downloads/ComicExport.swift`).
+- **Komga**: the comics on your own Komga server can be read in the app. Read marks go both ways (`HomeServer/`).
