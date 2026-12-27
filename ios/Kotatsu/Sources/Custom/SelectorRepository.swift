@@ -30,24 +30,7 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
         let chapterLink: String
         /// Added to a chapter's address for the page that has every image.
         var chapterSuffix = ""
-        var image = ""
-        /// The chapter's own name inside its link, when the link holds more than that.
-        var chapterTitle: String?
-        /// The pages are named in a script instead of shown: what finds a name, and the address before it.
-        var scriptImages: (pattern: String, base: String)?
-    }
-
-    /// Three Turkish sites made with the same program.
-    private static func turkish(id: String, name: String, domain: String, images: String) -> Site {
-        Site(id: id, name: name, domain: domain, language: "tr", orders: [.updated, .popular, .newest, .alphabetical],
-             list: { query, order, page in
-                 let sort = order == .popular ? "4" : order == .newest ? "3" : order == .alphabetical ? "1" : "5"
-                 return ("/search", [("page", String(page))] + (query.isEmpty ? [] : [("search", query)]) + [("order", sort)])
-             },
-             item: "section[aria-label='series area'] .card", itemLink: "a", itemTitle: "h2", cover: "img",
-             summary: "div.grid h2 + p", genres: "a[href^='search?categories']", status: "span:contains(Durum) + span",
-             chapter: "div.list-episode a", chapterLink: "a", chapterTitle: "h3",
-             scriptImages: (#"\\"path\\":\\"([^"\\]+)\\""#, images))
+        let image: String
     }
 
     static let sites = [
@@ -94,41 +77,7 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
              },
              item: "#main_homepage li", itemLink: "a", itemTitle: ".book_name", cover: "img",
              summary: ".story-detail-info", genres: "ul.list01 li", status: ".status p.col-xs-9", author: "li.author a",
-             chapter: "div.list_chapter div.works-chapter-item", chapterLink: "a", image: ".chapter_content div.page-chapter img"),
-        Site(id: "TRUYENGG", name: "FoxTruyen", domain: "foxtruyen.com", language: "vi", orders: [.updated, .popular, .newest],
-             list: { query, order, page in
-                 if !query.isEmpty { return ("/tim-kiem/trang-\(page).html", [("q", query)]) }
-                 let sort = order == .popular ? "4" : order == .newest ? "0" : "2"
-                 return ("/tim-kiem-nang-cao/trang-\(page).html", [("country", "0"), ("status", "-1"), ("category", ""), ("notcategory", ""), ("minchapter", "0"), ("sort", sort)])
-             },
-             item: ".list_item_home .item_home", itemLink: "a.book_name", cover: ".image-cover img",
-             summary: "div.story-detail-info", genres: "a.clblue", status: "p:contains(Trạng Thái) + p", author: "p:contains(Tác Giả) + p",
-             chapter: "ul.list_chap > li.item_chap", chapterLink: "a", image: ".content_detail img"),
-        Site(id: "TRUYENTRANH3Q", name: "TruyenTranh3Q", domain: "truyentranh3qc.com", language: "vi", orders: [.updated, .popular, .newest],
-             list: { query, order, page in
-                 let sort = order == .popular ? "2" : order == .newest ? "1" : "0"
-                 return ("/tim-kiem-nang-cao", (page > 1 ? [("page", String(page))] : []) + (query.isEmpty ? [] : [("keyword", query)])
-                         + [("sort", sort), ("status", "0"), ("country", "all")])
-             },
-             item: "ul.list_grid.grid > li", itemLink: "h3 a", cover: ".book_avatar a img",
-             summary: "div.story-detail-info", genres: "ul.list01 li", status: ".status p.col-xs-9", author: "li.author a",
-             chapter: "div.list_chapter div.works-chapter-item", chapterLink: "a", image: ".chapter_content img"),
-        Site(id: "DOCTRUYEN3Q", name: "DocTruyen3Q", domain: "doctruyen3qui15.pro", language: "vi", orders: [.updated, .popular],
-             list: { query, order, page in
-                 ("/tim-truyen", [("sort", order == .popular ? "2" : "1")] + (query.isEmpty ? [] : [("keyword", query)]) + (page > 1 ? [("page", String(page))] : []))
-             },
-             item: "div.item-manga", itemLink: "h3 a", cover: "div.image-item img",
-             summary: "div.summary-content p.detail-summary", genres: "li.category.row p.detail-info a[href*=tim-truyen]",
-             status: "li.status.row p.detail-info span.label", author: "li.author.row p.detail-info",
-             chapter: "li.row:not([style*='display: none'])", chapterLink: "a.chapter", image: "div.page-chapter img"),
-        Site(id: "MANGAAY", name: "MangaAy", domain: "manga-ay.com", language: "tr", orders: [.updated],
-             list: { query, _, page in query.isEmpty ? (page > 1 ? "/seriler/\(page)" : "/seriler", []) : nil },
-             item: "#ecommerce-products .card", itemLink: "a", itemTitle: ".item-name", cover: "img",
-             summary: "p.card-text", genres: "p.card-text .bg-success",
-             chapter: "#sonyuklemeler tbody tr", chapterLink: "a", image: "div.mt-2 img"),
-        turkish(id: "TENSHIMANGA", name: "Tenshi Manga", domain: "tenshimanga.com", images: "https://cdn1.tenshimanga.com/upload/series/"),
-        turkish(id: "ELDERMANGA", name: "Elder Manga", domain: "eldermanga.com", images: "https://cdn1.eldermanga.com/upload/series/"),
-        turkish(id: "UZAYMANGA", name: "Uzay Manga", domain: "uzaymanga.com", images: "https://manga2.efsaneler.can.re/series/")
+             chapter: "div.list_chapter div.works-chapter-item", chapterLink: "a", image: ".chapter_content div.page-chapter img")
     ]
 
     let site: Site
@@ -199,8 +148,7 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
         let chapters = try document.select(site.chapter).array().compactMap { row -> Chapter? in
             guard let link = try row.select(site.chapterLink).first(),
                   let id = client.relativePath(try link.attr("href")), seen.insert(id).inserted else { return nil }
-            let own = try site.chapterTitle.flatMap { try link.select($0).first()?.text() } ?? ""
-            let title = own.isEmpty ? try link.text() : own
+            let title = try link.text()
             return Chapter(id: id, title: title, chapterNumber: Self.number(title))
         }
         return chapters.reversed()
@@ -214,26 +162,13 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
 
     static func status(_ text: String?) -> String? {
         let text = text?.lowercased() ?? ""
-        if ["ongoing", "publishing", "en cours", "đang cập nhật", "đang tiến hành", "devam"].contains(where: text.contains) { return "Ongoing" }
-        return ["completed", "terminé", "hoàn thành", "tamamland"].contains(where: text.contains) ? "Completed" : nil
+        if ["ongoing", "publishing", "en cours", "đang cập nhật"].contains(where: text.contains) { return "Ongoing" }
+        return ["completed", "terminé", "hoàn thành"].contains(where: text.contains) ? "Completed" : nil
     }
 
     func chapterPages(chapterID: String) async throws -> [Page] {
-        let address = client.url(chapterID + site.chapterSuffix)
-        let urls: [URL]
-        if let script = site.scriptImages {
-            urls = Self.scriptImages(in: try await client.text(address), pattern: script.pattern, base: script.base)
-        } else {
-            urls = try await client.document(address).select(site.image).array().compactMap(SiteClient.imageURL)
-        }
+        let urls = try await client.document(client.url(chapterID + site.chapterSuffix)).select(site.image).array().compactMap(SiteClient.imageURL)
         guard !urls.isEmpty else { throw RepositoryError.unavailable("No images were found for this chapter.") }
         return SiteClient.pages(urls, headers: client.referer)
-    }
-
-    static func scriptImages(in text: String, pattern: String, base: String) -> [URL] {
-        guard let finder = try? NSRegularExpression(pattern: pattern) else { return [] }
-        return finder.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
-            Range(match.range(at: 1), in: text).flatMap { URL(string: base + text[$0]) }
-        }
     }
 }
