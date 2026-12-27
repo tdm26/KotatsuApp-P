@@ -23,6 +23,8 @@ struct MangaDetailsView: View {
     @State private var confirmsDelete = false
     @Environment(\.dismiss) private var dismiss
     @State private var showLooks = false
+    @State private var showLookBack = false
+    @State private var readsAfterLookBack = false
     @ObservedObject private var looks = PersonalLooks.shared
     @ObservedObject private var fills = ChapterFills.shared
     @State private var chapterFilter = ChapterFilter.all
@@ -75,6 +77,16 @@ struct MangaDetailsView: View {
                     .listRowBackground(Color.clear)
                 actionButtons
                     .listRowBackground(Color.clear)
+            }
+            if let savedProgress, LookBack.isOffered(savedProgress), !chapters.isEmpty {
+                Section {
+                    Button {
+                        showLookBack = true
+                    } label: {
+                        Label("You last read this \(savedProgress.updatedAt.formatted(.relative(presentation: .named))). Look back at the last pages", systemImage: "clock.arrow.circlepath")
+                            .font(.subheadline)
+                    }
+                }
             }
             if !notes.text(for: manga.key).isEmpty {
                 Section("My note") {
@@ -241,6 +253,15 @@ struct MangaDetailsView: View {
             TrackingHubSheet(manga: displayManga, readChapters: highestReadChapter)
         }
         .sheet(isPresented: $showLooks) { EditLooksSheet(manga: displayManga) }
+        .sheet(isPresented: $showLookBack, onDismiss: {
+            // The reader can only open once the sheet is gone.
+            if readsAfterLookBack { readerRoute = continueRoute }
+            readsAfterLookBack = false
+        }) {
+            if let savedProgress {
+                LookBackView(manga: displayManga, progress: savedProgress, chapters: chapters) { readsAfterLookBack = true }
+            }
+        }
         .sheet(isPresented: $showExport) { ComicExportView(manga: displayManga) }
         .confirmationDialog("Delete \(manga.title) from this device?", isPresented: $confirmsDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
@@ -650,6 +671,13 @@ struct MangaDetailsView: View {
                 }
                 Section {
                     ReadNextButton(manga: displayManga)
+                    if savedProgress != nil {
+                        Button {
+                            showLookBack = true
+                        } label: {
+                            Label("Look back at the last pages", systemImage: "clock.arrow.circlepath")
+                        }
+                    }
                     Button {
                         showNote = true
                     } label: {
@@ -671,11 +699,12 @@ struct MangaDetailsView: View {
                         Label("Mark all as read", systemImage: "checkmark.circle")
                     }
                     Toggle(isOn: Binding(
-                        get: { progressStore.privateTitles.contains(manga.key) },
+                        get: { progressStore.privateTitles.contains(manga.key) || progressStore.isOnPrivateSite(manga.key) },
                         set: { progressStore.setPrivate($0, mangaKey: manga.key) }
                     )) {
                         Label("Read privately", systemImage: "eyeglasses")
                     }
+                    .disabled(progressStore.isOnPrivateSite(manga.key))
                     if let url = displayManga.webURL {
                         Link(destination: url) {
                             Label("Open in browser", systemImage: "safari")

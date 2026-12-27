@@ -22,6 +22,11 @@ struct HistoryView: View {
         return HistoryDay.group(entries, matching: query) { PersonalLooks.shared.name(for: $0.mangaKey) }
     }
 
+    /// Known for library titles only.
+    private func unread(_ mangaKey: String) -> Int? {
+        library.entry(for: mangaKey).flatMap { UnreadCounts.shared.count($0, read: progressStore.readChapters[mangaKey] ?? []) }
+    }
+
     private var sources: [String] {
         Set(progressStore.entries.map(\.sourceID)).sorted { registry.sourceName($0) < registry.sourceName($1) }
     }
@@ -53,7 +58,7 @@ struct HistoryView: View {
                         ForEach(days) { day in
                             Section(day.title()) {
                                 ForEach(day.items) { progress in
-                                    HistoryRow(progress: progress, sourceName: registry.sourceName(progress.sourceID)) {
+                                    HistoryRow(progress: progress, sourceName: registry.sourceName(progress.sourceID), unread: unread(progress.mangaKey)) {
                                         readerRoute = ReaderRoute(manga: progress.manga, chapter: progress.chapter, chapters: nil, resume: true)
                                     }
                                     .background {
@@ -178,6 +183,7 @@ extension HistoryView {
 private struct HistoryRow: View {
     let progress: ReadingProgress
     let sourceName: String
+    let unread: Int?
     let onContinue: () -> Void
     @ObservedObject private var looks = PersonalLooks.shared
 
@@ -200,7 +206,12 @@ private struct HistoryRow: View {
                     Text(progress.updatedAt.formatted(date: .omitted, time: .shortened))
                     Text("·")
                     Text(sourceName)
+                    if let unread, unread > 0 {
+                        Text("·")
+                        Text("\(unread) unread").foregroundStyle(Color.accentColor)
+                    }
                 }
+                .lineLimit(1)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 ProgressView(value: progress.fraction)

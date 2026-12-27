@@ -159,7 +159,7 @@ struct SettingsPageView: View {
                 } header: {
                     Text("History")
                 } footer: {
-                    Text("While incognito mode is on, reading progress is not saved. To do this for one title only, turn on Read privately in the ⋯ menu on its page.")
+                    Text("While incognito mode is on, reading progress is not saved. To do this for one title only, turn on Read privately in the ⋯ menu on its page. For a whole site, touch and hold it in Explore.")
                 }
                 Section {
                     Toggle("Show my library in iPhone search", isOn: $phoneSearch)
@@ -329,6 +329,7 @@ struct BackupSection: View {
             Button("Restore from backup") { showImporter = true }
                 .disabled(manager.isWorking)
             NavigationLink("Automatic backups") { AutoBackupsView() }
+            LibraryListButton()
             if manager.isWorking {
                 HStack(spacing: 10) {
                     ProgressView()

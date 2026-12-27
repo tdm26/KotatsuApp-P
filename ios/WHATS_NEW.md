@@ -1,3 +1,8 @@
+- Look back: when you return to a title after two weeks or more, its page offers the last pages you read before your place. It's also in the ⋯ menu of every title you started
+- Read a whole site privately: touch and hold it in Explore. What you read there stays out of your history, statistics and tracking lists
+- Check only some titles for new chapters: pull down in a library category, or select titles and tap Mark › Check for new chapters
+- History shows how many unread chapters are left in your library titles
+- Share your library as a spreadsheet for Numbers, Excel or Google Sheets (Settings › Sync and backup)
 - Fix: when a site briefly showed no chapters or renamed them all, every chapter was counted, announced and downloaded as new. "Continue" also keeps your place when chapters are renamed
 - Fix: downloads no longer save a site's error page as a blank page, and finishing a chapter no longer slows the app when you have many downloads
 - Drag comics or folders of comics onto the app to add them: from Finder on a Mac, or from Files next to it on an iPad

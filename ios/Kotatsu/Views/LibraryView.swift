@@ -123,7 +123,7 @@ struct LibraryView: View {
                         }
                         .padding(.horizontal)
                     }
-                    .refreshable { await library.checkForUpdates(using: registry) }
+                    .refreshable { await checkShown() }
                     .searchable(text: $filter, prompt: "Title, author, genre, site or note")
                 }
             }
@@ -324,6 +324,12 @@ struct LibraryView: View {
                         runBulk("Marking as unread…") { await markChapters(read: false) }
                     } label: { Label("Mark all chapters unread", systemImage: "circle") }
                     Button {
+                        let chosen = selection
+                        endSelection()
+                        Task { await library.checkForUpdates(using: registry, only: chosen) }
+                    } label: { Label("Check for new chapters", systemImage: "arrow.clockwise") }
+                    .disabled(library.isCheckingUpdates || selection.isEmpty)
+                    Button {
                         library.clearNewChapters(mangaKeys: selection)
                         endSelection()
                     } label: { Label("Clear new-chapter badges", systemImage: "bell.slash") }
@@ -455,6 +461,12 @@ struct LibraryView: View {
                 }
             }
         }
+    }
+
+    /// Pulling down in a category checks that category only.
+    private func checkShown() async {
+        let shown = selectedCategory.map { id in Set(library.entries(in: id).map(\.id)) }
+        await library.checkForUpdates(using: registry, only: shown)
     }
 
     private func endSelection() {

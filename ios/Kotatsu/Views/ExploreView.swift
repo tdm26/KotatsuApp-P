@@ -18,6 +18,7 @@ struct ExploreView: View {
     @ObservedObject private var health = SourceHealthChecker.shared
     @ObservedObject private var router = AppRouter.shared
     @ObservedObject private var recent = RecentSearches.shared
+    @ObservedObject private var progressStore = ReadingProgressStore.shared
 
     /// Enabled sources in the chosen language (multilingual sites always count).
     private var sourcesInLanguage: [MangaRepository] {
@@ -172,10 +173,19 @@ struct ExploreView: View {
                 if pinned.contains(id) {
                     Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Pinned")
                 }
+                if progressStore.privateSites.contains(id) {
+                    Image(systemName: "eyeglasses").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Reading privately")
+                }
                 HealthDot(result: health.result(for: id))
             }
         }
         .contextMenu {
+            Toggle(isOn: Binding(
+                get: { progressStore.privateSites.contains(id) },
+                set: { progressStore.setPrivate($0, sourceID: id) }
+            )) {
+                Label("Read this site privately", systemImage: "eyeglasses")
+            }
             Button { withAnimation { pinned.toggle(id) } } label: {
                 Label(pinned.contains(id) ? "Unpin" : "Pin to the top", systemImage: pinned.contains(id) ? "pin.slash" : "pin")
             }

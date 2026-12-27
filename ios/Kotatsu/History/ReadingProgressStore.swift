@@ -100,6 +100,11 @@ final class ReadingProgressStore: ObservableObject {
         didSet { defaults.set(privateTitles.sorted(), forKey: key + ".private") }
     }
 
+    /// Sites where every title is read that way.
+    @Published private(set) var privateSites: Set<String> {
+        didSet { defaults.set(privateSites.sorted(), forKey: key + ".private-sites") }
+    }
+
     /// Called when chapters are marked read or unread here, but not for marks that come from a backup, sync or a server.
     var marksChanged: ((_ mangaKey: String, _ chapterIDs: [String], _ read: Bool) -> Void)?
 
@@ -128,10 +133,21 @@ final class ReadingProgressStore: ObservableObject {
         }
         incognito = defaults.bool(forKey: key + ".incognito")
         privateTitles = Set(defaults.stringArray(forKey: key + ".private") ?? [])
+        privateSites = Set(defaults.stringArray(forKey: key + ".private-sites") ?? [])
     }
 
     /// Whether nothing about reading this title is saved.
-    func isPrivate(_ mangaKey: String) -> Bool { incognito || privateTitles.contains(mangaKey) }
+    func isPrivate(_ mangaKey: String) -> Bool {
+        incognito || privateTitles.contains(mangaKey) || isOnPrivateSite(mangaKey)
+    }
+
+    func isOnPrivateSite(_ mangaKey: String) -> Bool {
+        privateSites.contains { mangaKey.hasPrefix(MangaKey.make(sourceID: $0, mangaID: "")) }
+    }
+
+    func setPrivate(_ isOn: Bool, sourceID: String) {
+        if isOn { privateSites.insert(sourceID) } else { privateSites.remove(sourceID) }
+    }
 
     /// What was saved before stays; only what is read from now on is left out.
     func setPrivate(_ isOn: Bool, mangaKey: String) {

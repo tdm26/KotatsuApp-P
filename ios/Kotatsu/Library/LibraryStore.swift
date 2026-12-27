@@ -357,7 +357,8 @@ final class LibraryStore: ObservableObject {
     /// Checks every favourite for new chapters, like Android's "Check for new chapters".
     /// Returns the titles that got new chapters in this check and how many.
     @discardableResult
-    func checkForUpdates(using registry: SourceRegistry, isAutomatic: Bool = false) async -> [(manga: Manga, newChapters: Int)] {
+    /// `only`: just these titles, also ones a full check leaves out because they're finished.
+    func checkForUpdates(using registry: SourceRegistry, isAutomatic: Bool = false, only: Set<String>? = nil) async -> [(manga: Manga, newChapters: Int)] {
         guard !isCheckingUpdates else { return [] }
         isCheckingUpdates = true
         lastUpdateError = nil
@@ -366,7 +367,7 @@ final class LibraryStore: ObservableObject {
         // one request at a time. A slow site only holds up its own titles.
         let skipFinished = UserDefaults.standard.bool(forKey: Self.skipFinishedKey)
         let onlyExpected = isAutomatic && UserDefaults.standard.bool(forKey: Self.onlyExpectedKey)
-        let toCheck = entries.filter { !(skipFinished && $0.manga.isFinished) && !(onlyExpected && $0.canWait()) }
+        let toCheck = entries.filter { only?.contains($0.id) ?? true }.filter { !(only == nil && skipFinished && $0.manga.isFinished) && !(onlyExpected && $0.canWait()) }
         let order = Dictionary(entries.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
         var lanes = Dictionary(grouping: toCheck, by: \.manga.sourceID)
             .compactMap { sourceID, titles in registry.filledRepository(for: sourceID).map { (repository: $0, titles: titles) } }
@@ -387,7 +388,9 @@ final class LibraryStore: ObservableObject {
             }
         }
 
-        updateProblems = results.flatMap(\.problems)
+        // A check of a few titles says nothing about the others.
+        let earlier = only.map { only in updateProblems.filter { !only.contains($0.id) } } ?? []
+        updateProblems = earlier + results.flatMap(\.problems)
         if !updateProblems.isEmpty {
             lastUpdateError = "\(counted(updateProblems.count, "title")) could not be checked."
         }
