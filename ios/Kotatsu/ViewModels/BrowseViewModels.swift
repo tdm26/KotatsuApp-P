@@ -365,7 +365,7 @@ final class MangaDetailsViewModel: ObservableObject {
                 savedCopyDate = nil
                 refreshCount += 1
                 if !ReadingProgressStore.shared.isPrivate(fresh.manga.key) { await cache.save(fresh, key: key) }
-                if let server = repository as? KomgaRepository, let read = try? await server.readBooks(seriesID: mangaID) {
+                if let server = repository as? ReadingServer, let read = try? await server.readBooks(seriesID: mangaID) {
                     ReadingProgressStore.shared.addReadElsewhere(read, mangaKey: key)
                 }
             }

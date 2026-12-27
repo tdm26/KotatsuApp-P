@@ -71,4 +71,4 @@ The iPhone/Mac app and the Android app are both distributed under the repository
 - **Keyboard** (Mac, or iPad with a keyboard): arrows and space move, N/P change chapter, B bookmarks, M shows the menu, Esc closes the reader.
 - **Comics from files**: CBZ, ZIP, PDF and EPUB comics open in the app. A folder of them can be added as one title with a chapter for each file (`Local/LocalSeries.swift`), and deleted again on its title page.
 - **Saving downloads as files**: downloaded chapters can be saved as CBZ, PDF or EPUB, one file for each chapter or several chapters in one file (`Downloads/ComicExport.swift`).
-- **Komga**: the comics on your own Komga server can be read in the app. Read marks go both ways (`HomeServer/`).
+- **Komga**: the comics on your own Komga server can be read in the app. Read marks go both ways (`HomeServer/`). Servers with an OPDS catalog, such as Kavita, are read page by page (`CatalogRepository.swift`); their keys are kept out of ids, backups and sync.

@@ -1,8 +1,13 @@
 import SwiftUI
 
-/// Connects a Komga server, and lists the ones that are connected.
+/// Connects a home server, and lists the ones that are connected.
 struct HomeServerView: View {
     @EnvironmentObject private var registry: SourceRegistry
+    private enum Kind: String, CaseIterable { case komga = "Komga", catalog = "Kavita and others" }
+
+    @State private var kind = Kind.komga
+    @State private var user = ""
+    @State private var password = ""
     @State private var address = ""
     @State private var apiKey = ""
     @State private var name = ""
@@ -11,7 +16,7 @@ struct HomeServerView: View {
     @State private var connected: String?
 
     var body: some View {
-        let servers = registry.repositories.compactMap { ($0 as? KomgaRepository)?.server }
+        let servers = registry.repositories.compactMap { ($0 as? KomgaRepository)?.server ?? ($0 as? CatalogRepository)?.server }
         Form {
             if !servers.isEmpty {
                 Section("Connected") {
@@ -27,11 +32,22 @@ struct HomeServerView: View {
                 }
             }
             Section {
-                TextField("Address, like 192.168.1.5:25600", text: $address)
+                Picker("Kind", selection: $kind) {
+                    ForEach(Kind.allCases, id: \.self) { Text($0.rawValue) }
+                }
+                .pickerStyle(.segmented)
+                TextField(kind == .komga ? "Address, like 192.168.1.5:25600" : "OPDS address", text: $address)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                SecureField("API key", text: $apiKey)
+                if kind == .komga {
+                    SecureField("API key", text: $apiKey)
+                } else {
+                    TextField("User name (if it asks for one)", text: $user)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    SecureField("Password (if it asks for one)", text: $password)
+                }
                 TextField("Name (optional)", text: $name)
                 Button {
                     Task { await connect() }
@@ -41,16 +57,18 @@ struct HomeServerView: View {
                         if isChecking { Spacer(); ProgressView() }
                     }
                 }
-                .disabled(isChecking || address.trimmingCharacters(in: .whitespaces).isEmpty || apiKey.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(isChecking || address.trimmingCharacters(in: .whitespaces).isEmpty || (kind == .komga && apiKey.trimmingCharacters(in: .whitespaces).isEmpty))
                 if let problem { Text(problem).font(.callout).foregroundStyle(.red) }
                 if let connected { Label("\(connected) is connected. Find it in Explore.", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
             } header: {
                 Text("Add a server")
             } footer: {
-                Text("Komga is a free program that shares the comics on your own computer. Make an API key in Komga's web page, in your account settings. The key stays in this device's Keychain. Outside your home the address has to start with https. Chapters you finish are marked as read on the server too.")
+                Text(kind == .catalog
+                     ? "For servers with an OPDS catalog, such as Kavita, Ubooquity and Calibre. Copy the OPDS address from the server's settings; Kavita's already has your key in it. The key and password stay in this device's Keychain. Outside your home the address has to start with https."
+                     : "Komga is a free program that shares the comics on your own computer. Make an API key in Komga's web page, in your account settings. The key stays in this device's Keychain. Outside your home the address has to start with https. Chapters you finish are marked as read on the server too.")
             }
         }
-        .navigationTitle("Komga server")
+        .navigationTitle("Home server")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -67,9 +85,13 @@ struct HomeServerView: View {
         }
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let server = HomeServer(name: typed.isEmpty ? "Komga" : typed, baseURL: url)
         isChecking = true
         defer { isChecking = false }
+        if kind == .catalog {
+            await connectCatalog(url, name: typed.isEmpty ? url.host ?? "Home server" : typed)
+            return
+        }
+        let server = HomeServer(name: typed.isEmpty ? "Komga" : typed, baseURL: url)
         do {
             _ = try await KomgaRepository(server: server, apiKey: key).listManga(query: "", order: .alphabetical, page: 0)
             registry.addServer(server, apiKey: key)
@@ -80,6 +102,32 @@ struct HomeServerView: View {
             problem = text.contains("HTTP 401") || text.contains("HTTP 403")
                 ? "The server didn't accept this API key."
                 : text + " If your phone just asked about devices on your network, allow it and tap Connect again."
+        }
+    }
+
+    private func connectCatalog(_ url: URL, name: String) async {
+        var origin = URLComponents()
+        (origin.scheme, origin.host, origin.port) = (url.scheme, url.host, url.port)
+        guard let base = origin.url else { return }
+        // With only the server's address, try the places where these catalogs usually are.
+        let paths = url.path.isEmpty ? ["/opds", "/opds-comics", "/opds/v1.2/catalog", "/"] : [url.path]
+        for path in paths {
+            let (catalog, login) = HomeServerLogin.split(path: path, user: user.trimmingCharacters(in: .whitespaces), password: password)
+            let server = HomeServer(name: name, baseURL: base, catalog: catalog)
+            do {
+                _ = try await CatalogRepository(server: server, login: login).folder(catalog)
+                registry.addServer(server, apiKey: String(decoding: try JSONEncoder().encode(login), as: UTF8.self))
+                (connected, problem) = (server.name, nil)
+                (address, user, password, self.name) = ("", "", "", "")
+                return
+            } catch {
+                let text = error.localizedDescription
+                if text.contains("HTTP 401") || text.contains("HTTP 403") {
+                    problem = "The server didn't accept this address or login."
+                    return
+                }
+                problem = text + " Check that OPDS is turned on in the server's settings. If your phone just asked about devices on your network, allow it and tap Connect again."
+            }
         }
     }
 }

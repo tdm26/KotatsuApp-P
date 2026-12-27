@@ -1,7 +1,14 @@
 import Foundation
 
+extension HomeServer {
+    var repository: MangaRepository {
+        if catalog != nil { return CatalogRepository(server: self) }
+        return KomgaRepository(server: self)
+    }
+}
+
 /// Reads the comics on the reader's own Komga server through its API.
-struct KomgaRepository: MangaRepository, @unchecked Sendable {
+struct KomgaRepository: MangaRepository, ReadingServer, @unchecked Sendable {
     static let pageSize = 30
 
     let server: HomeServer

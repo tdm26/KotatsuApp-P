@@ -25,7 +25,7 @@ actor ImageLoader {
     /// Raw bytes for a page, used by the downloader so it can reuse the cache.
     func data(for url: URL, headers: [String: String] = [:]) async throws -> Data {
         if url.isFileURL { return try Data(contentsOf: url) }
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: HomeServers.shared.opened(url))
         request.setValue(SourceHTTP.userAgent(for: url), forHTTPHeaderField: "User-Agent")
         request.setValue("image/avif,image/webp,image/png,image/jpeg,*/*", forHTTPHeaderField: "Accept")
         for (name, value) in HomeServers.shared.headers(for: url) { request.setValue(value, forHTTPHeaderField: name) }

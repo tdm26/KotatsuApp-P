@@ -190,11 +190,11 @@ final class SourceRegistry: ObservableObject {
         setEnabled(false, sourceID: sourceID)
     }
 
-    /// Connects a Komga server, or replaces the one at the same address.
+    /// Connects a home server, or replaces the one at the same address.
     func addServer(_ server: HomeServer, apiKey: String) {
         HomeServers.shared.add(server, apiKey: apiKey)
         repositories.removeAll { $0.source.id == server.id }
-        repositories.append(KomgaRepository(server: server))
+        repositories.append(server.repository)
         setEnabled(true, sourceID: server.id)
     }
 

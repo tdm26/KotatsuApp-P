@@ -138,7 +138,7 @@ struct ExploreView: View {
                         NavigationLink {
                             HomeServerView()
                         } label: {
-                            Label("Your Komga server", systemImage: "server.rack")
+                            Label("Your home server", systemImage: "server.rack")
                         }
                     } footer: {
                         Text("Comic archives you open here, or put in the Kotatsu › Local folder in the Files app. A folder becomes one title, with a chapter for each file or folder in it.")
@@ -211,7 +211,11 @@ struct ExploreView: View {
             }
             .navigationDestination(for: SourceRoute.self) { route in
                 if let repository = registry.repository(for: route.sourceID) {
-                    SourceBrowseView(repository: repository)
+                    if let catalog = repository as? CatalogRepository {
+                        CatalogView(repository: catalog)
+                    } else {
+                        SourceBrowseView(repository: repository)
+                    }
                 }
             }
             .navigationDestination(item: $openedLink) { TitleLinkView(link: $0) }

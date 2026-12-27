@@ -1,17 +1,21 @@
 import Foundation
 
-/// A Komga server the reader runs at home. The address is saved in the settings and the key in the Keychain.
+/// A server the reader runs at home: Komga, or any that has an OPDS catalog. The address is saved in the settings and the
+/// key or login in the Keychain.
 struct HomeServer: Codable, Equatable, Identifiable, Sendable {
     static let idPrefix = "KOMGA_"
+    static let catalogPrefix = "OPDS_"
 
     let name: String
     let baseURL: URL
+    /// Where the OPDS catalog starts, without its key. Komga servers have none.
+    var catalog: String?
 
     var id: String {
-        Self.idPrefix + baseURL.absoluteString.uppercased().map { $0.isLetter || $0.isNumber ? String($0) : "_" }.joined()
+        (catalog == nil ? Self.idPrefix : Self.catalogPrefix) + (baseURL.absoluteString + (catalog ?? "")).uppercased().map { $0.isLetter || $0.isNumber ? String($0) : "_" }.joined()
     }
 
-    static func isServer(_ sourceID: String) -> Bool { sourceID.hasPrefix(idPrefix) }
+    static func isServer(_ sourceID: String) -> Bool { sourceID.hasPrefix(idPrefix) || sourceID.hasPrefix(catalogPrefix) }
 
     /// "192.168.1.5:25600" is http://192.168.1.5:25600, and "comics.example.com/komga/" is https://comics.example.com/komga.
     static func address(_ input: String) -> URL? {
@@ -42,6 +46,41 @@ struct HomeServer: Codable, Equatable, Identifiable, Sendable {
     func owns(_ url: URL) -> Bool {
         url.scheme?.lowercased() == baseURL.scheme && url.host?.lowercased() == baseURL.host && url.port == baseURL.port
             && (url.path + "/").hasPrefix(baseURL.path + "/")
+    }
+}
+
+/// What opens an OPDS catalog: the keys in its address, and a name and password if the server asks for them.
+struct HomeServerLogin: Codable, Equatable, Sendable {
+    static let placeholder = "KOTATSU-KEY-"
+
+    var keys: [String] = []
+    var user = ""
+    var password = ""
+
+    /// Takes the keys out of a catalog's path: Kavita's ".../api/opds/<key>", and anything else that looks like one.
+    static func split(path: String, user: String, password: String) -> (catalog: String, login: HomeServerLogin) {
+        let parts = path.split(separator: "/").map(String.init)
+        let keys = parts.enumerated().filter { index, part in
+            let followsKavita = index >= 2 && parts[index - 1].lowercased() == "opds" && parts[index - 2].lowercased() == "api"
+            let looksRandom = part.count >= 16 && part.contains(where: \.isNumber) && part.allSatisfy { $0.isLetter || $0.isNumber || "-_".contains($0) }
+            return followsKavita || looksRandom
+        }.map(\.element)
+        let login = HomeServerLogin(keys: keys, user: user, password: password)
+        return (login.seal(path.isEmpty ? "/" : path), login)
+    }
+
+    func seal(_ text: String) -> String {
+        keys.enumerated().reduce(text) { $0.replacingOccurrences(of: $1.element, with: "\(Self.placeholder)\($1.offset)-") }
+    }
+
+    func open(_ url: URL) -> URL {
+        let text = url.absoluteString
+        guard text.contains(Self.placeholder) else { return url }
+        return URL(string: keys.enumerated().reduce(text) { $0.replacingOccurrences(of: "\(Self.placeholder)\($1.offset)-", with: $1.element) }) ?? url
+    }
+
+    var headers: [String: String] {
+        user.isEmpty ? [:] : ["Authorization": "Basic " + Data("\(user):\(password)".utf8).base64EncodedString()]
     }
 }
 
@@ -88,13 +127,34 @@ final class HomeServers: @unchecked Sendable {
 
     private func store() { defaults.set(try? JSONEncoder().encode(saved), forKey: Self.key) }
 
+    /// The login of a server with an OPDS catalog.
+    func login(for id: String) -> HomeServerLogin? { lock.withLock { login(id) } }
+
+    private func login(_ id: String) -> HomeServerLogin? {
+        secret(id).flatMap { try? JSONDecoder().decode(HomeServerLogin.self, from: Data($0.utf8)) }
+    }
+
+    private func secret(_ id: String) -> String? {
+        // Before the first unlock after a restart the Keychain has no answer yet, so a miss isn't kept.
+        if keys[id] == nil { keys[id] = readKey("home-server." + id) }
+        return keys[id]
+    }
+
+    /// Puts the key back in an address of a catalog. Other addresses stay as they are.
+    func opened(_ url: URL) -> URL {
+        guard url.absoluteString.contains(HomeServerLogin.placeholder) else { return url }
+        return lock.withLock {
+            guard let server = saved.first(where: { $0.catalog != nil && $0.owns(url) }) else { return url }
+            return login(server.id)?.open(url) ?? url
+        }
+    }
+
     /// The key for an address on one of the servers; nothing for any other address.
     func headers(for url: URL) -> [String: String] {
         lock.withLock {
             guard let server = saved.first(where: { $0.owns(url) }) else { return [:] }
-            // Before the first unlock after a restart the Keychain has no answer yet, so a miss isn't kept.
-            if keys[server.id] == nil { keys[server.id] = readKey("home-server." + server.id) }
-            return keys[server.id].map { ["X-API-Key": $0] } ?? [:]
+            if server.catalog != nil { return login(server.id)?.headers ?? [:] }
+            return secret(server.id).map { ["X-API-Key": $0] } ?? [:]
         }
     }
 }

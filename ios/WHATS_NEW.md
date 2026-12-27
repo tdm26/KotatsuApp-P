@@ -1,3 +1,4 @@
+- Read from Kavita, Ubooquity, Calibre and other home servers that have an OPDS catalog
 - Save as comic files can put all the chapters you pick in one file, with a table of contents in EPUB files
 - Add a folder of comics: every file or folder in it becomes a chapter of one title (Explore › Add a folder of comics). A folder with several series adds each of them
 - Comics you added from files can be deleted in the app: title page › ⋯ › Delete from this device

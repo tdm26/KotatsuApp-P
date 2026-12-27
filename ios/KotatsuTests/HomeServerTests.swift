@@ -86,4 +86,100 @@ final class HomeServerTests: XCTestCase {
         XCTAssertEqual(sent, ["S:m 2 true", "S:m 3 true"])
         XCTAssertEqual(store.readChapters[manga.key], ["2", "3"])
     }
+
+    // MARK: OPDS catalogs
+
+    private let kavitaKey = "0b1c2d3e-aaaa-bbbb-cccc-1234567890ab"
+
+    private func kavita() -> (CatalogRepository, URL) {
+        let (catalog, login) = HomeServerLogin.split(path: "/api/opds/\(kavitaKey)", user: "", password: "")
+        let server = HomeServer(name: "Shelf", baseURL: URL(string: "http://nas:5000")!, catalog: catalog)
+        return (CatalogRepository(server: server, login: login), URL(string: "http://nas:5000/api/opds/\(kavitaKey)")!)
+    }
+
+    func testAKeyInTheAddressIsNeverSaved() throws {
+        let (catalog, login) = HomeServerLogin.split(path: "/api/opds/\(kavitaKey)", user: "", password: "")
+        XCTAssertEqual(catalog, "/api/opds/KOTATSU-KEY-0-")
+        XCTAssertEqual(login.keys, [kavitaKey])
+        XCTAssertEqual(HomeServerLogin.split(path: "/opds/v1.2/catalog", user: "", password: "").catalog, "/opds/v1.2/catalog")
+
+        let suite = "HomeServerTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let servers = HomeServers(defaults: defaults, readKey: { _ in nil }, writeKey: { _, _ in })
+        let server = HomeServer(name: "Shelf", baseURL: URL(string: "http://nas:5000")!, catalog: catalog)
+        let secret = HomeServerLogin(keys: [kavitaKey], user: "ann", password: "pw")
+        servers.add(server, apiKey: String(decoding: try JSONEncoder().encode(secret), as: UTF8.self))
+        XCTAssertFalse(String(decoding: try XCTUnwrap(defaults.data(forKey: "kotatsu.home-servers.v1")), as: UTF8.self).contains(kavitaKey))
+        XCTAssertTrue(HomeServer.isServer(server.id))
+        let sealed = try XCTUnwrap(URL(string: "http://nas:5000/api/image/cover?apiKey=KOTATSU-KEY-0-&id=1"))
+        XCTAssertEqual(servers.opened(sealed).absoluteString, "http://nas:5000/api/image/cover?apiKey=\(kavitaKey)&id=1")
+        XCTAssertEqual(servers.headers(for: sealed), ["Authorization": "Basic YW5uOnB3"])
+        let elsewhere = try XCTUnwrap(URL(string: "http://other:5000/?apiKey=KOTATSU-KEY-0-"))
+        XCTAssertEqual(servers.opened(elsewhere), elsewhere)
+        XCTAssertTrue(servers.headers(for: elsewhere).isEmpty)
+    }
+
+    func testReadingACatalog() async throws {
+        let (site, page) = kavita()
+        let stream = "/api/opds/\(kavitaKey)/image?chapterId=7&amp;pageNumber={pageNumber}"
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xmlns:p5="http://vaemendis.net/opds-pse/ns">
+          <title>Moon Ledger - Storyline</title>
+          <link rel="next" type="application/atom+xml" href="/api/opds/\(kavitaKey)/series/1?pageNumber=2"/>
+          <entry><title>Continue Reading from: Chapter 7</title>
+            <link rel="http://vaemendis.net/opds-pse/stream" type="image/jpeg" href="\(stream)" p5:count="3"/></entry>
+          <entry><title>⬤ Volume 2</title>
+            <link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" href="/api/image/chapter-cover?chapterId=2&amp;apiKey=\(kavitaKey)"/>
+            <link rel="http://opds-spec.org/acquisition/open-access" type="application/vnd.comicbook+zip" href="/x.cbz"/>
+            <link rel="http://vaemendis.net/opds-pse/stream" type="image/jpeg" href="/pages/2/{pageNumber}?w={maxWidth}" p5:count="2"/></entry>
+          <entry><title>◔ Chapter 7</title>
+            <link rel="http://vaemendis.net/opds-pse/stream" type="image/jpeg" href="\(stream)" p5:count="3" p5:lastRead="1"/></entry>
+        </feed>
+        """
+        let folder = site.read(try XCTUnwrap(CatalogFeed(Data(xml.utf8))), on: page)
+        XCTAssertEqual(folder.title, "Moon Ledger")
+        XCTAssertTrue(folder.isTitle)
+        XCTAssertEqual(folder.next, "/api/opds/KOTATSU-KEY-0-/series/1?pageNumber=2")
+        let titles = site.titles(in: folder)
+        XCTAssertEqual(titles.map(\.title), ["Volume 2", "Chapter 7"])
+        XCTAssertFalse(titles.contains { $0.id.contains(kavitaKey) || ($0.coverURL?.absoluteString ?? "").contains(kavitaKey) })
+        guard case .comic(let volume, _, let isRead) = folder.items[0], case .comic(let chapter, _, let isOtherRead) = folder.items[1] else { return XCTFail() }
+        XCTAssertTrue(isRead)
+        XCTAssertFalse(isOtherRead)
+        XCTAssertEqual(volume.volumeNumber, "2")
+        XCTAssertNil(volume.chapterNumber)
+        XCTAssertEqual(chapter.chapterNumber, "7")
+        let pages = try await site.chapterPages(chapterID: volume.id)
+        XCTAssertEqual(pages.map(\.url.absoluteString), ["http://nas:5000/pages/2/0?w=2000", "http://nas:5000/pages/2/1?w=2000"])
+        let single = try await site.mangaDetails(id: titles[1].id)
+        XCTAssertEqual(single.chapters.map(\.id), [chapter.id])
+        XCTAssertEqual(single.manga.id, titles[1].id)
+    }
+
+    func testFoldersFilesAndSearch() throws {
+        let (site, page) = kavita()
+        let xml = """
+        <atom:feed xmlns:atom="http://www.w3.org/2005/Atom" xmlns:thr="http://purl.org/syndication/thread/1.0"><atom:title>Home</atom:title>
+          <atom:link rel="search" type="application/opensearchdescription+xml" href="search"/>
+          <atom:entry><atom:title>All &amp; more</atom:title><atom:content type="html">&lt;b&gt;Every&lt;/b&gt; one</atom:content>
+            <atom:link rel="subsection" type="application/atom+xml;profile=opds-catalog;kind=navigation" href="/all" thr:count="9"/></atom:entry>
+          <atom:entry><atom:title>Loose</atom:title>
+            <atom:link rel="http://opds-spec.org/acquisition" type="application/x-cbz" href="/get/1"/></atom:entry>
+        </atom:feed>
+        """
+        let feed = try XCTUnwrap(CatalogFeed(Data(xml.utf8)))
+        XCTAssertEqual(feed.search?.href, "search")
+        let folder = site.read(feed, on: page)
+        XCTAssertFalse(folder.isTitle)
+        XCTAssertEqual(folder.items.map(\.id), ["folder /all", "file http://nas:5000/get/1"])
+        XCTAssertEqual(site.titles(in: folder).first?.title, "All & more")
+        XCTAssertEqual(site.titles(in: folder).first?.description, "Every one")
+        XCTAssertNil(CatalogFeed(Data("<html><body/></html>".utf8)))
+
+        let description = #"<OpenSearchDescription><Url type="text/html" template="/web?q={searchTerms}"/><Url type="application/atom+xml" template="/find?q={searchTerms}&amp;page={startPage?}"/></OpenSearchDescription>"#
+        let template = try XCTUnwrap(CatalogFeed.searchTemplate(Data(description.utf8)))
+        XCTAssertEqual(CatalogRepository.fill(template, with: "moon & sun"), "/find?q=moon%20%26%20sun&page=")
+    }
 }

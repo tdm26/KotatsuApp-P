@@ -45,7 +45,7 @@ enum SourceCatalog {
         let generated: [MangaRepository] = GeneratedSites.all.filter { !handWrittenIDs.contains($0.id) }.map { WordPressRepository(site: $0) }
         let builtInIDs = Set((handWritten + generated).map(\.source.id))
         let userAdded: [MangaRepository] = UserSites.load().filter { !builtInIDs.contains($0.id) }.map { WordPressRepository(site: $0) }
-        let servers: [MangaRepository] = HomeServers.shared.all.map { KomgaRepository(server: $0) }
+        let servers: [MangaRepository] = HomeServers.shared.all.map(\.repository)
         return handWritten + generated + userAdded + servers
     }
 
