@@ -4,7 +4,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// Comic archives, EPUB comics and PDFs on the phone (CBZ/ZIP/EPUB/PDF), like Android's local manga. Files live in
-/// Documents/Local, so they can also be added or removed in the Files app.
+/// Documents/Local, so they can also be added or removed in the Files app. A folder there is one title (`LocalSeries`).
 struct LocalRepository: MangaRepository {
     static let source = MangaSource(
         id: "LOCAL", name: "On this iPhone", language: "multi",
@@ -78,9 +78,25 @@ struct LocalRepository: MangaRepository {
         return makeManga(fileName: target.lastPathComponent)
     }
 
+    /// Sent after a comic was deleted here, so lists that show it load again.
+    static let didDelete = Notification.Name("kotatsu.local.deleted")
+
     static func delete(fileName: String) {
+        defer { NotificationCenter.default.post(name: didDelete, object: nil) }
+        if LocalSeries.isSeries(fileName) {
+            for chapter in LocalSeries.chapters(of: fileName, in: directory) {
+                try? FileManager.default.removeItem(at: cacheFolder(for: String(chapter.id.dropLast())))
+            }
+        }
         try? FileManager.default.removeItem(at: directory.appendingPathComponent(fileName))
-        try? FileManager.default.removeItem(at: cacheDirectory.appendingPathComponent(AppPaths.safeName(fileName)))
+        try? FileManager.default.removeItem(at: cacheFolder(for: fileName))
+    }
+
+    /// Where the pages and cover of a file are unpacked. Names in folders are long and alike, so those get a checksum too.
+    static func cacheFolder(for fileName: String) -> URL {
+        var name = AppPaths.safeName(fileName)
+        if fileName.contains("/") { name = String(name.prefix(80)) + String(format: "-%08x", CRC32.checksum(Data(fileName.utf8))) }
+        return cacheDirectory.appendingPathComponent(name, isDirectory: true)
     }
 
     // MARK: Repository
@@ -89,9 +105,11 @@ struct LocalRepository: MangaRepository {
         guard page == 0 else { return [] }
         let keys: [URLResourceKey] = [.contentModificationDateKey]
         let files = (try? FileManager.default.contentsOfDirectory(at: Self.directory, includingPropertiesForKeys: keys)) ?? []
-        var items = files.filter { Self.fileExtensions.contains($0.pathExtension.lowercased()) }
+        var items = files.filter { file in
+            file.hasDirectoryPath ? !LocalSeries.chapterNames(in: file).isEmpty : Self.fileExtensions.contains(file.pathExtension.lowercased())
+        }
         if !query.isEmpty {
-            items = items.filter { $0.deletingPathExtension().lastPathComponent.localizedCaseInsensitiveContains(query) }
+            items = items.filter { LocalSeries.title(Self.id(of: $0)).localizedCaseInsensitiveContains(query) }
         }
         if order == .newest {
             func date(_ url: URL) -> Date { (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
@@ -99,14 +117,17 @@ struct LocalRepository: MangaRepository {
         } else {
             items.sort { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
         }
-        return items.map { Self.makeManga(fileName: $0.lastPathComponent, withCover: true) }
+        return items.map { Self.makeManga(fileName: Self.id(of: $0), withCover: true) }
     }
+
+    private static func id(of item: URL) -> String { item.lastPathComponent + (item.hasDirectoryPath ? "/" : "") }
 
     func mangaDetails(id: String) async throws -> MangaDetails {
         let url = Self.directory.appendingPathComponent(id)
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw RepositoryError.unavailable("This file was removed from the phone.")
         }
+        if LocalSeries.isSeries(id) { return Self.seriesDetails(id: id) }
         if Self.isPDF(id) {
             guard let document = PDFDocument(url: url) else { throw RepositoryError.unavailable("This PDF could not be opened.") }
             var manga = Self.makeManga(fileName: id, withCover: true)
@@ -148,17 +169,35 @@ struct LocalRepository: MangaRepository {
         return MangaDetails(manga: manga, chapters: chapters)
     }
 
+    /// The folder's name is the title; the rest comes from the first file that says something about itself.
+    private static func seriesDetails(id: String) -> MangaDetails {
+        var manga = makeManga(fileName: id, withCover: true)
+        let chapters = LocalSeries.chapters(of: id, in: directory)
+        if let first = chapters.first?.id.dropLast(), ["cbz", "zip"].contains((String(first) as NSString).pathExtension.lowercased()),
+           let reader = try? ZipReader(url: directory.appendingPathComponent(String(first))),
+           let entry = reader.entries.first(where: { ($0.name as NSString).lastPathComponent.lowercased() == "comicinfo.xml" }),
+           let xml = (try? reader.contents(of: entry)).flatMap({ String(data: $0, encoding: .utf8) }) {
+            let info = applyComicInfo(xml, to: manga)
+            manga = Manga(id: id, sourceID: manga.sourceID, title: manga.title, description: info.description, coverURL: manga.coverURL,
+                          contentRating: .safe, tags: info.tags, authors: info.authors)
+        }
+        return MangaDetails(manga: manga, chapters: chapters)
+    }
+
     func chapterPages(chapterID: String) async throws -> [Page] {
         guard let separator = chapterID.firstIndex(of: "|") else { throw RepositoryError.invalidResponse }
         let fileName = String(chapterID[..<separator])
         let folder = String(chapterID[chapterID.index(after: separator)...])
+        if LocalSeries.isSeries(fileName) {
+            return LocalSeries.pictures(in: Self.directory.appendingPathComponent(fileName, isDirectory: true)).enumerated()
+                .map { Page(index: $0.offset, url: $0.element) }
+        }
         if Self.isPDF(fileName) {
             return try await Task.detached(priority: .userInitiated) { try Self.pdfPages(fileName: fileName) }.value
         }
         let reader = try ZipReader(url: Self.directory.appendingPathComponent(fileName))
         let images = EpubComic.isEpub(fileName) ? try EpubComic(reader).images : Self.pages(in: reader.entries, folder: folder)
-        let outDirectory = Self.cacheDirectory
-            .appendingPathComponent(AppPaths.safeName(fileName), isDirectory: true)
+        let outDirectory = Self.cacheFolder(for: fileName)
             .appendingPathComponent(AppPaths.safeName(folder.isEmpty ? "_root" : folder), isDirectory: true)
         try FileManager.default.createDirectory(at: outDirectory, withIntermediateDirectories: true)
         return try images.enumerated().map { index, entry in
@@ -201,7 +240,7 @@ struct LocalRepository: MangaRepository {
     }
 
     static func makeManga(fileName: String, withCover: Bool = false) -> Manga {
-        let title = (fileName as NSString).deletingPathExtension
+        let title = LocalSeries.title(fileName)
         return Manga(
             id: fileName,
             sourceID: source.id,
@@ -213,7 +252,12 @@ struct LocalRepository: MangaRepository {
 
     /// Saves the first picture as the cover, once.
     static func coverURL(for fileName: String) -> URL? {
-        let folder = cacheDirectory.appendingPathComponent(AppPaths.safeName(fileName), isDirectory: true)
+        if LocalSeries.isSeries(fileName) {
+            let series = directory.appendingPathComponent(fileName, isDirectory: true)
+            if let picture = LocalSeries.coverPicture(of: series) { return picture }
+            return LocalSeries.chapterNames(in: series).first { !$0.isEmpty && !LocalSeries.isSeries($0) }.flatMap { coverURL(for: fileName + $0) }
+        }
+        let folder = cacheFolder(for: fileName)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         if let existing = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
             .first(where: { $0.deletingPathExtension().lastPathComponent == "cover" }) {
@@ -239,8 +283,7 @@ struct LocalRepository: MangaRepository {
         guard let document = PDFDocument(url: directory.appendingPathComponent(fileName)) else {
             throw RepositoryError.unavailable("This PDF could not be opened.")
         }
-        let outDirectory = cacheDirectory
-            .appendingPathComponent(AppPaths.safeName(fileName), isDirectory: true)
+        let outDirectory = cacheFolder(for: fileName)
             .appendingPathComponent("_pdf", isDirectory: true)
         try FileManager.default.createDirectory(at: outDirectory, withIntermediateDirectories: true)
         var pages: [Page] = []
@@ -326,6 +369,10 @@ enum LocalImport {
             var failures: [String] = []
             for url in urls {
                 do {
+                    if url.hasDirectoryPath {
+                        imported += try LocalSeries.importFolder(at: url)
+                        continue
+                    }
                     imported.append(try LocalRepository.importFile(at: url).title)
                 } catch {
                     failures.append("\(url.lastPathComponent): \(error.userMessage)")

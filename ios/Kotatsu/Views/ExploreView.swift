@@ -9,6 +9,8 @@ struct ExploreView: View {
     @State private var submittedQuery = ""
     @State private var renamingSearch: SavedSearch?
     @State private var showImporter = false
+    @State private var importsFolder = false
+    @State private var isImporting = false
     @State private var importMessage: String?
     @State private var openedLink: URL?
     @State private var path = NavigationPath()
@@ -118,17 +120,28 @@ struct ExploreView: View {
                             Label("On this iPhone", systemImage: "iphone")
                         }
                         Button {
+                            importsFolder = false
                             showImporter = true
                         } label: {
                             Label("Open a CBZ, ZIP, EPUB or PDF file", systemImage: "doc.badge.plus")
                         }
+                        Button {
+                            importsFolder = true
+                            showImporter = true
+                        } label: {
+                            HStack {
+                                Label(isImporting ? "Copying…" : "Add a folder of comics", systemImage: "folder.badge.plus")
+                                if isImporting { Spacer(); ProgressView() }
+                            }
+                        }
+                        .disabled(isImporting)
                         NavigationLink {
                             HomeServerView()
                         } label: {
                             Label("Your Komga server", systemImage: "server.rack")
                         }
                     } footer: {
-                        Text("Comic archives you open here, or put in the Kotatsu › Local folder in the Files app.")
+                        Text("Comic archives you open here, or put in the Kotatsu › Local folder in the Files app. A folder becomes one title, with a chapter for each file or folder in it.")
                     }
                     Section {
                         languagePicker
@@ -208,8 +221,12 @@ struct ExploreView: View {
                 }
             }
             .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
-            .fileImporter(isPresented: $showImporter, allowedContentTypes: LocalRepository.importTypes, allowsMultipleSelection: true) { result in
-                importMessage = LocalImport.handle(result)
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: importsFolder ? [.folder] : LocalRepository.importTypes, allowsMultipleSelection: true) { result in
+                isImporting = true
+                Task {
+                    importMessage = await Task.detached(priority: .userInitiated) { LocalImport.handle(result) }.value
+                    isImporting = false
+                }
             }
             .alert("Import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -629,6 +646,10 @@ struct SourceBrowseView: View {
         }
         .task {
             if !viewModel.hasLoaded { await viewModel.reload() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: LocalRepository.didDelete)) { _ in
+            guard viewModel.repository.source.id == LocalRepository.source.id else { return }
+            Task { await viewModel.reload() }
         }
     }
 }

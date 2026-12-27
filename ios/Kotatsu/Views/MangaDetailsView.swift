@@ -21,6 +21,8 @@ struct MangaDetailsView: View {
     @State private var showSimilar = false
     @State private var topic: TitleTopic?
     @State private var showExport = false
+    @State private var confirmsDelete = false
+    @Environment(\.dismiss) private var dismiss
     @State private var showLooks = false
     @ObservedObject private var looks = PersonalLooks.shared
     @ObservedObject private var fills = ChapterFills.shared
@@ -245,6 +247,15 @@ struct MangaDetailsView: View {
         }
         .sheet(isPresented: $showLooks) { EditLooksSheet(manga: displayManga) }
         .sheet(isPresented: $showExport) { ComicExportView(manga: displayManga) }
+        .confirmationDialog("Delete \(manga.title) from this device?", isPresented: $confirmsDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                LocalRepository.delete(fileName: manga.id)
+                library.remove(mangaKey: manga.key)
+                dismiss()
+            }
+        } message: {
+            Text("This deletes the comic itself. It can't be undone.")
+        }
         .navigationDestination(item: $topic) { TitleTopicView(topic: $0, sourceID: manga.sourceID) }
         .navigationDestination(isPresented: $showSimilar) { SimilarTitlesView(manga: displayManga) }
         .sheet(isPresented: $showNote) { NoteEditorSheet(mangaKey: manga.key) }
@@ -679,6 +690,15 @@ struct MangaDetailsView: View {
                         }
                         ShareLink(item: url) {
                             Label("Share", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                }
+                if manga.sourceID == LocalRepository.source.id {
+                    Section {
+                        Button(role: .destructive) {
+                            confirmsDelete = true
+                        } label: {
+                            Label("Delete from this device", systemImage: "trash")
                         }
                     }
                 }

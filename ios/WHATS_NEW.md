@@ -1,3 +1,5 @@
+- Add a folder of comics: every file or folder in it becomes a chapter of one title (Explore › Add a folder of comics). A folder with several series adds each of them
+- Comics you added from files can be deleted in the app: title page › ⋯ › Delete from this device
 - Reader: "Whiten yellow or grey scans" gives old black-and-white pages white paper and black ink. Colour pages stay as they are (reader settings)
 - Reader: a chapter you already finished opens at its first page again, not its last
 - Read from your own Komga server: Explore › Your Komga server. It takes the server's address and an API key, and shares what you've read with it
