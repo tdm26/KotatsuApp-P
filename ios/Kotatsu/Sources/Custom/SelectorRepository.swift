@@ -91,37 +91,12 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
              summary: "#Sinopsis > p", genres: "ul.genre li.genre a", status: "table.inftable td:contains(Status) + td",
              author: "table.inftable td:contains(Pengarang) + td",
              chapter: "#Daftar_Chapter tr:has(td.judulseries)", chapterLink: "td.judulseries a", image: "#Baca_Komik img"),
-        Site(id: "TOPTRUYEN", name: "TopTruyen", domain: "www.toptruyentv11.com", language: "vi", orders: [.updated, .popular],
-             list: { query, order, page in
-                 let words = query.isEmpty ? [] : [("keyword", query)]
-                 return ("/tim-truyen", [("sort", order == .popular ? "2" : "1")] + words + [("page", String(page))])
-             },
-             item: "div.item-manga", itemLink: "h3 a", cover: "div.image-item img",
-             summary: "p.detail-summary", genres: "li.category p.detail-info a", status: "li.status p.detail-info", author: "li.author p.detail-info",
-             chapter: "li.row:has(a.chapter)", chapterLink: "a.chapter", image: "div.page-chapter img"),
-        Site(id: "NETTRUYENFE", name: "NetTruyenFE", domain: "nettruyen1905.com", language: "vi", orders: [.updated, .popular, .newest, .alphabetical],
-             list: { query, order, page in
-                 if !query.isEmpty { return ("/search/\(page)/", [("keyword", query)]) }
-                 let sort = order == .popular ? "views" : order == .newest ? "new" : order == .alphabetical ? "az" : "latest-updated"
-                 return ("/tim-kiem-nang-cao/\(page)/", [("genres", ""), ("notGenres", ""), ("sex", "All"), ("chapter_count", "0"), ("sort", sort)])
-             },
-             item: "div.items div.item", itemLink: "h3 a", cover: "div.image a img",
-             summary: "div.detail-content p", genres: "li.kind p.col-xs-8 a", status: "li.status p:not(.name)", author: "li.author p.col-xs-8",
-             chapter: "div.list-chapter li.row:not(.heading)", chapterLink: "a", image: "div.page-chapter img"),
-        Site(id: "NETTRUYENVIE", name: "NetTruyenVie", domain: "nettruyenvia.com", language: "vi", orders: [.updated, .popular, .newest],
+        Site(id: "NETTRUYENVIE", name: "NetTruyenVie", domain: "nettruyenviet10.com", language: "vi", orders: [.updated, .popular, .newest],
              list: netTruyenList,
              item: "div.items div.item", itemLink: "h3 a", cover: "div.image a img",
              summary: "div.detail-content > div", genres: "li.kind p.col-xs-8 a", status: "li.status p:not(.name)", author: "li.author p.col-xs-8",
              chapter: "div.list-chapter li.row:not(.heading)", chapterLink: "a", image: "div.page-chapter > img",
-             chapterList: { id, _ in id.split(separator: "/").last.map { "/Comic/Services/ComicService.asmx/ChapterList?slug=\($0)" } }),
-        Site(id: "NEWTRUYEN", name: "NewTruyen", domain: "newtruyentranh4.com", language: "vi", orders: [.updated, .popular, .newest],
-             list: netTruyenList,
-             item: "div.items div.item", itemLink: "h3 a", cover: "div.image a img",
-             summary: "div.detail-content p", genres: "a.tr-theloai", status: "li.status p:not(.name)", author: "li.author p.col-xs-8",
-             chapter: "li.row:has(div.chapter a)", chapterLink: "div.chapter a", image: "div.page-chapter img",
-             chapterList: { _, document in
-                 try document.select("input#storyID").first().map { "/Story/ListChapterByStoryID?storyID=" + (try $0.attr("value")) }
-             })
+             chapterList: { id, _ in id.split(separator: "/").last.map { "/Comic/Services/ComicService.asmx/ChapterList?slug=\($0)" } })
     ]
 
     /// The list NetTruyen and its copies share.

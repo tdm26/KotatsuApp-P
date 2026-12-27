@@ -1,7 +1,7 @@
 import Foundation
 
 /// Small helpers for sites that answer in plain JSON.
-private enum JSONSite {
+enum JSONSite {
     static func object(_ value: Any?) -> [String: Any] { value as? [String: Any] ?? [:] }
     static func list(_ value: Any?) -> [[String: Any]] { value as? [[String: Any]] ?? [] }
 
@@ -152,7 +152,7 @@ struct LibSocialRepository: MangaRepository, @unchecked Sendable {
 
     static let sites = [
         Site(id: "MANGALIB", name: "MangaLib", domain: "mangalib.org", number: 1),
-        Site(id: "YAOILIB", name: "SlashLib", domain: "v2.slashlib.me", number: 2, coverage: "Boys' love in Russian")
+        Site(id: "YAOILIB", name: "SlashLib", domain: "v2.shlib.life", number: 2, coverage: "Boys' love in Russian")
     ]
     private static let statuses: [Int: String] = [1: "Ongoing", 2: "Completed", 3: "Upcoming", 4: "Hiatus", 5: "Cancelled"]
 
