@@ -140,7 +140,7 @@ struct CatalogView: View {
         defer { fetching = nil }
         do {
             let manga = try await repository.download(title: title, address: address, ending: ending)
-            message = "\(manga.title) is now in Explore, under On this iPhone."
+            message = "\(manga.title) is now in Explore › Your own comics › On this iPhone."
         } catch is CancellationError {
         } catch {
             message = error.userMessage

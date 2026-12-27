@@ -54,7 +54,10 @@ final class AppWalkthroughTests: XCTestCase {
     func test3ReadAComicAndContinueIt() {
         launch()
         tab("Explore")
-        app.staticTexts["On this iPhone"].firstMatch.tap()
+        app.staticTexts["Your own comics"].firstMatch.tap()
+        let device = app.staticTexts["On this iPhone"].firstMatch
+        XCTAssertTrue(device.waitForExistence(timeout: 15))
+        device.tap()
         let title = app.staticTexts["Sample Story"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 15))
         title.tap()
@@ -166,7 +169,10 @@ final class AppWalkthroughTests: XCTestCase {
 
     private func openSample(chapter: Int) {
         tab("Explore")
-        app.staticTexts["On this iPhone"].firstMatch.tap()
+        app.staticTexts["Your own comics"].firstMatch.tap()
+        let device = app.staticTexts["On this iPhone"].firstMatch
+        XCTAssertTrue(device.waitForExistence(timeout: 15))
+        device.tap()
         // The title may have been renamed by test3.
         let title = app.staticTexts.matching(NSPredicate(format: "label == 'Sample Story' OR label == 'Renamed Tale'")).firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 15))

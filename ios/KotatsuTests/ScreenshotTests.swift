@@ -50,6 +50,8 @@ final class ScreenshotTests: XCTestCase {
         let search = SavedSearch(name: "Finished adventures", sourceID: "sample", query: "", order: .popular, filter: MangaFilter())
         SavedSearches.shared.add(search)
         try await draw("06-explore", ExploreView(), sample)
+        try await draw("28-own-comics", NavigationStack { OwnComicsView() }, sample)
+        try await draw("29-words", PageWordsView(page: PageText(bubbles: ["私は学校に行きます。", "Wait, don't go without me!"]), title: "Moon"), sample)
         if let site = sample.registry.repository(for: "sample") {
             try await draw("24-site", NavigationStack { SourceBrowseView(repository: site, saved: search) }, sample)
         }

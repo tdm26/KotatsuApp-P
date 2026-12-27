@@ -378,7 +378,7 @@ enum LocalImport {
                     failures.append("\(url.lastPathComponent): \(error.userMessage)")
                 }
             }
-            var text = imported.isEmpty ? "" : "Added \(imported.joined(separator: ", ")). Find it under Explore › On this iPhone."
+            var text = imported.isEmpty ? "" : "Added \(imported.joined(separator: ", ")). Find it under Explore › Your own comics › On this iPhone."
             if !failures.isEmpty { text += (text.isEmpty ? "" : "\n") + failures.joined(separator: "\n") }
             return text.isEmpty ? "Nothing was imported." : text
         }

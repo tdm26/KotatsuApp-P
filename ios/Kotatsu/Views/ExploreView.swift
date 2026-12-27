@@ -8,10 +8,7 @@ struct ExploreView: View {
     @State private var query = ""
     @State private var submittedQuery = ""
     @State private var renamingSearch: SavedSearch?
-    @State private var showImporter = false
-    @State private var importsFolder = false
-    @State private var isImporting = false
-    @State private var importMessage: String?
+    @AppStorage(PinnedSites.key) private var pinned = PinnedSites(rawValue: "")
     @State private var openedLink: URL?
     @State private var path = NavigationPath()
     /// Language shown in Explore and used by the search across sources ("all" for every language).
@@ -98,13 +95,6 @@ struct ExploreView: View {
                     SavedSearchesSection(renaming: $renamingSearch)
                     Section {
                         NavigationLink {
-                            SourcesSettingsView()
-                        } label: {
-                            Label("Find and add sites (\(registry.repositories.count))", systemImage: "plus.magnifyingglass")
-                        }
-                    }
-                    Section {
-                        NavigationLink {
                             NewOnSitesView(repositories: sourcesInLanguage)
                         } label: {
                             Label("New on your sites", systemImage: "clock.arrow.circlepath")
@@ -114,60 +104,29 @@ struct ExploreView: View {
                         } label: {
                             Label("Recommended for you", systemImage: "sparkles")
                         }
-                    }
-                    Section {
-                        NavigationLink(value: SourceRoute(sourceID: LocalRepository.source.id)) {
-                            Label("On this iPhone", systemImage: "iphone")
-                        }
-                        Button {
-                            importsFolder = false
-                            showImporter = true
-                        } label: {
-                            Label("Open a CBZ, ZIP, EPUB or PDF file", systemImage: "doc.badge.plus")
-                        }
-                        Button {
-                            importsFolder = true
-                            showImporter = true
-                        } label: {
-                            HStack {
-                                Label(isImporting ? "Copying…" : "Add a folder of comics", systemImage: "folder.badge.plus")
-                                if isImporting { Spacer(); ProgressView() }
-                            }
-                        }
-                        .disabled(isImporting)
                         NavigationLink {
-                            HomeServerView()
+                            OwnComicsView()
                         } label: {
-                            Label("Your home server", systemImage: "server.rack")
+                            Label("Your own comics", systemImage: "folder")
                         }
-                    } footer: {
-                        Text("Comic archives you open here, or put in the Kotatsu › Local folder in the Files app. A folder becomes one title, with a chapter for each file or folder in it.")
                     }
                     Section {
-                        languagePicker
-                    } footer: {
-                        Text(language == "all"
-                             ? "Showing sites in every language. Pick one to only see and search sites in that language."
-                             : "Only sites in \(Self.languageName(language)) (plus multilingual sites) are shown and searched.")
-                    }
-                    Section {
+                        ForEach(pinned.sorted(sourcesInLanguage) { $0.source.id }, id: \.source.id) { siteRow($0) }
                         if sourcesInLanguage.isEmpty {
-                            Text("No sites in \(Self.languageName(language)) are turned on. Turn some on with Find and add sites.")
+                            Text(language == "all" ? "No sites are turned on yet." : "No sites in \(Self.languageName(language)) are turned on.")
                                 .foregroundStyle(.secondary)
                         }
-                        ForEach(sourcesInLanguage, id: \.source.id) { repository in
-                            NavigationLink(value: SourceRoute(sourceID: repository.source.id)) {
-                                HStack {
-                                    SourceLabel(source: repository.source)
-                                    Spacer()
-                                    HealthDot(result: health.result(for: repository.source.id))
-                                }
-                            }
+                        NavigationLink {
+                            SourcesSettingsView()
+                        } label: {
+                            Label("Find and add sites (\(registry.repositories.count))", systemImage: "plus.magnifyingglass")
                         }
                     } header: {
-                        Text("Sources")
+                        Text(language == "all" ? "Your sites" : "Your sites in \(Self.languageName(language))")
                     } footer: {
-                        Text("Search sites by name, language or type with Find and add sites.")
+                        Text(language == "all"
+                             ? "Touch and hold a site to pin it to the top."
+                             : "Sites in other languages are hidden, except multilingual ones. Change this with the globe at the top.")
                     }
                 }
             }
@@ -225,17 +184,27 @@ struct ExploreView: View {
                 }
             }
             .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
-            .fileImporter(isPresented: $showImporter, allowedContentTypes: importsFolder ? [.folder] : LocalRepository.importTypes, allowsMultipleSelection: true) { result in
-                isImporting = true
-                Task {
-                    importMessage = await Task.detached(priority: .userInitiated) { LocalImport.handle(result) }.value
-                    isImporting = false
+        }
+    }
+
+    private func siteRow(_ repository: MangaRepository) -> some View {
+        let id = repository.source.id
+        return NavigationLink(value: SourceRoute(sourceID: id)) {
+            HStack {
+                SourceLabel(source: repository.source)
+                Spacer()
+                if pinned.contains(id) {
+                    Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Pinned")
                 }
+                HealthDot(result: health.result(for: id))
             }
-            .alert("Import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(importMessage ?? "")
+        }
+        .contextMenu {
+            Button { withAnimation { pinned.toggle(id) } } label: {
+                Label(pinned.contains(id) ? "Unpin" : "Pin to the top", systemImage: pinned.contains(id) ? "pin.slash" : "pin")
+            }
+            Button { withAnimation { registry.setEnabled(false, sourceID: id) } } label: {
+                Label("Turn off", systemImage: "eye.slash")
             }
         }
     }

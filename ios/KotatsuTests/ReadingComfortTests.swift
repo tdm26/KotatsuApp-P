@@ -408,6 +408,17 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertTrue(contents.contains(#"<a href="p0004.xhtml">Chapter 3</a>"#), contents)
     }
 
+    func testPinnedSitesComeFirst() {
+        var pinned = PinnedSites(rawValue: "")
+        XCTAssertEqual(pinned.sorted(["a", "b", "c"]) { $0 }, ["a", "b", "c"])
+        pinned.toggle("c")
+        pinned.toggle("b")
+        pinned.toggle("gone")
+        XCTAssertEqual(PinnedSites(rawValue: pinned.rawValue).sorted(["a", "b", "c"]) { $0 }, ["c", "b", "a"])
+        pinned.toggle("c")
+        XCTAssertEqual(pinned.sorted(["a", "b", "c"]) { $0 }, ["b", "a", "c"])
+    }
+
     func testFinishedChaptersStartOver() {
         let manga = Manga(id: "m", title: "M")
         func place(_ page: Int) -> ReadingProgress {
