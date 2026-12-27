@@ -570,6 +570,12 @@ struct ManageCategoriesView: View {
     @State private var renameText = ""
     @ObservedObject private var privacy = PrivateCategories.shared
 
+    /// Nil while some are hidden: the places in the list don't match the library's then.
+    private var move: ((IndexSet, Int) -> Void)? {
+        guard privacy.visible(library.categories).count == library.categories.count else { return nil }
+        return { library.moveCategories(from: $0, to: $1) }
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -605,8 +611,7 @@ struct ManageCategoriesView: View {
                             }
                         }
                     }
-                    // Places only match while every category is in the list.
-                    .onMove(perform: privacy.visible(library.categories).count == library.categories.count ? library.moveCategories(from:to:) : nil)
+                    .onMove(perform: move)
                 } footer: {
                     Text("Swipe left to rename, delete or make private. Deleting a category keeps its manga in your library.\n\nTitles in a private category are left out of your library, history, updates, downloads, widgets and notifications. To see them, choose Show private categories in the library's ⋯ menu. They hide again when you leave the app. They can still show in statistics and suggestions.")
                 }
