@@ -9,6 +9,8 @@ final class AppWalkthroughTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         app = XCUIApplication()
+        // Xcode copies everything the system logs to the test's output, which takes most of a slow machine's time.
+        app.launchEnvironment["OS_ACTIVITY_DT_MODE"] = "NO"
     }
 
     override func tearDown() {

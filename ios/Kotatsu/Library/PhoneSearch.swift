@@ -23,8 +23,9 @@ final class PhoneSearch {
 
     func update(library: LibraryStore, registry: SourceRegistry, isLocked: Bool) {
         let isOn = UserDefaults.standard.object(forKey: Self.isOnKey) as? Bool ?? true
+        let hidden = PrivateCategories.shared.titles(in: library.entries)
         let adultSites = Set(registry.repositories.map(\.source).filter(\.isAdultOnly).map(\.id))
-        let names = Self.names(library.entries, isOn: isOn, isLocked: isLocked, adultSites: adultSites) { PersonalLooks.shared.title(for: $0.id, original: $0.manga.title) }
+        let names = Self.names(library.entries.filter { !hidden.contains($0.id) }, isOn: isOn, isLocked: isLocked, adultSites: adultSites) { PersonalLooks.shared.title(for: $0.id, original: $0.manga.title) }
         guard CSSearchableIndex.isIndexingAvailable(), names != indexed else { return }
         indexed = names
         let previous = work

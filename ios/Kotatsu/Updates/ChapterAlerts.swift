@@ -71,7 +71,8 @@ final class ChapterAlerts: ObservableObject {
     func runCheck(library: LibraryStore, registry: SourceRegistry) async {
         defaults.set(Date().timeIntervalSince1970, forKey: lastRunKey)
         let found = await library.checkForUpdates(using: registry, isAutomatic: true)
-        await notify(found.filter { !TitleRules.shared[$0.manga.key].isMuted }.map { ($0.manga, $0.newChapters) })
+        let hidden = PrivateCategories.shared.titles(in: library.entries)
+        await notify(found.filter { !hidden.contains($0.manga.key) && !TitleRules.shared[$0.manga.key].isMuted }.map { ($0.manga, $0.newChapters) })
         await updateBadge(library.totalNewChapters)
     }
 

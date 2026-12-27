@@ -54,6 +54,7 @@ final class AppLock: ObservableObject {
 
     func didEnterBackground(now: Date = Date()) {
         backgroundedAt = now
+        PrivateCategories.shared.close()
     }
 
     /// Locks again if the app was away longer than the grace time.

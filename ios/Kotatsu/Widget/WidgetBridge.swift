@@ -64,7 +64,8 @@ enum WidgetBridge {
     @MainActor
     static func update(progress: ReadingProgressStore, library: LibraryStore, isLeaving: Bool = false) {
         guard let url = fileURL else { return }
-        var value = snapshot(progress: progress.entries, newChapters: library.totalNewChapters) {
+        let hidden = PrivateCategories.shared.titles(in: library.entries)
+        var value = snapshot(progress: progress.entries.filter { !hidden.contains($0.mangaKey) }, newChapters: library.totalNewChapters) {
             PersonalLooks.shared.title(for: $0.mangaKey, original: $0.mangaTitle)
         }
         value.reading = reading(.shared, goal: UserDefaults.standard.integer(forKey: ReadingReminder.goalKey))

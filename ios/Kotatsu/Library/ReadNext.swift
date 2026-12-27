@@ -77,11 +77,14 @@ struct ReadNextButton: View {
 /// The list as a row of covers at the top of the library.
 struct ReadNextRow: View {
     @EnvironmentObject private var progressStore: ReadingProgressStore
+    @EnvironmentObject private var library: LibraryStore
+    @ObservedObject private var privacy = PrivateCategories.shared
     @ObservedObject private var list = ReadNextList.shared
     @ObservedObject private var looks = PersonalLooks.shared
 
     var body: some View {
-        let waiting = list.waiting { progressStore.progress(for: $0)?.updatedAt }
+        let hidden = privacy.hidden(in: library.entries)
+        let waiting = list.waiting { progressStore.progress(for: $0)?.updatedAt }.filter { !hidden.contains($0.key) }
         if !waiting.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Read next").font(.headline).padding(.horizontal)

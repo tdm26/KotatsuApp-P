@@ -3,6 +3,8 @@ import SwiftUI
 struct HistoryView: View {
     @EnvironmentObject private var progressStore: ReadingProgressStore
     @EnvironmentObject private var registry: SourceRegistry
+    @EnvironmentObject private var library: LibraryStore
+    @ObservedObject private var privacy = PrivateCategories.shared
     @State private var readerRoute: ReaderRoute?
     @State private var confirmClear = false
     @State private var query = ""
@@ -15,7 +17,8 @@ struct HistoryView: View {
     private var isSelecting: Bool { editMode.isEditing }
 
     private var days: [HistoryDay] {
-        let entries = HistoryDay.filtered(progressStore.entries, sourceID: sourceID, onlyUnfinished: onlyUnfinished)
+        let hidden = privacy.hidden(in: library.entries)
+        let entries = HistoryDay.filtered(progressStore.entries.filter { !hidden.contains($0.mangaKey) }, sourceID: sourceID, onlyUnfinished: onlyUnfinished)
         return HistoryDay.group(entries, matching: query) { PersonalLooks.shared.name(for: $0.mangaKey) }
     }
 
@@ -154,7 +157,8 @@ extension HistoryView {
         let latest: ReadingProgress?
         switch router.pending {
         case .continueReading:
-            latest = progressStore.entries.max { $0.updatedAt < $1.updatedAt }
+            let hidden = privacy.hidden(in: library.entries)
+            latest = progressStore.entries.filter { !hidden.contains($0.mangaKey) }.max { $0.updatedAt < $1.updatedAt }
         case let .read(key):
             latest = progressStore.progress(for: key)
             if latest == nil {

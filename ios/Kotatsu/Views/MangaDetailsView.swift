@@ -740,7 +740,7 @@ struct CategoryPickerSheet: View {
         NavigationStack {
             List {
                 Section("Categories") {
-                    ForEach(library.categories) { category in
+                    ForEach(PrivateCategories.shared.visible(library.categories)) { category in
                         Button {
                             if selection.contains(category.id) { selection.remove(category.id) } else { selection.insert(category.id) }
                         } label: {

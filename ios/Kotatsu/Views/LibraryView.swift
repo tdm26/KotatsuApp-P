@@ -28,12 +28,14 @@ struct LibraryView: View {
     @State private var readerRoute: ReaderRoute?
     @ObservedObject private var router = AppRouter.shared
     @ObservedObject private var outages = SiteOutages.shared
+    @ObservedObject private var privacy = PrivateCategories.shared
     @ObservedObject private var notes = NotesStore.shared
     @ObservedObject private var looks = PersonalLooks.shared
     @ObservedObject private var ratings = PersonalRatings.shared
 
     private var items: [FavouriteEntry] {
-        var list = library.entries(in: selectedCategory)
+        let hidden = privacy.hidden(in: library.entries)
+        var list = library.entries(in: selectedCategory).filter { !hidden.contains($0.id) }
         if !filter.isEmpty {
             list = list.filter { $0.matches(filter, siteName: registry.sourceName($0.manga.sourceID), note: notes.text(for: $0.id) + "\n" + looks.name(for: $0.id)) }
         }
@@ -57,7 +59,8 @@ struct LibraryView: View {
     /// The last titles read, for the row at the top of the library.
     private var recentlyRead: [ReadingProgress] {
         guard showContinue, !isSelecting, !isFiltering, filter.isEmpty, selectedCategory == nil else { return [] }
-        return Array(progressStore.entries.prefix(10))
+        let hidden = privacy.hidden(in: library.entries)
+        return Array(progressStore.entries.lazy.filter { !hidden.contains($0.mangaKey) }.prefix(10))
     }
 
     private var selectedEntries: [FavouriteEntry] { library.entries.filter { selection.contains($0.id) } }
@@ -126,6 +129,12 @@ struct LibraryView: View {
             }
             .navigationTitle(isSelecting ? "\(selection.count) selected" : "Library")
             .readerPresenter($readerRoute)
+            .onChange(of: privacy.isOpen) { _, isOpen in
+                if !isOpen, let selectedCategory, privacy.ids.contains(selectedCategory) { self.selectedCategory = nil }
+                // Don't leave one of its titles on screen.
+                let hidden = privacy.titles(in: library.entries)
+                if !isOpen, path.contains(where: { if case let .manga(manga) = $0 { return hidden.contains(manga.key) } else { return false } }) { path = [] }
+            }
             .task(id: router.pending) { openTitleIfAsked() }
             // The task waits while another page is on top.
             .onChange(of: router.pending) { _, _ in openTitleIfAsked() }
@@ -332,7 +341,7 @@ struct LibraryView: View {
                 Spacer()
                 Menu {
                     Section("Add to") {
-                        ForEach(library.categories) { category in
+                        ForEach(privacy.visible(library.categories)) { category in
                             Button(category.title) {
                                 library.assign(mangaKeys: selection, to: category.id, exclusive: false)
                                 endSelection()
@@ -340,7 +349,7 @@ struct LibraryView: View {
                         }
                     }
                     Section("Move to (only this category)") {
-                        ForEach(library.categories) { category in
+                        ForEach(privacy.visible(library.categories)) { category in
                             Button(category.title) {
                                 library.assign(mangaKeys: selection, to: category.id, exclusive: true)
                                 endSelection()
@@ -424,6 +433,13 @@ struct LibraryView: View {
                         showManageCategories = true
                     } label: {
                         Label("Manage categories", systemImage: "folder")
+                    }
+                    if !privacy.ids.isEmpty {
+                        Button {
+                            if privacy.isOpen { privacy.close() } else { Task { await privacy.open() } }
+                        } label: {
+                            Label(privacy.isOpen ? "Hide private categories" : "Show private categories", systemImage: privacy.isOpen ? "eye.slash" : "eye")
+                        }
                     }
                 } label: {
                     if library.isCheckingUpdates {
@@ -515,8 +531,8 @@ struct LibraryView: View {
     private var categoryChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                chip(title: "All", count: library.entries.count, id: nil)
-                ForEach(library.categories) { category in
+                chip(title: "All", count: library.entries.count - privacy.hidden(in: library.entries).count, id: nil)
+                ForEach(privacy.visible(library.categories)) { category in
                     chip(title: category.title, count: library.count(in: category.id), id: category.id)
                 }
             }
@@ -552,14 +568,17 @@ struct ManageCategoriesView: View {
     @State private var newTitle = ""
     @State private var renaming: FavouriteCategory?
     @State private var renameText = ""
+    @ObservedObject private var privacy = PrivateCategories.shared
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    ForEach(library.categories) { category in
+                    // Names of private ones only show once they're opened.
+                    ForEach(privacy.visible(library.categories)) { category in
                         HStack {
                             Text(category.title)
+                            if privacy.ids.contains(category.id) { Image(systemName: "lock").foregroundStyle(.secondary).accessibilityLabel("Private") }
                             Spacer()
                             Text("\(library.count(in: category.id))")
                                 .foregroundStyle(.secondary)
@@ -573,6 +592,12 @@ struct ManageCategoriesView: View {
                                 }
                             }
                             Button {
+                                privacy.set(!privacy.ids.contains(category.id), category.id)
+                            } label: {
+                                Label(privacy.ids.contains(category.id) ? "Not private" : "Make private", systemImage: "lock")
+                            }
+                            .tint(.indigo)
+                            Button {
                                 renameText = category.title
                                 renaming = category
                             } label: {
@@ -580,9 +605,10 @@ struct ManageCategoriesView: View {
                             }
                         }
                     }
-                    .onMove { library.moveCategories(from: $0, to: $1) }
+                    // Places only match while every category is in the list.
+                    .onMove(perform: privacy.visible(library.categories).count == library.categories.count ? library.moveCategories(from:to:) : nil)
                 } footer: {
-                    Text("Swipe left to rename or delete. Deleting a category keeps its manga in your library.")
+                    Text("Swipe left to rename, delete or make private. Deleting a category keeps its manga in your library.\n\nTitles in a private category are left out of your library, history, updates, downloads, widgets and notifications. To see them, choose Show private categories in the library's ⋯ menu. They hide again when you leave the app. They can still show in statistics and suggestions.")
                 }
                 Section {
                     HStack {

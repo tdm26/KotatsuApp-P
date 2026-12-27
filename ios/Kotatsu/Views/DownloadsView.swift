@@ -8,6 +8,8 @@ struct DownloadsView: View {
     @State private var confirmDeleteRead = false
     @State private var packsForTrip = false
     @State private var exporting: Manga?
+    @EnvironmentObject private var library: LibraryStore
+    @ObservedObject private var privacy = PrivateCategories.shared
     @State private var path: [Screen] = []
 
     /// Downloaded chapters already read to the end.
@@ -17,11 +19,12 @@ struct DownloadsView: View {
 
     var body: some View {
         let read = readChapters
+        let hidden = privacy.hidden(in: library.entries)
         ScreenStack(path: $path) {
             List {
                 if !downloads.queue.isEmpty {
                     Section {
-                        ForEach(downloads.queue) { job in
+                        ForEach(downloads.queue.filter { !hidden.contains($0.manga.key) }) { job in
                             DownloadJobRow(job: job, isPaused: downloads.isPaused)
                                 .swipeActions {
                                     Button(role: .destructive) {
@@ -64,7 +67,7 @@ struct DownloadsView: View {
                     .listRowBackground(Color.clear)
                 } else if !downloads.library.isEmpty {
                     Section {
-                        ForEach(sort.sorted(downloads.library)) { item in
+                        ForEach(sort.sorted(downloads.library).filter { !hidden.contains($0.id) }) { item in
                             NavigationLink(value: Screen.manga(item.manga)) {
                                 MangaRow(manga: item.manga, subtitle: "\(item.chapters.count) chapters · \(item.byteCount.byteString)")
                             }

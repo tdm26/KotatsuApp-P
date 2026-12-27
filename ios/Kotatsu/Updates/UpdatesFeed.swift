@@ -91,6 +91,7 @@ struct UpdatesFeedView: View {
     @EnvironmentObject private var registry: SourceRegistry
     @EnvironmentObject private var progressStore: ReadingProgressStore
     @ObservedObject private var looks = PersonalLooks.shared
+    @ObservedObject private var privacy = PrivateCategories.shared
     @State private var sourceID: String?
     @State private var categoryID: UUID?
     @AppStorage("kotatsu.feed.hide-read.v1") private var hideRead = false
@@ -101,7 +102,8 @@ struct UpdatesFeedView: View {
 
     private var visible: [FeedItem] {
         let titles = categoryID.map { Set(library.entries(in: $0).map(\.manga.key)) }
-        return UpdatesFeed.filtered(feed.items, sourceID: sourceID, titles: titles, hideRead: hideRead) {
+        let hidden = privacy.hidden(in: library.entries)
+        return UpdatesFeed.filtered(feed.items.filter { !hidden.contains($0.manga.key) }, sourceID: sourceID, titles: titles, hideRead: hideRead) {
             progressStore.isRead(chapterID: $0.chapter.id, mangaKey: $0.manga.key)
         }
     }
@@ -161,7 +163,7 @@ struct UpdatesFeedView: View {
                     if library.categories.count > 1 {
                         Picker("Category", selection: $categoryID) {
                             Text("All categories").tag(UUID?.none)
-                            ForEach(library.categories) { Text($0.title).tag(UUID?.some($0.id)) }
+                            ForEach(privacy.visible(library.categories)) { Text($0.title).tag(UUID?.some($0.id)) }
                         }
                     }
                     Toggle("Hide read chapters", isOn: $hideRead)

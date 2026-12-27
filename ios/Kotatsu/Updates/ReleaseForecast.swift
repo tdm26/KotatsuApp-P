@@ -55,6 +55,7 @@ struct ReleaseForecast: Equatable, Sendable {
 /// Library titles by the day their next chapter is expected.
 struct UpcomingView: View {
     @EnvironmentObject private var library: LibraryStore
+    @ObservedObject private var privacy = PrivateCategories.shared
     @State private var categoryID: UUID?
 
     private struct DayGroup: Identifiable {
@@ -65,7 +66,8 @@ struct UpcomingView: View {
 
     private var groups: [DayGroup] {
         let entries = categoryID.map { library.entries(in: $0) } ?? library.entries
-        let items = entries.compactMap { entry in entry.forecast().map { (entry: entry, forecast: $0) } }
+        let hidden = privacy.hidden(in: library.entries)
+        let items = entries.filter { !hidden.contains($0.id) }.compactMap { entry in entry.forecast().map { (entry: entry, forecast: $0) } }
             .sorted { $0.forecast.expected < $1.forecast.expected }
         var groups: [DayGroup] = []
         for item in items {
@@ -112,7 +114,7 @@ struct UpcomingView: View {
                     Menu {
                         Picker("Category", selection: $categoryID) {
                             Text("All categories").tag(UUID?.none)
-                            ForEach(library.categories) { Text($0.title).tag(UUID?.some($0.id)) }
+                            ForEach(privacy.visible(library.categories)) { Text($0.title).tag(UUID?.some($0.id)) }
                         }
                     } label: {
                         Label("Filter", systemImage: categoryID != nil ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")

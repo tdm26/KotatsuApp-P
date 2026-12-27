@@ -9,6 +9,7 @@ struct ReaderView: View {
     @StateObject private var autoScroller = AutoScroller()
     @EnvironmentObject private var settings: ReaderSettingsStore
     @EnvironmentObject private var bookmarks: BookmarksStore
+    @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var progressStore: ReadingProgressStore
     @Environment(\.dismiss) private var dismiss
 
@@ -849,7 +850,7 @@ struct ReaderView: View {
             } else {
                 Text("You're all caught up.")
                     .foregroundStyle(.secondary)
-                if let waiting = ReadNextList.shared.waiting(lastRead: { progressStore.progress(for: $0)?.updatedAt }).first(where: { $0.key != manga.key }) {
+                if let waiting = ReadNextList.shared.waiting(lastRead: { progressStore.progress(for: $0)?.updatedAt }).first(where: { $0.key != manga.key && !PrivateCategories.shared.hidden(in: library.entries).contains($0.key) }) {
                     Button {
                         readNext = waiting
                     } label: {

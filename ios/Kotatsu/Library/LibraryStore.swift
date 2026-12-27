@@ -170,7 +170,11 @@ final class LibraryStore: ObservableObject {
         return (kept.isEmpty ? words : kept).joined(separator: " ")
     }
 
-    var totalNewChapters: Int { entries.reduce(0) { $0 + $1.newChapterCount } }
+    /// For badges, so without the titles in private categories.
+    var totalNewChapters: Int {
+        let hidden = PrivateCategories.shared.titles(in: entries)
+        return entries.reduce(0) { hidden.contains($1.id) ? $0 : $0 + $1.newChapterCount }
+    }
 
     func add(_ manga: Manga, to categoryIDs: Set<UUID>? = nil, chapters: [Chapter] = []) {
         let target = categoryIDs ?? Set(categories.first.map { [$0.id] } ?? [])
