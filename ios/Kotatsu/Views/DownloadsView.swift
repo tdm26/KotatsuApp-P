@@ -6,6 +6,7 @@ struct DownloadsView: View {
     @EnvironmentObject private var progress: ReadingProgressStore
     @AppStorage("kotatsu.downloads.sort") private var sort = DownloadSort.title
     @State private var confirmDeleteRead = false
+    @State private var packsForTrip = false
     @State private var exporting: Manga?
 
     /// Downloaded chapters already read to the end.
@@ -57,7 +58,7 @@ struct DownloadsView: View {
                     ContentUnavailableView {
                         Label("No downloads", systemImage: "arrow.down.circle")
                     } description: {
-                        Text("Open a manga and swipe left on a chapter, or use the ••• menu, to save chapters for reading without internet.")
+                        Text("Open a manga and swipe left on a chapter, or use the ••• menu, to save chapters for reading without internet. Tap the plane to get enough for a trip.")
                     }
                     .listRowBackground(Color.clear)
                 } else if !downloads.library.isEmpty {
@@ -97,10 +98,14 @@ struct DownloadsView: View {
                 }
             }
             .navigationTitle("Downloads")
+            .sheet(isPresented: $packsForTrip) { TripView() }
             .sheet(item: $exporting) { ComicExportView(manga: $0) }
             .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
             .refreshable { downloads.reloadFromDisk() }
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { packsForTrip = true } label: { Label("Pack for a trip", systemImage: "airplane") }
+                }
                 if downloads.library.count > 1 {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {

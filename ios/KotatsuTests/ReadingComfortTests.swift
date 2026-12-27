@@ -416,6 +416,28 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual([1, 2, 0].map { counted($0, "title") }, ["1 title", "2 titles", "0 titles"])
     }
 
+    func testPackingForATrip() {
+        let titles = [TripPacker.Title(key: "a", chapters: ["1", "2", "3", "4"], secondsPerChapter: 600),
+                      TripPacker.Title(key: "b", chapters: ["1"], secondsPerChapter: 300)]
+        let hour = TripPacker.pick(titles, seconds: 1_800)
+        XCTAssertEqual(hour.counts, ["a": 3, "b": 1])
+        XCTAssertEqual(hour.seconds, 2_100)
+        XCTAssertEqual(TripPacker.pick(titles, seconds: 90_000).counts, ["a": 4, "b": 1])
+        XCTAssertEqual(TripPacker.pick([], seconds: 60).seconds, 0)
+        XCTAssertEqual(TripPacker.secondsPerChapter(pace: nil, pages: 40), 300)
+        XCTAssertEqual(TripPacker.secondsPerChapter(pace: 10, pages: 40), 400)
+
+        let all = (1...5).map { Chapter(id: "\($0)", title: "", chapterNumber: "\($0)") }
+        let manga = Manga(id: "m", title: "M")
+        func ids(_ place: ReadingProgress?, read: Set<String>) -> [String] {
+            TripPacker.chapters(of: all, from: place, skipDuplicates: true) { read.contains($0) }.map(\.id)
+        }
+        XCTAssertEqual(ids(nil, read: ["1", "2"]), ["3", "4", "5"])
+        XCTAssertEqual(ids(ReadingProgress(manga: manga, chapter: all[2], pageIndex: 3, pageCount: 9, updatedAt: Date()), read: ["1"]), ["3", "4", "5"])
+        XCTAssertEqual(ids(ReadingProgress(manga: manga, chapter: all[2], pageIndex: 8, pageCount: 9, updatedAt: Date()), read: ["3"]), ["4", "5"])
+        XCTAssertEqual(ids(nil, read: ["1", "2", "3", "4", "5"]), [])
+    }
+
     func testPinnedSitesComeFirst() {
         var pinned = PinnedSites(rawValue: "")
         XCTAssertEqual(pinned.sorted(["a", "b", "c"]) { $0 }, ["a", "b", "c"])
