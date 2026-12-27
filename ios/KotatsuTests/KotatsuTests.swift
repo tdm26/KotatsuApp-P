@@ -128,7 +128,7 @@ final class ReadingFlowTests: XCTestCase {
             progressStore: progressStore
         )
         await reader.load()
-        XCTAssertEqual(reader.pages.map(\.index), [0, 1])
+        XCTAssertEqual(reader.pages.map(\.index), [0, 1, 2])
     }
 }
 
