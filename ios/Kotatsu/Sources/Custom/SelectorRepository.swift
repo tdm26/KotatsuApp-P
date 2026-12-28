@@ -33,9 +33,21 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
         let image: String
         /// Where the chapters are, for sites that load them after the title's page.
         var chapterList: (@Sendable (_ id: String, _ document: Document) throws -> String?)?
+        /// The cover's address, when it isn't in an image's usual places.
+        var coverAttribute: String?
+        /// The site lists its first chapter at the top.
+        var listsOldestFirst = false
+        /// Search results that come as something other than a list page.
+        var find: (@Sendable (_ query: String, _ client: SiteClient) async throws -> [Manga])?
+        /// Chapters that aren't plain links on the title's page, oldest first.
+        var readChapters: (@Sendable (_ id: String, _ document: Document, _ client: SiteClient) async throws -> [Chapter])?
+        /// Pages that aren't plain images on the chapter's page.
+        var readPages: (@Sendable (_ document: Document, _ client: SiteClient) async throws -> [URL])?
     }
 
-    static let sites = [
+    static let sites: [Site] = plainSites + scriptedSites
+
+    private static let plainSites: [Site] = [
         // MyComicList moved to ComicHubFree.
         Site(id: "MYCOMICLIST", name: "ComicHubFree", domain: "comichubfree.com", coverage: "Western comics", orders: [.popular, .updated, .newest],
              list: { query, order, page in
@@ -123,7 +135,9 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
     func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
         // The lists don't say which titles are for adults.
-        guard SiteClient.currentPolicy(policyOverride).allows(.unknown), let address = site.list(words, order, page + 1) else { return [] }
+        guard SiteClient.currentPolicy(policyOverride).allows(.unknown) else { return [] }
+        if !words.isEmpty, let find = site.find { return page == 0 ? try await find(words, client) : [] }
+        guard let address = site.list(words, order, page + 1) else { return [] }
         let found = try parseList(try await client.document(client.url(address.path, address.query)))
         guard site.searchesHere, !words.isEmpty else { return found }
         return found.filter { $0.title.localizedCaseInsensitiveContains(words) }
@@ -136,9 +150,15 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
             let title = named.isEmpty ? try link.text() : named
             guard !title.isEmpty else { return nil }
             return Manga(id: path, sourceID: site.id, title: title,
-                         coverURL: try site.cover.flatMap { try item.select($0).first() }.flatMap(SiteClient.imageURL),
+                         coverURL: try site.cover.flatMap { try item.select($0).first() }.flatMap(coverURL),
                          contentRating: .unknown, webURL: client.absoluteURL(path))
         })
+    }
+
+    private func coverURL(_ element: Element) -> URL? {
+        guard let attribute = site.coverAttribute else { return SiteClient.imageURL(element) }
+        guard let address = try? element.attr(attribute), !address.isEmpty else { return nil }
+        return client.absoluteURL(address)
     }
 
     func mangaDetails(id: String) async throws -> MangaDetails {
@@ -147,6 +167,7 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
         guard SiteClient.currentPolicy(policyOverride).allows(manga.contentRating) else {
             throw RepositoryError.unavailable("This manga is hidden by your content setting.")
         }
+        if let read = site.readChapters { return MangaDetails(manga: manga, chapters: try await read(id, document, client)) }
         guard let address = try site.chapterList?(id, document) else { return MangaDetails(manga: manga, chapters: try parseChapters(document)) }
         let answer = try await client.text(client.url(address))
         return MangaDetails(manga: manga, chapters: try parseChapterFile(answer, id: id) ?? parseChapters(try SwiftSoup.parse(answer)))
@@ -170,9 +191,11 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
         let picture = try document.select("meta[property=og:image]").first()?.attr("content") ?? ""
         var heading = try document.select("h1").first()?.text() ?? ""
         if heading.isEmpty { heading = try document.select("meta[property=og:title]").first()?.attr("content") ?? "" }
+        var summary = SiteClient.texts(try document.select(site.summary)).joined(separator: "\n")
+        if summary.isEmpty { summary = try document.select("meta[name=description]").first()?.attr("content") ?? "" }
         return Manga(
             id: id, sourceID: site.id, title: heading.isEmpty ? id : heading,
-            description: SiteClient.texts(try document.select(site.summary)).joined(separator: "\n"),
+            description: summary,
             coverURL: picture.isEmpty ? nil : client.absoluteURL(picture),
             contentRating: rated == .safe && tags.isEmpty ? .unknown : rated,
             webURL: client.absoluteURL(id), tags: tags,
@@ -190,7 +213,7 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
             let title = try link.text()
             return Chapter(id: id, title: title, chapterNumber: Self.number(title))
         }
-        return chapters.reversed()
+        return site.listsOldestFirst ? chapters : chapters.reversed()
     }
 
     /// Comics count with "#12".
@@ -201,12 +224,13 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
 
     static func status(_ text: String?) -> String? {
         let text = text?.lowercased() ?? ""
-        if ["ongoing", "publishing", "en cours", "đang cập nhật", "đang tiến hành"].contains(where: text.contains) { return "Ongoing" }
-        return ["completed", "terminé", "hoàn thành", "tamat"].contains(where: text.contains) ? "Completed" : nil
+        if ["ongoing", "publishing", "en cours", "đang cập nhật", "đang tiến hành", "连载中"].contains(where: text.contains) { return "Ongoing" }
+        return ["completed", "terminé", "hoàn thành", "tamat", "已完结"].contains(where: text.contains) ? "Completed" : nil
     }
 
     func chapterPages(chapterID: String) async throws -> [Page] {
-        let urls = try await client.document(client.url(chapterID + site.chapterSuffix)).select(site.image).array().compactMap(SiteClient.imageURL)
+        let document = try await client.document(client.url(chapterID + site.chapterSuffix))
+        let urls = try await site.readPages?(document, client) ?? document.select(site.image).array().compactMap(SiteClient.imageURL)
         guard !urls.isEmpty else { throw RepositoryError.unavailable("No images were found for this chapter.") }
         return SiteClient.pages(urls, headers: client.referer)
     }

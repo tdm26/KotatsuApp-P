@@ -1,6 +1,6 @@
 [
 {
-"listVersion": 2026122700,
+"listVersion": 2026122800,
 "working": [
 "ALLPORN_COMIC",
 "ANZMANGASHD",
@@ -5673,6 +5673,13 @@
 "name": "ReYume"
 },
 {
+"domain": "www.ulascomic00.xyz",
+"engine": "zeistmanga",
+"id": "ULASCOMIC",
+"language": "id",
+"name": "UlasComic"
+},
+{
 "domain": "shiyurasub.blogspot.com",
 "engine": "zeistmanga",
 "id": "SHIYURASUB",
@@ -5741,6 +5748,16 @@
 "name": "TyrantScans",
 "options": {
 "down": "2026-12-24"
+}
+},
+{
+"domain": "temakimangas.blogspot.com",
+"engine": "zeistmanga",
+"id": "TEMAKIMANGAS",
+"language": "pt",
+"name": "TemakiMangas",
+"options": {
+"selectTags": "dt:contains(Generos) + dd a"
 }
 },
 {
