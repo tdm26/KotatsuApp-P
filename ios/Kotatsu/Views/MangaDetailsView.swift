@@ -413,7 +413,7 @@ struct MangaDetailsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     HStack(spacing: 6) {
-                        if let status = displayManga.status {
+                        if let status = displayManga.statusTitle {
                             Text(status.capitalized)
                         }
                         // "Safe" alone says little, and most titles are.

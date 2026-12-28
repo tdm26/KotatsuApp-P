@@ -65,10 +65,10 @@ struct Manga: Identifiable, Hashable, Codable, Sendable {
     var key: String { MangaKey.make(sourceID: sourceID, mangaID: id) }
 
     /// The site says no more chapters are coming.
-    var isFinished: Bool {
-        guard let status = status?.lowercased() else { return false }
-        return ["completed", "complete", "finished", "ended", "end"].contains(status)
-    }
+    var isFinished: Bool { SiteStatus(status) == .completed }
+
+    /// The status in the app's words, or the site's own when it isn't a known one.
+    var statusTitle: String? { SiteStatus(status)?.rawValue ?? status }
 
     /// Takes a new cover, description and status from the site, keeping what the site leaves out.
     /// The title stays, so a title in the library doesn't change its name.

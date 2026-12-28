@@ -408,7 +408,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         var status: String?
         for item in try document.select("div.post-content_item").array() {
             let heading = (try? item.select(".summary-heading").text()) ?? ""
-            if heading.localizedCaseInsensitiveContains("status") || heading.contains("Statut") || heading.contains("Estado") {
+            if SiteStatus.isLabel(heading) {
                 status = try? item.select("div.summary-content").last()?.text()
             }
         }
@@ -498,7 +498,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         for item in try document.select(".tsinfo .imptdt, .infotable tr").array() {
             let text = (try? item.text()) ?? ""
             let value: String? = (try? item.select("i, a, td:last-child").last()?.text()) ?? nil
-            if text.localizedCaseInsensitiveContains("status") || text.contains("Statut") || text.contains("Estado") || text.contains("Durum") {
+            if SiteStatus.isLabel(text) {
                 status = value
             } else if text.localizedCaseInsensitiveContains("author") || text.contains("Auteur") || text.contains("Autor") {
                 author = value
@@ -743,40 +743,6 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         request.setValue(baseURL.absoluteString, forHTTPHeaderField: "Origin")
         let data = try await http.data(for: request)
         return String(decoding: data, as: UTF8.self)
-    }
-}
-
-/// Chapter dates on WordPress sites: either relative ("2 days ago") or in the site's pattern.
-enum WordPressDates {
-    static func parse(_ raw: String?, pattern: String?, language: String, now: Date = Date()) -> Date? {
-        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
-        let lower = raw.lowercased()
-        if let relative = relativeDate(lower, now: now) { return relative }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: language == "multi" ? "en_US_POSIX" : language)
-        formatter.dateFormat = pattern ?? "MMMM d, yyyy"
-        if let date = formatter.date(from: raw) { return date }
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        return formatter.date(from: raw)
-    }
-
-    static func relativeDate(_ text: String, now: Date) -> Date? {
-        let calendar = Calendar(identifier: .gregorian)
-        if text.contains("today") || text.contains("just now") { return now }
-        if text.contains("yesterday") { return calendar.date(byAdding: .day, value: -1, to: now) }
-        guard text.contains("ago") || text.contains("hace") || text.contains("atrás") || text.contains("lalu") || text.contains("il y a") || text.contains("önce") else { return nil }
-        let number = Int(text.components(separatedBy: CharacterSet.decimalDigits.inverted).first { !$0.isEmpty } ?? "") ?? 1
-        let units: [(String, Calendar.Component)] = [
-            ("sec", .second), ("min", .minute), ("hour", .hour), ("hora", .hour), ("jam", .hour), ("heure", .hour), ("saat", .hour),
-            ("day", .day), ("día", .day), ("dia", .day), ("hari", .day), ("jour", .day), ("gün", .day),
-            ("week", .weekOfYear), ("semana", .weekOfYear), ("minggu", .weekOfYear), ("semaine", .weekOfYear), ("hafta", .weekOfYear),
-            ("month", .month), ("mes", .month), ("bulan", .month), ("mois", .month), ("ay", .month),
-            ("year", .year), ("año", .year), ("ano", .year), ("tahun", .year), ("an", .year), ("yıl", .year)
-        ]
-        for (word, component) in units where text.contains(word) {
-            return calendar.date(byAdding: component, value: -number, to: now)
-        }
-        return nil
     }
 }
 
