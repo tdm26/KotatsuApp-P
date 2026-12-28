@@ -19,7 +19,8 @@ final class ReadingStatsStore: ObservableObject {
     /// Gaps longer than this between page turns count as a break, not reading time.
     static let maxGap: TimeInterval = 120
 
-    @Published private(set) var records: [ReadingStatRecord]
+    /// Page turns are announced when the reader closes; nothing on screen shows them before that.
+    private(set) var records: [ReadingStatRecord]
     private let store: JSONFileStore<[ReadingStatRecord]>?
     private let saver = BackgroundSaver(label: "stats")
     private var lastActivity: (key: String, date: Date)?
@@ -42,7 +43,7 @@ final class ReadingStatsStore: ObservableObject {
         }
         lastActivity = (manga.key, now)
         let day = Self.dayString(now)
-        if let index = records.firstIndex(where: { $0.mangaKey == manga.key && $0.day == day }) {
+        if let index = records.lastIndex(where: { $0.day == day && $0.mangaKey == manga.key }) {
             records[index].seconds += seconds
             records[index].pages += 1
             if !manga.tags.isEmpty { records[index].tags = manga.tags }
@@ -64,9 +65,11 @@ final class ReadingStatsStore: ObservableObject {
     /// The reader closed: the next page turn starts a new session.
     func endSession() {
         lastActivity = nil
+        objectWillChange.send()
     }
 
     func clear() {
+        objectWillChange.send()
         records = []
         save()
     }

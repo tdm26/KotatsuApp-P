@@ -121,7 +121,10 @@ final class LibraryStore: ObservableObject {
     static let shared = LibraryStore()
 
     @Published private(set) var categories: [FavouriteCategory]
-    @Published private(set) var entries: [FavouriteEntry] { didSet { places = nil } }
+    private(set) var entries: [FavouriteEntry] {
+        willSet { if !isQuiet { objectWillChange.send() } }
+        didSet { places = nil }
+    }
     /// Where each title is in `entries`, made when it's needed.
     private var places: [String: Int]?
     @Published private(set) var isCheckingUpdates = false
@@ -129,7 +132,11 @@ final class LibraryStore: ObservableObject {
     /// The titles behind `lastUpdateError`.
     @Published private(set) var updateProblems: [UpdateProblem] = []
     /// Titles checked so far during an update check.
-    @Published private(set) var updateProgress: (done: Int, total: Int) = (0, 0)
+    private(set) var updateProgress: (done: Int, total: Int) = (0, 0) {
+        willSet { if !isQuiet { objectWillChange.send() } }
+    }
+    private var isQuiet = false
+    private var announcement: Task<Void, Never>?
 
     private let file: JSONFileStore<LibrarySnapshot>?
     private let saver = BackgroundSaver(label: "library")
@@ -467,7 +474,7 @@ final class LibraryStore: ObservableObject {
                 await DetailsCache.shared.save(details, key: entry.id)
                 let known = Set(entry.knownChapterIDs)
                 let isFirstCheck = entry.lastCheckedAt == nil && known.isEmpty
-                let count = applyUpdate(mangaKey: entry.id, chapters: details.chapters, info: details.manga, saveNow: false)
+                let count = quietly { applyUpdate(mangaKey: entry.id, chapters: details.chapters, info: details.manga, saveNow: false) }
                 if count > 0 {
                     let chapters = entry.newChapters(in: details.chapters)
                     result.found.append(.init(manga: entry.manga, newChapters: count, chapters: chapters))
@@ -478,26 +485,43 @@ final class LibraryStore: ObservableObject {
                 result.problems.append(.init(manga: entry.manga, reason: error.userMessage))
                 if error.verificationURL != nil { result.answered = true }
             }
-            updateProgress.done += 1
+            quietly { updateProgress.done += 1 }
         }
         save()
         return result
+    }
+
+    /// For the changes of an update check. With a big library there are several every second, and drawing
+    /// the whole library for each made it stutter, so the screens hear about them once a second.
+    private func quietly<Result>(_ change: () -> Result) -> Result {
+        isQuiet = true
+        defer { isQuiet = false }
+        if announcement == nil {
+            announcement = Task {
+                try? await Task.sleep(for: .seconds(1))
+                announcement = nil
+                objectWillChange.send()
+            }
+        }
+        return change()
     }
 
     /// Records the chapters a site lists now and returns how many are new since the last check.
     @discardableResult
     func applyUpdate(mangaKey: String, chapters: [Chapter], info: Manga? = nil, saveNow: Bool = true) -> Int {
         guard let index = entries.firstIndex(where: { $0.id == mangaKey }) else { return 0 }
-        if let info { entries[index].manga = entries[index].manga.refreshed(from: info) }
-        let known = Set(entries[index].knownChapterIDs)
+        // Changed on a copy, so the screens hear about one change instead of five.
+        var entry = entries[index]
+        if let info { entry.manga = entry.manga.refreshed(from: info) }
         var fresh = 0
         // The first list says nothing about what's new.
-        if entries[index].lastCheckedAt != nil || !known.isEmpty {
-            fresh = entries[index].newChapters(in: chapters).count
-            entries[index].newChapterCount += fresh
+        if entry.lastCheckedAt != nil || !entry.knownChapterIDs.isEmpty {
+            fresh = entry.newChapters(in: chapters).count
+            entry.newChapterCount += fresh
         }
-        entries[index].remember(chapters)
-        entries[index].lastCheckedAt = Date()
+        entry.remember(chapters)
+        entry.lastCheckedAt = Date()
+        entries[index] = entry
         if saveNow { save() }
         return fresh
     }

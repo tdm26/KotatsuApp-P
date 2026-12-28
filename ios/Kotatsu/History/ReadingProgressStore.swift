@@ -89,7 +89,18 @@ struct ReadingProgress: Codable, Hashable, Identifiable, Sendable {
 final class ReadingProgressStore: ObservableObject {
     static let shared = ReadingProgressStore(savers: (BackgroundSaver(label: "history"), BackgroundSaver(label: "read-marks")))
 
-    @Published private(set) var entries: [ReadingProgress] { didSet { places = nil } }
+    private(set) var entries: [ReadingProgress] {
+        willSet {
+            guard !isQuiet else { return }
+            hasQuietChanges = false
+            objectWillChange.send()
+        }
+        didSet { places = nil }
+    }
+    /// A page turn inside a chapter would redraw the library, History and Explore behind the reader every time.
+    /// They hear about it when the reader closes.
+    private var isQuiet = false
+    private var hasQuietChanges = false
     @Published private(set) var readChapters: [String: Set<String>]
     /// Android's incognito mode: nothing is written to history while it is on.
     @Published var incognito: Bool {
@@ -181,14 +192,32 @@ final class ReadingProgressStore: ObservableObject {
         let safePageCount = max(0, pageCount)
         let safePageIndex = safePageCount == 0 ? 0 : min(max(0, pageIndex), safePageCount - 1)
         let progress = ReadingProgress(manga: manga, chapter: chapter, pageIndex: safePageIndex, pageCount: safePageCount, updatedAt: now)
-        entries.removeAll { $0.mangaKey == manga.key }
-        entries.insert(progress, at: 0)
-        if safePageCount > 0 && safePageIndex == safePageCount - 1 {
+        let isLastPage = safePageCount > 0 && safePageIndex == safePageCount - 1
+        if let first = entries.first, first.mangaKey == manga.key, first.chapterID == chapter.id, first.pageCount == safePageCount, !isLastPage {
+            isQuiet = true
+            entries[0] = progress
+            isQuiet = false
+            hasQuietChanges = true
+            persist()
+            return
+        }
+        var changed = entries
+        changed.removeAll { $0.mangaKey == manga.key }
+        changed.insert(progress, at: 0)
+        entries = changed
+        if isLastPage {
             let isNew = readChapters[manga.key, default: []].insert(chapter.id).inserted
             persistRead()
             if isNew { marksChanged?(manga.key, [chapter.id], true) }
         }
         persist()
+    }
+
+    /// Lets the screens that show history draw the pages turned since the last time.
+    func announceQuietChanges() {
+        guard hasQuietChanges else { return }
+        hasQuietChanges = false
+        objectWillChange.send()
     }
 
     /// Remembers the place inside the page that is saved as the current position. Any other page is ignored.

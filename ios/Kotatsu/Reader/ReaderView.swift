@@ -230,6 +230,7 @@ struct ReaderView: View {
             UIApplication.shared.isIdleTimerDisabled = false
             autoScroller.stop()
             ReadingStatsStore.shared.endSession()
+            progressStore.announceQuietChanges()
             viewModel.cleanUpFinishedChapters(includingCurrent: true)
         }
         .onChange(of: viewModel.chapter.id) { _, _ in

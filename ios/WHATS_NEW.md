@@ -1,3 +1,5 @@
+- Turning pages no longer redraws your library, History and Explore behind the reader, which should make reading smoother with a long history
+- Checking a big library for new chapters redraws it at most about once a second instead of several times per title, so scrolling should stutter less meanwhile
 - Downloads are faster: three pages at a time instead of one
 - Downloads no longer fill the picture cache with a second copy of every page, which also pushed out the pages you were reading
 - When a site wants to check that you're not a robot, its other downloads stop too, and Downloads has a button to do the check and go on

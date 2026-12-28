@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import PDFKit
 import SwiftSoup
@@ -292,6 +293,27 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertFalse(LibraryFilter.caughtUp.includes(unread: nil, newChapters: 0, started: true))
         XCTAssertFalse(LibraryFilter.notStarted.includes(unread: 3, newChapters: 0, started: true))
         XCTAssertFalse(LibraryFilter.newChapters.includes(unread: 3, newChapters: 0, started: true))
+    }
+
+    func testPageTurnsAreAnnouncedWhenTheReaderCloses() {
+        let store = ReadingProgressStore(defaults: defaults(), key: "p")
+        let manga = Manga(id: "m", sourceID: "s", title: "M")
+        var announced = 0
+        let listener = store.objectWillChange.sink { _ in announced += 1 }
+        defer { listener.cancel() }
+        store.save(manga: manga, chapter: chapter("c1", "1"), pageIndex: 0, pageCount: 8)
+        XCTAssertGreaterThan(announced, 0)
+        announced = 0
+        for page in 1...5 { store.save(manga: manga, chapter: chapter("c1", "1"), pageIndex: page, pageCount: 8) }
+        XCTAssertEqual(announced, 0)
+        XCTAssertEqual(store.progress(for: manga.key)?.pageIndex, 5, "The place itself is always up to date")
+        store.announceQuietChanges()
+        XCTAssertEqual(announced, 1)
+        store.announceQuietChanges()
+        XCTAssertEqual(announced, 1)
+        store.save(manga: manga, chapter: chapter("c1", "1"), pageIndex: 7, pageCount: 8)
+        XCTAssertGreaterThan(announced, 1, "A finished chapter shows right away")
+        XCTAssertTrue(store.isRead(chapterID: "c1", mangaKey: manga.key))
     }
 
     func testUpdateCheckCoversEverySiteAndCountsFailures() async {
