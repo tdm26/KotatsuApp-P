@@ -104,6 +104,11 @@ struct ZoomableImageView: UIViewRepresentable {
         return scale > 1.05 ? scale : nil
     }
 
+    /// The side of the filled picture that is read first. It has no bars left and right, and equal ones above and below.
+    static func fillOffset(view: CGSize, scale: CGFloat, fromRight: Bool) -> CGPoint {
+        CGPoint(x: fromRight ? view.width * (scale - 1) : 0, y: view.height * (scale - 1) / 2)
+    }
+
     /// Where a zoomed page starts: its first corner, without the empty bars around the picture.
     static func startOffset(image: CGSize, view: CGSize, scale: CGFloat, fromRight: Bool) -> CGPoint {
         guard let picture = target(for: CGRect(x: 0, y: 0, width: 1, height: 1), image: image, view: view) else { return .zero }
@@ -165,7 +170,7 @@ struct ZoomableImageView: UIViewRepresentable {
             isFilled = true
             scrollView.layoutIfNeeded()
             scrollView.setZoomScale(scale, animated: false)
-            scrollView.contentOffset = ZoomableImageView.startOffset(image: image.size, view: scrollView.bounds.size, scale: scale, fromRight: fillsFromRight)
+            scrollView.contentOffset = ZoomableImageView.fillOffset(view: scrollView.bounds.size, scale: scale, fromRight: fillsFromRight)
         }
 
         /// Zooms in as far as the page before, once; after that the page is free to be zoomed.
