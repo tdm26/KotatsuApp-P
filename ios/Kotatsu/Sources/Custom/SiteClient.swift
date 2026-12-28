@@ -91,10 +91,17 @@ struct SiteClient: Sendable {
             .enumerated().map { Page(index: $0.offset, url: $0.element, headers: headers) }
     }
 
-    /// Chapter number from a label, preferring the number after "Chapter"/"Ch." ("Group 2 Chapter 386" -> "386").
+    /// The words for "chapter" the sites use, so that "Tome 3 Chapitre 12" isn't taken for chapter 3.
+    private static let chapterWords = "chapter|chapitre|chap|ch|episode|épisode|episodio|episódio|ep|capítulo|capitulo|capitolo|cap|kapitel|rozdział|bölüm|bolum"
+        + "|глава|розділ|эпизод|chương|chuong|bab|الفصل|فصل|บทที่|ตอนที่|ตอน"
+
+    /// Chapter number from a label, preferring the number after "Chapter"/"Ch." ("Group 2 Chapter 386" -> "386") or before "話".
     static func chapterNumber(_ text: String) -> String? {
-        if let range = text.range(of: #"(?i)(chapter|ch\.?|episode|ep\.?)\s*\d+(?:[.\-]\d+)?"#, options: .regularExpression) {
-            return ManhuaTopRepository.chapterNumber(String(text[range]))
+        let number = #"\d+(?:[.\-]\d+)?"#
+        for pattern in [#"(?i)(?:\#(chapterWords))[.:#\s\-]*\#(number)"#, #"\#(number)\s*[話话章回화]"#] {
+            if let range = text.range(of: pattern, options: .regularExpression) {
+                return ManhuaTopRepository.chapterNumber(String(text[range]))
+            }
         }
         return ManhuaTopRepository.chapterNumber(text)
     }

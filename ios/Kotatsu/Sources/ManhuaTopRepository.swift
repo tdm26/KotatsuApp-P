@@ -174,7 +174,7 @@ struct ManhuaTopRepository: MangaRepository, @unchecked Sendable {
                 Chapter(
                     id: item.path,
                     title: item.title + ((item.extra ?? "").isEmpty ? "" : " – \(item.extra!)"),
-                    chapterNumber: Self.chapterNumber(item.title) ?? Self.chapterNumber(item.slug ?? ""),
+                    chapterNumber: SiteClient.chapterNumber(item.title) ?? SiteClient.chapterNumber(item.slug ?? ""),
                     publishedAt: item.date.flatMap(Self.parseDate)
                 )
             }
@@ -220,7 +220,7 @@ struct ManhuaTopRepository: MangaRepository, @unchecked Sendable {
             guard seen.insert(href).inserted else { return nil }
             let title = try link.select("strong").first()?.text() ?? link.text()
             let date = try link.select("time").attr("datetime")
-            return Chapter(id: href, title: title, chapterNumber: chapterNumber(title), publishedAt: parseDate(date))
+            return Chapter(id: href, title: title, chapterNumber: SiteClient.chapterNumber(title), publishedAt: parseDate(date))
         }
         return chapters.reversed()
     }
@@ -289,7 +289,8 @@ struct ManhuaTopRepository: MangaRepository, @unchecked Sendable {
 
     static func chapterNumber(_ text: String) -> String? {
         guard let range = text.range(of: #"\d+(?:[.\-]\d+)?"#, options: .regularExpression) else { return nil }
-        return text[range].replacingOccurrences(of: "-", with: ".")
+        // Arabic, full-width and other digits count too.
+        return String(text[range].map { character -> Character in character == "-" ? "." : character.wholeNumberValue.flatMap { "\($0)".first } ?? character })
     }
 
     static func parseDate(_ value: String) -> Date? {

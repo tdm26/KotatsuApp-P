@@ -1,3 +1,6 @@
+- A title you're reading shows about how long the rest takes at your pace, above its chapters
+- iPad: with an Apple Pencil that has them, a double-tap turns the page and a squeeze goes back
+- Fix: on many sites "Volume 3 Chapter 12" could be taken for chapter 3, which mixed up tracking, missing chapters and matching between sites. Numbers in Arabic and full-width digits are read now too
 - Fix: finishing a chapter could set your progress on AniList, MyAnimeList, Kitsu or MangaUpdates back, when you had gone further on their website or in another app
 - Tracking: a title's Tracking page shows where it stands on the service now. If you're further there, one tap marks those chapters as read here
 - Komga: your page is saved on the server too, so you can go on where you left off on another device. Open the title's page to pick up the newest place

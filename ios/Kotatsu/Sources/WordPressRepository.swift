@@ -477,7 +477,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             return Chapter(
                 id: path.contains("?") ? path : path + style,
                 title: title,
-                chapterNumber: ManhuaTopRepository.chapterNumber(title),
+                chapterNumber: SiteClient.chapterNumber(title),
                 publishedAt: WordPressDates.parse(dateText, pattern: site.datePattern, language: site.language)
             )
         }
@@ -531,7 +531,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             return Chapter(
                 id: path,
                 title: title,
-                chapterNumber: ManhuaTopRepository.chapterNumber(title),
+                chapterNumber: SiteClient.chapterNumber(title),
                 publishedAt: WordPressDates.parse(date, pattern: site.datePattern, language: site.language)
             )
         }

@@ -299,16 +299,14 @@ final class MALKitsuTests: XCTestCase {
         XCTAssertTrue(tracker.pending.isEmpty)
     }
 
-    func testAFinishedChapterNeverLowersTheService() async throws {
+    func testAFinishedChapterNeverLowersTheService() async {
         let file = "tracking-test-\(UUID().uuidString).json"
         let link = TrackLink(mediaID: 1, entryID: 2, title: "T", coverURL: nil, siteURL: nil, status: .current, progress: 5, totalChapters: nil)
         JSONFileStore<[String: TrackLink]>(filename: file).save(["m": link])
         let backend = ListBackend(entry: TrackSavedEntry(id: 2, progress: 20, status: .paused))
-        let tracker = Tracker(backend: backend, linksFile: file)
-        await tracker.passwordSignIn(user: "u", password: "p")
-        defer { tracker.signOut() }
-        // The Keychain isn't there in every test setup.
-        try XCTSkipUnless(Keychain.get("list-test.token") != nil)
+        // The Keychain isn't there on every test machine.
+        let tracker = Tracker(backend: backend, linksFile: file, readKey: { $0 == "list-test.token" ? "t" : nil }, writeKey: { _, _ in })
+        XCTAssertTrue(tracker.isSignedIn)
 
         await tracker.chapterFinished(mangaKey: "m", chapter: Chapter(id: "a", title: "Chapter 7"))
         var saves = await backend.saves

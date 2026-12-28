@@ -116,6 +116,11 @@ struct ReaderView: View {
             }
             .modifier(ColorFilterModifier(filter: settings.colorFilter))
             .modifier(EveningShadeModifier())
+            .modifier(PencilTurns(isEnabled: !showSettings) { forward in
+                guard !viewModel.pages.isEmpty, !viewModel.isLoading else { return }
+                autoScroller.pauseBriefly()
+                turnPage(forward: forward)
+            })
 
             VolumeButtonCatcher(isEnabled: settings.volumeButtons && !showSettings) { up in
                 handleVolumeButton(up: up)
@@ -1392,7 +1397,7 @@ struct ReaderSettingsSheet: View {
                 } header: {
                     Text("Buttons")
                 } footer: {
-                    Text("Volume down goes to the next page unless you swap it. The volume stays the same while the reader is open.\n\nWith a keyboard: arrow keys and space move, N and P change chapter, B bookmarks, M shows the menu and Esc closes.\n\nWith a game controller: A and the shoulder buttons turn pages, the triggers change chapter, X bookmarks, Y shows the menu and B closes.")
+                    Text("Volume down goes to the next page unless you swap it. The volume stays the same while the reader is open.\n\nWith a keyboard: arrow keys and space move, N and P change chapter, B bookmarks, M shows the menu and Esc closes.\n\nWith a game controller: A and the shoulder buttons turn pages, the triggers change chapter, X bookmarks, Y shows the menu and B closes.\n\nWith an Apple Pencil that has them: a double-tap turns the page and a squeeze goes back.")
                 }
 
                 Section {

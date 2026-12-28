@@ -198,7 +198,12 @@ struct MangaDetailsView: View {
                     }
                 } header: {
                     HStack {
-                        Text("\(chapters.count) chapters")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(chapters.count) chapters")
+                            if let savedProgress, let rest = ReadingStatsStore.shared.restText(chapters: chapters, read: readMarks, place: savedProgress) {
+                                Text(rest).font(.caption).textCase(nil)
+                            }
+                        }
                         Spacer()
                         if let current = savedProgress?.chapterID, chapters.count > 10, chapters.contains(where: { $0.id == current }) {
                             Button {

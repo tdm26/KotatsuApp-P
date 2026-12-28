@@ -7,6 +7,39 @@ import UIKit
 import XCTest
 @testable import Kotatsu
 
+final class ChapterNumberTests: XCTestCase {
+    func testNumbersComeAfterTheWordForChapterInAnyLanguage() {
+        let labels = [
+            "Group 2 Chapter 386": "386", "Vol.3 Ch.12.5": "12.5", "Tome 3 Chapitre 12": "12", "Volumen 2 Capítulo 7": "7",
+            "Том 4 Глава 31": "31", "Tập 1 Chương 9": "9", "Cilt 2 Bölüm 14": "14", "第3卷 第12話": "12", "3권 12화": "12",
+            "第１２話": "12", "الفصل ١٢": "12", "Chapter #8": "8", "Chapter 10-5": "10.5", "vol-3-chapter-12-5": "12.5", "Volume 3": "3", "24": "24"
+        ]
+        for (label, number) in labels { XCTAssertEqual(SiteClient.chapterNumber(label), number, label) }
+        XCTAssertNil(SiteClient.chapterNumber("Prologue"))
+    }
+}
+
+@MainActor
+final class TimeToFinishTests: XCTestCase {
+    func testRestOfATitle() {
+        let stats = ReadingStatsStore(store: nil)
+        let manga = Manga(id: "m", sourceID: "S", title: "M")
+        let start = Date()
+        // 61 pages, 12 seconds each but for the first.
+        for page in 0...60 { stats.recordPage(manga: manga, now: start.addingTimeInterval(Double(page) * 12)) }
+        let chapters = ["1", "2", "3", "3b", "4"].map { Chapter(id: $0, title: "", chapterNumber: $0 == "3b" ? "3" : $0) }
+        func rest(page: Int, of count: Int = 20, read: Set<String>) -> String? {
+            let place = ReadingProgress(manga: manga, chapter: chapters[1], pageIndex: page, pageCount: count, updatedAt: start)
+            return stats.restText(chapters: chapters, read: read, place: place, now: start)
+        }
+        // 10 pages here and 2 chapters of 20, at about 11.8 seconds a page.
+        XCTAssertEqual(rest(page: 9, read: ["1"]), "About 10 min to read the rest")
+        XCTAssertEqual(rest(page: 19, read: ["1", "2", "3"]), "About 4 min to read the rest")
+        XCTAssertNil(rest(page: 19, read: ["1", "2", "3b", "4"]))
+        XCTAssertNil(rest(page: 0, of: 2, read: []), "A notice")
+    }
+}
+
 @MainActor
 final class ReadingComfortTests: XCTestCase {
     private func chapter(_ id: String, _ number: String?, group: String? = nil, volume: String? = nil) -> Chapter {

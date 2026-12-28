@@ -206,14 +206,21 @@ final class Tracker: ObservableObject, Identifiable {
     private var pendingVerifier = ""
     private var refreshing: Task<TrackTokens, Error>?
 
-    init(backend: TrackerBackend, linksFile: String?, session: URLSession = .shared) {
+    private let readKey: @Sendable (String) -> String?
+    private let writeKey: @Sendable (String?, String) -> Void
+
+    init(backend: TrackerBackend, linksFile: String?, session: URLSession = .shared,
+         readKey: @escaping @Sendable (String) -> String? = Keychain.get,
+         writeKey: @escaping @Sendable (String?, String) -> Void = { Keychain.set($0, for: $1) }) {
         self.backend = backend
+        self.readKey = readKey
+        self.writeKey = writeKey
         self.session = session
         store = linksFile.map { JSONFileStore(filename: $0) }
         links = store?.load() ?? [:]
         pending = UserDefaults.standard.dictionary(forKey: "kotatsu.\(backend.id).pending") as? [String: Int] ?? [:]
         userName = UserDefaults.standard.string(forKey: "kotatsu.\(backend.id).user")
-        isSignedIn = Keychain.get("\(backend.id).token") != nil
+        isSignedIn = readKey("\(backend.id).token") != nil
     }
 
     private var tokenKey: String { "\(backend.id).token" }
@@ -264,14 +271,14 @@ final class Tracker: ObservableObject, Identifiable {
     }
 
     private func storeTokens(_ tokens: TrackTokens) {
-        Keychain.set(tokens.access, for: tokenKey)
-        if let refresh = tokens.refresh { Keychain.set(refresh, for: refreshKey) }
+        writeKey(tokens.access, tokenKey)
+        if let refresh = tokens.refresh { writeKey(refresh, refreshKey) }
         isSignedIn = true
     }
 
     func signOut() {
-        Keychain.set(nil, for: tokenKey)
-        Keychain.set(nil, for: refreshKey)
+        writeKey(nil, tokenKey)
+        writeKey(nil, refreshKey)
         userName = nil
         isSignedIn = false
         UserDefaults.standard.removeObject(forKey: "kotatsu.\(backend.id).user")
@@ -279,7 +286,7 @@ final class Tracker: ObservableObject, Identifiable {
 
     /// Runs a call with the saved token, refreshing it once if the service says it expired.
     private func authorized<T>(_ call: (String) async throws -> T) async throws -> T {
-        guard let token = Keychain.get(tokenKey) else { throw TrackerError.notSignedIn(name) }
+        guard let token = readKey(tokenKey) else { throw TrackerError.notSignedIn(name) }
         do {
             return try await call(token)
         } catch is TrackerUnauthorized {
@@ -289,10 +296,10 @@ final class Tracker: ObservableObject, Identifiable {
 
     /// A refresh token often works only once, so calls that fail together share one refresh.
     private func renewedToken(insteadOf old: String) async throws -> String {
-        if let current = Keychain.get(tokenKey), current != old { return current }
+        if let current = readKey(tokenKey), current != old { return current }
         do {
             if let refreshing { return try await refreshing.value.access }
-            guard let refreshToken = Keychain.get(refreshKey) else { throw TrackerUnauthorized() }
+            guard let refreshToken = readKey(refreshKey) else { throw TrackerUnauthorized() }
             let task = Task { [backend, session] in try await backend.refresh(refreshToken, session: session) }
             refreshing = task
             defer { refreshing = nil }

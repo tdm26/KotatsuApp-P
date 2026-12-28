@@ -112,7 +112,7 @@ extension WordPressRepository {
             let title = try item.select(".chapter-title").first()?.text() ?? link.text()
             let date = try item.select(".chapter-update").first()?.text()
             return Chapter(
-                id: path, title: title, chapterNumber: ManhuaTopRepository.chapterNumber(title),
+                id: path, title: title, chapterNumber: SiteClient.chapterNumber(title),
                 publishedAt: WordPressDates.parse(Self.stripOrdinals(date), pattern: site.datePattern ?? "MMM dd, yyyy", language: site.language)
             )
         }

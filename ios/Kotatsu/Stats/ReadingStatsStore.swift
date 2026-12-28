@@ -181,6 +181,24 @@ final class ReadingStatsStore: ObservableObject {
         return minutes < 1 ? nil : "\(Self.durationText(Double(minutes) * 60)) left"
     }
 
+    /// "About 6 h to read the rest": the chapters left, taken to be as long as the one read last.
+    func restText(chapters: [Chapter], read: Set<String>, place: ReadingProgress, now: Date = Date()) -> String? {
+        // A very short chapter is likely a notice, which says nothing about the others.
+        guard place.pageCount >= 5, let current = place.place(in: chapters), let pace = secondsPerPage(mangaKey: place.mangaKey, now: now) else { return nil }
+        // The same chapter from two groups is read once.
+        func name(_ chapter: Chapter) -> String { chapter.chapterNumber ?? chapter.id }
+        var done: Set<String> = [name(current)], left: Set<String> = []
+        for chapter in chapters {
+            if read.contains(chapter.id) { done.insert(name(chapter)) } else { left.insert(name(chapter)) }
+        }
+        let inChapter = place.isChapterFinished || read.contains(current.id) ? 0 : place.pageCount - place.pageIndex - 1
+        let minutes = (Double(left.subtracting(done).count * place.pageCount + inChapter) * pace / 60).rounded()
+        guard minutes >= 1 else { return nil }
+        // Minutes would look more exact than this is.
+        let rounded = minutes >= 180 ? (minutes / 60).rounded() * 60 : minutes
+        return "About \(Self.durationText(rounded * 60)) to read the rest"
+    }
+
     static func durationText(_ seconds: Double) -> String {
         let minutes = Int(seconds / 60)
         if minutes < 1 { return seconds > 0 ? "<1 min" : "0 min" }
