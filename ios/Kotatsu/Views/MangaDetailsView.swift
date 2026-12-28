@@ -25,6 +25,8 @@ struct MangaDetailsView: View {
     @State private var showLooks = false
     @State private var showLookBack = false
     @State private var readsAfterLookBack = false
+    @State private var showPageSearch = false
+    @State private var foundPage: ReaderRoute?
     @ObservedObject private var looks = PersonalLooks.shared
     @ObservedObject private var fills = ChapterFills.shared
     @State private var chapterFilter = ChapterFilter.all
@@ -260,6 +262,14 @@ struct MangaDetailsView: View {
         }) {
             if let savedProgress {
                 LookBackView(manga: displayManga, progress: savedProgress, chapters: chapters) { readsAfterLookBack = true }
+            }
+        }
+        .sheet(isPresented: $showPageSearch, onDismiss: {
+            if let foundPage { readerRoute = foundPage }
+            foundPage = nil
+        }) {
+            PageSearchView(manga: displayManga) { chapter, page in
+                foundPage = ReaderRoute(manga: displayManga, chapter: chapter, chapters: chapters.isEmpty ? nil : chapters, startPage: page)
             }
         }
         .sheet(isPresented: $showExport) { ComicExportView(manga: displayManga) }
@@ -663,6 +673,11 @@ struct MangaDetailsView: View {
                             showExport = true
                         } label: {
                             Label("Save as comic files", systemImage: "square.and.arrow.up")
+                        }
+                        Button {
+                            showPageSearch = true
+                        } label: {
+                            Label("Find text in downloaded chapters", systemImage: "text.magnifyingglass")
                         }
                     }
                 }

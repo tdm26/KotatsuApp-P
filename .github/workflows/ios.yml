@@ -60,6 +60,15 @@ jobs:
                       print(device["udid"]); sys.exit(0)
           ')
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      # The connection to GitHub sometimes drops, and without the packages nothing can be built.
+      - name: Fetch the packages
+        run: |
+          for try in 1 2 3; do
+            if xcodebuild -resolvePackageDependencies -project Kotatsu.xcodeproj -scheme Kotatsu -derivedDataPath build/tests; then exit 0; fi
+            sleep 20
+          done
+          exit 1
           echo "Simulator: $UDID"
 
       - name: Check every site

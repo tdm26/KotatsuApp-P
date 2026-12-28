@@ -60,6 +60,7 @@ final class ScreenshotTests: XCTestCase {
         try await draw("07-history", HistoryView(), sample)
         let place = try XCTUnwrap(sample.progress.progress(for: manga.key))
         try await draw("34-look-back", LookBackView(manga: manga, progress: place, chapters: sample.chapters) {}, sample)
+        try await draw("35-find-text", PageSearchView(manga: manga, query: "lamp") { _, _ in }, sample)
         try await draw("18-name-and-cover", EditLooksSheet(manga: manga), sample)
         try await draw("17-new-on-sites", NavigationStack { NewOnSitesView(repositories: sample.registry.repositories) }, sample)
         try await draw("08-move", MoveTitlesView(entries: [entry]), sample)
@@ -171,6 +172,15 @@ private final class SampleLibrary {
         registry = SourceRegistry(repositories: [SampleRepository(id: "sample", name: "Sample Scans", titles: titles, chapters: chapters, pages: pages),
                                                  SampleRepository(id: "closed", name: "Closed Site", titles: [], chapters: [], pages: [])], defaults: defaults)
         progress = ReadingProgressStore(defaults: defaults, key: "progress")
+        let saved = folder.appendingPathComponent("downloads/sample/t0", isDirectory: true)
+        for chapter in chapters.prefix(3) {
+            let place = saved.appendingPathComponent(DownloadManager.folderName(for: chapter.id), isDirectory: true)
+            try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+            for page in pages { try FileManager.default.copyItem(at: page.url, to: place.appendingPathComponent(page.url.lastPathComponent)) }
+            let record = DownloadedChapter(manga: titles[0], chapter: chapter, pageFiles: pages.map(\.url.lastPathComponent), downloadedAt: now, byteCount: 40_000)
+            try JSONEncoder.kotatsu.encode(record).write(to: place.appendingPathComponent("manifest.json"))
+            PageSearch.save([[], ["THE LAMP WENT OUT LAST NIGHT."], ["Who lit it again?"], ["NOBODY. THAT LAMP LIGHTS ITSELF, AND IT ALWAYS HAS."]], in: place)
+        }
         downloads = DownloadManager(registry: registry, root: folder.appendingPathComponent("downloads", isDirectory: true))
         readerSettings = ReaderSettingsStore(defaults: defaults)
         bookmarks = BookmarksStore(store: JSONFileStore(filename: "bookmarks.json", directory: folder))

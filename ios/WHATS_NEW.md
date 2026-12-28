@@ -1,3 +1,4 @@
+- Find text: search what people say in the chapters you downloaded of a title, and open the page it's on. Chapters you haven't read are left out unless you ask for them (title page › ⋯ › Find text in downloaded chapters)
 - Reader: "Zoom in on wide pages" opens a drawing across two pages as tall as your screen, at the side you read first. Drag to see the rest (reader settings)
 - Reader: turn off "Double-tap to zoom" and a tap turns the page right away, instead of waiting for a second tap (reader settings)
 - One more site: Komiic, with manga in Chinese
