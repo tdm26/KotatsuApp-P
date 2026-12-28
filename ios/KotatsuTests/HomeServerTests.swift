@@ -68,6 +68,46 @@ final class HomeServerTests: XCTestCase {
         XCTAssertEqual(try site.markRequest(bookID: "b1", read: false).httpMethod, "DELETE")
     }
 
+    func testThePlaceForTheServer() throws {
+        let request = try KomgaRepository(server: server).placeRequest(bookID: "b1", page: 4)
+        XCTAssertEqual(request.httpMethod, "PATCH")
+        XCTAssertEqual(request.httpBody.map { String(decoding: $0, as: UTF8.self) }, #"{"completed":false,"page":5}"#)
+    }
+
+    @MainActor
+    func testThePlaceFromAnotherDevice() throws {
+        let suite = "HomeServerTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ReadingProgressStore(defaults: defaults)
+        let manga = Manga(id: "m", sourceID: server.id, title: "M")
+        let chapters = ["b1", "b2", "b3"].map { Chapter(id: $0, title: $0) }
+        func book(_ id: String, page: Int, done: Bool, _ date: String) -> [String: Any] {
+            ["id": id, "media": ["pagesCount": 10] as [String: Any], "readProgress": ["page": page, "completed": done, "readDate": date] as [String: Any]]
+        }
+        let noon = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-05-01T12:00:00Z"))
+        let reading = KomgaRepository.parseReading([book("b1", page: 10, done: true, "2026-05-01T11:00:00Z"), book("b2", page: 4, done: false, "2026-05-01T12:00:00.123Z"), ["id": "b3"]])
+        XCTAssertEqual(reading.finished, ["b1"])
+        XCTAssertEqual(reading.places.map(\.pageIndex), [9, 3])
+
+        store.takeOver(reading, manga: manga, chapters: chapters)
+        XCTAssertEqual(store.progress(for: manga.key)?.chapterID, "b2")
+        XCTAssertEqual(store.progress(for: manga.key)?.pageIndex, 3)
+        XCTAssertEqual(store.readChapters[manga.key], ["b1"])
+
+        // Read on here since, or just before the server's clock says so.
+        store.save(manga: manga, chapter: chapters[1], pageIndex: 6, pageCount: 10, now: noon.addingTimeInterval(-20))
+        store.takeOver(reading, manga: manga, chapters: chapters)
+        XCTAssertEqual(store.progress(for: manga.key)?.pageIndex, 6)
+        // Marking an old chapter as read doesn't move the place back to it.
+        store.save(manga: manga, chapter: chapters[2], pageIndex: 2, pageCount: 10, now: noon)
+        store.takeOver(KomgaRepository.parseReading([book("b1", page: 10, done: true, "2026-05-02T12:00:00Z")]), manga: manga, chapters: chapters)
+        XCTAssertEqual(store.progress(for: manga.key)?.chapterID, "b3")
+        store.setPrivate(true, mangaKey: manga.key)
+        store.takeOver(KomgaRepository.parseReading([book("b2", page: 9, done: false, "2026-05-03T12:00:00Z")]), manga: manga, chapters: chapters)
+        XCTAssertEqual(store.progress(for: manga.key)?.chapterID, "b3")
+    }
+
     @MainActor
     func testOnlyMarksMadeHereArePassedOn() throws {
         let suite = "HomeServerTests-\(UUID().uuidString)"

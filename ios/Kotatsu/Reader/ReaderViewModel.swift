@@ -68,6 +68,9 @@ final class ReaderViewModel: ObservableObject {
         ChapterNavigator.previous(before: chapter, in: chapters, skipDuplicates: settings.skipDuplicates)
     }
 
+    /// The page the server knows about, as far as the app can tell.
+    private var sentPage = 0
+
     func load() async {
         isLoading = true
         errorMessage = nil
@@ -209,7 +212,18 @@ final class ReaderViewModel: ObservableObject {
         finishedChapters.subtract(done)
     }
 
+    /// Tells the reader's own Komga server where an unfinished chapter was left. Only after turning a page: just opening
+    /// a chapter says less than what another device sent before.
+    func sendPlace() {
+        guard hasRestoredPosition, !pages.isEmpty, currentPage != sentPage, currentPage < pages.count - 1,
+              let server = repository as? KomgaRepository, !progressStore.isPrivate(manga.key),
+              !progressStore.isRead(chapterID: chapter.id, mangaKey: manga.key) else { return }
+        sentPage = currentPage
+        server.sendPlace(bookID: chapter.id, page: currentPage)
+    }
+
     func open(_ chapter: Chapter) async {
+        sendPlace()
         self.chapter = chapter
         cleanUpFinishedChapters()
         await load()
@@ -219,6 +233,7 @@ final class ReaderViewModel: ObservableObject {
     func finishRestoringPosition() {
         guard !pages.isEmpty else { return }
         hasRestoredPosition = true
+        sentPage = restoredPageIndex
         recordPage(restoredPageIndex)
         saveAhead()
     }

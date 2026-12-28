@@ -2,8 +2,31 @@ import Foundation
 
 /// Servers whose other apps can have read something too.
 protocol ReadingServer {
-    /// The chapters of a title that were read to the end, on any device.
-    func readBooks(seriesID: String) async throws -> [String]
+    func reading(seriesID: String) async throws -> ServerReading
+}
+
+/// What was read of a title, on any device.
+struct ServerReading {
+    struct Place: Equatable {
+        let chapterID: String
+        let pageIndex: Int
+        let pageCount: Int
+        let date: Date
+    }
+
+    /// The chapters that were read to the end.
+    var finished: [String] = []
+    /// Where each chapter was left, from servers that say when that was.
+    var places: [Place] = []
+
+    /// The place to go on from, if it's newer than the one on this device. A chapter that is known as read here says nothing
+    /// new, and the minute makes up for clocks that differ a little.
+    func newerPlace(than saved: ReadingProgress?, read: Set<String>) -> Place? {
+        guard let latest = places.filter({ !($0.pageIndex >= $0.pageCount - 1 && read.contains($0.chapterID)) }).max(by: { $0.date < $1.date }) else { return nil }
+        guard let saved else { return latest }
+        if saved.chapterID == latest.chapterID, saved.pageIndex == latest.pageIndex { return nil }
+        return latest.date.timeIntervalSince(saved.updatedAt) > 60 ? latest : nil
+    }
 }
 
 /// Reads comics from a home server through its OPDS catalog. A page of the catalog that lists comics is a title, and the
@@ -174,9 +197,9 @@ struct CatalogRepository: MangaRepository, ReadingServer, @unchecked Sendable {
         return MangaDetails(manga: Manga(id: id, sourceID: server.id, title: title.isEmpty ? comics[0].chapter.title : title, coverURL: cover), chapters: comics.map(\.chapter))
     }
 
-    func readBooks(seriesID: String) async throws -> [String] {
-        guard !seriesID.hasPrefix(Self.bookPrefix) else { return [] }
-        return try await comics(at: seriesID).comics.filter(\.isRead).map(\.chapter.id)
+    func reading(seriesID: String) async throws -> ServerReading {
+        guard !seriesID.hasPrefix(Self.bookPrefix) else { return ServerReading() }
+        return ServerReading(finished: try await comics(at: seriesID).comics.filter(\.isRead).map(\.chapter.id))
     }
 
     /// All comics of a page and the pages after it. A page with only folders, such as one for each volume, is read one level down.

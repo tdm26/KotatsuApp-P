@@ -221,11 +221,15 @@ struct ReaderView: View {
         .onChange(of: settings.rotation) { _, value in RotationLock.shared.change(to: value) }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { savePlaceInPage() }
-            if phase == .background { readsAloud = false }
+            if phase == .background {
+                readsAloud = false
+                viewModel.sendPlace()
+            }
         }
         .onDisappear {
             if readsAloud { speaker.end(keepsSession: false) }
             savePlaceInPage()
+            viewModel.sendPlace()
             RotationLock.shared.readerClosed()
             UIApplication.shared.isIdleTimerDisabled = false
             autoScroller.stop()

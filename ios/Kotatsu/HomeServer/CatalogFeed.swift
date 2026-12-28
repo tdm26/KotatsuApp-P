@@ -30,6 +30,8 @@ final class CatalogFeed: NSObject, XMLParserDelegate {
                 let type = link.type.lowercased()
                 if type.contains("comicbook+zip") || type.contains("x-cbz") { return (link, "cbz") }
                 if type.contains("application/zip") { return (link, "zip") }
+                if ["x-cbr", "comicbook-rar", "x-rar", "vnd.rar"].contains(where: { type.contains($0) }) { return (link, "cbr") }
+                if ["x-cb7", "x-7z"].contains(where: { type.contains($0) }) { return (link, "cb7") }
                 if type.contains("application/pdf") { return (link, "pdf") }
                 if type.contains("epub+zip") { return (link, "epub") }
             }

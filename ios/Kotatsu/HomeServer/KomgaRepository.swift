@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 extension HomeServer {
     var repository: MangaRepository {
@@ -88,9 +89,47 @@ struct KomgaRepository: MangaRepository, ReadingServer, @unchecked Sendable {
         return MangaDetails(manga: manga, chapters: Self.parseBooks(Self.content(books)))
     }
 
-    /// The books of a series that were read to the end, on any device.
-    func readBooks(seriesID: String) async throws -> [String] {
-        Self.content(try await json("series/\(seriesID)/books", [("unpaged", "true"), ("read_status", "READ")])).compactMap { $0["id"] as? String }
+    /// The books of a series that were read or begun, on any device.
+    func reading(seriesID: String) async throws -> ServerReading {
+        Self.parseReading(Self.content(try await json("series/\(seriesID)/books", [("unpaged", "true"), ("read_status", "READ"), ("read_status", "IN_PROGRESS")])))
+    }
+
+    static func parseReading(_ books: [[String: Any]]) -> ServerReading {
+        let days = ISO8601DateFormatter()
+        var reading = ServerReading()
+        for book in books {
+            guard let id = book["id"] as? String, let progress = book["readProgress"] as? [String: Any] else { continue }
+            let isFinished = progress["completed"] as? Bool == true
+            if isFinished { reading.finished.append(id) }
+            let count = (book["media"] as? [String: Any])?["pagesCount"] as? Int ?? 0
+            // Some versions add parts of a second, which the formatter doesn't take.
+            let day = (progress["readDate"] as? String ?? progress["lastModified"] as? String)?.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression)
+            guard count > 0, let page = progress["page"] as? Int, let date = day.flatMap(days.date) else { continue }
+            reading.places.append(.init(chapterID: id, pageIndex: isFinished ? count - 1 : min(max(0, page - 1), count - 1), pageCount: count, date: date))
+        }
+        return reading
+    }
+
+    /// `page` counts from 0; the server's count starts at 1.
+    func placeRequest(bookID: String, page: Int) throws -> URLRequest {
+        var request = try markRequest(bookID: bookID, read: true)
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["completed": false, "page": page + 1] as [String: Any], options: .sortedKeys)
+        return request
+    }
+
+    /// Passes the place in an unfinished book on, so that another device can go on there.
+    @MainActor
+    func sendPlace(bookID: String, page: Int) {
+        // The app may be on its way to the background.
+        let task = UIApplication.shared.beginBackgroundTask(withName: "kotatsu-place")
+        Task {
+            do {
+                _ = try await client.http.data(for: placeRequest(bookID: bookID, page: page))
+            } catch {
+                AppLog.record("The place didn't reach \(server.name): \(error.userMessage)")
+            }
+            UIApplication.shared.endBackgroundTask(task)
+        }
     }
 
     func markRequest(bookID: String, read: Bool) throws -> URLRequest {

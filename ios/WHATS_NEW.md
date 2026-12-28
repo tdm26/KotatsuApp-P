@@ -1,3 +1,6 @@
+- Komga: your page is saved on the server too, so you can go on where you left off on another device. Open the title's page to pick up the newest place
+- Kavita: downloading a chapter no longer marks it as read here
+- Home servers without single pages can now hand over CBR and CB7 files
 - When a title's chapters are marked as read but it has no saved place, its button now goes on with the next unread chapter ("Read chapter 51") instead of starting at chapter 1
 - Clearer names: "Popular in your genres" (now also under Explore › Recommended for you) and "Sites" in Settings
 - Your own comics: CBR (RAR) and CB7 (7z) files open now. Ones with a password don't

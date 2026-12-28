@@ -251,6 +251,16 @@ final class ReadingProgressStore: ObservableObject {
         persistRead()
     }
 
+    /// Takes over what was read on the reader's own server with another app or device.
+    func takeOver(_ reading: ServerReading, manga: Manga, chapters: [Chapter]) {
+        if !isPrivate(manga.key),
+           let place = reading.newerPlace(than: progress(for: manga.key), read: readChapters[manga.key] ?? []),
+           let chapter = chapters.first(where: { $0.id == place.chapterID }) {
+            mergeBackup(progress: [ReadingProgress(manga: manga, chapter: chapter, pageIndex: place.pageIndex, pageCount: place.pageCount, updatedAt: place.date)], readChapters: [:])
+        }
+        addReadElsewhere(reading.finished, mangaKey: manga.key)
+    }
+
     /// Adds history from a backup, keeping whichever position is newer for each title.
     /// Returns how many titles were added or moved forward.
     /// `unread` is only given by sync. A backup that is restored by hand brings back everything in it.

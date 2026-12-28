@@ -65,7 +65,7 @@ struct HomeServerView: View {
             } footer: {
                 Text(kind == .catalog
                      ? "For servers with an OPDS catalog, such as Kavita, Ubooquity and Calibre. Copy the OPDS address from the server's settings; Kavita's already has your key in it. The key and password stay in this device's Keychain. Outside your home the address has to start with https."
-                     : "Komga is a free program that shares the comics on your own computer. Make an API key in Komga's web page, in your account settings. The key stays in this device's Keychain. Outside your home the address has to start with https. Chapters you finish are marked as read on the server too.")
+                     : "Komga is a free program that shares the comics on your own computer. Make an API key in Komga's web page, in your account settings. The key stays in this device's Keychain. Outside your home the address has to start with https. Chapters you finish are marked as read on the server too, and it remembers your page, so you can go on on another device.")
             }
         }
         .navigationTitle("Home server")
