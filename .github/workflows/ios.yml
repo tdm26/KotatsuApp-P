@@ -230,7 +230,6 @@ jobs:
           grep -A120 "UI TREE" build-walk.log | head -300 || true
           # When the waiting began, and what kept moving.
           grep -nE -m1 -B12 "notification not received" build-walk.log || true
-          tail -60 "$TEST_RUNNER_ANIMATION_LOG" 2>/dev/null | cut -c1-400 || true
           # What the app was busy with whenever it didn't answer.
           HANGS="$TEST_RUNNER_ANIMATION_LOG.hangs"
           if [ -s "$HANGS" ]; then

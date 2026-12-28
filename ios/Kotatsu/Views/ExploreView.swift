@@ -668,39 +668,44 @@ struct FilterSheet: View {
                     .pickerStyle(.menu)
                 }
             }
+            if !options.kinds.isEmpty {
+                Section("Type") {
+                    Picker("Type", selection: $draft.kind) {
+                        Text("Any").tag(MangaKind?.none)
+                        ForEach(options.kinds) { Text($0.title).tag(MangaKind?.some($0)) }
+                    }
+                    .pickerStyle(.menu)
+                }
+            }
             if !options.tags.isEmpty {
                 Section {
                     ForEach(options.tags.filter { tagSearch.isEmpty || $0.title.localizedCaseInsensitiveContains(tagSearch) }) { tag in
                         Button {
-                            toggle(tag, multiple: options.allowsMultipleTags)
+                            draft.cycle(tag.key, in: options)
                         } label: {
                             HStack {
                                 Text(tag.title).foregroundStyle(.primary)
                                 Spacer()
                                 if draft.tags.contains(tag.key) {
                                     Image(systemName: "checkmark").foregroundStyle(.tint)
+                                } else if draft.excluded.contains(tag.key) {
+                                    Image(systemName: "minus.circle.fill").foregroundStyle(.red)
                                 }
                             }
                         }
+                        .accessibilityValue(draft.tags.contains(tag.key) ? "Included" : draft.excluded.contains(tag.key) ? "Left out" : "")
                     }
                 } header: {
                     Text(options.allowsMultipleTags ? "Genres" : "Genre (pick one)")
                 } footer: {
-                    if !draft.tags.isEmpty {
+                    if options.allowsExcluding {
+                        Text("Tap once for titles with a genre, twice for titles without it.")
+                    } else if !draft.tags.isEmpty {
                         Text("\(draft.tags.count) selected")
                     }
                 }
             }
         }
         .searchable(text: $tagSearch, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a genre")
-    }
-
-    private func toggle(_ tag: FilterTag, multiple: Bool) {
-        if draft.tags.contains(tag.key) {
-            draft.tags.remove(tag.key)
-        } else {
-            if !multiple { draft.tags.removeAll() }
-            draft.tags.insert(tag.key)
-        }
     }
 }

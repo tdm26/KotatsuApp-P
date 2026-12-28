@@ -325,7 +325,7 @@ struct LilianaRepository: MangaRepository, @unchecked Sendable {
             let title = try (span.parent()?.text() ?? span.text()).trimmingCharacters(in: .whitespacesAndNewlines)
             return key.isEmpty || title.isEmpty ? nil : FilterTag(key: key, title: title)
         }
-        return FilterOptions(tags: tags, statuses: [.ongoing, .completed, .hiatus, .cancelled])
+        return FilterOptions(tags: tags, statuses: [.ongoing, .completed, .hiatus, .cancelled], allowsExcluding: true)
     }
 
     func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
@@ -340,7 +340,7 @@ struct LilianaRepository: MangaRepository, @unchecked Sendable {
             case .newest: sort = "new"
             case .alphabetical: sort = "az"
             }
-            var items = [("sort", sort), ("genres", filter.tags.sorted().joined(separator: ",")), ("notGenres", "")]
+            var items = [("sort", sort), ("genres", filter.tags.sorted().joined(separator: ",")), ("notGenres", filter.excluded.sorted().joined(separator: ","))]
             switch filter.status {
             case .ongoing: items.append(("status", "on-going"))
             case .completed: items.append(("status", "completed"))

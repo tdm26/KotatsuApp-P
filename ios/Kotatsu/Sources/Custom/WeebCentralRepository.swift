@@ -33,7 +33,7 @@ struct WeebCentralRepository: MangaRepository, @unchecked Sendable {
             let title = try label.select("span").first()?.text() ?? value
             return FilterTag(key: value, title: title)
         }
-        return FilterOptions(tags: tags, statuses: [.ongoing, .completed, .hiatus, .cancelled])
+        return FilterOptions(tags: tags, statuses: [.ongoing, .completed, .hiatus, .cancelled], kinds: MangaKind.allCases, allowsExcluding: true)
     }
 
     func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
@@ -53,7 +53,8 @@ struct WeebCentralRepository: MangaRepository, @unchecked Sendable {
             ("sort", cleaned.isEmpty ? sort.0 : "Best Match"), ("order", cleaned.isEmpty ? sort.1 : "Ascending"),
             ("official", "Any"), ("anime", "Any"), ("adult", "Any"), ("display_mode", "Full Display")
         ]
-        items += filter.tags.sorted().map { ("included_tag", $0) }
+        items += filter.tags.sorted().map { ("included_tag", $0) } + filter.excluded.sorted().map { ("excluded_tag", $0) }
+        if let kind = filter.kind { items.append(("included_type", kind.rawValue.capitalized)) }
         switch filter.status {
         case .ongoing: items.append(("included_status", "Ongoing"))
         case .completed: items.append(("included_status", "Complete"))

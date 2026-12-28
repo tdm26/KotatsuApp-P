@@ -134,7 +134,14 @@ struct EditLooksSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField(manga.title, text: $name, axis: .vertical)
+                    HStack {
+                        TextField(manga.title, text: $name, axis: .vertical)
+                        if !name.isEmpty {
+                            Button { name = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Clear name")
+                        }
+                    }
                 } header: {
                     Text("Name")
                 } footer: {

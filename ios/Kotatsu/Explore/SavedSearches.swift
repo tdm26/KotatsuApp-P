@@ -9,6 +9,9 @@ struct SavedSearch: Codable, Identifiable, Hashable, Sendable {
     var order: String
     var tags: [String] = []
     var status: String?
+    /// Missing in searches saved before these filters were there.
+    var excluded: [String]?
+    var kind: String?
 
     init(name: String, sourceID: String, query: String, order: MangaSortOrder, filter: MangaFilter) {
         self.name = name
@@ -17,14 +20,18 @@ struct SavedSearch: Codable, Identifiable, Hashable, Sendable {
         self.order = order.rawValue
         tags = filter.tags.sorted()
         status = filter.status?.rawValue
+        excluded = filter.excluded.isEmpty ? nil : filter.excluded.sorted()
+        kind = filter.kind?.rawValue
     }
 
-    var filter: MangaFilter { MangaFilter(tags: Set(tags), status: status.flatMap(MangaStatusFilter.init(rawValue:))) }
+    var filter: MangaFilter { MangaFilter(tags: Set(tags), status: status.flatMap(MangaStatusFilter.init(rawValue:)), excluded: Set(excluded ?? []),
+                                          kind: kind.flatMap(MangaKind.init(rawValue:))) }
 
     /// Whether both look for the same thing, whatever they're called.
     func isSame(as other: SavedSearch) -> Bool {
         sourceID == other.sourceID && query.caseInsensitiveCompare(other.query) == .orderedSame
             && order == other.order && tags == other.tags && status == other.status
+            && excluded == other.excluded && kind == other.kind
     }
 
     /// "Isekai, Completed, A–Z": what to call it until the user picks a name.
@@ -33,6 +40,8 @@ struct SavedSearch: Codable, Identifiable, Hashable, Sendable {
         let genres = (options?.tags ?? []).filter { filter.tags.contains($0.key) }.map(\.title)
         var parts: [String] = text.isEmpty ? [] : [text]
         parts.append(contentsOf: genres.prefix(3))
+        parts.append(contentsOf: (options?.tags ?? []).filter { filter.excluded.contains($0.key) }.prefix(2).map { "no \($0.title)" })
+        if let kind = filter.kind { parts.append(kind.rawValue.capitalized) }
         if let status = filter.status { parts.append(status.title) }
         return parts.isEmpty ? order.title : parts.joined(separator: ", ")
     }
@@ -180,7 +189,7 @@ struct SavedSearchMenu: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("It keeps the words, genres, status and sort order, and shows up in Explore.")
+            Text("It keeps the words, filters and sort order, and shows up in Explore.")
         }
     }
 }

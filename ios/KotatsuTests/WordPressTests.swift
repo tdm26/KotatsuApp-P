@@ -126,6 +126,28 @@ final class WordPressParserTests: XCTestCase {
         XCTAssertEqual(looseURLs.map(\.absoluteString), ["https://cdn.example.test/a.jpg", "https://cdn.example.test/b.jpg"])
     }
 
+    func testFiltersLeaveOutGenresAndPickAType() {
+        var filter = MangaFilter()
+        let options = FilterOptions(allowsExcluding: true)
+        filter.cycle("7", in: options)
+        XCTAssertEqual(filter.tags, ["7"])
+        filter.cycle("7", in: options)
+        XCTAssertEqual(filter.excluded, ["7"])
+        XCTAssertTrue(filter.tags.isEmpty)
+        filter.kind = .manhwa
+
+        let site = WordPressRepository(site: WordPressSite(id: "R", name: "R", language: "en", domain: "reader.example.test", engine: .mangareader))
+        let url = site.mangaReaderListURL(query: "hero", order: .popular, page: 0, filter: filter).absoluteString.removingPercentEncoding ?? ""
+        XCTAssertTrue(url.contains("/manga/?") && url.contains("title=hero") && url.contains("genre[]=-7") && url.contains("type=manhwa"), url)
+        XCTAssertEqual(MangaDexRepository.filterItems(filter).map { $0.0 + "=" + $0.1 }, ["excludedTags[]=7", "originalLanguage[]=ko"])
+
+        let search = SavedSearch(name: "S", sourceID: "R", query: "", order: .popular, filter: filter)
+        XCTAssertEqual(search.filter, filter)
+        filter.cycle("7", in: options)
+        filter.kind = nil
+        XCTAssertTrue(filter.isEmpty)
+    }
+
     func testRelativeDates() {
         let now = Date(timeIntervalSince1970: 1_000_000)
         XCTAssertEqual(WordPressDates.parse("3 days ago", pattern: nil, language: "en", now: now), now.addingTimeInterval(-3 * 86_400))

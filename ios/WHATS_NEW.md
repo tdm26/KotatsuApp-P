@@ -1,3 +1,6 @@
+- Filter: tap a genre twice to leave it out, and pick manga, manhwa or manhua. Works on MangaDex, Weeb Central and many other sites. Saved searches keep it too
+- Fix: a search on many sites ignored the filter you had set
+- Change name or cover: a button clears the name
 - Fix: many sites that aren't in English showed no chapter dates or wrong ones. On Indonesian sites, "2 weeks ago" was read as 2 minutes ago. This also makes "next chapter expected" better there
 - Finished titles are recognised in more languages, so they can be left out of checks for new chapters and are grouped as Finished. The status is shown in English
 - A title you're reading shows about how long the rest takes at your pace, above its chapters

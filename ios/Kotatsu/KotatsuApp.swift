@@ -42,7 +42,7 @@ struct KotatsuApp: App {
                 .task { progressStore.marksChanged = KomgaRepository.sendMarks }
                 .task { await autoSyncLoop() }
                 #if DEBUG
-                .task { AnimationWatch.startIfAsked(); HangWatch.startIfAsked() }
+                .task { HangWatch.startIfAsked() }
                 #endif
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
                     CrashReporter.shared.markRunning(false)

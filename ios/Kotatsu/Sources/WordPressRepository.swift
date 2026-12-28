@@ -249,8 +249,9 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         return form
     }
 
-    private func mangaReaderListURL(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter = MangaFilter()) -> URL {
-        if !query.isEmpty {
+    func mangaReaderListURL(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter = MangaFilter()) -> URL {
+        // The search page knows no filters. The list does, and can look for a name too.
+        if !query.isEmpty, filter.isEmpty {
             return url(path: "/page/\(page + 1)/", query: [("s", query)])
         }
         let orderValue: String
@@ -264,7 +265,9 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         if !list.hasPrefix("/") { list = "/" + list }
         if !list.hasSuffix("/") { list += "/" }
         var items: [(String, String)] = [("order", orderValue), ("page", String(page + 1))]
-        items += filter.tags.sorted().map { ("genre[]", $0) }
+        if !query.isEmpty { items.append(("title", query)) }
+        items += filter.tags.sorted().map { ("genre[]", $0) } + filter.excluded.sorted().map { ("genre[]", "-" + $0) }
+        if let kind = filter.kind { items.append(("type", kind.rawValue)) }
         switch filter.status {
         case .ongoing: items.append(("status", "ongoing"))
         case .completed: items.append(("status", "completed"))
@@ -288,7 +291,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             if !list.hasPrefix("/") { list = "/" + list }
             if !list.hasSuffix("/") { list += "/" }
             let document = try SwiftSoup.parse(try await getHTML(url(path: list)), baseURL.absoluteString)
-            return FilterOptions(tags: try mangaReaderTags(document), statuses: [.ongoing, .completed, .hiatus])
+            return FilterOptions(tags: try mangaReaderTags(document), statuses: [.ongoing, .completed, .hiatus], kinds: MangaKind.allCases, allowsExcluding: true)
         case .madtheme:
             return try await madthemeFilterOptions()
         case .zeistmanga, .onemanga, .keyoapp:

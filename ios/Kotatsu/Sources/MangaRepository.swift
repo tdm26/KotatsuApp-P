@@ -60,19 +60,49 @@ enum MangaStatusFilter: String, CaseIterable, Identifiable, Sendable {
 struct FilterOptions: Sendable {
     var tags: [FilterTag] = []
     var statuses: [MangaStatusFilter] = []
+    var kinds: [MangaKind] = []
+    /// Whether the site can leave genres out.
+    var allowsExcluding = false
     /// Some sites accept only one genre at a time.
     var allowsMultipleTags = true
 
-    var isEmpty: Bool { tags.isEmpty && statuses.isEmpty }
+    var isEmpty: Bool { tags.isEmpty && statuses.isEmpty && kinds.isEmpty }
+}
+
+/// Where a title comes from: Japan, Korea or China.
+enum MangaKind: String, CaseIterable, Identifiable, Sendable {
+    case manga, manhwa, manhua
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .manga: return "Manga (Japan)"
+        case .manhwa: return "Manhwa (Korea)"
+        case .manhua: return "Manhua (China)"
+        }
+    }
 }
 
 /// The filter the user picked (Android's MangaListFilter).
 struct MangaFilter: Hashable, Sendable {
     var tags: Set<String> = []
     var status: MangaStatusFilter?
+    /// Genres to leave out.
+    var excluded: Set<String> = []
+    var kind: MangaKind?
 
-    var isEmpty: Bool { tags.isEmpty && status == nil }
-    var count: Int { tags.count + (status == nil ? 0 : 1) }
+    var isEmpty: Bool { self == MangaFilter() }
+    var count: Int { tags.count + excluded.count + (status == nil ? 0 : 1) + (kind == nil ? 0 : 1) }
+
+    /// Tapping a genre: with it, then without it where the site can do that, then neither.
+    mutating func cycle(_ tag: String, in options: FilterOptions) {
+        if tags.remove(tag) != nil {
+            if options.allowsExcluding { excluded.insert(tag) }
+        } else if excluded.remove(tag) == nil {
+            if !options.allowsMultipleTags { tags.removeAll() }
+            tags.insert(tag)
+        }
+    }
 }
 
 /// The iPhone equivalent of Android's `MangaParser` contract. Each site is one implementation.

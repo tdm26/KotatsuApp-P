@@ -61,11 +61,32 @@ final class LiveSiteTests: XCTestCase {
             let word = list[0].title.components(separatedBy: " ").max { $0.count < $1.count } ?? ""
             let found = (try? await limited { try await site.listManga(query: word, order: site.sortOrders.first ?? .popular, page: 0) }) ?? []
             let hits = found.filter { $0.title.localizedCaseInsensitiveContains(word) }.count
-            return line("ok", "\(list.count) titles, \(details.chapters.count) chapters, \(pages.count) pages, search found \(hits) of \(found.count)")
+            let filters = await filterNote(site, list: list, opened: details.manga)
+            return line("ok", "\(list.count) titles, \(details.chapters.count) chapters, \(pages.count) pages, search found \(hits) of \(found.count)\(filters)")
         } catch {
             if error.verificationURL != nil, !error.needsSignIn { return line("robot-check", step.rawValue) }
             return line("error-" + step.rawValue, error.userMessage)
         }
+    }
+
+    /// Whether leaving out a genre of a listed title takes it off the list, and how much of the list each type keeps.
+    nonisolated private static func filterNote(_ site: MangaRepository, list: [Manga], opened: Manga) async -> String {
+        guard let options = try? await limited({ try await site.filterOptions() }), options.allowsExcluding || !options.kinds.isEmpty else { return "" }
+        let order = site.sortOrders.first ?? .popular
+        func titles(_ filter: MangaFilter) async -> [String]? {
+            (try? await limited { try await site.listManga(query: "", order: order, page: 0, filter: filter) })?.map(\.id)
+        }
+        var note = ""
+        let genres = Set(opened.tags.map { $0.lowercased() })
+        if options.allowsExcluding, let tag = options.tags.first(where: { genres.contains($0.title.lowercased()) }) {
+            let left = await titles(MangaFilter(excluded: [tag.key]))
+            note += ", without \(tag.title): \(left.map { "\($0.count) titles, \($0.contains(opened.id) ? "STILL THERE" : "gone")" } ?? "failed")"
+        }
+        for kind in options.kinds {
+            let found = await titles(MangaFilter(kind: kind))
+            note += ", \(kind.rawValue): \(found.map { "\($0.count) titles, \(Set($0).intersection(list.map(\.id)).count) from the list" } ?? "failed")"
+        }
+        return note
     }
 
     /// Where the site's front page ends up and what it calls itself, to spot sites that moved.
