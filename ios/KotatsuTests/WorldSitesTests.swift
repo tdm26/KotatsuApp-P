@@ -37,6 +37,29 @@ final class WorldSitesTests: XCTestCase {
         XCTAssertEqual(ReMangaRepository.parsePages(try json(#"{"pages":[[{"link":"https://i.example/1.jpg"},{"link":"https://i.example/2.jpg"}],{"link":"https://i.example/3.jpg"}]}"#)).map(\.lastPathComponent), ["1.jpg", "2.jpg", "3.jpg"])
     }
 
+    func testKomiic() throws {
+        let site = KomiicRepository()
+        let manga = try XCTUnwrap(site.parseManga(try json(#"{"id":"12","title":"X","status":"END","imageUrl":"https://c.example/x.jpg","sexyLevel":4,"authors":[{"name":"A"}],"categories":[{"id":"1","name":"愛情"}]}"#)))
+        XCTAssertEqual(manga.contentRating, .erotica)
+        XCTAssertEqual(manga.status, "Completed")
+        let list = try json(#"{"chaptersByComicId":[{"id":"9","serial":"11","type":"chapter"},{"id":"8","serial":"10.5","type":"chapter"},{"id":"7","serial":"1","type":"book"}]}"#)
+        XCTAssertEqual(KomiicRepository.parseChapters(list, manga: "12").map(\.id), ["12/7", "12/8", "12/9"])
+        XCTAssertEqual(site.parsePages(try json(#"{"imagesByChapterId":[{"kid":"ab"}]}"#)).map(\.absoluteString), ["https://komiic.com/api/image/ab"])
+        XCTAssertEqual(site.titleIDs(for: try XCTUnwrap(URL(string: "https://komiic.com/comic/12/chapter/9"))), ["12"])
+    }
+
+    func testMediocreToons() throws {
+        let site = MediocreToonsRepository()
+        let item = try json(#"{"id":5,"nome":"X","imagem":"a.webp","descricao":"<p>D</p>","formato":{"id":8},"status":{"nome":"Hiato"},"capitulos":[{"id":2,"nome":"2","numero":"2"},{"id":1,"nome":"1.5","numero":1.5}]}"#)
+        let manga = try XCTUnwrap(site.parseManga(item))
+        XCTAssertEqual(manga.coverURL?.absoluteString, "https://storage.mediocretoons.com/obras/5/a.webp")
+        XCTAssertEqual(manga.contentRating, .erotica)
+        XCTAssertEqual(manga.status, "Hiatus")
+        XCTAssertEqual(MediocreToonsRepository.parseChapters(item).map(\.id), ["1", "2"])
+        XCTAssertEqual(MediocreToonsRepository.parsePages(try json(#"{"obra":{"id":5},"numero":"2","paginas":[{"src":"1.webp"}]}"#)).map(\.absoluteString),
+                       ["https://storage.mediocretoons.com/obras/5/capitulos/2/1.webp"])
+    }
+
     func testBaozimh() throws {
         let site = BaozimhRepository()
         XCTAssertEqual(site.parseList(try json(#"{"items":[{"comic_id":"x-y","name":"X","topic_img":"x.jpg","author":"A"}]}"#)).map(\.id), ["/comic/x-y"])

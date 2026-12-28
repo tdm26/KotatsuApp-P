@@ -69,10 +69,14 @@ struct LibraryView: View {
         ScreenStack(path: $path) {
             Group {
                 if library.entries.isEmpty {
-                    ContentUnavailableView {
-                        Label("Your library is empty", systemImage: "heart")
-                    } description: {
-                        Text("Tap the heart on any manga to add it here. Pull down to check for new chapters.")
+                    VStack {
+                        // Titles can be lined up without being in the library.
+                        ReadNextRow()
+                        ContentUnavailableView {
+                            Label("Your library is empty", systemImage: "heart")
+                        } description: {
+                            Text("Tap the heart on any manga to add it here. Pull down to check for new chapters.")
+                        }
                     }
                 } else {
                     ScrollView {

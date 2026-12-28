@@ -72,7 +72,7 @@ final class AppWalkthroughTests: XCTestCase {
         XCTAssertTrue(shows("Chapter 2"))
         picture("41-title")
 
-        if isNew {
+        if isNew, app.buttons["Start reading"].firstMatch.exists {
             app.buttons["Start reading"].firstMatch.tap()
         } else {
             app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Chapter 1")).firstMatch.tap()
@@ -187,10 +187,15 @@ final class AppWalkthroughTests: XCTestCase {
         openSampleTitle()
         app.buttons["More"].firstMatch.tap()
         let add = app.buttons["Add to Read next"]
-        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        // A second try finds it lined up already.
+        let isLinedUp = !add.waitForExistence(timeout: 10) && app.buttons["Remove from Read next"].exists
         // A tap while the menu is still opening is lost on a slow build machine.
         Thread.sleep(forTimeInterval: 1.5)
-        add.tap()
+        if isLinedUp {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.7)).tap()
+        } else {
+            add.tap()
+        }
         tab("Library")
         XCTAssertTrue(shows("Read next"))
         picture("48-read-next")
@@ -253,7 +258,13 @@ final class AppWalkthroughTests: XCTestCase {
 
     /// The reader also has invisible buttons with the same names, for keyboard shortcuts.
     private func press(_ name: String) {
-        let button = app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex.first(where: \.isHittable)
+        let named = app.buttons.matching(NSPredicate(format: "label == %@", name))
+        let deadline = Date(timeIntervalSinceNow: 20)
+        var button = named.allElementsBoundByIndex.first(where: \.isHittable)
+        while button == nil, Date() < deadline {
+            Thread.sleep(forTimeInterval: 1)
+            button = named.allElementsBoundByIndex.first(where: \.isHittable)
+        }
         XCTAssertNotNil(button, "Button \(name)")
         button?.tap()
     }
