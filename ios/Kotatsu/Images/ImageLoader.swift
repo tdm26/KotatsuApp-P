@@ -30,7 +30,16 @@ actor ImageLoader {
         request.setValue("image/avif,image/webp,image/png,image/jpeg,*/*", forHTTPHeaderField: "Accept")
         for (name, value) in HomeServers.shared.headers(for: url) { request.setValue(value, forHTTPHeaderField: name) }
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-        let (data, response) = try await session.data(for: SiteMoves.shared.applied(to: request))
+        request = SiteMoves.shared.applied(to: request)
+        let data = try await answer(to: request)
+        if DownloadManager.isPicture(data) { return data }
+        // Sites sometimes send an error page as if it were the picture. It would come from the cache every time from now on.
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        return try await answer(to: request)
+    }
+
+    private func answer(to request: URLRequest) async throws -> Data {
+        let (data, response) = try await session.data(for: request)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw RepositoryError.requestFailed("The image server returned HTTP \(http.statusCode).")
         }

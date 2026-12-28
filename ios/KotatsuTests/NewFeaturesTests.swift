@@ -62,6 +62,8 @@ final class NewFeaturesTests: XCTestCase {
         XCTAssertEqual(GlobalSearchViewModel.closeness("Solo Leveling", query: "solo leveling"), 3)
         XCTAssertEqual(GlobalSearchViewModel.closeness("Solo Leveling: Ragnarok", query: "solo leveling"), 2)
         XCTAssertEqual(GlobalSearchViewModel.closeness("Unrelated", query: "solo"), 0)
+        XCTAssertEqual(GlobalSearchViewModel.closeness("Attack on Titan", query: "attack titan"), 1)
+        XCTAssertEqual(GlobalSearchViewModel.closeness("Attack on Titan", query: "attack giant"), 0)
     }
 
     func testBestMatchesGroupTitlesAcrossSites() {

@@ -10,6 +10,8 @@ final class SearchViewModel: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var hasLoaded = false
     @Published private(set) var canLoadMore = true
+    /// The next page didn't come, but there may well be one.
+    @Published private(set) var loadMoreFailed = false
     @Published private(set) var verificationURL: URL?
     @Published var order: MangaSortOrder
     @Published var filter = MangaFilter()
@@ -52,6 +54,7 @@ final class SearchViewModel: ObservableObject {
         errorMessage = nil
         verificationURL = nil
         page = 0
+        loadMoreFailed = false
         reloadCount += 1
         let ticket = reloadCount
         do {
@@ -83,7 +86,24 @@ final class SearchViewModel: ObservableObject {
             canLoadMore = results.count > before
         } catch {
             // Scrolling away cancels the request; that says nothing about the site.
-            if ticket == reloadCount, !Task.isCancelled { canLoadMore = false }
+            guard ticket == reloadCount, !Task.isCancelled else { return }
+            canLoadMore = false
+            loadMoreFailed = !Self.isPastTheEnd(error)
+        }
+    }
+
+    func retryLoadMore() async {
+        loadMoreFailed = false
+        canLoadMore = true
+        await loadMore()
+    }
+
+    /// Many sites answer with "not found", or a page the app can't read, after their last one.
+    nonisolated static func isPastTheEnd(_ error: Error) -> Bool {
+        switch error as? RepositoryError {
+        case let .requestFailed(message)?: return message.contains("returned HTTP 4")
+        case .verificationRequired?: return false
+        default: return true
         }
     }
 
@@ -268,7 +288,7 @@ final class GlobalSearchViewModel: ObservableObject {
         return out
     }
 
-    /// How closely a title matches the search: 3 exact, 2 starts with it, 1 contains it, 0 otherwise.
+    /// How closely a title matches the search: 3 exact, 2 starts with it, 1 contains it or all its words, 0 otherwise.
     nonisolated static func closeness(_ title: String, query: String) -> Int {
         let name = normalize(title)
         let wanted = normalize(query)
@@ -276,6 +296,9 @@ final class GlobalSearchViewModel: ObservableObject {
         if name == wanted { return 3 }
         if name.hasPrefix(wanted) { return 2 }
         if name.contains(wanted) { return 1 }
+        // "attack titan" is "Attack on Titan".
+        let words = query.split(whereSeparator: \.isWhitespace).map { normalize(String($0)) }.filter { !$0.isEmpty }
+        if words.count > 1, words.allSatisfy({ name.contains($0) }) { return 1 }
         return 0
     }
 

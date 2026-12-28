@@ -376,9 +376,11 @@ final class LibraryStore: ObservableObject {
 
     /// Checks every favourite for new chapters, like Android's "Check for new chapters".
     /// Returns the titles that got new chapters in this check and how many.
-    @discardableResult
     /// `only`: just these titles, also ones a full check leaves out because they're finished.
-    func checkForUpdates(using registry: SourceRegistry, isAutomatic: Bool = false, only: Set<String>? = nil) async -> [(manga: Manga, newChapters: Int)] {
+    /// `since`: leaves out titles that were checked after this, for example by a check that iOS ended early.
+    @discardableResult
+    func checkForUpdates(using registry: SourceRegistry, isAutomatic: Bool = false, only: Set<String>? = nil,
+                         since: Date? = nil) async -> [(manga: Manga, newChapters: Int, chapters: [Chapter])] {
         guard !isCheckingUpdates else { return [] }
         isCheckingUpdates = true
         lastUpdateError = nil
@@ -387,7 +389,10 @@ final class LibraryStore: ObservableObject {
         // one request at a time. A slow site only holds up its own titles.
         let skipFinished = UserDefaults.standard.bool(forKey: Self.skipFinishedKey)
         let onlyExpected = isAutomatic && UserDefaults.standard.bool(forKey: Self.onlyExpectedKey)
-        let toCheck = entries.filter { only?.contains($0.id) ?? true }.filter { !(only == nil && skipFinished && $0.manga.isFinished) && !(onlyExpected && $0.canWait()) }
+        var toCheck = entries.filter { only?.contains($0.id) ?? true }.filter { !(only == nil && skipFinished && $0.manga.isFinished) && !(onlyExpected && $0.canWait()) }
+        if let since { toCheck.removeAll { ($0.lastCheckedAt ?? .distantPast) > since } }
+        // In the background there's often no time for all of them. The ones that waited longest go first, or the same few would always win.
+        if isAutomatic { toCheck.sort { ($0.lastCheckedAt ?? .distantPast) < ($1.lastCheckedAt ?? .distantPast) } }
         let order = Dictionary(entries.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
         var lanes = Dictionary(grouping: toCheck, by: \.manga.sourceID)
             .compactMap { sourceID, titles in registry.filledRepository(for: sourceID).map { (repository: $0, titles: titles) } }
@@ -427,7 +432,7 @@ final class LibraryStore: ObservableObject {
         SmartDownloads.shared.handleNewChapters(fresh, downloads: DownloadManager.shared)
         UpdatesFeed.shared.record(fresh)
         return results.flatMap(\.found).sorted { position($0.manga) < position($1.manga) }
-            .map { (manga: $0.manga, newChapters: $0.newChapters) }
+            .map { (manga: $0.manga, newChapters: $0.newChapters, chapters: $0.chapters) }
     }
 
     private static let sitesCheckedAtOnce = 6
@@ -435,7 +440,7 @@ final class LibraryStore: ObservableObject {
     static let skipFinishedKey = "kotatsu.chapter-alerts.skip-finished"
 
     private struct LaneResult: Sendable {
-        struct Found: Sendable { let manga: Manga; let newChapters: Int }
+        struct Found: Sendable { let manga: Manga; let newChapters: Int; let chapters: [Chapter] }
         struct Fresh: Sendable { let manga: Manga; let chapters: [Chapter] }
         var found: [Found] = []
         var fresh: [Fresh] = []
@@ -464,10 +469,9 @@ final class LibraryStore: ObservableObject {
                 let isFirstCheck = entry.lastCheckedAt == nil && known.isEmpty
                 let count = applyUpdate(mangaKey: entry.id, chapters: details.chapters, info: details.manga, saveNow: false)
                 if count > 0 {
-                    result.found.append(.init(manga: entry.manga, newChapters: count))
-                    if !isFirstCheck {
-                        result.fresh.append(.init(manga: entry.manga, chapters: entry.newChapters(in: details.chapters)))
-                    }
+                    let chapters = entry.newChapters(in: details.chapters)
+                    result.found.append(.init(manga: entry.manga, newChapters: count, chapters: chapters))
+                    if !isFirstCheck { result.fresh.append(.init(manga: entry.manga, chapters: chapters)) }
                 }
             } catch {
                 if Task.isCancelled { break }

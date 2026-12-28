@@ -86,8 +86,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     #endif
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let route = ChapterAlerts.route(action: response.actionIdentifier, userInfo: response.notification.request.content.userInfo) else { return }
-        await MainActor.run { AppRouter.shared.pending = route }
+        let info = response.notification.request.content.userInfo, action = response.actionIdentifier
+        if let route = ChapterAlerts.route(action: action, userInfo: info) {
+            await MainActor.run { AppRouter.shared.pending = route }
+        } else if let key = info["mangaKey"] as? String, let chapters = info["chapters"] as? [String] {
+            await MainActor.run { ChapterAlerts.perform(action, mangaKey: key, chapterIDs: chapters) }
+            await ChapterAlerts.shared.updateBadge(LibraryStore.shared.totalNewChapters)
+            // iOS may stop the app as soon as this returns.
+            BackgroundSaver.flushAll()
+        }
     }
 
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {

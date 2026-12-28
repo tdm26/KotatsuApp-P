@@ -10,6 +10,35 @@ final class NotificationRouteTests: XCTestCase {
         XCTAssertEqual(ChapterAlerts.route(action: ChapterAlerts.readAction, userInfo: info), .read("mangadex:abc"))
         XCTAssertNil(ChapterAlerts.route(action: UNNotificationDismissActionIdentifier, userInfo: info))
         XCTAssertNil(ChapterAlerts.route(action: UNNotificationDefaultActionIdentifier, userInfo: [:]))
+        XCTAssertNil(ChapterAlerts.route(action: ChapterAlerts.markReadAction, userInfo: info), "Works without opening the app")
+        XCTAssertNil(ChapterAlerts.route(action: ChapterAlerts.downloadAction, userInfo: info))
+    }
+
+    @MainActor
+    func testNotificationButtonsMarkAndDownload() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let progress = ReadingProgressStore(defaults: defaults, key: "progress"), library = LibraryStore(filename: nil), feed = UpdatesFeed(filename: nil)
+        let downloads = DownloadManager(registry: SourceRegistry(repositories: [], defaults: defaults), root: folder)
+        downloads.pause()
+        let manga = Manga(id: "m", sourceID: "s", title: "M")
+        let chapters = (1...3).map { Chapter(id: "c\($0)", title: "", chapterNumber: "\($0)") }
+        feed.record([(manga, chapters)])
+        func press(_ action: String) {
+            ChapterAlerts.perform(action, mangaKey: manga.key, chapterIDs: ["c2", "c3"], library: library, progress: progress, downloads: downloads, feed: feed)
+        }
+        press(ChapterAlerts.markReadAction)
+        XCTAssertEqual(progress.readChapters[manga.key], ["c2", "c3"])
+        XCTAssertTrue(downloads.queue.isEmpty)
+        press(ChapterAlerts.downloadAction)
+        XCTAssertEqual(downloads.queue.map(\.chapter.id), ["c2", "c3"])
+    }
+
+    func testOnlyRealFailuresOfferToLoadMoreAgain() {
+        XCTAssertTrue(SearchViewModel.isPastTheEnd(RepositoryError.requestFailed("Site returned HTTP 404.")))
+        XCTAssertFalse(SearchViewModel.isPastTheEnd(RepositoryError.requestFailed("Site could not be reached.")))
+        XCTAssertTrue(SearchViewModel.isPastTheEnd(RepositoryError.decodingFailed))
     }
 
     func testWidgetLinks() throws {

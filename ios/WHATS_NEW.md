@@ -1,3 +1,8 @@
+- New chapter notifications have two more buttons: Mark as read and Download. They work without opening the app (hold the notification to see them)
+- Search finds titles when you leave out words: "attack titan" now matches "Attack on Titan"
+- When the next titles on a site don't load, there's a button to try again. Before, the list just ended
+- Fix: with a big library, background checks always looked at the same titles first and often never got to the rest. The ones that waited longest now go first
+- Fix: when a site sent an error page instead of a page's picture, trying again showed the same error until the cache was cleared
 - PDF and EPUB comics with a table of contents now open as separate chapters. One you already started stays in one piece, so your place is kept
 - Restoring a Tachiyomi or Mihon backup is much faster, and no longer freezes the app on titles with very many chapters
 - Fix: AniList, MyAnimeList and Kitsu no longer sign you out when the connection drops at the wrong moment, and one title they refuse no longer holds up the others

@@ -542,6 +542,12 @@ struct SourceBrowseView: View {
                     }
                     if viewModel.isLoadingMore {
                         ProgressView().padding()
+                    } else if viewModel.loadMoreFailed {
+                        VStack(spacing: 8) {
+                            Text("The next titles didn't load.").foregroundStyle(.secondary)
+                            Button("Try again") { Task { await viewModel.retryLoadMore() } }.buttonStyle(.bordered)
+                        }
+                        .padding()
                     }
                 }
                 .refreshable { await viewModel.reload() }

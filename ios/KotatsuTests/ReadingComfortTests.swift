@@ -316,6 +316,18 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(groups.map(\.sourceID), ["site-3", "a"])
     }
 
+    func testAnUnfinishedCheckGoesOnWithTheTitlesLeft() async {
+        let library = LibraryStore(filename: nil)
+        let site = ComfortRepository(id: "site")
+        let registry = SourceRegistry(repositories: [site], defaults: defaults())
+        for title in ["x", "y", "z"] { library.add(Manga(id: title, sourceID: "site", title: title), chapters: [chapter("c1", "1")]) }
+        let start = Date()
+        await library.checkForUpdates(using: registry, only: ["site:y"])
+        let left = await library.checkForUpdates(using: registry, isAutomatic: true, since: start)
+        XCTAssertEqual(Set(left.map(\.manga.id)), ["x", "z"])
+        XCTAssertEqual(left.first?.chapters.map(\.id), ["c2", "c3"])
+    }
+
     func testNewOnSitesListsEachSiteOnce() async {
         let title = Manga(id: "x", sourceID: "one", title: "X")
         let one = ComfortRepository(id: "one", titles: [title, title])
