@@ -286,6 +286,45 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(names(.series), ["Ongoing or not known: a,c,d", "Finished: b"])
     }
 
+    func testCategoriesCanBeMerged() {
+        let library = LibraryStore(filename: nil)
+        let a = library.createCategory(title: "A"), b = library.createCategory(title: "B")
+        for (title, ids) in [("x", Set([a.id])), ("y", Set([a.id, b.id])), ("z", Set([b.id]))] {
+            library.add(Manga(id: title, sourceID: "s", title: title), to: ids)
+        }
+        library.mergeCategory(a.id, into: a.id)
+        XCTAssertTrue(library.categories.contains(a), "A category can't go into itself")
+        library.mergeCategory(a.id, into: b.id)
+        XCTAssertFalse(library.categories.contains(a))
+        XCTAssertEqual(library.entries.map(\.categoryIDs), [[b.id], [b.id], [b.id]])
+    }
+
+    func testGenresAreCountedAcrossSpellings() {
+        let library = LibraryStore(filename: nil)
+        for (title, tags) in [("x", ["Sci-Fi", "Action"]), ("y", ["Sci-Fi", "sci fi"]), ("z", ["Sci Fi", ""])] {
+            library.add(Manga(id: title, sourceID: "s", title: title, tags: tags))
+        }
+        XCTAssertEqual(LibraryGenre.common(in: library.entries), [
+            LibraryGenre(id: "action", name: "Action", count: 1), LibraryGenre(id: "scifi", name: "Sci-Fi", count: 3)
+        ])
+        XCTAssertEqual(LibraryGenre.common(in: library.entries, limit: 1).map(\.id), ["scifi"])
+        XCTAssertEqual(library.entries.filter { LibraryGenre.has("scifi", $0) }.count, 3)
+        XCTAssertEqual(library.entries.filter { LibraryGenre.has("action", $0) }.map(\.manga.id), ["x"])
+    }
+
+    func testCategoriesRememberTheirOrder() {
+        let id = UUID()
+        var sorts = CategorySorts()
+        XCTAssertNil(sorts.sort(for: id))
+        sorts.set(.title, for: id)
+        sorts.set(.lastRead, for: nil)
+        let saved = CategorySorts(rawValue: sorts.rawValue)
+        XCTAssertEqual(saved?.sort(for: id), .title)
+        XCTAssertEqual(saved?.sort(for: nil), .lastRead)
+        XCTAssertNil(saved?.sort(for: UUID()))
+        XCTAssertNil(CategorySorts(rawValue: "nonsense"))
+    }
+
     func testLibraryFilters() {
         XCTAssertTrue(LibraryFilter.unread.includes(unread: nil, newChapters: 0, started: false))
         XCTAssertFalse(LibraryFilter.unread.includes(unread: 0, newChapters: 0, started: true))

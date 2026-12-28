@@ -11,7 +11,11 @@ struct LibraryView: View {
     @State private var showManageCategories = false
     @State private var path: [Screen] = []
     @State private var filter = ""
-    @AppStorage("kotatsu.library.sort.v1") private var sort: LibrarySort = .recentlyAdded
+    @AppStorage("kotatsu.library.sort.v1") private var sharedSort: LibrarySort = .recentlyAdded
+    @AppStorage("kotatsu.library.sort-each.v1") private var sortsEach = false
+    @AppStorage("kotatsu.library.sort-by-category.v1") private var categorySorts = CategorySorts()
+    @State private var genre: String?
+    @State private var genres: [LibraryGenre] = []
     @State private var isSelecting = false
     @State private var selection = Set<String>()
     @State private var bulkStatus: String?
@@ -33,12 +37,31 @@ struct LibraryView: View {
     @ObservedObject private var looks = PersonalLooks.shared
     @ObservedObject private var ratings = PersonalRatings.shared
 
+    private var sort: LibrarySort { sortsEach ? categorySorts.sort(for: selectedCategory) ?? sharedSort : sharedSort }
+
+    private var sortBinding: Binding<LibrarySort> {
+        Binding(get: { sort }, set: { if sortsEach { categorySorts.set($0, for: selectedCategory) } else { sharedSort = $0 } })
+    }
+
+    private struct GenreSource: Equatable {
+        let titles: Int
+        let category: UUID?
+        let showsPrivate: Bool
+    }
+
+    /// Kept, because going through every title's genres each time the library draws would be slow.
+    private func findGenres() {
+        let hidden = privacy.hidden(in: library.entries)
+        genres = LibraryGenre.common(in: library.entries(in: selectedCategory).filter { !hidden.contains($0.id) })
+    }
+
     private var items: [FavouriteEntry] {
         let hidden = privacy.hidden(in: library.entries)
         var list = library.entries(in: selectedCategory).filter { !hidden.contains($0.id) }
         if !filter.isEmpty {
             list = list.filter { $0.matches(filter, siteName: registry.sourceName($0.manga.sourceID), note: notes.text(for: $0.id) + "\n" + looks.name(for: $0.id)) }
         }
+        if let genre { list = list.filter { LibraryGenre.has(genre, $0) } }
         if downloadedOnly {
             let saved = Set(downloads.library.map(\.id))
             list = list.filter { saved.contains($0.id) }
@@ -54,7 +77,7 @@ struct LibraryView: View {
         return sort.apply(list, title: { looks.title(for: $0.id, original: $0.manga.title) }, stars: { ratings.stars(for: $0) }) { progressStore.progress(for: $0)?.updatedAt }
     }
 
-    private var isFiltering: Bool { show != .all || downloadedOnly }
+    private var isFiltering: Bool { show != .all || downloadedOnly || genre != nil }
 
     /// The last titles read, for the row at the top of the library.
     private var recentlyRead: [ReadingProgress] {
@@ -139,6 +162,7 @@ struct LibraryView: View {
                 let hidden = privacy.titles(in: library.entries)
                 if !isOpen, path.contains(where: { if case let .manga(manga) = $0 { return hidden.contains(manga.key) } else { return false } }) { path = [] }
             }
+            .task(id: GenreSource(titles: library.entries.count, category: selectedCategory, showsPrivate: privacy.isOpen)) { findGenres() }
             .task(id: router.pending) { openTitleIfAsked() }
             // The task waits while another page is on top.
             .onChange(of: router.pending) { _, _ in openTitleIfAsked() }
@@ -183,6 +207,7 @@ struct LibraryView: View {
     private func clearFilter() {
         show = .all
         downloadedOnly = false
+        genre = nil
     }
 
     /// Opens a random title from what's on screen, preferring ones with something left to read.
@@ -396,6 +421,15 @@ struct LibraryView: View {
                         ForEach(LibraryFilter.allCases) { Text($0.title).tag($0) }
                     }
                     Toggle("Downloaded only", isOn: $downloadedOnly)
+                    if !genres.isEmpty || genre != nil {
+                        Picker("Genre", selection: $genre) {
+                            Text("All genres").tag(String?.none)
+                            ForEach(genres) { Text("\($0.name) (\($0.count))").tag(String?.some($0.id)) }
+                            // Chosen in another category.
+                            if let genre, !genres.contains(where: { $0.id == genre }) { Text(genre.capitalized).tag(String?.some(genre)) }
+                        }
+                        .pickerStyle(.menu)
+                    }
                 } label: {
                     Image(systemName: isFiltering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                 }
@@ -410,12 +444,15 @@ struct LibraryView: View {
                         Label("Surprise me", systemImage: "dice")
                     }
                     .disabled(library.entries.isEmpty)
-                    Picker(selection: $sort) {
+                    Picker(selection: sortBinding) {
                         ForEach(LibrarySort.allCases) { Text($0.title).tag($0) }
                     } label: {
                         Label("Sort by", systemImage: "arrow.up.arrow.down")
                     }
                     .pickerStyle(.menu)
+                    if library.categories.count > 1 {
+                        Toggle("Sort each category its own way", isOn: $sortsEach)
+                    }
                     Picker(selection: $grouping) {
                         ForEach(LibraryGrouping.allCases) { Text($0.title).tag($0) }
                     } label: {
@@ -592,6 +629,7 @@ struct ManageCategoriesView: View {
     @State private var newTitle = ""
     @State private var renaming: FavouriteCategory?
     @State private var renameText = ""
+    @State private var deleting: FavouriteCategory?
     @ObservedObject private var privacy = PrivateCategories.shared
 
     /// Nil while some are hidden: the places in the list don't match the library's then.
@@ -615,11 +653,13 @@ struct ManageCategoriesView: View {
                         }
                         .swipeActions {
                             if library.categories.count > 1 {
-                                Button(role: .destructive) {
-                                    library.deleteCategory(category.id)
+                                // Not `.destructive`: that takes the row away before the question is answered.
+                                Button {
+                                    if library.count(in: category.id) == 0 { library.deleteCategory(category.id) } else { deleting = category }
                                 } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
+                                .tint(.red)
                             }
                             Button {
                                 privacy.set(!privacy.ids.contains(category.id), category.id)
@@ -637,7 +677,7 @@ struct ManageCategoriesView: View {
                     }
                     .onMove(perform: move)
                 } footer: {
-                    Text("Swipe left to rename, delete or make private. Deleting a category keeps its manga in your library.\n\nTitles in a private category are left out of your library, history, updates, downloads, widgets and notifications. To see them, choose Show private categories in the library's ⋯ menu. They hide again when you leave the app. They can still show in statistics and suggestions.")
+                    Text("Swipe left to rename, delete or make private. Deleting a category keeps its manga in your library, and you can choose which category they go to.\n\nTitles in a private category are left out of your library, history, updates, downloads, widgets and notifications. To see them, choose Show private categories in the library's ⋯ menu. They hide again when you leave the app. They can still show in statistics and suggestions.")
                 }
                 Section {
                     HStack {
@@ -655,6 +695,15 @@ struct ManageCategoriesView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { EditButton() }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .confirmationDialog("Delete \(deleting?.title ?? "")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                                titleVisibility: .visible, presenting: deleting) { category in
+                ForEach(privacy.visible(library.categories).filter { $0.id != category.id }) { other in
+                    Button("Move its titles to \(other.title)") { library.mergeCategory(category.id, into: other.id) }
+                }
+                Button("Just delete it", role: .destructive) { library.deleteCategory(category.id) }
+            } message: { _ in
+                Text("The titles in it stay in your library either way.")
             }
             .alert("Rename category", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
                 TextField("Name", text: $renameText)

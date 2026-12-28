@@ -367,6 +367,18 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    /// Puts a category's titles into another one and removes it.
+    func mergeCategory(_ id: UUID, into target: UUID) {
+        guard id != target, categories.contains(where: { $0.id == id }), categories.contains(where: { $0.id == target }) else { return }
+        categories.removeAll { $0.id == id }
+        var changed = entries
+        for index in changed.indices where changed[index].categoryIDs.remove(id) != nil {
+            changed[index].categoryIDs.insert(target)
+        }
+        entries = changed
+        save()
+    }
+
     func moveCategories(from source: IndexSet, to destination: Int) {
         categories.move(fromOffsets: source, toOffset: destination)
         save()

@@ -1,3 +1,6 @@
+- Library: filter by genre. "Sci-Fi" and "Sci Fi" count as the same one
+- Library: each category can keep its own sort order (library ⋯ menu › Sort each category its own way)
+- Deleting a category asks first, and can move its titles to another category
 - Turning pages no longer redraws your library, History and Explore behind the reader, which should make reading smoother with a long history
 - Checking a big library for new chapters redraws it at most about once a second instead of several times per title, so scrolling should stutter less meanwhile
 - Downloads are faster: three pages at a time instead of one

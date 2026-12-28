@@ -120,6 +120,10 @@ final class AppWalkthroughTests: XCTestCase {
             name.tap()
             XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 45))
         }
+        // A second try finds the name from the first one, and would add to it.
+        if let earlier = name.value as? String, earlier.hasPrefix("Renamed Tale") {
+            name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: earlier.count))
+        }
         name.typeText("Renamed Tale")
         // What is typed while the keyboard still loads can get lost.
         Thread.sleep(forTimeInterval: 3)
