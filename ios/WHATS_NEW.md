@@ -1,3 +1,6 @@
+- Your own comics: CBR (RAR) and CB7 (7z) files open now. Ones with a password don't
+- PDF comics open right away. Before, every page was drawn first, which took long for thick books
+- A cover lying beside the chapter folders in a comic file no longer shows up as a chapter called "All pages"
 - Library: filter by genre. "Sci-Fi" and "Sci Fi" count as the same one
 - Library: each category can keep its own sort order (library ⋯ menu › Sort each category its own way)
 - Deleting a category asks first, and can move its titles to another category

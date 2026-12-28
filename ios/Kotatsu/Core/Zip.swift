@@ -6,7 +6,7 @@ import Foundation
 enum ZipError: LocalizedError {
     case notAZip
     case unsupported(String)
-    case rar
+    case packed
     case corrupt(String)
     case tooBig
 
@@ -14,7 +14,7 @@ enum ZipError: LocalizedError {
         switch self {
         case .notAZip: return "This file is not a ZIP archive."
         case .unsupported(let what): return "This archive uses \(what), which isn't supported."
-        case .rar: return "This is a RAR archive (CBR), which the app can't open. Turn it into a CBZ first, for example with Calibre on a computer."
+        case .packed: return "This RAR or 7z archive couldn't be opened. It may be damaged, need a password or be packed in a way the app can't read. Turning it into a CBZ helps, for example with Calibre on a computer."
         case .corrupt(let what): return "The archive is damaged (\(what))."
         case .tooBig: return "This is too much for one file. Pick fewer chapters."
         }
@@ -38,7 +38,7 @@ struct ZipReader {
     init(data: Data) throws {
         self.data = data
         isTar = Self.text(data, at: 257, length: 5) == "ustar"
-        if data.starts(with: Array("Rar!".utf8)) { throw ZipError.rar }
+        if data.starts(with: Array("Rar!".utf8)) { throw ZipError.packed }
         entries = try isTar ? Self.readTar(data) : Self.readCentralDirectory(data)
     }
 

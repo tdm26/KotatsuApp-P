@@ -58,7 +58,7 @@ enum LocalSeries {
         let accessing = picked.startAccessingSecurityScopedResource()
         defer { if accessing { picked.stopAccessingSecurityScopedResource() } }
         let titles = self.titles(in: picked)
-        guard !titles.isEmpty else { throw RepositoryError.unavailable("There are no CBZ, ZIP, EPUB or PDF files or pictures in this folder.") }
+        guard !titles.isEmpty else { throw RepositoryError.unavailable("There are no CBZ, CBR, ZIP, EPUB or PDF files or pictures in this folder.") }
         let files = FileManager.default
         return try titles.map { folder in
             var target = directory.appendingPathComponent(folder.lastPathComponent, isDirectory: true)

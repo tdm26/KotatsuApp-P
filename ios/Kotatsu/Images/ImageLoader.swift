@@ -35,7 +35,7 @@ actor ImageLoader {
     /// every page would be on the phone twice, and push out the ones being read.
     func data(for url: URL, headers: [String: String] = [:], keeps: Bool = true) async throws -> Data {
         // Off this actor, so a big file doesn't hold up the other pictures.
-        if url.isFileURL { return try await Task.detached(priority: .userInitiated) { try Data(contentsOf: url) }.value }
+        if url.isFileURL { return try await Task.detached(priority: .userInitiated) { try PDFPageFiles.drawIfNeeded(url); return try Data(contentsOf: url) }.value }
         var request = URLRequest(url: HomeServers.shared.opened(url))
         request.setValue(SourceHTTP.userAgent(for: url), forHTTPHeaderField: "User-Agent")
         request.setValue("image/avif,image/webp,image/png,image/jpeg,*/*", forHTTPHeaderField: "Accept")

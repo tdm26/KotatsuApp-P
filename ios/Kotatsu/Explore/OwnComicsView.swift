@@ -18,7 +18,7 @@ struct OwnComicsView: View {
                     importsFolder = false
                     showImporter = true
                 } label: {
-                    Label("Open a CBZ, ZIP, EPUB or PDF file", systemImage: "doc.badge.plus")
+                    Label("Open a CBZ, CBR, EPUB or PDF file", systemImage: "doc.badge.plus")
                 }
                 Button {
                     importsFolder = true
