@@ -76,17 +76,13 @@ final class LiveSiteTests: XCTestCase {
         func titles(_ filter: MangaFilter) async -> [String]? {
             (try? await limited { try await site.listManga(query: "", order: order, page: 0, filter: filter) })?.map(\.id)
         }
-        var note = ""
+        var note = ", \(options.tags.count) genres, can leave out: \(options.allowsExcluding)"
         let genres = Set(opened.tags.map { $0.lowercased() })
         if options.allowsExcluding {
             for tag in options.tags.filter({ genres.contains($0.title.lowercased()) }).prefix(2) {
                 let left = await titles(MangaFilter(excluded: [tag.key]))
                 note += ", without \(tag.title) [\(tag.key)]: \(left.map { "\($0.count) titles, \($0.contains(opened.id) ? "STILL THERE" : "gone")" } ?? "failed")"
             }
-        }
-        if let page = site as? WordPressRepository, let html = try? await page.getHTML(page.mangaReaderListURL(query: "", order: .popular, page: 0)) {
-            let start = html.range(of: "genrez").map { html[$0.lowerBound...].prefix(500) } ?? ""
-            note += ", exclude in page: \(html.contains("exclude")), genres: \(start)"
         }
         for kind in options.kinds {
             let found = await titles(MangaFilter(kind: kind))

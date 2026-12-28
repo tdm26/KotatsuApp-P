@@ -28,10 +28,10 @@ struct WeebCentralRepository: MangaRepository, @unchecked Sendable {
         let document = try await client.document(client.url("/search"))
         var seen = Set<String>()
         let tags = try document.select("section[x-show=show_filter] div:contains(tags) fieldset label, fieldset label:has(input[name=included_tag])").array().compactMap { label -> FilterTag? in
-            let value = try label.select("input[id$=value], input").first()?.attr("value") ?? ""
-            guard !value.isEmpty, seen.insert(value).inserted else { return nil }
-            let title = try label.select("span").first()?.text() ?? value
-            return FilterTag(key: value, title: title)
+            // The search takes the genre's name. The first input's own value only says whether it's ticked.
+            let title = try (label.select("span").first()?.text() ?? label.text()).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty, seen.insert(title).inserted else { return nil }
+            return FilterTag(key: title, title: title)
         }
         return FilterOptions(tags: tags, statuses: [.ongoing, .completed, .hiatus, .cancelled], kinds: MangaKind.allCases, allowsExcluding: true)
     }

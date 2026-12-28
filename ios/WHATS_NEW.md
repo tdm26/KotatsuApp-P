@@ -1,4 +1,5 @@
-- Filter: tap a genre twice to leave it out, and pick manga, manhwa or manhua. Works on MangaDex, Weeb Central and many other sites. Saved searches keep it too
+- Filter: pick manga, manhwa or manhua, on MangaDex, Weeb Central, MangaPill and many other sites. Where the site can do it, tap a genre twice to leave it out. Saved searches keep both
+- Fix: filtering by genre on Weeb Central didn't work
 - Fix: a search on many sites ignored the filter you had set
 - Change name or cover: a button clears the name
 - Fix: many sites that aren't in English showed no chapter dates or wrong ones. On Indonesian sites, "2 weeks ago" was read as 2 minutes ago. This also makes "next chapter expected" better there

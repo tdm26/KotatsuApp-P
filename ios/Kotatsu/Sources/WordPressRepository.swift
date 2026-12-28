@@ -291,12 +291,23 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             if !list.hasPrefix("/") { list = "/" + list }
             if !list.hasSuffix("/") { list += "/" }
             let document = try SwiftSoup.parse(try await getHTML(url(path: list)), baseURL.absoluteString)
-            return FilterOptions(tags: try mangaReaderTags(document), statuses: [.ongoing, .completed, .hiatus], kinds: MangaKind.allCases, allowsExcluding: true)
+            let tags = try mangaReaderTags(document)
+            return FilterOptions(tags: tags, statuses: [.ongoing, .completed, .hiatus], kinds: MangaKind.allCases, allowsExcluding: await canExclude(tags))
         case .madtheme:
             return try await madthemeFilterOptions()
         case .zeistmanga, .onemanga, .keyoapp:
             return FilterOptions()
         }
+    }
+
+    /// Only some versions of the theme can leave a genre out. Those have no title that is both with and without one.
+    private func canExclude(_ tags: [FilterTag]) async -> Bool {
+        let common = ["action", "romance", "drama", "comedy", "fantasy", "adventure"]
+        guard let tag = common.lazy.compactMap({ name in tags.first { $0.title.lowercased() == name } }).first else { return false }
+        let filter = MangaFilter(tags: [tag.key], excluded: [tag.key])
+        guard let html = try? await getHTML(mangaReaderListURL(query: "", order: .popular, page: 0, filter: filter)),
+              let document = try? SwiftSoup.parse(html, baseURL.absoluteString), let found = try? parseMangaReaderList(document) else { return false }
+        return found.isEmpty
     }
 
     /// Genre links in the header menu or the genres widget, keyed by their slug.
