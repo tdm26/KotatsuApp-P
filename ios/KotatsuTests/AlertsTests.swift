@@ -299,6 +299,14 @@ final class MALKitsuTests: XCTestCase {
         XCTAssertTrue(tracker.pending.isEmpty)
     }
 
+    func testOnlyLostConnectionsCountAsTemporary() {
+        XCTAssertTrue(TrackerError.isTemporary(URLError(.timedOut)))
+        XCTAssertTrue(TrackerError.isTemporary(TrackerError.refused("Kitsu", 503, "")))
+        XCTAssertFalse(TrackerError.isTemporary(TrackerError.refused("Kitsu", 404, "Not found")))
+        XCTAssertFalse(TrackerError.isTemporary(TrackerUnauthorized()))
+        XCTAssertEqual(TrackerError.refused("Kitsu", 422, "Too high").errorDescription, "Kitsu: Too high")
+    }
+
     func testFormEncodingKeepsPlus() {
         XCTAssertEqual(String(data: TrackerHTTP.form([("password", "a+b c&d")]), encoding: .utf8), "password=a%2Bb%20c%26d")
         XCTAssertEqual(Tracker.makeVerifier().count, 96)

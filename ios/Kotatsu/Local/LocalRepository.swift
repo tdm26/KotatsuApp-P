@@ -139,14 +139,14 @@ struct LocalRepository: MangaRepository {
                 manga = Manga(id: manga.id, sourceID: manga.sourceID, title: title, coverURL: manga.coverURL, contentRating: .safe,
                               authors: (document.documentAttributes?[PDFDocumentAttribute.authorAttribute] as? String).map { [$0] } ?? [])
             }
-            return MangaDetails(manga: manga, chapters: [Chapter(id: "\(id)|", title: "All pages (\(document.pageCount))")])
+            return MangaDetails(manga: manga, chapters: await Self.chapters(of: id, pageCount: document.pageCount, entries: ComicContents.entries(of: document)))
         }
         let reader = try ZipReader(url: url)
         if EpubComic.isEpub(id) {
             let book = try EpubComic(reader), plain = Self.makeManga(fileName: id, withCover: true)
             let manga = Manga(id: id, sourceID: plain.sourceID, title: book.title ?? plain.title, description: book.summary,
                               coverURL: plain.coverURL, contentRating: .safe, authors: book.authors)
-            return MangaDetails(manga: manga, chapters: [Chapter(id: "\(id)|", title: "All pages (\(book.images.count))")])
+            return MangaDetails(manga: manga, chapters: await Self.chapters(of: id, pageCount: book.images.count, entries: book.contents))
         }
         var manga = Self.makeManga(fileName: id, withCover: true)
         // Each chapter folder can have one of its own.
@@ -170,6 +170,13 @@ struct LocalRepository: MangaRepository {
             )
         }
         return MangaDetails(manga: manga, chapters: chapters)
+    }
+
+    /// A file that someone began reading as one long chapter stays that way, so their place isn't lost.
+    @MainActor
+    private static func chapters(of id: String, pageCount: Int, entries: [ComicContents.Entry]) -> [Chapter] {
+        let isStarted = ReadingProgressStore.shared.progress(for: makeManga(fileName: id).key)?.chapterID == "\(id)|"
+        return ComicContents.chapters(of: id, pageCount: pageCount, entries: isStarted ? [] : entries)
     }
 
     /// The folder's name is the title; the rest comes from the first file that says something about itself.
@@ -196,20 +203,23 @@ struct LocalRepository: MangaRepository {
                 .map { Page(index: $0.offset, url: $0.element) }
         }
         if Self.isPDF(fileName) {
-            return try await Task.detached(priority: .userInitiated) { try Self.pdfPages(fileName: fileName) }.value
+            return try await Task.detached(priority: .userInitiated) { try Self.pdfPages(fileName: fileName, part: folder) }.value
         }
         let reader = try ZipReader(url: Self.directory.appendingPathComponent(fileName))
-        let images = EpubComic.isEpub(fileName) ? try EpubComic(reader).images : Self.pages(in: reader.entries, folder: folder)
+        let isBook = EpubComic.isEpub(fileName)
+        let images = isBook ? try EpubComic(reader).images : Self.pages(in: reader.entries, folder: folder)
+        let wanted = isBook ? ComicContents.pages(folder, of: images.count) : 0..<images.count
         let outDirectory = Self.cacheFolder(for: fileName)
-            .appendingPathComponent(AppPaths.safeName(folder.isEmpty ? "_root" : folder), isDirectory: true)
+            .appendingPathComponent(AppPaths.safeName(folder.isEmpty || isBook ? "_root" : folder), isDirectory: true)
         try FileManager.default.createDirectory(at: outDirectory, withIntermediateDirectories: true)
-        return try images.enumerated().map { index, entry in
+        return try wanted.map { index in
+            let entry = images[index]
             let ext = (entry.name as NSString).pathExtension.lowercased()
             let file = outDirectory.appendingPathComponent(String(format: "%04d.%@", index, ext))
             if !FileManager.default.fileExists(atPath: file.path) {
                 try reader.contents(of: entry).write(to: file, options: .atomic)
             }
-            return Page(index: index, url: file)
+            return Page(index: index - wanted.lowerBound, url: file)
         }
     }
 
@@ -281,8 +291,8 @@ struct LocalRepository: MangaRepository {
         return file
     }
 
-    /// Draws every page of a PDF to a JPEG in the cache (once) and returns them as pages.
-    static func pdfPages(fileName: String) throws -> [Page] {
+    /// Draws the pages of a PDF, or of one chapter in it, to a JPEG in the cache (once) and returns them as pages.
+    static func pdfPages(fileName: String, part: String = "") throws -> [Page] {
         guard let document = PDFDocument(url: directory.appendingPathComponent(fileName)) else {
             throw RepositoryError.unavailable("This PDF could not be opened.")
         }
@@ -290,7 +300,7 @@ struct LocalRepository: MangaRepository {
             .appendingPathComponent("_pdf", isDirectory: true)
         try FileManager.default.createDirectory(at: outDirectory, withIntermediateDirectories: true)
         var pages: [Page] = []
-        for index in 0..<document.pageCount {
+        for index in ComicContents.pages(part, of: document.pageCount) {
             let file = outDirectory.appendingPathComponent(String(format: "%04d.jpg", index))
             if !FileManager.default.fileExists(atPath: file.path) {
                 guard let page = document.page(at: index), let data = autoreleasepool(invoking: { renderPDFPage(page, width: pdfRenderWidth) }) else { continue }

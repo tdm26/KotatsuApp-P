@@ -1,4 +1,6 @@
 import Foundation
+import PDFKit
+import UIKit
 import XCTest
 @testable import Kotatsu
 
@@ -148,6 +150,9 @@ final class FeatureTests: XCTestCase {
 
     func testRejectsOtherFiles() {
         XCTAssertThrowsError(try TachiyomiBackup.parse(Data(field(5, "nothing"))))
+        // A damaged file can claim any length.
+        XCTAssertThrowsError(try TachiyomiBackup.parse(Data(varint(10) + varint(.max))))
+        XCTAssertThrowsError(try TachiyomiBackup.parse(Data(varint(10) + varint(UInt64(Int.max)))))
     }
 
     func testMatchesSourcesAndChapters() {
@@ -290,6 +295,59 @@ final class EpubComicTests: XCTestCase {
         XCTAssertEqual(comic.images.map(\.name), ["OEBPS/images/z.jpg", "OEBPS/images/a b.png"])
         XCTAssertEqual(comic.title, "Moon & Sun")
         XCTAssertEqual(comic.authors, ["A. Writer"])
+    }
+
+    func testTheTableOfContentsBecomesChapters() {
+        func parts(_ entries: [(String, Int)], pages: Int = 12) -> [String] {
+            ComicContents.chapters(of: "a.pdf", pageCount: pages, entries: entries.map { ComicContents.Entry(title: $0.0, start: $0.1) })
+                .map { "\($0.id) \($0.title) \($0.chapterNumber ?? "-")" }
+        }
+        XCTAssertEqual(parts([("Chapter 1", 1), ("Same page", 1), ("Chapter 2", 5), ("Gone", 40)]),
+                       ["a.pdf|pages 0-5 Chapter 1 1", "a.pdf|pages 5-12 Chapter 2 2"])
+        XCTAssertEqual(parts([("Volume 1 cover", 0), ("Chapter 1", 3)]), ["a.pdf|pages 0-3 Volume 1 cover -", "a.pdf|pages 3-12 Chapter 1 -"])
+        XCTAssertEqual(parts([("Start", 0)]), ["a.pdf| All pages (12) -"])
+        XCTAssertEqual(parts((0..<12).map { ("Page \($0 + 1)", $0) }), ["a.pdf| All pages (12) -"])
+        XCTAssertEqual(ComicContents.pages("pages 5-12", of: 12), 5..<12)
+        XCTAssertEqual(ComicContents.pages("pages 5-12", of: 8), 5..<8)
+        XCTAssertEqual(ComicContents.pages("pages 9-12", of: 8), 0..<8)
+        XCTAssertEqual(ComicContents.pages("", of: 8), 0..<8)
+    }
+
+    func testChaptersOfAPDFOpenTheirOwnPages() async throws {
+        let bounds = CGRect(x: 0, y: 0, width: 60, height: 90)
+        let data = UIGraphicsPDFRenderer(bounds: bounds).pdfData { context in for _ in 0..<8 { context.beginPage() } }
+        let document = try XCTUnwrap(PDFDocument(data: data))
+        let book = PDFOutline(), title = PDFOutline()
+        title.label = "The book"
+        for (index, start) in [0, 5].enumerated() {
+            let entry = PDFOutline()
+            entry.label = "Chapter \(index + 1)"
+            entry.destination = PDFDestination(page: try XCTUnwrap(document.page(at: start)), at: CGPoint(x: 0, y: 90))
+            title.insertChild(entry, at: index)
+        }
+        book.insertChild(title, at: 0)
+        document.outlineRoot = book
+        let name = "Outline test \(UUID().uuidString).pdf"
+        XCTAssertTrue(document.write(to: LocalRepository.directory.appendingPathComponent(name)))
+        defer { LocalRepository.delete(fileName: name) }
+        let chapters = try await LocalRepository().mangaDetails(id: name).chapters
+        XCTAssertEqual(chapters.map(\.title), ["Chapter 1", "Chapter 2"])
+        let pages = try await LocalRepository().chapterPages(chapterID: try XCTUnwrap(chapters.last).id)
+        XCTAssertEqual(pages.map(\.index), [0, 1, 2])
+        XCTAssertEqual(pages.first?.url.lastPathComponent, "0005.jpg")
+    }
+
+    func testOlderBooksListTheirChaptersInAnotherFile() throws {
+        var zip = ZipWriter()
+        func add(_ name: String, _ text: String) { zip.add(name: name, data: Data(text.utf8)) }
+        add("META-INF/container.xml", #"<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>"#)
+        add("book.opf", #"<package><metadata/><manifest><item id="n" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="a" href="a.xhtml"/><item id="b" href="b.xhtml"/></manifest><spine><itemref idref="a"/><itemref idref="b"/></spine></package>"#)
+        add("toc.ncx", ##"<ncx><navMap><navPoint><navLabel><text>One</text></navLabel><content src="a.xhtml"/></navPoint><navPoint><navLabel><text>Two</text></navLabel><content src="b.xhtml#top"/></navPoint></navMap></ncx>"##)
+        for page in ["a", "b"] {
+            add("\(page).xhtml", "<html><body><img src=\"\(page).jpg\"/></body></html>")
+            add("\(page).jpg", "1")
+        }
+        XCTAssertEqual(try EpubComic(ZipReader(data: zip.finish())).contents, [.init(title: "One", start: 0), .init(title: "Two", start: 1)])
     }
 
     func testTextBooksAreRefused() throws {

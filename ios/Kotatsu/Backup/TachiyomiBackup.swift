@@ -210,13 +210,26 @@ enum TachiyomiBackup {
     }
 
     /// The chapter in the site's list that a Tachiyomi chapter is: by url, then by number.
-    static func matchChapter(_ item: ChapterItem, in chapters: [Chapter]) -> Chapter? {
-        let urls = Set(BackupManager.candidateURLs(for: item.url))
-        if let match = chapters.first(where: { chapter in BackupManager.candidateURLs(for: chapter.id).contains { urls.contains($0) } }) {
-            return match
+    static func matchChapter(_ item: ChapterItem, in chapters: [Chapter]) -> Chapter? { ChapterFinder(chapters).match(item) }
+
+    /// Looks up chapters by url and number. Going through the whole list for each one takes far too long on titles with a thousand.
+    struct ChapterFinder {
+        private var byURL: [String: Chapter] = [:]
+        private var byNumber: [Float: Chapter] = [:]
+
+        init(_ chapters: [Chapter]) {
+            for chapter in chapters {
+                for url in BackupManager.candidateURLs(for: chapter.id) where byURL[url] == nil { byURL[url] = chapter }
+                if let number = Float(chapter.chapterNumber ?? ""), byNumber[number] == nil { byNumber[number] = chapter }
+            }
         }
-        guard item.chapterNumber > 0 else { return nil }
-        return chapters.first { Float($0.chapterNumber ?? "") == item.chapterNumber }
+
+        func match(_ item: ChapterItem) -> Chapter? {
+            for url in BackupManager.candidateURLs(for: item.url) {
+                if let chapter = byURL[url] { return chapter }
+            }
+            return item.chapterNumber > 0 ? byNumber[item.chapterNumber] : nil
+        }
     }
 
     static func status(_ value: Int) -> String? {
@@ -273,8 +286,7 @@ struct ProtoReader {
             offset += 8
             return (field, .fixed64(value))
         case 2:
-            let length = Int(try varint())
-            guard length >= 0, offset + length <= bytes.count else { throw ZipError.corrupt("protobuf length") }
+            guard let length = Int(exactly: try varint()), length <= bytes.count - offset else { throw ZipError.corrupt("protobuf length") }
             let slice = Array(bytes[offset..<(offset + length)])
             offset += length
             return (field, .bytes(slice))
@@ -315,8 +327,8 @@ extension BackupManager {
         var unmatchedSources = Set<String>()
         var matched: [(TachiyomiBackup.MangaItem, Manga, [Chapter])] = []
         let wanted = backup.manga.filter { $0.favorite || !$0.history.isEmpty }
-        for (index, item) in wanted.enumerated() {
-            status = "Finding titles \(index + 1) of \(wanted.count)…"
+        var jobs: [(item: TachiyomiBackup.MangaItem, sourceID: String, repository: MangaRepository)] = []
+        for item in wanted {
             let sourceName = backup.sources[item.source] ?? String(item.source)
             guard let sourceID = TachiyomiBackup.sourceID(forName: sourceName, among: sources),
                   let repository = registry.repository(for: sourceID) else {
@@ -324,21 +336,36 @@ extension BackupManager {
                 summary.unmatchedTitles += 1
                 continue
             }
-            var found: MangaDetails?
-            for id in TachiyomiBackup.candidateIDs(url: item.url, sourceID: sourceID) {
-                if let details = try? await repository.mangaDetails(id: id) {
-                    found = details
-                    break
+            jobs.append((item, sourceID, repository))
+        }
+        let batchSize = 4
+        for start in stride(from: 0, to: jobs.count, by: batchSize) {
+            let batch = Array(jobs[start..<min(start + batchSize, jobs.count)])
+            status = "Finding titles \(start + 1)–\(start + batch.count) of \(jobs.count)…"
+            var found: [Int: MangaDetails] = [:]
+            await withTaskGroup(of: (Int, MangaDetails?).self) { group in
+                for (index, job) in batch.enumerated() {
+                    let ids = TachiyomiBackup.candidateIDs(url: job.item.url, sourceID: job.sourceID)
+                    let repository = job.repository
+                    group.addTask {
+                        for id in ids {
+                            if let details = try? await repository.mangaDetails(id: id) { return (index, details) }
+                        }
+                        return (index, nil)
+                    }
                 }
+                for await (index, details) in group { found[index] = details }
             }
-            guard let details = found else {
-                summary.unmatchedTitles += 1
-                continue
+            for (index, job) in batch.enumerated() {
+                guard let details = found[index] else {
+                    summary.unmatchedTitles += 1
+                    continue
+                }
+                var manga = details.manga
+                manga.sourceID = job.sourceID
+                matched.append((job.item, manga, details.chapters))
+                summary.sourceIDs.insert(job.sourceID)
             }
-            var manga = details.manga
-            manga.sourceID = sourceID
-            matched.append((item, manga, details.chapters))
-            summary.sourceIDs.insert(sourceID)
         }
         summary.unmatchedSources = unmatchedSources.sorted()
 
@@ -360,14 +387,12 @@ extension BackupManager {
         var progressItems: [ReadingProgress] = []
         var readChapters: [String: Set<String>] = [:]
         for (item, manga, chapters) in matched {
-            var read = Set<String>()
-            for chapter in item.chapters where chapter.read {
-                if let match = TachiyomiBackup.matchChapter(chapter, in: chapters) { read.insert(match.id) }
-            }
-            if !read.isEmpty { readChapters[manga.key] = read }
+            let finder = TachiyomiBackup.ChapterFinder(chapters)
+            let read = Set(item.chapters.filter(\.read).compactMap { finder.match($0)?.id })
+            if !read.isEmpty { readChapters[manga.key, default: []].formUnion(read) }
             guard let last = item.history.max(by: { $0.lastRead < $1.lastRead }) else { continue }
             let chapterItem = item.chapters.first { $0.url == last.url } ?? TachiyomiBackup.ChapterItem(url: last.url)
-            if let chapter = TachiyomiBackup.matchChapter(chapterItem, in: chapters) {
+            if let chapter = finder.match(chapterItem) {
                 progressItems.append(ReadingProgress(
                     manga: manga, chapter: chapter, pageIndex: Int(max(0, chapterItem.lastPageRead)), pageCount: 0,
                     updatedAt: Date(timeIntervalSince1970: Double(last.lastRead) / 1000)

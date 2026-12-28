@@ -401,10 +401,14 @@ struct KitsuBackend: TrackerBackend {
         if let status { attributes["status"] = Self.kitsuStatus(status) }
         if let entryID {
             let body: [String: Any] = ["data": ["type": "libraryEntries", "id": String(entryID), "attributes": attributes]]
-            guard let saved = entry(try await call("PATCH", "/api/edge/library-entries/\(entryID)", body: body, token: token, session: session)) else {
-                throw TrackerError.server(name, "unexpected answer")
+            do {
+                guard let saved = entry(try await call("PATCH", "/api/edge/library-entries/\(entryID)", body: body, token: token, session: session)) else {
+                    throw TrackerError.server(name, "unexpected answer")
+                }
+                return saved
+            } catch TrackerError.refused(_, 404, _) {
+                // The entry was removed on the website, and may have been added again under another number.
             }
-            return saved
         }
         let account = try await user(token: token, session: session)
         // Reuse an existing list entry if there is one.

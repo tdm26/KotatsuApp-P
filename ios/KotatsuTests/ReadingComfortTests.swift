@@ -450,6 +450,7 @@ final class ReadingComfortTests: XCTestCase {
 
         let book = try ZipReader(url: try ComicExport.write(items, as: .epub, to: folder))
         XCTAssertEqual(try EpubComic(book).images.count, 6)
+        XCTAssertEqual(try EpubComic(book).contents.map { "\($0.title): \($0.start)" }, ["Chapter 1: 0", "Chapter 2: 1", "Chapter 3: 3"])
         let contents = String(decoding: try book.contents(of: try XCTUnwrap(book.entry(named: "OEBPS/nav.xhtml"))), as: UTF8.self)
         XCTAssertTrue(contents.contains(#"<a href="p0004.xhtml">Chapter 3</a>"#), contents)
     }

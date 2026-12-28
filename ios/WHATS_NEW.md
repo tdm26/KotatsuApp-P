@@ -1,3 +1,7 @@
+- PDF and EPUB comics with a table of contents now open as separate chapters. One you already started stays in one piece, so your place is kept
+- Restoring a Tachiyomi or Mihon backup is much faster, and no longer freezes the app on titles with very many chapters
+- Fix: AniList, MyAnimeList and Kitsu no longer sign you out when the connection drops at the wrong moment, and one title they refuse no longer holds up the others
+- Fix: titles you removed from your Kitsu list on its website can be updated from the app again
 - Find text: search what people say in the chapters you downloaded of a title, and open the page it's on. Chapters you haven't read are left out unless you ask for them (title page › ⋯ › Find text in downloaded chapters)
 - Reader: "Zoom in on wide pages" opens a drawing across two pages as tall as your screen, at the side you read first. Drag to see the rest (reader settings)
 - Reader: turn off "Double-tap to zoom" and a tap turns the page right away, instead of waiting for a second tap (reader settings)

@@ -63,12 +63,22 @@ struct TrackListEntry: Sendable {
 enum TrackerError: LocalizedError {
     case notSignedIn(String)
     case server(String, String)
+    /// The service answered with an error: its name, the HTTP status and what it said.
+    case refused(String, Int, String)
 
     var errorDescription: String? {
         switch self {
         case let .notSignedIn(name): return "Sign in to \(name) in Settings › Tracking first."
-        case let .server(name, message): return "\(name): \(message)"
+        case let .refused(name, status, _) where status >= 500 || status == 429:
+            return "\(name) isn't answering right now (HTTP \(status)). Try again later."
+        case let .server(name, message), let .refused(name, _, message): return "\(name): \(message)"
         }
+    }
+
+    /// No connection, or the service is down or busy: the same call can work later.
+    static func isTemporary(_ error: Error) -> Bool {
+        if case let .refused(_, status, _)? = error as? TrackerError { return status >= 500 || status == 429 }
+        return error is URLError || error is CancellationError
     }
 }
 
@@ -133,8 +143,7 @@ enum TrackerHTTP {
         if status == 401 { throw TrackerUnauthorized() }
         let json = (try? JSONSerialization.jsonObject(with: data)) ?? [:]
         if !(200..<300).contains(status) {
-            let message: String = errorMessage(json) ?? "HTTP \(status)"
-            throw TrackerError.server(name, message)
+            throw TrackerError.refused(name, status, errorMessage(json) ?? "HTTP \(status)")
         }
         return json
     }
@@ -193,6 +202,7 @@ final class Tracker: ObservableObject, Identifiable {
     private let session: URLSession
     private let store: JSONFileStore<[String: TrackLink]>?
     private var pendingVerifier = ""
+    private var refreshing: Task<TrackTokens, Error>?
 
     init(backend: TrackerBackend, linksFile: String?, session: URLSession = .shared) {
         self.backend = backend
@@ -271,13 +281,27 @@ final class Tracker: ObservableObject, Identifiable {
         do {
             return try await call(token)
         } catch is TrackerUnauthorized {
-            guard let refreshToken = Keychain.get(refreshKey),
-                  let fresh = try? await backend.refresh(refreshToken, session: session) else {
-                signOut()
-                throw TrackerError.server(name, "your sign-in expired. Please sign in again in Settings › Tracking.")
-            }
+            return try await call(try await renewedToken(insteadOf: token))
+        }
+    }
+
+    /// A refresh token often works only once, so calls that fail together share one refresh.
+    private func renewedToken(insteadOf old: String) async throws -> String {
+        if let current = Keychain.get(tokenKey), current != old { return current }
+        do {
+            if let refreshing { return try await refreshing.value.access }
+            guard let refreshToken = Keychain.get(refreshKey) else { throw TrackerUnauthorized() }
+            let task = Task { [backend, session] in try await backend.refresh(refreshToken, session: session) }
+            refreshing = task
+            defer { refreshing = nil }
+            let fresh = try await task.value
             storeTokens(fresh)
-            return try await call(fresh.access)
+            return fresh.access
+        } catch {
+            // Losing the connection just now doesn't mean the sign-in is gone.
+            if TrackerError.isTemporary(error) { throw error }
+            signOut()
+            throw TrackerError.server(name, "your sign-in expired. Please sign in again in Settings › Tracking.")
         }
     }
 
@@ -346,20 +370,25 @@ final class Tracker: ObservableObject, Identifiable {
     /// False when the service couldn't be reached or refused it; `lastError` then says why.
     @discardableResult
     func update(mangaKey: String, status: TrackStatus? = nil, progress: Int? = nil) async -> Bool {
-        guard var link = links[mangaKey] else { return false }
         do {
-            let entry = try await save(mediaID: link.mediaID, entryID: link.entryID, progress: progress, status: status)
-            link.entryID = entry.id
-            link.progress = entry.progress
-            link.status = entry.status ?? status ?? link.status
-            links[mangaKey] = link
-            persist()
-            lastError = nil
-            return true
+            return try await change(mangaKey, status: status, progress: progress)
         } catch {
             lastError = error.userMessage
             return false
         }
+    }
+
+    /// False when the title isn't linked.
+    private func change(_ mangaKey: String, status: TrackStatus?, progress: Int?) async throws -> Bool {
+        guard var link = links[mangaKey] else { return false }
+        let entry = try await save(mediaID: link.mediaID, entryID: link.entryID, progress: progress, status: status)
+        link.entryID = entry.id
+        link.progress = entry.progress
+        link.status = entry.status ?? status ?? link.status
+        links[mangaKey] = link
+        persist()
+        lastError = nil
+        return true
     }
 
     /// Called when a chapter is finished in the reader: moves the service's progress forward.
@@ -373,11 +402,11 @@ final class Tracker: ObservableObject, Identifiable {
     /// Sends what couldn't be sent before.
     func sendPending() async {
         for key in pending.keys.sorted() {
-            // Without a connection the rest would fail too.
             guard isSignedIn, await send(key) else { return }
         }
     }
 
+    /// False when the service can't be reached, so other titles would fail too. A title it refuses waits without holding up the rest.
     @discardableResult
     private func send(_ mangaKey: String) async -> Bool {
         guard let number = pending[mangaKey] else { return true }
@@ -388,7 +417,12 @@ final class Tracker: ObservableObject, Identifiable {
         guard isSignedIn else { return false }
         var status: TrackStatus? = link.status == .planning || link.status == .paused ? .current : nil
         if let total = link.totalChapters, total > 0, number >= total { status = .completed }
-        guard await update(mangaKey: mangaKey, status: status, progress: number) else { return false }
+        do {
+            guard try await change(mangaKey, status: status, progress: number) else { return true }
+        } catch {
+            lastError = error.userMessage
+            return !TrackerError.isTemporary(error)
+        }
         // A later chapter may have been finished meanwhile.
         if pending[mangaKey] == number { pending[mangaKey] = nil }
         return true
