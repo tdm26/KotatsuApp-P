@@ -299,6 +299,63 @@ final class MALKitsuTests: XCTestCase {
         XCTAssertTrue(tracker.pending.isEmpty)
     }
 
+    func testAFinishedChapterNeverLowersTheService() async throws {
+        let file = "tracking-test-\(UUID().uuidString).json"
+        let link = TrackLink(mediaID: 1, entryID: 2, title: "T", coverURL: nil, siteURL: nil, status: .current, progress: 5, totalChapters: nil)
+        JSONFileStore<[String: TrackLink]>(filename: file).save(["m": link])
+        let backend = ListBackend(entry: TrackSavedEntry(id: 2, progress: 20, status: .paused))
+        let tracker = Tracker(backend: backend, linksFile: file)
+        await tracker.passwordSignIn(user: "u", password: "p")
+        defer { tracker.signOut() }
+        // The Keychain isn't there in every test setup.
+        try XCTSkipUnless(Keychain.get("list-test.token") != nil)
+
+        await tracker.chapterFinished(mangaKey: "m", chapter: Chapter(id: "a", title: "Chapter 7"))
+        var saves = await backend.saves
+        XCTAssertEqual(saves, [], "Further on already")
+        XCTAssertEqual(tracker.links["m"]?.progress, 20)
+        XCTAssertEqual(tracker.links["m"]?.status, .paused)
+        XCTAssertTrue(tracker.pending.isEmpty)
+
+        await tracker.chapterFinished(mangaKey: "m", chapter: Chapter(id: "b", title: "Chapter 21"))
+        saves = await backend.saves
+        XCTAssertEqual(saves, [21])
+        XCTAssertEqual(tracker.links["m"]?.status, .current)
+    }
+
+    func testCurrentEntryOnAniList() {
+        let listed: [String: Any] = ["Media": ["mediaListEntry": ["id": 9, "status": "PAUSED", "progress": 12] as [String: Any]]]
+        XCTAssertEqual(AniListBackend.parseCurrent(listed)?.progress, 12)
+        XCTAssertEqual(AniListBackend.parseCurrent(listed)?.status, .paused)
+        XCTAssertNil(AniListBackend.parseCurrent(["Media": ["mediaListEntry": NSNull()]]))
+    }
+
+    func testStatusAfterAFinishedChapter() {
+        XCTAssertEqual(Tracker.status(after: 3, from: .planning, total: nil), .current)
+        XCTAssertEqual(Tracker.status(after: 3, from: .paused, total: 0), .current)
+        XCTAssertNil(Tracker.status(after: 3, from: .repeating, total: 10))
+        XCTAssertNil(Tracker.status(after: 3, from: .dropped, total: 10))
+        XCTAssertEqual(Tracker.status(after: 10, from: .current, total: 10), .completed)
+    }
+
+    func testReadMarksFromAService() throws {
+        let suite = "AlertsTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ReadingProgressStore(defaults: defaults)
+        let manga = Manga(id: "m", sourceID: "S", title: "M")
+        let chapters = ["1", "2", "2.5", "3", "4"].map { Chapter(id: $0, title: "Chapter \($0)", chapterNumber: $0) }
+        store.save(manga: manga, chapter: chapters[0], pageIndex: 2, pageCount: 9)
+        store.markRead(upTo: 2, of: manga, chapters: chapters)
+        XCTAssertEqual(store.readChapters[manga.key], ["1", "2", "2.5"])
+        XCTAssertEqual(store.progress(for: manga.key)?.chapterID, "2.5")
+        // A place further on stays.
+        store.save(manga: manga, chapter: chapters[4], pageIndex: 1, pageCount: 9)
+        store.markRead(upTo: 3, of: manga, chapters: chapters)
+        XCTAssertEqual(store.readChapters[manga.key], ["1", "2", "2.5", "3"])
+        XCTAssertEqual(store.progress(for: manga.key)?.chapterID, "4")
+    }
+
     func testOnlyLostConnectionsCountAsTemporary() {
         XCTAssertTrue(TrackerError.isTemporary(URLError(.timedOut)))
         XCTAssertTrue(TrackerError.isTemporary(TrackerError.refused("Kitsu", 503, "")))
@@ -404,6 +461,28 @@ final class FolderSyncTests: XCTestCase {
     }
 }
 
+/// A tracking service whose list was changed somewhere else.
+private actor ListBackend: TrackerBackend {
+    nonisolated let id = "list-test"
+    nonisolated let name = "List"
+    nonisolated let signIn = TrackerSignIn.password
+    private(set) var entry: TrackSavedEntry?
+    private(set) var saves: [Int?] = []
+
+    init(entry: TrackSavedEntry?) { self.entry = entry }
+
+    func userName(token: String, session: URLSession) async throws -> String { "me" }
+    func passwordSignIn(user: String, password: String, session: URLSession) async throws -> TrackTokens { TrackTokens(access: "t", refresh: nil) }
+    func search(_ query: String, token: String, session: URLSession) async throws -> [TrackMedia] { [] }
+    func current(mediaID: Int, token: String, session: URLSession) async throws -> TrackSavedEntry? { entry }
+    func save(mediaID: Int, entryID: Int?, progress: Int?, status: TrackStatus?, token: String, session: URLSession) async throws -> TrackSavedEntry {
+        saves.append(progress)
+        let saved = TrackSavedEntry(id: 2, progress: progress ?? entry?.progress ?? 0, status: status ?? entry?.status)
+        entry = saved
+        return saved
+    }
+}
+
 /// A tracking service that never answers.
 private struct OfflineBackend: TrackerBackend {
     let id = "offline-test"
@@ -411,6 +490,7 @@ private struct OfflineBackend: TrackerBackend {
     let signIn = TrackerSignIn.password
     func userName(token: String, session: URLSession) async throws -> String { throw URLError(.notConnectedToInternet) }
     func search(_ query: String, token: String, session: URLSession) async throws -> [TrackMedia] { throw URLError(.notConnectedToInternet) }
+    func current(mediaID: Int, token: String, session: URLSession) async throws -> TrackSavedEntry? { throw URLError(.notConnectedToInternet) }
     func save(mediaID: Int, entryID: Int?, progress: Int?, status: TrackStatus?, token: String, session: URLSession) async throws -> TrackSavedEntry {
         throw URLError(.notConnectedToInternet)
     }

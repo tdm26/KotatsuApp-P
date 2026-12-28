@@ -84,6 +84,17 @@ struct AniListBackend: TrackerBackend {
         return TrackSavedEntry(id: id, progress: entry["progress"] as? Int ?? 0, status: (entry["status"] as? String).flatMap(TrackStatus.init(rawValue:)))
     }
 
+    func current(mediaID: Int, token: String, session: URLSession) async throws -> TrackSavedEntry? {
+        let data = try await graphQL("query ($id: Int) { Media(id: $id) { mediaListEntry { id status progress } } }",
+                                     variables: ["id": mediaID], token: token, session: session)
+        return Self.parseCurrent(data)
+    }
+
+    static func parseCurrent(_ data: [String: Any]) -> TrackSavedEntry? {
+        guard let entry = (data["Media"] as? [String: Any])?["mediaListEntry"] as? [String: Any], let id = entry["id"] as? Int else { return nil }
+        return TrackSavedEntry(id: id, progress: entry["progress"] as? Int ?? 0, status: (entry["status"] as? String).flatMap(TrackStatus.init(rawValue:)))
+    }
+
     var canList: Bool { true }
 
     func list(token: String, session: URLSession) async throws -> [TrackListEntry] {
@@ -249,16 +260,19 @@ struct MALBackend: TrackerBackend {
         }
     }
 
+    func current(mediaID: Int, token: String, session: URLSession) async throws -> TrackSavedEntry? {
+        let json = try await get("/manga/\(mediaID)", [URLQueryItem(name: "fields", value: "my_list_status")], token: token, session: session)
+        guard let existing = json["my_list_status"] as? [String: Any] else { return nil }
+        return TrackSavedEntry(id: mediaID, progress: existing["num_chapters_read"] as? Int ?? 0, status: Self.trackStatus(existing["status"] as? String))
+    }
+
     func save(mediaID: Int, entryID: Int?, progress: Int?, status: TrackStatus?, token: String, session: URLSession) async throws -> TrackSavedEntry {
         var items: [(String, String)] = []
         if let progress { items.append(("num_chapters_read", String(progress))) }
         if let status { items.append(("status", Self.malStatus(status))) }
         if entryID == nil && status == nil {
             // First link: keep an existing list entry as it is, or start one as "reading".
-            let current = try await get("/manga/\(mediaID)", [URLQueryItem(name: "fields", value: "my_list_status")], token: token, session: session)
-            if let existing = current["my_list_status"] as? [String: Any] {
-                return TrackSavedEntry(id: mediaID, progress: existing["num_chapters_read"] as? Int ?? 0, status: Self.trackStatus(existing["status"] as? String))
-            }
+            if let existing = try await current(mediaID: mediaID, token: token, session: session) { return existing }
             items.append(("status", "reading"))
         }
         var request = URLRequest(url: URL(string: "\(Self.api)/manga/\(mediaID)/my_list_status")!)
@@ -395,6 +409,14 @@ struct KitsuBackend: TrackerBackend {
         return TrackSavedEntry(id: id, progress: attributes?["progress"] as? Int ?? 0, status: Self.trackStatus(attributes?["status"] as? String))
     }
 
+    func current(mediaID: Int, token: String, session: URLSession) async throws -> TrackSavedEntry? {
+        try await current(mediaID, account: try await user(token: token, session: session).id, token: token, session: session)
+    }
+
+    private func current(_ mediaID: Int, account: String, token: String, session: URLSession) async throws -> TrackSavedEntry? {
+        entry(try await call("GET", "/api/edge/library-entries?filter%5BuserId%5D=\(account)&filter%5BmangaId%5D=\(mediaID)", token: token, session: session))
+    }
+
     func save(mediaID: Int, entryID: Int?, progress: Int?, status: TrackStatus?, token: String, session: URLSession) async throws -> TrackSavedEntry {
         var attributes: [String: Any] = [:]
         if let progress { attributes["progress"] = progress }
@@ -412,8 +434,7 @@ struct KitsuBackend: TrackerBackend {
         }
         let account = try await user(token: token, session: session)
         // Reuse an existing list entry if there is one.
-        let existing = try await call("GET", "/api/edge/library-entries?filter%5BuserId%5D=\(account.id)&filter%5BmangaId%5D=\(mediaID)", token: token, session: session)
-        if let found = entry(existing) {
+        if let found = try await current(mediaID, account: account.id, token: token, session: session) {
             if attributes.isEmpty { return found }
             return try await save(mediaID: mediaID, entryID: found.id, progress: progress, status: status, token: token, session: session)
         }

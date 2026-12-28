@@ -123,6 +123,7 @@ private struct PasswordSignInSheet: View {
 /// The Tracking sheet on a title's page: every service, linked or not.
 struct TrackingHubSheet: View {
     let manga: Manga
+    let chapters: [Chapter]
     let readChapters: Int
     @Environment(\.dismiss) private var dismiss
 
@@ -130,7 +131,7 @@ struct TrackingHubSheet: View {
         NavigationStack {
             List {
                 ForEach(Tracker.all) { tracker in
-                    TrackerHubRow(tracker: tracker, manga: manga, readChapters: readChapters)
+                    TrackerHubRow(tracker: tracker, manga: manga, chapters: chapters, readChapters: readChapters)
                 }
             }
             .navigationTitle("Tracking")
@@ -143,11 +144,12 @@ struct TrackingHubSheet: View {
 private struct TrackerHubRow: View {
     @ObservedObject var tracker: Tracker
     let manga: Manga
+    let chapters: [Chapter]
     let readChapters: Int
 
     var body: some View {
         NavigationLink {
-            TrackingSheet(tracker: tracker, manga: manga, readChapters: readChapters)
+            TrackingSheet(tracker: tracker, manga: manga, chapters: chapters, readChapters: readChapters)
         } label: {
             LabeledContent(tracker.name, value: status)
         }
@@ -164,6 +166,8 @@ private struct TrackerHubRow: View {
 struct TrackingSheet: View {
     @ObservedObject var tracker: Tracker
     let manga: Manga
+    let chapters: [Chapter]
+    /// The highest chapter read here.
     let readChapters: Int
     @State private var query = ""
     @State private var results: [TrackMedia] = []
@@ -208,10 +212,20 @@ struct TrackingSheet: View {
             } footer: {
                 if let error = tracker.lastError { Text(error) }
             }
+            if link.progress > readChapters, !chapters.isEmpty {
+                Section {
+                    Button("Mark chapters up to \(link.progress) as read here") {
+                        ReadingProgressStore.shared.markRead(upTo: link.progress, of: manga, chapters: chapters)
+                    }
+                } footer: {
+                    Text("You're further on \(tracker.name) than in this app.")
+                }
+            }
             Section {
                 Button("Stop tracking", role: .destructive) { tracker.unlink(mangaKey: manga.key) }
             }
         }
+        .task { await tracker.refresh(mangaKey: manga.key) }
     }
 
     private var searchList: some View {

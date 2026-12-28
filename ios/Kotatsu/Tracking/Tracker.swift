@@ -105,6 +105,8 @@ protocol TrackerBackend: Sendable {
     func search(_ query: String, token: String, session: URLSession) async throws -> [TrackMedia]
     /// Creates or updates the list entry. `progress` or `status` nil means "leave as it is".
     func save(mediaID: Int, entryID: Int?, progress: Int?, status: TrackStatus?, token: String, session: URLSession) async throws -> TrackSavedEntry
+    /// Where a title stands on the user's list, nil when it isn't there. Changes nothing.
+    func current(mediaID: Int, token: String, session: URLSession) async throws -> TrackSavedEntry?
     /// Whether `list` works for this service.
     var canList: Bool { get }
     /// Every title on the user's list.
@@ -415,9 +417,19 @@ final class Tracker: ObservableObject, Identifiable {
             return true
         }
         guard isSignedIn else { return false }
-        var status: TrackStatus? = link.status == .planning || link.status == .paused ? .current : nil
-        if let total = link.totalChapters, total > 0, number >= total { status = .completed }
         do {
+            // The list may have been changed on the website or in another app, and must never go back.
+            let now = try await current(link.mediaID)
+            if let now {
+                take(now, for: mangaKey)
+                guard number > now.progress else {
+                    if pending[mangaKey] == number { pending[mangaKey] = nil }
+                    return true
+                }
+            }
+            var status = Self.status(after: number, from: now?.status ?? link.status, total: link.totalChapters)
+            // Taken off the list there: it goes back on the way it was.
+            if now == nil, status == nil { status = link.status }
             guard try await change(mangaKey, status: status, progress: number) else { return true }
         } catch {
             lastError = error.userMessage
@@ -426,6 +438,39 @@ final class Tracker: ObservableObject, Identifiable {
         // A later chapter may have been finished meanwhile.
         if pending[mangaKey] == number { pending[mangaKey] = nil }
         return true
+    }
+
+    /// The status that goes with a newly finished chapter; nil leaves it as it is.
+    nonisolated static func status(after number: Int, from status: TrackStatus, total: Int?) -> TrackStatus? {
+        if let total, total > 0, number >= total { return .completed }
+        return status == .planning || status == .paused ? .current : nil
+    }
+
+    private func current(_ mediaID: Int) async throws -> TrackSavedEntry? {
+        try await authorized { [backend, session] token in
+            try await backend.current(mediaID: mediaID, token: token, session: session)
+        }
+    }
+
+    private func take(_ entry: TrackSavedEntry, for mangaKey: String) {
+        guard var link = links[mangaKey] else { return }
+        link.entryID = entry.id
+        link.progress = entry.progress
+        link.status = entry.status ?? link.status
+        guard link != links[mangaKey] else { return }
+        links[mangaKey] = link
+        persist()
+    }
+
+    /// Reads where the title stands on the service now, for its Tracking page.
+    func refresh(mangaKey: String) async {
+        guard isSignedIn, let link = links[mangaKey] else { return }
+        do {
+            if let now = try await current(link.mediaID) { take(now, for: mangaKey) }
+            lastError = nil
+        } catch {
+            if !(error is CancellationError) { lastError = error.userMessage }
+        }
     }
 
     /// The entries a title is linked to, such as "anilist:30013".

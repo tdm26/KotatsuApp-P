@@ -114,11 +114,19 @@ final class ImportListViewModel: ObservableObject {
     static func add(_ details: MangaDetails, read: Int, library: LibraryStore, progress: ReadingProgressStore) {
         if !library.isFavourite(details.manga) { library.add(details.manga, chapters: details.chapters) }
         guard read > 0, progress.progress(for: details.manga.key) == nil else { return }
+        progress.markRead(upTo: read, of: details.manga, chapters: details.chapters)
+    }
+}
+
+extension ReadingProgressStore {
+    /// Marks every chapter up to a number as read and moves the place there, unless it's further on already.
+    func markRead(upTo read: Int, of manga: Manga, chapters: [Chapter]) {
         // "12 read" includes 12.5: an extra comes with its chapter.
-        let done = details.chapters.filter { AlternativesViewModel.number(of: $0).map { $0 < Double(read) + 1 } ?? false }
+        let done = chapters.filter { AlternativesViewModel.number(of: $0).map { $0 < Double(read) + 1 } ?? false }
         guard let last = done.max(by: { (AlternativesViewModel.number(of: $0) ?? 0) < (AlternativesViewModel.number(of: $1) ?? 0) }) else { return }
-        progress.setRead(true, chapterIDs: done.map(\.id), mangaKey: details.manga.key)
-        progress.save(manga: details.manga, chapter: last, pageIndex: 0, pageCount: 1)
+        setRead(true, chapterIDs: done.map(\.id), mangaKey: manga.key)
+        if let place = progress(for: manga.key), let number = AlternativesViewModel.number(of: place.chapter), number >= Double(read) + 1 { return }
+        save(manga: manga, chapter: last, pageIndex: 0, pageCount: 1)
     }
 }
 

@@ -253,7 +253,7 @@ struct MangaDetailsView: View {
             CategoryPickerSheet(manga: displayManga, chapters: chapters)
         }
         .sheet(isPresented: $showTracking) {
-            TrackingHubSheet(manga: displayManga, readChapters: highestReadChapter)
+            TrackingHubSheet(manga: displayManga, chapters: chapters, readChapters: highestReadChapter)
         }
         .sheet(isPresented: $showLooks) { EditLooksSheet(manga: displayManga) }
         .sheet(isPresented: $showLookBack, onDismiss: {

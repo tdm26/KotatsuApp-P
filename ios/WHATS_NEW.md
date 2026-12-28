@@ -1,3 +1,5 @@
+- Fix: finishing a chapter could set your progress on AniList, MyAnimeList, Kitsu or MangaUpdates back, when you had gone further on their website or in another app
+- Tracking: a title's Tracking page shows where it stands on the service now. If you're further there, one tap marks those chapters as read here
 - Komga: your page is saved on the server too, so you can go on where you left off on another device. Open the title's page to pick up the newest place
 - Kavita: downloading a chapter no longer marks it as read here
 - Home servers without single pages can now hand over CBR and CB7 files

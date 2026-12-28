@@ -105,6 +105,12 @@ struct MangaUpdatesBackend: TrackerBackend {
         return Self.parseEntry(try await TrackerHTTP.send(request, session: session, name: name) as? [String: Any] ?? [:])
     }
 
+    func current(mediaID: Int, token: String, session: URLSession) async throws -> TrackSavedEntry? {
+        try await entry(mediaID, token: token, session: session).map {
+            TrackSavedEntry(id: mediaID, progress: $0.chapter, status: Self.trackStatus(list: $0.list))
+        }
+    }
+
     func save(mediaID: Int, entryID: Int?, progress: Int?, status: TrackStatus?, token: String, session: URLSession) async throws -> TrackSavedEntry {
         let series = ["id": mediaID]
         var saved: Entry
