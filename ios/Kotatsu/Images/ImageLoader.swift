@@ -9,7 +9,9 @@ actor ImageLoader {
     private let session: URLSession
     private let memory = NSCache<NSString, UIImage>()
     private var decoding = 0
-    private var decoderQueue: [CheckedContinuation<Void, Never>] = []
+    private var decoderQueue: [(key: String, turn: CheckedContinuation<Void, Never>)] = []
+    /// Pictures someone is looking at an empty place for, and how many wait for each.
+    private var wanted: [String: Int] = [:]
     private var running: [String: Task<UIImage, Error>] = [:]
 
     init() {
@@ -24,7 +26,8 @@ actor ImageLoader {
 
     /// Raw bytes for a page, used by the downloader so it can reuse the cache.
     func data(for url: URL, headers: [String: String] = [:]) async throws -> Data {
-        if url.isFileURL { return try Data(contentsOf: url) }
+        // Off this actor, so a big file doesn't hold up the other pictures.
+        if url.isFileURL { return try await Task.detached(priority: .userInitiated) { try Data(contentsOf: url) }.value }
         var request = URLRequest(url: HomeServers.shared.opened(url))
         request.setValue(SourceHTTP.userAgent(for: url), forHTTPHeaderField: "User-Agent")
         request.setValue("image/avif,image/webp,image/png,image/jpeg,*/*", forHTTPHeaderField: "Accept")
@@ -47,15 +50,18 @@ actor ImageLoader {
     }
 
     /// `maxWidth` is in pixels; very wide images are scaled down to save memory.
-    func image(for url: URL, headers: [String: String] = [:], maxWidth: CGFloat = 2400) async throws -> UIImage {
+    /// `isAhead`: for later, so pictures on the screen go first.
+    func image(for url: URL, headers: [String: String] = [:], maxWidth: CGFloat = 2400, isAhead: Bool = false) async throws -> UIImage {
         let key = "\(url.absoluteString)#\(Int(maxWidth))" as NSString
         if let cached = memory.object(forKey: key) { return cached }
+        if !isAhead { wanted[key as String, default: 0] += 1 }
+        defer { if !isAhead { stopWanting(key as String) } }
         if let task = running[key as String] { return try await task.value }
 
         let task = Task<UIImage, Error> {
             let data = try await self.data(for: url, headers: headers)
             // Off this actor: a tall page takes a while, and everything else would wait for it.
-            await self.waitForDecoder()
+            await self.waitForDecoder(key as String)
             let decoded = await Task.detached(priority: .userInitiated) { Self.decode(data, maxWidth: maxWidth) }.value
             self.decoderFinished()
             guard let image = decoded else {
@@ -72,23 +78,37 @@ actor ImageLoader {
     }
 
     /// At most three pages are decoded at once, because each can take over a hundred megabytes.
-    private func waitForDecoder() async {
+    private func waitForDecoder(_ key: String) async {
         if decoding < 3 {
             decoding += 1
         } else {
             // The one that finishes hands its place on, so the count stays.
-            await withCheckedContinuation { decoderQueue.append($0) }
+            await withCheckedContinuation { decoderQueue.append((key, $0)) }
         }
     }
 
     private func decoderFinished() {
-        if decoderQueue.isEmpty { decoding -= 1 } else { decoderQueue.removeFirst().resume() }
+        guard !decoderQueue.isEmpty else {
+            decoding -= 1
+            return
+        }
+        decoderQueue.remove(at: Self.nextInLine(decoderQueue.map { $0.key }, wanted: Set(wanted.keys))).turn.resume()
+    }
+
+    private func stopWanting(_ key: String) {
+        guard let count = wanted[key] else { return }
+        wanted[key] = count > 1 ? count - 1 : nil
+    }
+
+    /// The first picture that's needed on the screen now, or else the one that waited longest.
+    static func nextInLine(_ keys: [String], wanted: Set<String>) -> Int {
+        keys.firstIndex(where: wanted.contains) ?? 0
     }
 
     /// `maxWidth` must match what the reader asks for, or the decoded image can't be reused.
     func prefetch(_ pages: [Page], maxWidth: CGFloat) {
         for page in pages {
-            Task { _ = try? await image(for: page.url, headers: page.headers, maxWidth: maxWidth) }
+            Task { _ = try? await image(for: page.url, headers: page.headers, maxWidth: maxWidth, isAhead: true) }
         }
     }
 

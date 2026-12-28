@@ -836,6 +836,19 @@ final class ReadingComfortTests: XCTestCase {
 
     // MARK: Reader
 
+    func testContinueUsesTheSavedChapterList() async {
+        let store = ReadingProgressStore(defaults: defaults(), key: "p")
+        let manga = Manga(id: UUID().uuidString, sourceID: "s", title: "M", contentRating: .safe)
+        let list = [chapter("c1", "1"), chapter("c2", "2")]
+        await DetailsCache.shared.save(MangaDetails(manga: manga, chapters: list), key: manga.key)
+        store.save(manga: manga, chapter: list[0], pageIndex: 7, pageCount: 8)
+        // The site doesn't give its chapter list, only pages.
+        let reader = ReaderViewModel(manga: manga, chapter: list[0], resume: true, repository: ComfortRepository(id: "s", fails: true), progressStore: store)
+        await reader.load()
+        XCTAssertEqual(reader.chapter.id, "c2")
+        XCTAssertEqual(reader.pages.count, 8)
+    }
+
     func testContinueOpensTheNextChapterAfterAFinishedOne() async {
         let store = ReadingProgressStore(defaults: defaults(), key: "p")
         let repository = ComfortRepository(id: "s")

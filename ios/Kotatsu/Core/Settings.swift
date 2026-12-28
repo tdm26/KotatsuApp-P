@@ -270,6 +270,9 @@ final class ReaderSettingsStore: ObservableObject {
         perManga = fresh.perManga
     }
 
+    /// Whether pages may load before they're needed on this connection.
+    var mayLoadAhead: Bool { !loadAheadWifiOnly || NetworkStatus.shared.isOnUnmeteredNetwork }
+
     func tapZones(for mode: ReaderMode) -> TapZones {
         mode == .vertical ? verticalTapZones ?? tapZones : tapZones
     }

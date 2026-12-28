@@ -68,7 +68,8 @@ struct ReaderView: View {
             resume: resume,
             repository: repository,
             progressStore: progressStore,
-            downloads: downloads
+            downloads: downloads,
+            pageLists: .shared
         ))
     }
 

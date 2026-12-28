@@ -223,6 +223,9 @@ struct LibraryView: View {
                 }
             }
             .padding(.bottom, 12)
+            .task(id: recent.first?.updatedAt) {
+                if let newest = recent.first { await PageLists.shared.warmUp(newest, registry: registry, downloads: downloads) }
+            }
         }
     }
 

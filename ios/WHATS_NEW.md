@@ -1,3 +1,6 @@
+- Continue opens faster: the chapter you're about to read is asked for while you're still on the title page, in History or in the library (not on mobile data if you turned on "Load ahead only on Wi-Fi")
+- Going back to a chapter you just read doesn't load its page list again
+- The page on your screen is prepared before the ones after it, so fast page turning waits less
 - Control Center: add a "Continue reading" button that opens the chapter you were reading last. It also works on the Lock Screen and the Action button (iOS 18 or newer)
 - Reader: "Page slider at the side when pages go down" puts the slider where your thumb is, in webtoon and top-to-bottom mode (reader settings)
 - Reader: choose how big the edges you tap to turn pages are (reader settings › Tap zones)

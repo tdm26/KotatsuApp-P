@@ -22,13 +22,16 @@ final class ReaderViewModel: ObservableObject {
     private var restoredPageOffset: Double?
     private var pendingStartPage: Int?
     private var hasRecordedStats = false
+    /// `chapters` is the list kept from the last visit, which the site's own should replace.
+    private var hasSavedChapterList = false
+    /// The next chapter, once its page list has been asked for.
+    private var preloadedChapterID: String?
     private var finishedChapterID: String?
     /// Downloaded chapters read to the end here, removed when the reader moves on (if that setting is on).
     private var finishedChapters = Set<String>()
     /// Continue reading: when the saved chapter was read to the end, open the one after it.
     private var shouldResume: Bool
-    /// The next chapter's page list, asked for early so it opens without a wait.
-    private var preload: (chapterID: String, startedAt: Date, task: Task<[Page], Error>)?
+    private let pageLists: PageLists
     private let settings: ReaderSettingsStore
     /// Pixel width the reader shows pages at, so images loaded early are the ones it uses.
     var pageWidth: CGFloat = 1800
@@ -42,7 +45,8 @@ final class ReaderViewModel: ObservableObject {
         repository: MangaRepository?,
         progressStore: ReadingProgressStore,
         downloads: DownloadManager? = nil,
-        settings: ReaderSettingsStore? = nil
+        settings: ReaderSettingsStore? = nil,
+        pageLists: PageLists? = nil
     ) {
         self.manga = manga
         self.chapter = chapter
@@ -53,6 +57,7 @@ final class ReaderViewModel: ObservableObject {
         self.pendingStartPage = startPage
         self.shouldResume = resume
         self.settings = settings ?? .shared
+        self.pageLists = pageLists ?? PageLists()
     }
 
     var nextChapter: Chapter? {
@@ -79,7 +84,7 @@ final class ReaderViewModel: ObservableObject {
                 isOffline = true
             } else if let repository {
                 do {
-                    pages = try await onlinePages(from: repository)
+                    pages = try await pageLists.pages(manga, chapterID: chapter.id, from: repository)
                 } catch {
                     guard await findRenamedChapter() else { throw error }
                     pages = try await repository.chapterPages(chapterID: chapter.id)
@@ -88,7 +93,8 @@ final class ReaderViewModel: ObservableObject {
             } else {
                 throw RepositoryError.unavailable("This chapter is not downloaded and its source is not available on iPhone.")
             }
-            if chapters.count <= 1 {
+            if chapters.count <= 1 || hasSavedChapterList {
+                hasSavedChapterList = false
                 // Opened from History: fetch the chapter list so next/previous work.
                 Task { [weak self] in await self?.loadChapterList() }
             }
@@ -164,31 +170,30 @@ final class ReaderViewModel: ObservableObject {
         guard shouldResume else { return }
         shouldResume = false
         guard let saved = progressStore.progress(for: manga.key), saved.chapterID == chapter.id, saved.isChapterFinished else { return }
-        if chapters.count <= 1 { await loadChapterList() }
+        if chapters.count <= 1 {
+            if let saved = await DetailsCache.shared.load(key: manga.key)?.details.chapters, let full = saved.first(where: { $0.id == chapter.id }),
+               ChapterNavigator.next(after: full, in: saved, skipDuplicates: settings.skipDuplicates) != nil {
+                // The saved list knows what comes next, so there's no need to wait for the site.
+                chapters = saved
+                chapter = full
+                hasSavedChapterList = true
+            } else {
+                await loadChapterList()
+            }
+        }
         if !chapters.contains(where: { $0.id == chapter.id }), let renamed = saved.place(in: chapters) { chapter = renamed }
         if let next = nextChapter { chapter = next }
     }
 
-    /// Uses the page list loaded early, unless it's old enough that its image links may have expired.
-    private func onlinePages(from repository: MangaRepository) async throws -> [Page] {
-        if let preload, preload.chapterID == chapter.id, Date().timeIntervalSince(preload.startedAt) < 600,
-           let early = try? await preload.task.value, !early.isEmpty {
-            return early
-        }
-        return try await repository.chapterPages(chapterID: chapter.id)
-    }
-
-    private var mayLoadAhead: Bool {
-        !settings.loadAheadWifiOnly || NetworkStatus.shared.isOnUnmeteredNetwork
-    }
+    private var mayLoadAhead: Bool { settings.mayLoadAhead }
 
     /// Near the end of a chapter, gets the next one's page list and first images ready.
     private func preloadNextChapter() {
-        guard let repository, mayLoadAhead, let next = nextChapter, preload?.chapterID != next.id,
+        guard let repository, mayLoadAhead, let next = nextChapter, preloadedChapterID != next.id,
               downloads?.isDownloaded(mangaKey: manga.key, chapterID: next.id) != true else { return }
+        preloadedChapterID = next.id
+        guard let task = pageLists.prepare(manga, chapterID: next.id, from: repository) else { return }
         let width = pageWidth
-        let task = Task { try await repository.chapterPages(chapterID: next.id) }
-        preload = (next.id, Date(), task)
         Task {
             guard let pages = try? await task.value else { return }
             await ImageLoader.shared.prefetch(Array(pages.prefix(2)), maxWidth: width)

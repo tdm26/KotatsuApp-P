@@ -108,15 +108,15 @@ final class PageSpeaker: NSObject, ObservableObject {
     static let speedKey = "kotatsu.reader.speech-speed.v1"
     static let speeds: ClosedRange<Double> = 0.7...1.5
 
-    private let synthesizer = AVSpeechSynthesizer()
+    /// Made when it's first needed: it loads the voices, which held up opening every chapter.
+    private lazy var synthesizer: AVSpeechSynthesizer = {
+        let synthesizer = AVSpeechSynthesizer()
+        synthesizer.delegate = self
+        return synthesizer
+    }()
     private var waiting: CheckedContinuation<Void, Never>?
     /// What's being read, so the end of an older text is never taken for the end of this one.
     private var current: ObjectIdentifier?
-
-    override init() {
-        super.init()
-        synthesizer.delegate = self
-    }
 
     /// Returns when the text has been read, or right away when the task is cancelled.
     func speak(_ text: String) async {

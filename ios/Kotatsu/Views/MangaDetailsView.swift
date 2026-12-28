@@ -238,6 +238,7 @@ struct MangaDetailsView: View {
         .task {
             if viewModel.details == nil { await viewModel.load() }
         }
+        .task(id: continueRoute?.chapter.id) { await warmUpContinue() }
         .onChange(of: fills.fill(for: manga.key)?.manga.key) { _, _ in
             Task { await viewModel.load() }
         }
@@ -494,6 +495,19 @@ struct MangaDetailsView: View {
             .accessibilityLabel(library.isFavourite(displayManga) ? "Edit library categories" : "Add to library")
         }
         .buttonBorderless()
+    }
+
+    /// Gets the chapter behind Continue ready for titles that are being read, so it opens at once.
+    private func warmUpContinue() async {
+        guard library.isFavourite(manga) || savedProgress != nil, let chapter = continueRoute?.chapter,
+              ReaderSettingsStore.shared.mayLoadAhead, manga.sourceID != LocalRepository.source.id,
+              !downloads.isDownloaded(mangaKey: manga.key, chapterID: chapter.id),
+              let repository = registry.filledRepository(for: manga.sourceID) else { return }
+        // Not for a page that's only passed through.
+        try? await Task.sleep(for: .seconds(0.7))
+        guard !Task.isCancelled else { return }
+        let page = savedProgress.flatMap { $0.chapterID == chapter.id ? $0.pageIndex : nil } ?? 0
+        await PageLists.shared.warmUp(displayManga, chapter: chapter, page: page, from: repository)
     }
 
     private var continueRoute: ReaderRoute? {

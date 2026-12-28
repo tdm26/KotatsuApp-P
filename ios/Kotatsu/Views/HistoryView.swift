@@ -4,6 +4,7 @@ struct HistoryView: View {
     @EnvironmentObject private var progressStore: ReadingProgressStore
     @EnvironmentObject private var registry: SourceRegistry
     @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var downloads: DownloadManager
     @ObservedObject private var privacy = PrivateCategories.shared
     @State private var readerRoute: ReaderRoute?
     @State private var confirmClear = false
@@ -15,6 +16,7 @@ struct HistoryView: View {
     @ObservedObject private var router = AppRouter.shared
 
     private var isSelecting: Bool { editMode.isEditing }
+    private var newest: ReadingProgress? { days.first?.items.first }
 
     private var days: [HistoryDay] {
         let hidden = privacy.hidden(in: library.entries)
@@ -124,6 +126,7 @@ struct HistoryView: View {
             }
             .readerPresenter($readerRoute)
             .task(id: router.pending) { continueReadingIfAsked() }
+            .task(id: newest?.updatedAt) { if let newest { await PageLists.shared.warmUp(newest, registry: registry, downloads: downloads) } }
         }
     }
 }
