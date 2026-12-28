@@ -362,9 +362,8 @@ final class DownloadManager: ObservableObject {
     /// Fetches the pages that aren't there yet, a few at a time. When one fails, those on their way are still saved for the next try.
     private func savePages(_ pages: [Page], of job: DownloadJob, in folder: URL) async throws -> [PageFile] {
         let saved = try preparePartialFolder(folder, pageCount: pages.count)
-        func stem(_ position: Int) -> String { String(format: "%04d", position + 1) }
         // Kept from an earlier, interrupted try.
-        var files = pages.indices.map { saved[stem($0)] }
+        var files = pages.indices.map { saved[Self.pageName($0)] }
         var missing = pages.indices.filter { files[$0] == nil }[...]
         var failure: Error?
 
@@ -378,7 +377,7 @@ final class DownloadManager: ObservableObject {
         try await withThrowingTaskGroup(of: (Int, PageFile).self) { group in
             func startNext() {
                 guard let position = missing.popFirst() else { return }
-                let page = pages[position], name = stem(position)
+                let page = pages[position], name = Self.pageName(position)
                 group.addTask {
                     let data = try await self.fetchWithRetry(page)
                     try Task.checkCancellation()
@@ -403,6 +402,9 @@ final class DownloadManager: ObservableObject {
         if let failure { throw failure }
         return files.compactMap { $0 }
     }
+
+    /// "0001" for the first page.
+    nonisolated private static func pageName(_ position: Int) -> String { String(format: "%04d", position + 1) }
 
     /// Fails when the folder is gone, which is what happens to a chapter that was cancelled.
     nonisolated private static func write(_ data: Data, name: String, page: Page, to folder: URL) throws -> PageFile {
