@@ -6,6 +6,7 @@ struct DownloadsView: View {
     @EnvironmentObject private var progress: ReadingProgressStore
     @AppStorage("kotatsu.downloads.sort") private var sort = DownloadSort.title
     @State private var confirmDeleteRead = false
+    @State private var confirmCancelAll = false
     @State private var packsForTrip = false
     @State private var exporting: Manga?
     @EnvironmentObject private var library: LibraryStore
@@ -17,6 +18,11 @@ struct DownloadsView: View {
         downloads.library.flatMap(\.chapters).filter { progress.isRead(chapterID: $0.chapter.id, mangaKey: $0.manga.key) }
     }
 
+    /// Waiting, and not first in line already.
+    private func canGoFirst(_ job: DownloadJob) -> Bool {
+        job.state == .queued && downloads.queue.first { $0.state == .queued }?.id != job.id
+    }
+
     var body: some View {
         let read = readChapters
         let hidden = privacy.hidden(in: library.entries)
@@ -24,6 +30,9 @@ struct DownloadsView: View {
             List {
                 if !downloads.queue.isEmpty {
                     Section {
+                        if let url = downloads.queue.first(where: { $0.checkURL != nil })?.checkURL {
+                            VerifyInBrowserButton(url: url) { downloads.retryFailed() }
+                        }
                         ForEach(downloads.queue.filter { !hidden.contains($0.manga.key) }) { job in
                             DownloadJobRow(job: job, isPaused: downloads.isPaused)
                                 .swipeActions {
@@ -32,6 +41,16 @@ struct DownloadsView: View {
                                     } label: {
                                         Label("Cancel", systemImage: "xmark")
                                     }
+                                    if canGoFirst(job) {
+                                        Button { downloads.downloadNext(job.id) } label: { Label("Next", systemImage: "arrow.up.to.line") }
+                                            .tint(.blue)
+                                    }
+                                }
+                                .contextMenu {
+                                    if canGoFirst(job) {
+                                        Button("Download next", systemImage: "arrow.up.to.line") { downloads.downloadNext(job.id) }
+                                    }
+                                    Button("Cancel", systemImage: "xmark", role: .destructive) { downloads.cancel(job.id) }
                                 }
                         }
                     } header: {
@@ -46,7 +65,9 @@ struct DownloadsView: View {
                                 Button("Retry failed") { downloads.retryFailed() }
                                     .font(.caption)
                             }
-                            Button("Cancel all", role: .destructive) { downloads.cancelAll() }
+                            Button("Cancel all", role: .destructive) {
+                                if downloads.queue.count > 3 { confirmCancelAll = true } else { downloads.cancelAll() }
+                            }
                                 .font(.caption)
                         }
                     } footer: {
@@ -120,6 +141,10 @@ struct DownloadsView: View {
                         }
                     }
                 }
+            }
+            .confirmationDialog("Cancel \(counted(downloads.queue.count, "download"))?", isPresented: $confirmCancelAll, titleVisibility: .visible) {
+                Button("Cancel downloads", role: .destructive) { downloads.cancelAll() }
+                Button("Keep going", role: .cancel) {}
             }
             .confirmationDialog("Delete \(counted(read.count, "read chapter")) from this device?", isPresented: $confirmDeleteRead, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { downloads.delete(read) }

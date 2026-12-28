@@ -1,3 +1,7 @@
+- Downloads are faster: three pages at a time instead of one
+- Downloads no longer fill the picture cache with a second copy of every page, which also pushed out the pages you were reading
+- When a site wants to check that you're not a robot, its other downloads stop too, and Downloads has a button to do the check and go on
+- Swipe a waiting download and choose Next to get that chapter first. "Cancel all" asks before it throws away a long list
 - Continue opens faster: the chapter you're about to read is asked for while you're still on the title page, in History or in the library (not on mobile data if you turned on "Load ahead only on Wi-Fi")
 - Going back to a chapter you just read doesn't load its page list again
 - The page on your screen is prepared before the ones after it, so fast page turning waits less

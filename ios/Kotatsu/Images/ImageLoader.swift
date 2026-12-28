@@ -7,6 +7,8 @@ actor ImageLoader {
     static let shared = ImageLoader()
 
     private let session: URLSession
+    /// Has no cache of its own, for pictures that are saved somewhere else.
+    private let passingSession: URLSession
     private let memory = NSCache<NSString, UIImage>()
     private var decoding = 0
     private var decoderQueue: [(key: String, turn: CheckedContinuation<Void, Never>)] = []
@@ -21,11 +23,17 @@ actor ImageLoader {
         configuration.httpMaximumConnectionsPerHost = 4
         configuration.timeoutIntervalForRequest = 45
         session = URLSession(configuration: configuration)
+        let passing = URLSessionConfiguration.default
+        passing.urlCache = nil
+        passing.httpMaximumConnectionsPerHost = 4
+        passing.timeoutIntervalForRequest = 45
+        passingSession = URLSession(configuration: passing)
         memory.totalCostLimit = 120 * 1024 * 1024
     }
 
-    /// Raw bytes for a page, used by the downloader so it can reuse the cache.
-    func data(for url: URL, headers: [String: String] = [:]) async throws -> Data {
+    /// Raw bytes for a page. The downloader uses what's in the cache but doesn't add to it (`keeps`):
+    /// every page would be on the phone twice, and push out the ones being read.
+    func data(for url: URL, headers: [String: String] = [:], keeps: Bool = true) async throws -> Data {
         // Off this actor, so a big file doesn't hold up the other pictures.
         if url.isFileURL { return try await Task.detached(priority: .userInitiated) { try Data(contentsOf: url) }.value }
         var request = URLRequest(url: HomeServers.shared.opened(url))
@@ -34,6 +42,10 @@ actor ImageLoader {
         for (name, value) in HomeServers.shared.headers(for: url) { request.setValue(value, forHTTPHeaderField: name) }
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         request = SiteMoves.shared.applied(to: request)
+        if !keeps {
+            if let cached = session.configuration.urlCache?.cachedResponse(for: request)?.data, DownloadManager.isPicture(cached) { return cached }
+            return try await answer(to: request, from: passingSession)
+        }
         let data = try await answer(to: request)
         if DownloadManager.isPicture(data) { return data }
         // Sites sometimes send an error page as if it were the picture. It would come from the cache every time from now on.
@@ -41,8 +53,8 @@ actor ImageLoader {
         return try await answer(to: request)
     }
 
-    private func answer(to request: URLRequest) async throws -> Data {
-        let (data, response) = try await session.data(for: request)
+    private func answer(to request: URLRequest, from other: URLSession? = nil) async throws -> Data {
+        let (data, response) = try await (other ?? session).data(for: request)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw RepositoryError.requestFailed("The image server returned HTTP \(http.statusCode).")
         }

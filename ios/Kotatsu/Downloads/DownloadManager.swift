@@ -34,6 +34,8 @@ struct DownloadJob: Identifiable, Hashable, Sendable {
     let manga: Manga
     let chapter: Chapter
     var state: State
+    /// Where the site asked to check that you're not a robot, when that's why it failed.
+    var checkURL: URL?
 
     var id: String { manga.key + "/" + chapter.id }
 }
@@ -70,6 +72,7 @@ final class DownloadManager: ObservableObject {
             let manga: Manga
             let chapter: Chapter
             let error: String?
+            var checkURL: URL?
         }
         var isPaused: Bool
         var items: [Item]
@@ -79,7 +82,7 @@ final class DownloadManager: ObservableObject {
         self.registry = registry
         self.root = root ?? AppPaths.downloadsDirectory
         self.fetchPage = fetchPage ?? { page in
-            let data = try await ImageLoader.shared.data(for: page.url, headers: page.headers)
+            let data = try await ImageLoader.shared.data(for: page.url, headers: page.headers, keeps: false)
             // Some sites answer with a web page when a picture is missing. Offline that would be a blank page.
             guard Self.isPicture(data) else { throw RepositoryError.unavailable("The site sent something else instead of page \(page.index + 1).") }
             return data
@@ -99,7 +102,7 @@ final class DownloadManager: ObservableObject {
         isPaused = saved.isPaused
         queue = saved.items
             .filter { !isDownloaded(mangaKey: $0.manga.key, chapterID: $0.chapter.id) }
-            .map { DownloadJob(manga: $0.manga, chapter: $0.chapter, state: $0.error.map { .failed($0) } ?? .queued) }
+            .map { DownloadJob(manga: $0.manga, chapter: $0.chapter, state: $0.error.map { .failed($0) } ?? .queued, checkURL: $0.checkURL) }
     }
 
     /// Page progress changes the queue many times a second; only write when the saved part changed.
@@ -112,7 +115,7 @@ final class DownloadManager: ObservableObject {
         queueStore.save(SavedQueue(isPaused: isPaused, items: queue.map { job in
             var message: String?
             if case let .failed(text) = job.state { message = text }
-            return SavedQueue.Item(manga: job.manga, chapter: job.chapter, error: message)
+            return SavedQueue.Item(manga: job.manga, chapter: job.chapter, error: message, checkURL: job.checkURL)
         }))
     }
 
@@ -147,7 +150,7 @@ final class DownloadManager: ObservableObject {
         for chapter in chapters where !isDownloaded(mangaKey: manga.key, chapterID: chapter.id) {
             let job = DownloadJob(manga: manga, chapter: chapter, state: .queued)
             if let existing = queue.firstIndex(where: { $0.id == job.id }) {
-                if case .failed = queue[existing].state { queue[existing].state = .queued }
+                if queue[existing].isFailed { setState(.queued, for: job.id) }
             } else {
                 queue.append(job)
             }
@@ -159,6 +162,15 @@ final class DownloadManager: ObservableObject {
         let cancelled = queue.filter { $0.id == jobID }
         queue.removeAll { $0.id == jobID }
         cancelled.forEach(removePartialFiles)
+    }
+
+    /// Puts a waiting chapter right after the one that's downloading.
+    func downloadNext(_ jobID: String) {
+        guard let index = queue.firstIndex(where: { $0.id == jobID }), queue[index].state == .queued else { return }
+        var changed = queue
+        let job = changed.remove(at: index)
+        changed.insert(job, at: changed.firstIndex { $0.state == .queued } ?? changed.endIndex)
+        queue = changed
     }
 
     func cancelAll() {
@@ -193,9 +205,7 @@ final class DownloadManager: ObservableObject {
     }
 
     func retryFailed() {
-        for index in queue.indices {
-            if case .failed = queue[index].state { queue[index].state = .queued }
-        }
+        for job in queue where job.isFailed { setState(.queued, for: job.id) }
         startIfNeeded()
     }
 
@@ -272,9 +282,12 @@ final class DownloadManager: ObservableObject {
         }
     }
 
-    private func setState(_ state: DownloadJob.State, for jobID: String) {
+    private func setState(_ state: DownloadJob.State, for jobID: String, checkURL: URL? = nil) {
         guard let index = queue.firstIndex(where: { $0.id == jobID }) else { return }
-        queue[index].state = state
+        var job = queue[index]
+        job.state = state
+        job.checkURL = checkURL
+        queue[index] = job
     }
 
     /// Filling the device up makes other apps, and iOS itself, misbehave.
@@ -304,31 +317,9 @@ final class DownloadManager: ObservableObject {
         do {
             let pages = try await repository.chapterPages(chapterID: job.chapter.id)
             guard !pages.isEmpty else { throw RepositoryError.unavailable("This chapter has no pages.") }
-            var saved = try preparePartialFolder(folder, pageCount: pages.count)
-            var files: [String] = []
-            var bytes = 0
-            for page in pages {
-                try Task.checkCancellation()
-                guard queue.contains(where: { $0.id == job.id }) else { throw CancellationError() }
-                let stem = String(format: "%04d", page.index + 1)
-                if let done = saved.removeValue(forKey: stem) {
-                    // Kept from an earlier, interrupted try.
-                    files.append(done.name)
-                    bytes += done.bytes
-                } else {
-                    let data = try await fetchWithRetry(page)
-                    // Cancelled while the page was on its way: don't write into a deleted folder.
-                    try Task.checkCancellation()
-                    guard queue.contains(where: { $0.id == job.id }) else { throw CancellationError() }
-                    let name = stem + "." + Self.fileExtension(for: data, url: page.url)
-                    try data.write(to: folder.appendingPathComponent(name), options: .atomic)
-                    files.append(name)
-                    bytes += data.count
-                }
-                setState(.running(done: files.count, total: pages.count), for: job.id)
-                DownloadLiveActivity.shared.update(job: job, done: files.count, total: pages.count, remainingChapters: queue.filter { !$0.isFailed }.count)
-            }
-            let record = DownloadedChapter(manga: job.manga, chapter: job.chapter, pageFiles: files, downloadedAt: Date(), byteCount: bytes)
+            let files = try await savePages(pages, of: job, in: folder)
+            let record = DownloadedChapter(manga: job.manga, chapter: job.chapter, pageFiles: files.map(\.name), downloadedAt: Date(),
+                                           byteCount: files.reduce(0) { $0 + $1.bytes })
             try JSONEncoder.kotatsu.encode(record).write(to: folder.appendingPathComponent("manifest.json"), options: .atomic)
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(Self.partialMarker))
             queue.removeAll { $0.id == job.id }
@@ -347,16 +338,84 @@ final class DownloadManager: ObservableObject {
                 setState(.queued, for: job.id)
                 waitForNetwork()
             } else {
-                setState(.failed(error.userMessage), for: job.id)
+                guard case let RepositoryError.verificationRequired(source, url) = error else {
+                    setState(.failed(error.userMessage), for: job.id)
+                    return
+                }
+                let message = "\(source) wants to check that you're not a robot."
+                setState(.failed(message), for: job.id, checkURL: url)
+                // The site would answer the same for every other chapter, and asking again and again makes it stricter.
+                for other in queue where other.state == .queued && other.manga.sourceID == job.manga.sourceID {
+                    setState(.failed(message), for: other.id, checkURL: url)
+                }
             }
         }
+    }
+
+    private struct PageFile: Sendable {
+        let name: String
+        let bytes: Int
+    }
+
+    private static let pagesAtOnce = 3
+
+    /// Fetches the pages that aren't there yet, a few at a time. When one fails, those on their way are still saved for the next try.
+    private func savePages(_ pages: [Page], of job: DownloadJob, in folder: URL) async throws -> [PageFile] {
+        let saved = try preparePartialFolder(folder, pageCount: pages.count)
+        func stem(_ position: Int) -> String { String(format: "%04d", position + 1) }
+        // Kept from an earlier, interrupted try.
+        var files = pages.indices.map { saved[stem($0)] }
+        var missing = pages.indices.filter { files[$0] == nil }[...]
+        var failure: Error?
+
+        func showProgress() {
+            let done = files.count - files.filter { $0 == nil }.count
+            setState(.running(done: done, total: pages.count), for: job.id)
+            DownloadLiveActivity.shared.update(job: job, done: done, total: pages.count, remainingChapters: queue.filter { !$0.isFailed }.count)
+        }
+        showProgress()
+
+        try await withThrowingTaskGroup(of: (Int, PageFile).self) { group in
+            func startNext() {
+                guard let position = missing.popFirst() else { return }
+                let page = pages[position], name = stem(position)
+                group.addTask {
+                    let data = try await self.fetchWithRetry(page)
+                    try Task.checkCancellation()
+                    return (position, try Self.write(data, name: name, page: page, to: folder))
+                }
+            }
+            for _ in 0..<Self.pagesAtOnce { startNext() }
+            while let result = await group.nextResult() {
+                // Cancelled while pages were on their way.
+                try Task.checkCancellation()
+                guard queue.contains(where: { $0.id == job.id }) else { throw CancellationError() }
+                switch result {
+                case let .success((position, file)):
+                    files[position] = file
+                    showProgress()
+                    if failure == nil { startNext() }
+                case let .failure(error):
+                    failure = failure ?? error
+                }
+            }
+        }
+        if let failure { throw failure }
+        return files.compactMap { $0 }
+    }
+
+    /// Fails when the folder is gone, which is what happens to a chapter that was cancelled.
+    nonisolated private static func write(_ data: Data, name: String, page: Page, to folder: URL) throws -> PageFile {
+        let file = name + "." + fileExtension(for: data, url: page.url)
+        try data.write(to: folder.appendingPathComponent(file), options: .atomic)
+        return PageFile(name: file, bytes: data.count)
     }
 
     private static let partialMarker = "partial.txt"
 
     /// Makes the chapter's folder and returns the pages already in it, by number ("0001").
     /// If the site now lists a different number of pages, the old ones are thrown away.
-    private func preparePartialFolder(_ folder: URL, pageCount: Int) throws -> [String: (name: String, bytes: Int)] {
+    private func preparePartialFolder(_ folder: URL, pageCount: Int) throws -> [String: PageFile] {
         let fm = FileManager.default
         let marker = folder.appendingPathComponent(Self.partialMarker)
         if (try? String(contentsOf: marker, encoding: .utf8)) != String(pageCount) {
@@ -365,11 +424,11 @@ final class DownloadManager: ObservableObject {
             try String(pageCount).write(to: marker, atomically: true, encoding: .utf8)
             return [:]
         }
-        var saved: [String: (name: String, bytes: Int)] = [:]
+        var saved: [String: PageFile] = [:]
         for url in try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey]) {
             let stem = url.deletingPathExtension().lastPathComponent
             guard Int(stem) != nil, let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0 else { continue }
-            saved[stem] = (url.lastPathComponent, size)
+            saved[stem] = PageFile(name: url.lastPathComponent, bytes: size)
         }
         return saved
     }
@@ -383,6 +442,7 @@ final class DownloadManager: ObservableObject {
         do {
             return try await fetchPage(page)
         } catch {
+            if case RepositoryError.verificationRequired = error { throw error }
             try await Task.sleep(nanoseconds: 1_500_000_000)
             return try await fetchPage(page)
         }

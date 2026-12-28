@@ -68,6 +68,37 @@ final class DownloadQueueTests: XCTestCase {
         XCTAssertTrue(manager(server).queue.isEmpty)
     }
 
+    func testPagesKeepTheirOrder() async throws {
+        // The first pages take longest.
+        let server = PageServer(slowFirst: true)
+        let downloads = manager(server)
+        downloads.enqueue(manga: manga, chapters: [first])
+        try await waitUntil("the chapter finishes") { downloads.queue.isEmpty }
+        XCTAssertEqual(downloads.localPages(mangaKey: manga.key, chapterID: "c1")?.map(\.url.lastPathComponent), ["0001.jpg", "0002.jpg", "0003.jpg", "0004.jpg"])
+        XCTAssertEqual(downloads.totalBytes, 16)
+    }
+
+    func testDownloadNextGoesFirst() {
+        let downloads = manager(PageServer())
+        downloads.pause()
+        downloads.enqueue(manga: manga, chapters: ["c1", "c2", "c3"].map { Chapter(id: $0, title: "") })
+        downloads.downloadNext(manga.key + "/c3")
+        XCTAssertEqual(downloads.queue.map(\.chapter.id), ["c3", "c1", "c2"])
+        downloads.downloadNext("unknown")
+        XCTAssertEqual(downloads.queue.map(\.chapter.id), ["c3", "c1", "c2"])
+    }
+
+    func testACheckStopsTheSitesOtherChapters() async throws {
+        let server = PageServer(asksForCheck: true)
+        let downloads = manager(server)
+        downloads.enqueue(manga: manga, chapters: [first, Chapter(id: "c2", title: ""), Chapter(id: "c3", title: "")])
+        try await waitUntil("all of them fail") { downloads.queue.allSatisfy(\.isFailed) }
+        let counts = await server.requests
+        XCTAssertEqual(counts[0], 1, "Only the first chapter was tried")
+        XCTAssertTrue(downloads.queue.allSatisfy { $0.checkURL != nil })
+        XCTAssertTrue(manager(server).queue.allSatisfy { $0.checkURL != nil && $0.isFailed })
+    }
+
     func testCancellingRemovesSavedPages() async throws {
         let server = PageServer(brokenPage: 2)
         let downloads = manager(server)
@@ -126,12 +157,21 @@ private actor PageServer {
     private(set) var requests: [Int: Int] = [:]
     private var brokenPage: Int?
 
-    init(brokenPage: Int? = nil) { self.brokenPage = brokenPage }
+    private let slowFirst: Bool
+    private let asksForCheck: Bool
+
+    init(brokenPage: Int? = nil, slowFirst: Bool = false, asksForCheck: Bool = false) {
+        self.brokenPage = brokenPage
+        self.slowFirst = slowFirst
+        self.asksForCheck = asksForCheck
+    }
 
     func repair() { brokenPage = nil }
 
-    func data(for page: Page) throws -> Data {
+    func data(for page: Page) async throws -> Data {
         requests[page.index, default: 0] += 1
+        if asksForCheck { throw RepositoryError.verificationRequired(source: "S", url: page.url) }
+        if slowFirst { try await Task.sleep(nanoseconds: UInt64(4 - page.index) * 50_000_000) }
         if page.index == brokenPage { throw RepositoryError.requestFailed("Broken page") }
         return Data([0xFF, 0xD8, 0xFF, 0x00])
     }
