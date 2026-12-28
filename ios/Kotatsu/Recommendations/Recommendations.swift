@@ -120,6 +120,9 @@ struct RecommendationsView: View {
 
     var body: some View {
         List {
+            NavigationLink(value: Screen.suggestions) {
+                Label("Popular in your genres", systemImage: "flame")
+            }
             if viewModel.isLoading && viewModel.items.isEmpty {
                 HStack(spacing: 10) {
                     ProgressView()

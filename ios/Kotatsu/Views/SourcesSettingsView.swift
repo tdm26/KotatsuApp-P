@@ -154,7 +154,7 @@ struct SourcesSettingsView: View {
         .searchable(text: $search, prompt: "Search \(registry.repositories.count) sites by name or address")
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
-        .navigationTitle("Sources")
+        .navigationTitle("Sites")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showAddSite) { AddSiteView() }
         .toolbar {

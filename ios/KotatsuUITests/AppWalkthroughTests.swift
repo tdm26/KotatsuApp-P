@@ -178,7 +178,7 @@ final class AppWalkthroughTests: XCTestCase {
         launch()
         tab("History")
         app.buttons["Statistics"].firstMatch.tap()
-        follow("Suggestions for you", to: "Suggestions")
+        follow("Popular in your genres", to: "Popular in your genres")
         tab("Library")
         app.buttons["Updates"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Updates"].waitForExistence(timeout: 20))

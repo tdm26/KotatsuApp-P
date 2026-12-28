@@ -22,6 +22,17 @@ enum ChapterNavigator {
         return neighbour(of: current, in: Array(chapters[..<index].reversed()), skipDuplicates: skipDuplicates)
     }
 
+    /// Where to go on in a title without a saved place, for example one whose chapters were marked as read or came from a
+    /// tracker: after the last read chapter, or else the first one that was skipped. Nil when nothing or everything is read.
+    static func firstUnread(in chapters: [Chapter], read: Set<String>) -> Chapter? {
+        guard let last = chapters.lastIndex(where: { read.contains($0.id) }) else { return nil }
+        // Another group's copy of a read chapter is read too.
+        let keys = FavouriteEntry.groupKeys(for: chapters)
+        let finished = Set(zip(chapters, keys).filter { read.contains($0.0.id) }.map(\.1))
+        let unread = chapters.indices.filter { !finished.contains(keys[$0]) }
+        return (unread.first { $0 > last } ?? unread.first).map { chapters[$0] }
+    }
+
     /// `rest` is ordered by distance from the current chapter, nearest first.
     private static func neighbour(of current: Chapter, in rest: [Chapter], skipDuplicates: Bool) -> Chapter? {
         guard skipDuplicates else { return rest.first }

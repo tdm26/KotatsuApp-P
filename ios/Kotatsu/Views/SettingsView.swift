@@ -54,7 +54,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .appearance: return ["Theme", "Dark mode", "Pure black (AMOLED)", "Colour", "Cover colours on title pages", "App icon", "Open the app on"]
         case .reader: return ["Default mode", "Open webtoons as a long strip", "Tap sides to turn pages", "Keep screen on while reading", "Gaps between webtoon pages", "Background"]
-        case .sites: return ["Sources", "Find and add sites", "Kids friendly", "Adult titles (18+)", "Hidden titles", "MangaDex chapter language", "Data saver (smaller images)"]
+        case .sites: return ["Sites", "Find and add sites", "Kids friendly", "Adult titles (18+)", "Hidden titles", "MangaDex chapter language", "Data saver (smaller images)"]
         case .updates: return ["New chapter alerts", "Notifications", "Check every", "Skip finished series when checking", "Check titles when a chapter is expected"]
         case .downloads: return ["Download new chapters", "Save ahead while reading", "Only on Wi-Fi", "Only while charging", "Delete chapters after reading", "Storage limit", "Clear image cache"]
         case .privacy: return ["Incognito mode", "App lock", "Face ID and passcode", "Lock after", "Show my library in iPhone search"]
@@ -244,10 +244,10 @@ private struct SitesAndContentSections: View {
             NavigationLink {
                 SourcesSettingsView()
             } label: {
-                LabeledContent("Sources", value: "\(registry.enabledIDs.count) on of \(registry.repositories.count)")
+                LabeledContent("Sites", value: "\(registry.enabledIDs.count) on of \(registry.repositories.count)")
             }
         } footer: {
-            Text("Turn on the sites you read. Sites marked \"ported from Android\" use the same site engines as the Android app.")
+            Text("Turn on the sites you read. Search, suggestions and new titles only come from those.")
         }
         Section {
             Picker("Show", selection: $contentSettings.mode) {

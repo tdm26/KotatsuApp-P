@@ -1,3 +1,5 @@
+- When a title's chapters are marked as read but it has no saved place, its button now goes on with the next unread chapter ("Read chapter 51") instead of starting at chapter 1
+- Clearer names: "Popular in your genres" (now also under Explore › Recommended for you) and "Sites" in Settings
 - Your own comics: CBR (RAR) and CB7 (7z) files open now. Ones with a password don't
 - PDF comics open right away. Before, every page was drawn first, which took long for thick books
 - A cover lying beside the chapter folders in a comic file no longer shows up as a chapter called "All pages"

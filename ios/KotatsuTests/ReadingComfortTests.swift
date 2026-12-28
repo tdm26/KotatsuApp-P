@@ -286,6 +286,19 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(names(.series), ["Ongoing or not known: a,c,d", "Finished: b"])
     }
 
+    func testATitleWithReadMarksGoesOnAfterThem() {
+        let list = (1...5).map { chapter("c\($0)", "\($0)") }
+        XCTAssertNil(ChapterNavigator.firstUnread(in: list, read: []))
+        XCTAssertEqual(ChapterNavigator.firstUnread(in: list, read: ["c1", "c2", "c3"])?.id, "c4")
+        XCTAssertEqual(ChapterNavigator.firstUnread(in: list, read: ["c1", "c3"])?.id, "c4", "After the last one, not the gap")
+        XCTAssertEqual(ChapterNavigator.firstUnread(in: list, read: ["c1", "c3", "c4", "c5"])?.id, "c2")
+        XCTAssertNil(ChapterNavigator.firstUnread(in: list, read: Set(list.map(\.id))))
+        // The same chapter from two groups.
+        let copies = [Chapter(id: "1a", title: "1", chapterNumber: "1", scanlator: "A"), Chapter(id: "1b", title: "1", chapterNumber: "1", scanlator: "B"),
+                      Chapter(id: "2a", title: "2", chapterNumber: "2", scanlator: "A")]
+        XCTAssertEqual(ChapterNavigator.firstUnread(in: copies, read: ["1a"])?.id, "2a")
+    }
+
     func testCategoriesCanBeMerged() {
         let library = LibraryStore(filename: nil)
         let a = library.createCategory(title: "A"), b = library.createCategory(title: "B")

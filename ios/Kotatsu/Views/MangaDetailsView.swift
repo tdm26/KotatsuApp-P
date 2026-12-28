@@ -411,7 +411,8 @@ struct MangaDetailsView: View {
                         if let status = displayManga.status {
                             Text(status.capitalized)
                         }
-                        Text(displayManga.contentRating.displayName)
+                        // "Safe" alone says little, and most titles are.
+                        if ![.safe, .unknown].contains(displayManga.contentRating) { Text(displayManga.contentRating.displayName) }
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -517,9 +518,12 @@ struct MangaDetailsView: View {
         if let savedProgress, let chapter = savedProgress.place(in: chapters) {
             return ReaderRoute(manga: displayManga, chapter: chapter, chapters: chapters)
         }
-        guard let first = chapters.first else { return nil }
+        guard let first = firstUnread ?? chapters.first else { return nil }
         return ReaderRoute(manga: displayManga, chapter: first, chapters: chapters)
     }
+
+    private var readMarks: Set<String> { progressStore.readChapters[manga.key] ?? [] }
+    private var firstUnread: Chapter? { ChapterNavigator.firstUnread(in: chapters, read: readMarks) }
 
     /// The chapter to read next when the last one was read to the end.
     private var nextAfterFinished: Chapter? {
@@ -533,7 +537,8 @@ struct MangaDetailsView: View {
         if let savedProgress, savedProgress.place(in: chapters) != nil {
             return "Continue"
         }
-        return "Start reading"
+        if let firstUnread { return firstUnread.chapterNumber.map { "Read chapter \($0)" } ?? "Read next unread" }
+        return chapters.contains { readMarks.contains($0.id) } ? "Read again" : "Start reading"
     }
 
     // MARK: Chapters

@@ -39,7 +39,7 @@ struct StatsView: View {
         List {
             Section {
                 NavigationLink(value: Screen.suggestions) {
-                    Label("Suggestions for you", systemImage: "sparkles")
+                    Label("Popular in your genres", systemImage: "sparkles")
                 }
                 if !stats.records.isEmpty {
                     NavigationLink {
@@ -54,7 +54,7 @@ struct StatsView: View {
                     Label("Saved words", systemImage: "character.book.closed")
                 }
             } footer: {
-                Text("Suggestions are popular titles in the genres you read most, from the sites you have turned on.")
+                Text("Popular titles in the genres you read most, from the sites you have turned on. For titles like the ones you read, see Explore › Recommended for you.")
             }
 
             if stats.records.isEmpty {
@@ -235,7 +235,7 @@ struct SuggestionsView: View {
                 }
             }
         }
-        .navigationTitle("Suggestions")
+        .navigationTitle("Popular in your genres")
         .refreshable { await reload() }
         .task { if viewModel.items.isEmpty { await reload() } }
     }
