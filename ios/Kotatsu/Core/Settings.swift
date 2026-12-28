@@ -84,9 +84,13 @@ final class ReaderSettingsStore: ObservableObject {
     @Published var tapToTurn: Bool { didSet { defaults.set(tapToTurn, forKey: Keys.tap) } }
     /// Taps near the top and bottom of a webtoon scroll by most of a screen.
     @Published var tapToScroll: Bool { didSet { defaults.set(tapToScroll, forKey: Keys.tapToScroll) } }
-    /// Holding a finger near the top or bottom of a webtoon scrolls until it's lifted.
     /// The next page opens as far zoomed in as this one.
     @Published var keepsZoom: Bool { didSet { defaults.set(keepsZoom, forKey: Keys.keepsZoom) } }
+    /// A drawing across two pages opens as tall as the screen when that is upright.
+    @Published var fillsWidePages: Bool { didSet { defaults.set(fillsWidePages, forKey: Keys.fillsWidePages) } }
+    /// Off, a tap turns the page at once instead of waiting for a second tap.
+    @Published var doubleTapZoom: Bool { didSet { defaults.set(doubleTapZoom, forKey: Keys.doubleTapZoom) } }
+    /// Holding a finger near the top or bottom of a webtoon scrolls until it's lifted.
     @Published var holdToScroll: Bool { didSet { defaults.set(holdToScroll, forKey: Keys.holdToScroll) } }
     @Published var keepScreenOn: Bool { didSet { defaults.set(keepScreenOn, forKey: Keys.screenOn) } }
     @Published var background: ReaderBackground { didSet { defaults.set(background.rawValue, forKey: Keys.background) } }
@@ -157,6 +161,8 @@ final class ReaderSettingsStore: ObservableObject {
         static let verticalTapZones = "kotatsu.reader.tap-zones-vertical.v1"
         static let tapToScroll = "kotatsu.reader.tap-to-scroll.v1"
         static let keepsZoom = "kotatsu.reader.keeps-zoom.v1"
+        static let fillsWidePages = "kotatsu.reader.fill-wide-pages.v1"
+        static let doubleTapZoom = "kotatsu.reader.double-tap-zoom.v1"
         static let holdToScroll = "kotatsu.reader.hold-to-scroll.v1"
         static let sharpness = "kotatsu.reader.sharpness.v1"
         static let doublePages = "kotatsu.reader.double-pages.v1"
@@ -183,6 +189,8 @@ final class ReaderSettingsStore: ObservableObject {
         tapToTurn = defaults.object(forKey: Keys.tap) as? Bool ?? true
         tapToScroll = defaults.bool(forKey: Keys.tapToScroll)
         keepsZoom = defaults.bool(forKey: Keys.keepsZoom)
+        fillsWidePages = defaults.bool(forKey: Keys.fillsWidePages)
+        doubleTapZoom = defaults.object(forKey: Keys.doubleTapZoom) as? Bool ?? true
         holdToScroll = defaults.object(forKey: Keys.holdToScroll) as? Bool ?? true
         keepScreenOn = defaults.object(forKey: Keys.screenOn) as? Bool ?? true
         background = ReaderBackground(rawValue: defaults.string(forKey: Keys.background) ?? "") ?? .black
@@ -220,6 +228,8 @@ final class ReaderSettingsStore: ObservableObject {
         tapToTurn = fresh.tapToTurn
         tapToScroll = fresh.tapToScroll
         keepsZoom = fresh.keepsZoom
+        fillsWidePages = fresh.fillsWidePages
+        doubleTapZoom = fresh.doubleTapZoom
         holdToScroll = fresh.holdToScroll
         keepScreenOn = fresh.keepScreenOn
         background = fresh.background

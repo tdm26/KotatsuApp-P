@@ -48,18 +48,6 @@ final class WorldSitesTests: XCTestCase {
         XCTAssertEqual(site.titleIDs(for: try XCTUnwrap(URL(string: "https://komiic.com/comic/12/chapter/9"))), ["12"])
     }
 
-    func testMediocreToons() throws {
-        let site = MediocreToonsRepository()
-        let item = try json(#"{"id":5,"nome":"X","imagem":"a.webp","descricao":"<p>D</p>","formato":{"id":8},"status":{"nome":"Hiato"},"capitulos":[{"id":2,"nome":"2","numero":"2"},{"id":1,"nome":"1.5","numero":1.5}]}"#)
-        let manga = try XCTUnwrap(site.parseManga(item))
-        XCTAssertEqual(manga.coverURL?.absoluteString, "https://storage.mediocretoons.com/obras/5/a.webp")
-        XCTAssertEqual(manga.contentRating, .erotica)
-        XCTAssertEqual(manga.status, "Hiatus")
-        XCTAssertEqual(MediocreToonsRepository.parseChapters(item).map(\.id), ["1", "2"])
-        XCTAssertEqual(MediocreToonsRepository.parsePages(try json(#"{"obra":{"id":5},"numero":"2","paginas":[{"src":"1.webp"}]}"#)).map(\.absoluteString),
-                       ["https://storage.mediocretoons.com/obras/5/capitulos/2/1.webp"])
-    }
-
     func testBaozimh() throws {
         let site = BaozimhRepository()
         XCTAssertEqual(site.parseList(try json(#"{"items":[{"comic_id":"x-y","name":"X","topic_img":"x.jpg","author":"A"}]}"#)).map(\.id), ["/comic/x-y"])

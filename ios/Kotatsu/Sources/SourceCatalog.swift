@@ -27,7 +27,6 @@ enum SourceCatalog {
             ReMangaRepository(),
             BaozimhRepository(),
             KomiicRepository(),
-            MediocreToonsRepository(),
             LocalRepository()
         ]
         let mangaBox: [MangaRepository] = MangaBoxRepository.sites.map { MangaBoxRepository(site: $0) }

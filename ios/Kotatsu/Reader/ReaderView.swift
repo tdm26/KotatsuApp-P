@@ -711,6 +711,8 @@ struct ReaderView: View {
             panelOrder: readsPanels ? activeMode : nil,
             focus: focus(on: page),
             zoom: canKeepZoom && settings.keepsZoom && !readsPanels ? PageZoom(scale: keptZoom, fromRight: activeMode == .rightToLeft) { keptZoom = $0 } : nil,
+            fillsFromRight: canKeepZoom && settings.fillsWidePages && !readsPanels ? activeMode == .rightToLeft : nil,
+            zoomsOnDoubleTap: settings.doubleTapZoom,
             onPanels: { panels[page.url] = $0 },
             onTap: { point in
                 autoScroller.pauseBriefly()
@@ -1377,6 +1379,8 @@ struct ReaderSettingsSheet: View {
 
                 Section {
                     Toggle("Keep zoom on the next page", isOn: $settings.keepsZoom)
+                    Toggle("Zoom in on wide pages", isOn: $settings.fillsWidePages)
+                    Toggle("Double-tap to zoom", isOn: $settings.doubleTapZoom)
                     Picker("Turning pages", selection: $settings.pageTurn) {
                         ForEach(PageTurnStyle.allCases) { Text($0.title).tag($0) }
                     }
@@ -1447,6 +1451,8 @@ struct ReaderPageImage: View {
     var focus: CGRect?
     /// Set when zoom carries over from page to page.
     var zoom: PageZoom?
+    var fillsFromRight: Bool?
+    var zoomsOnDoubleTap = true
     var onPanels: (([CGRect]) -> Void)?
     /// Where the page was tapped, from 0 to 1. For a page that can't be zoomed: the point on the screen.
     var onTap: (CGPoint) -> Void
@@ -1464,7 +1470,7 @@ struct ReaderPageImage: View {
         Group {
             if let image {
                 if zoomable {
-                    ZoomableImageView(image: image, focus: focus, zoom: zoom, onTap: onTap)
+                    ZoomableImageView(image: image, focus: focus, zoom: zoom, fillsFromRight: fillsFromRight, zoomsOnDoubleTap: zoomsOnDoubleTap, onTap: onTap)
                 } else {
                     Image(uiImage: image)
                         .resizable()

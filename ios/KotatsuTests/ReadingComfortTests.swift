@@ -761,6 +761,12 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(ZoomableImageView.startOffset(image: page, view: view, scale: 2, fromRight: false), CGPoint(x: 150, y: 0))
         XCTAssertEqual(ZoomableImageView.startOffset(image: page, view: view, scale: 4, fromRight: false).x, 392, accuracy: 9)
         XCTAssertEqual(ZoomableImageView.startOffset(image: page, view: view, scale: 4, fromRight: true).x, 508, accuracy: 9)
+        // A wide picture fills an upright screen from top to bottom, and starts at the side that is read first.
+        let wide = CGSize(width: 200, height: 100), upright = CGSize(width: 100, height: 150)
+        XCTAssertEqual(ZoomableImageView.fillScale(image: wide, view: upright), 3)
+        XCTAssertEqual(ZoomableImageView.startOffset(image: wide, view: upright, scale: 3, fromRight: true), CGPoint(x: 200, y: 150))
+        XCTAssertNil(ZoomableImageView.fillScale(image: page, view: upright))
+        XCTAssertNil(ZoomableImageView.fillScale(image: wide, view: view))
         let target = try XCTUnwrap(ZoomableImageView.target(for: CGRect(x: 0, y: 0, width: 0.5, height: 0.5), image: CGSize(width: 100, height: 200), view: CGSize(width: 300, height: 200)))
         XCTAssertEqual(target.minX, 99, accuracy: 0.01)
         XCTAssertEqual(target.width, 52, accuracy: 0.01)

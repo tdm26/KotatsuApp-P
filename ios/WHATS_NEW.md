@@ -1,3 +1,7 @@
+- Reader: "Zoom in on wide pages" opens a drawing across two pages as tall as your screen, at the side you read first. Drag to see the rest (reader settings)
+- Reader: turn off "Double-tap to zoom" and a tap turns the page right away, instead of waiting for a second tap (reader settings)
+- One more site: Komiic, with manga in Chinese
+- Fix: Read next also shows when your library is empty
 - Fix: the new chapter badge goes down when you read the chapters from Continue reading, History or Updates too, not only when you open the title's page
 - Fix: with sync on, chapters you marked as unread no longer turn back to read, and categories you removed or renamed no longer come back from your other devices. Install this version on all of them
 - Fix: titles in your history still open after their site gave the chapters new addresses

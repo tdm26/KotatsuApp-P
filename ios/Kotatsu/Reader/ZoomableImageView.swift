@@ -16,13 +16,21 @@ struct ZoomableImageView: UIViewRepresentable {
     /// The part of the image to zoom to, from 0 to 1; nil leaves the zoom to the reader.
     var focus: CGRect?
     var zoom: PageZoom?
+    /// Opens a drawing across two pages as tall as an upright screen, at its right side when true. Nil shows all of it.
+    var fillsFromRight: Bool?
+    /// Without it a tap doesn't have to wait for a second one.
+    var zoomsOnDoubleTap = true
     var onTap: (CGPoint) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(onTap: onTap) }
 
     func makeUIView(context: Context) -> UIScrollView {
         let scrollView = ResizeAwareScrollView()
-        scrollView.onResize = { [weak coordinator = context.coordinator] in coordinator?.showFocus(in: $0, animated: false); coordinator?.showKeptZoom(in: $0) }
+        scrollView.onResize = { [weak coordinator = context.coordinator] in
+            coordinator?.showFocus(in: $0, animated: false)
+            coordinator?.fillWidePage(in: $0)
+            coordinator?.showKeptZoom(in: $0)
+        }
         scrollView.delegate = context.coordinator
         scrollView.minimumZoomScale = 1
         scrollView.maximumZoomScale = 4
@@ -48,7 +56,9 @@ struct ZoomableImageView: UIViewRepresentable {
 
         let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
         doubleTap.numberOfTapsRequired = 2
+        doubleTap.isEnabled = zoomsOnDoubleTap
         scrollView.addGestureRecognizer(doubleTap)
+        context.coordinator.doubleTap = doubleTap
 
         let singleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSingleTap(_:)))
         singleTap.require(toFail: doubleTap)
@@ -58,12 +68,17 @@ struct ZoomableImageView: UIViewRepresentable {
 
     func updateUIView(_ scrollView: UIScrollView, context: Context) {
         context.coordinator.onTap = onTap
+        context.coordinator.doubleTap?.isEnabled = zoomsOnDoubleTap
+        var isNew = context.coordinator.fillsFromRight != fillsFromRight
+        context.coordinator.fillsFromRight = fillsFromRight
         if context.coordinator.imageView?.image !== image {
             context.coordinator.imageView?.image = image
             scrollView.zoomScale = 1
             context.coordinator.focus = nil
             context.coordinator.shownZoom = 1
+            isNew = true
         }
+        if isNew { context.coordinator.fillWidePage(in: scrollView) }
         context.coordinator.zoom = zoom
         context.coordinator.showKeptZoom(in: scrollView)
         if context.coordinator.focus != focus {
@@ -80,6 +95,13 @@ struct ZoomableImageView: UIViewRepresentable {
         let part = CGRect(x: (view.width - size.width) / 2 + focus.minX * size.width, y: (view.height - size.height) / 2 + focus.minY * size.height,
                           width: focus.width * size.width, height: focus.height * size.height)
         return part.insetBy(dx: -part.width * 0.02, dy: -part.height * 0.02).intersection(CGRect(origin: .zero, size: view))
+    }
+
+    /// How far to zoom in for a wide picture to be as tall as an upright view.
+    static func fillScale(image: CGSize, view: CGSize) -> CGFloat? {
+        guard PageSpreads.isWide(image), image.height > 0, view.width > 0, view.height > view.width else { return nil }
+        let scale = min(view.height / (view.width / image.width * image.height), 4)
+        return scale > 1.05 ? scale : nil
     }
 
     /// Where a zoomed page starts: its first corner, without the empty bars around the picture.
@@ -113,6 +135,10 @@ struct ZoomableImageView: UIViewRepresentable {
         var zoom: PageZoom?
         /// The kept zoom this page already took over, or gave.
         var shownZoom: CGFloat = 1
+        var fillsFromRight: Bool?
+        weak var doubleTap: UITapGestureRecognizer?
+        /// Zoomed in because it's wide, which says nothing about the pages after it.
+        private var isFilled = false
 
         init(onTap: @escaping (CGPoint) -> Void) {
             self.onTap = onTap
@@ -128,9 +154,23 @@ struct ZoomableImageView: UIViewRepresentable {
             scrollView.zoom(to: target, animated: animated)
         }
 
+        func fillWidePage(in scrollView: UIScrollView) {
+            if isFilled {
+                isFilled = false
+                shownZoom = 1
+                scrollView.setZoomScale(1, animated: false)
+            }
+            guard let fillsFromRight, focus == nil, let image = imageView?.image,
+                  let scale = ZoomableImageView.fillScale(image: image.size, view: scrollView.bounds.size) else { return }
+            isFilled = true
+            scrollView.layoutIfNeeded()
+            scrollView.setZoomScale(scale, animated: false)
+            scrollView.contentOffset = ZoomableImageView.startOffset(image: image.size, view: scrollView.bounds.size, scale: scale, fromRight: fillsFromRight)
+        }
+
         /// Zooms in as far as the page before, once; after that the page is free to be zoomed.
         func showKeptZoom(in scrollView: UIScrollView) {
-            guard let zoom, focus == nil, let image = imageView?.image, scrollView.bounds.width > 0, zoom.scale != shownZoom else { return }
+            guard let zoom, focus == nil, !isFilled, let image = imageView?.image, scrollView.bounds.width > 0, zoom.scale != shownZoom else { return }
             shownZoom = zoom.scale
             scrollView.layoutIfNeeded()
             scrollView.setZoomScale(zoom.scale, animated: false)
@@ -140,7 +180,7 @@ struct ZoomableImageView: UIViewRepresentable {
 
         func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
             // Only what the reader did on the page they see; pages next to it follow.
-            guard let zoom, focus == nil, scrollView.window != nil, scale != shownZoom else { return }
+            guard let zoom, focus == nil, !isFilled, scrollView.window != nil, scale != shownZoom else { return }
             shownZoom = scale
             DispatchQueue.main.async { zoom.onChange(scale) }
         }
