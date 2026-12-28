@@ -301,9 +301,10 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
     }
 
     /// Only some versions of the theme can leave a genre out. Those have no title that is both with and without one.
+    /// The ones that go by a genre's name instead of its number never can, but find nothing for such a question either.
     private func canExclude(_ tags: [FilterTag]) async -> Bool {
         let common = ["action", "romance", "drama", "comedy", "fantasy", "adventure"]
-        guard let tag = common.lazy.compactMap({ name in tags.first { $0.title.lowercased() == name } }).first else { return false }
+        guard let tag = common.lazy.compactMap({ name in tags.first { $0.title.lowercased() == name && Int($0.key) != nil } }).first else { return false }
         let filter = MangaFilter(tags: [tag.key], excluded: [tag.key])
         guard let html = try? await getHTML(mangaReaderListURL(query: "", order: .popular, page: 0, filter: filter)),
               let document = try? SwiftSoup.parse(html, baseURL.absoluteString), let found = try? parseMangaReaderList(document) else { return false }

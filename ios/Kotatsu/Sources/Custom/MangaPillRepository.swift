@@ -31,7 +31,7 @@ struct MangaPillRepository: MangaRepository, @unchecked Sendable {
             guard !value.isEmpty, seen.insert(value).inserted else { return nil }
             return FilterTag(key: value, title: value)
         }
-        return FilterOptions(tags: tags, statuses: [.ongoing, .completed, .hiatus, .cancelled], kinds: MangaKind.allCases)
+        return FilterOptions(tags: tags, statuses: [.ongoing, .completed, .hiatus, .cancelled], kinds: [.manga, .manhua])
     }
 
     func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
