@@ -90,7 +90,9 @@ final class ScreenshotTests: XCTestCase {
         try await draw("30-tablet-library", LibraryView(), sample, size: tablet)
         try await draw("31-tablet-manga", NavigationStack { MangaDetailsView(manga: manga) }, sample, size: tablet)
         try await draw("32-tablet-explore", ExploreView(), sample, size: tablet)
+        try await draw("36-tap-zones", NavigationStack { TapZonesEditor() }, sample)
         sample.readerSettings.webtoonWidth = 0.6
+        sample.readerSettings.sidePageBar = true
         try await draw("12-reader-narrow", reader(manga, sample), sample)
     }
 

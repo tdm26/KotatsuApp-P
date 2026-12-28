@@ -813,7 +813,7 @@ struct ReaderView: View {
         let forward: Bool
         let chosen = settings.tapZones(for: activeMode)
         let zones = settings.leftHanded ? chosen.mirrored : chosen
-        switch zones.action(at: point, rightToLeft: activeMode == .rightToLeft) {
+        switch zones.action(at: point, rightToLeft: activeMode == .rightToLeft, edge: settings.tapEdge) {
         case .next: forward = true
         case .previous: forward = false
         case .menu:
@@ -1095,7 +1095,18 @@ struct ReaderView: View {
             .padding(.vertical, 8)
             .background(.ultraThinMaterial)
 
-            Spacer()
+            if usesSidePageBar {
+                HStack(spacing: 0) {
+                    if !settings.leftHanded { Spacer() }
+                    SidePageBar(value: $sliderValue, pageCount: viewModel.pages.count, onEditing: slide)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 24)
+                    if settings.leftHanded { Spacer() }
+                }
+                .frame(maxHeight: .infinity)
+            } else {
+                Spacer()
+            }
 
             aboveSlider
 
@@ -1121,16 +1132,13 @@ struct ReaderView: View {
                 .disabled(viewModel.previousChapter == nil)
                 .accessibilityLabel("Previous chapter")
 
-                if viewModel.pages.count > 1 {
+                if viewModel.pages.count > 1, !usesSidePageBar {
                     Slider(
                         value: $sliderValue,
                         in: 0...Double(viewModel.pages.count - 1),
-                        step: 1
-                    ) { editing in
-                        autoScroller.pauseBriefly()
-                        isSliding = editing
-                        if !editing { jump(to: Int(sliderValue)) }
-                    }
+                        step: 1,
+                        onEditingChanged: slide
+                    )
                     .environment(\.layoutDirection, activeMode == .rightToLeft ? .rightToLeft : .leftToRight)
                 } else {
                     Spacer()
@@ -1160,6 +1168,17 @@ struct ReaderView: View {
             .background(.ultraThinMaterial)
         }
         .transition(.opacity)
+    }
+
+    /// A bar down the side fits the modes where the pages go down too.
+    private var usesSidePageBar: Bool {
+        settings.sidePageBar && viewModel.pages.count > 1 && (activeMode == .webtoon || activeMode == .vertical)
+    }
+
+    private func slide(_ editing: Bool) {
+        autoScroller.pauseBriefly()
+        isSliding = editing
+        if !editing { jump(to: Int(sliderValue)) }
     }
 
     /// The page the slider is on while it's being dragged, otherwise the one being read.
@@ -1341,6 +1360,7 @@ struct ReaderSettingsSheet: View {
                     if settings.showPageNumbers {
                         Toggle("Show time and battery", isOn: $settings.showClock)
                     }
+                    Toggle("Page slider at the side when pages go down", isOn: $settings.sidePageBar)
                     Toggle("Keep screen on", isOn: $settings.keepScreenOn)
                     Toggle("Tap to turn pages", isOn: $settings.tapToTurn)
                     if settings.tapToTurn {
@@ -1628,23 +1648,41 @@ struct TapZonesEditor: View {
                 }
             }
             Section {
-                Grid(horizontalSpacing: 4, verticalSpacing: 4) {
-                    ForEach(0..<3, id: \.self) { row in
-                        GridRow {
-                            ForEach(0..<3, id: \.self) { column in
-                                cell(row * 3 + column)
+                GeometryReader { space in
+                    let widths = lengths(space.size.width), heights = lengths(space.size.height)
+                    VStack(spacing: 4) {
+                        ForEach(0..<3, id: \.self) { row in
+                            HStack(spacing: 4) {
+                                ForEach(0..<3, id: \.self) { column in
+                                    cell(row * 3 + column)
+                                        .frame(width: widths[column], height: heights[row])
+                                }
                             }
                         }
                     }
                 }
                 .frame(height: 300)
+                LabeledContent("Size of the edges: \(Int((settings.tapEdge * 100).rounded()))%") {
+                    Slider(value: $settings.tapEdge, in: TapZones.edges)
+                        .accessibilityLabel("Size of the edges")
+                }
+                if abs(settings.tapEdge - TapZones.evenEdge) > 0.005 {
+                    Button("Make all parts the same size") { settings.tapEdge = TapZones.evenEdge }
+                }
             } header: {
                 Text("Your page")
             } footer: {
-                Text("Tap a part of the page to choose what it does. In right-to-left mode, previous and next swap sides automatically.")
+                Text("Tap a part of the page to choose what it does. In right-to-left mode, previous and next swap sides automatically. Smaller edges leave more room in the middle, bigger ones are easier to reach with one thumb.")
             }
         }
         .navigationTitle("Tap zones")
+    }
+
+    /// The three parts of the picture's width or height, without the gaps between them.
+    private func lengths(_ whole: CGFloat) -> [CGFloat] {
+        let room = max(whole - 8, 0)
+        let edge = room * CGFloat(settings.tapEdge)
+        return [edge, room - edge * 2, edge]
     }
 
     private func cell(_ index: Int) -> some View {

@@ -130,10 +130,6 @@ extension WordPressRepository {
                     .split(separator: ",").compactMap { URL(string: String($0)) }
                 if !urls.isEmpty { return uniqueURLs(urls) }
             }
-            if let list = data.between("config['chapterImage'] = [", "]") {
-                let urls = list.components(separatedBy: "\"").compactMap { URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }.filter { $0.scheme != nil }
-                if !urls.isEmpty { return uniqueURLs(urls) }
-            }
             if data.contains("const content = ") {
                 let content = data.between("`", "`;") ?? ""
                 let urls = content.components(separatedBy: "src=\"").dropFirst().compactMap { URL(string: $0.components(separatedBy: "\"").first ?? "") }

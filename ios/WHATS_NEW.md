@@ -1,3 +1,7 @@
+- Control Center: add a "Continue reading" button that opens the chapter you were reading last. It also works on the Lock Screen and the Action button (iOS 18 or newer)
+- Reader: "Page slider at the side when pages go down" puts the slider where your thumb is, in webtoon and top-to-bottom mode (reader settings)
+- Reader: choose how big the edges you tap to turn pages are (reader settings › Tap zones)
+- New sites: MangaMana (French) and TemakiMangas (Portuguese)
 - New chapter notifications have two more buttons: Mark as read and Download. They work without opening the app (hold the notification to see them)
 - Search finds titles when you leave out words: "attack titan" now matches "Attack on Titan"
 - When the next titles on a site don't load, there's a button to try again. Before, the list just ended

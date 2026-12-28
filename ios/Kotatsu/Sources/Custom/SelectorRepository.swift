@@ -33,10 +33,6 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
         let image: String
         /// Where the chapters are, for sites that load them after the title's page.
         var chapterList: (@Sendable (_ id: String, _ document: Document) throws -> String?)?
-        /// The cover's address, when it isn't in an image's usual places.
-        var coverAttribute: String?
-        /// The site lists its first chapter at the top.
-        var listsOldestFirst = false
         /// Search results that come as something other than a list page.
         var find: (@Sendable (_ query: String, _ client: SiteClient) async throws -> [Manga])?
         /// Chapters that aren't plain links on the title's page, oldest first.
@@ -150,15 +146,9 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
             let title = named.isEmpty ? try link.text() : named
             guard !title.isEmpty else { return nil }
             return Manga(id: path, sourceID: site.id, title: title,
-                         coverURL: try site.cover.flatMap { try item.select($0).first() }.flatMap(coverURL),
+                         coverURL: try site.cover.flatMap { try item.select($0).first() }.flatMap(SiteClient.imageURL),
                          contentRating: .unknown, webURL: client.absoluteURL(path))
         })
-    }
-
-    private func coverURL(_ element: Element) -> URL? {
-        guard let attribute = site.coverAttribute else { return SiteClient.imageURL(element) }
-        guard let address = try? element.attr(attribute), !address.isEmpty else { return nil }
-        return client.absoluteURL(address)
     }
 
     func mangaDetails(id: String) async throws -> MangaDetails {
@@ -213,7 +203,7 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
             let title = try link.text()
             return Chapter(id: id, title: title, chapterNumber: Self.number(title))
         }
-        return site.listsOldestFirst ? chapters : chapters.reversed()
+        return chapters.reversed()
     }
 
     /// Comics count with "#12".
@@ -224,8 +214,8 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
 
     static func status(_ text: String?) -> String? {
         let text = text?.lowercased() ?? ""
-        if ["ongoing", "publishing", "en cours", "đang cập nhật", "đang tiến hành", "连载中"].contains(where: text.contains) { return "Ongoing" }
-        return ["completed", "terminé", "hoàn thành", "tamat", "已完结"].contains(where: text.contains) ? "Completed" : nil
+        if ["ongoing", "publishing", "en cours", "đang cập nhật", "đang tiến hành"].contains(where: text.contains) { return "Ongoing" }
+        return ["completed", "terminé", "hoàn thành", "tamat"].contains(where: text.contains) ? "Completed" : nil
     }
 
     func chapterPages(chapterID: String) async throws -> [Page] {

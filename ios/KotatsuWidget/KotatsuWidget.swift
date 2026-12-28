@@ -152,6 +152,9 @@ struct KotatsuWidgetBundle: WidgetBundle {
         #if !targetEnvironment(macCatalyst)
         LockScreenWidget()
         DownloadActivityWidget()
+        if #available(iOS 18.0, *) {
+            ContinueReadingControl()
+        }
         #endif
     }
 }

@@ -1018,6 +1018,28 @@ final class PrivateReadingTests: XCTestCase {
         XCTAssertEqual(store.progress(for: secret.key)?.pageIndex, 1)
     }
 
+    func testSizeOfTheTapEdges() throws {
+        let zones = TapZones.sides
+        XCTAssertEqual(zones.action(at: CGPoint(x: 0.3, y: 0.5)), .previous)
+        XCTAssertEqual(zones.action(at: CGPoint(x: 0.3, y: 0.5), edge: 0.2), .menu)
+        XCTAssertEqual(zones.action(at: CGPoint(x: 0.6, y: 0.5)), .menu)
+        XCTAssertEqual(zones.action(at: CGPoint(x: 0.6, y: 0.5), edge: 0.45), .next)
+        XCTAssertEqual(zones.action(at: CGPoint(x: 1, y: 1), rightToLeft: true, edge: 0.2), .previous)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let settings = ReaderSettingsStore(defaults: defaults)
+        XCTAssertEqual(settings.tapEdge, TapZones.evenEdge)
+        settings.tapEdge = 0.2
+        XCTAssertEqual(ReaderSettingsStore(defaults: defaults).tapEdge, 0.2)
+    }
+
+    func testSidePageBarPositions() {
+        XCTAssertEqual(SidePageBar.page(at: 0, height: 200, pageCount: 11), 0)
+        XCTAssertEqual(SidePageBar.page(at: 100, height: 200, pageCount: 11), 5)
+        XCTAssertEqual(SidePageBar.page(at: 500, height: 200, pageCount: 11), 10)
+        XCTAssertEqual(SidePageBar.page(at: -20, height: 200, pageCount: 11), 0)
+        XCTAssertEqual(SidePageBar.page(at: 10, height: 0, pageCount: 11), 0)
+    }
+
     func testZonesForPagingDown() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
         let settings = ReaderSettingsStore(defaults: defaults)

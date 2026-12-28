@@ -108,6 +108,10 @@ final class ReaderSettingsStore: ObservableObject {
     @Published var verticalTapZones: TapZones? {
         didSet { defaults.set(verticalTapZones.flatMap { try? JSONEncoder().encode($0) }, forKey: Keys.verticalTapZones) }
     }
+    /// The size of the outer tap zones, as a part of the page.
+    @Published var tapEdge: Double { didSet { defaults.set(tapEdge, forKey: Keys.tapEdge) } }
+    /// The page slider stands at the side of the screen in the modes that go down.
+    @Published var sidePageBar: Bool { didSet { defaults.set(sidePageBar, forKey: Keys.sidePageBar) } }
     /// Two pages side by side in the paged modes (iPad and landscape).
     @Published var doublePages: DoublePageMode { didSet { defaults.set(doublePages.rawValue, forKey: Keys.doublePages) } }
     /// Book spreads when the screen is wide, scrolling down when it is tall (foldables, rotation, split screen).
@@ -159,6 +163,8 @@ final class ReaderSettingsStore: ObservableObject {
         static let colorFilter = "kotatsu.reader.color-filter.v1"
         static let tapZones = "kotatsu.reader.tap-zones.v1"
         static let verticalTapZones = "kotatsu.reader.tap-zones-vertical.v1"
+        static let tapEdge = "kotatsu.reader.tap-edge.v1"
+        static let sidePageBar = "kotatsu.reader.side-page-bar.v1"
         static let tapToScroll = "kotatsu.reader.tap-to-scroll.v1"
         static let keepsZoom = "kotatsu.reader.keeps-zoom.v1"
         static let fillsWidePages = "kotatsu.reader.fill-wide-pages.v1"
@@ -200,6 +206,9 @@ final class ReaderSettingsStore: ObservableObject {
         colorFilter = defaults.data(forKey: Keys.colorFilter).flatMap { try? JSONDecoder().decode(ReaderColorFilter.self, from: $0) } ?? ReaderColorFilter()
         tapZones = defaults.data(forKey: Keys.tapZones).flatMap { try? JSONDecoder().decode(TapZones.self, from: $0) } ?? .sides
         verticalTapZones = defaults.data(forKey: Keys.verticalTapZones).flatMap { try? JSONDecoder().decode(TapZones.self, from: $0) }
+        let edge = defaults.object(forKey: Keys.tapEdge) as? Double ?? TapZones.evenEdge
+        tapEdge = min(max(edge, TapZones.edges.lowerBound), TapZones.edges.upperBound)
+        sidePageBar = defaults.bool(forKey: Keys.sidePageBar)
         sharpness = defaults.object(forKey: Keys.sharpness) as? Double ?? 0
         doublePages = DoublePageMode(rawValue: defaults.string(forKey: Keys.doublePages) ?? "") ?? .landscape
         adaptiveLayout = defaults.object(forKey: Keys.adaptiveLayout) as? Bool ?? true
@@ -239,6 +248,8 @@ final class ReaderSettingsStore: ObservableObject {
         colorFilter = fresh.colorFilter
         tapZones = fresh.tapZones
         verticalTapZones = fresh.verticalTapZones
+        tapEdge = fresh.tapEdge
+        sidePageBar = fresh.sidePageBar
         sharpness = fresh.sharpness
         doublePages = fresh.doublePages
         adaptiveLayout = fresh.adaptiveLayout
