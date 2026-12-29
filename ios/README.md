@@ -73,6 +73,7 @@ The iPhone/Mac app and the Android app are both distributed under the repository
 - **Saving downloads as files**: downloaded chapters can be saved as CBZ, PDF or EPUB, one file for each chapter or several chapters in one file (`Downloads/ComicExport.swift`).
 - **Komga**: the comics on your own Komga server can be read in the app. Read marks go both ways (`HomeServer/`). Servers with an OPDS catalog, such as Kavita, are read page by page (`CatalogRepository.swift`); their keys are kept out of ids, backups and sync.
 - **Translation in place**: `Reader/PageTranslator.swift` translates pages on the device while they're read, and `Reader/BubblePainter.swift` letters the result over the speech bubbles. `Reader/TextColumns.swift` finds text written from top to bottom, which Apple's text recognition doesn't read.
+- **Background that matches the page**: `Reader/PageEdge.swift` takes the colour along a page's sides.
 - **Looking up words**: the page tools list the text of a page, with a reading, the dictionary and a translation for each word. Saved words go into backups and can be exported for flash cards (`Reader/PageWords.swift`).
 - **Explore**: turned-on sites can be pinned to the top, and files, folders and home servers are on a page of their own (`Explore/OwnComicsView.swift`).
 - **Hold to scroll**: a finger held near the top or bottom of a webtoon keeps it scrolling (`Reader/AutoScroller.swift`).
