@@ -126,6 +126,16 @@ final class WordPressParserTests: XCTestCase {
         XCTAssertEqual(looseURLs.map(\.absoluteString), ["https://cdn.example.test/a.jpg", "https://cdn.example.test/b.jpg"])
     }
 
+    func testMadaraGenres() throws {
+        let menu = try SwiftSoup.parse(#"<header><ul class="second-menu"><li><a href="https://madara.example.test/manga-genre/%d9%85%d8%ba/">مغ</a></li></ul></header>"#)
+        XCTAssertEqual(try madara.madaraTags(menu).map(\.key), ["مغ"])
+        let form = try SwiftSoup.parse(#"""
+        <div class="checkbox-group"><div class="checkbox"><input id="b" value="drama" name="genre[]" type="checkbox"/><label for="b"> Drama </label></div>
+        <div class="checkbox"><input id="a" value="sci-fi" name="genre[]" type="checkbox"/><label for="a">sci-fi</label></div></div>
+        """#)
+        XCTAssertEqual(try madara.madaraSearchTags(form), [FilterTag(key: "drama", title: "Drama"), FilterTag(key: "sci-fi", title: "Sci-Fi")])
+    }
+
     func testFiltersLeaveOutGenresAndPickAType() {
         var filter = MangaFilter()
         let options = FilterOptions(allowsExcluding: true)

@@ -21,6 +21,8 @@ GONE = re.compile(r"HTTP (404|410|52[1-6]|530)\b|could not be found|could not be
 def is_down(result: str, message: str, home: str) -> bool:
     if "wp-manga" in home:
         return False  # The site is there, the app just can't read it yet.
+    if home.startswith("home: 429"):
+        return False  # Too many requests from the data center.
     return result == "empty-list" or (result == "error-list" and bool(GONE.search(message)))
 
 

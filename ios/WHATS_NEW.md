@@ -1,3 +1,5 @@
+- Fix: genres in Arabic, Thai and other scripts did nothing when you filtered by them
+- About 24 more sites have genres to filter by
 - Filter: pick manga, manhwa or manhua, on MangaDex, Weeb Central, MangaPill and many other sites. Where the site can do it, tap a genre twice to leave it out. Saved searches keep both
 - Fix: filtering by genre on Weeb Central didn't work
 - Fix: a search on many sites ignored the filter you had set

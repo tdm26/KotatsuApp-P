@@ -285,7 +285,12 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             var list = site.listUrl ?? "manga/"
             if !list.hasPrefix("/") { list = "/" + list }
             let document = try SwiftSoup.parse(try await getHTML(url(path: list)), baseURL.absoluteString)
-            return FilterOptions(tags: try madaraTags(document), statuses: MangaStatusFilter.allCases)
+            var tags = try madaraTags(document)
+            // Without genres in the menu there's still the search page, with a box to tick for each.
+            if tags.isEmpty, let html = try? await getHTML(madaraSearchURL(query: "", order: .popular, page: 0)) {
+                tags = try madaraSearchTags(SwiftSoup.parse(html, baseURL.absoluteString))
+            }
+            return FilterOptions(tags: tags, statuses: MangaStatusFilter.allCases)
         case .mangareader:
             var list = site.listUrl ?? "/manga"
             if !list.hasPrefix("/") { list = "/" + list }
@@ -320,11 +325,26 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             guard var href = try? link.attr("href") else { return nil }
             while href.hasSuffix("/") { href.removeLast() }
             guard let range = href.range(of: prefix, options: .backwards) else { return nil }
-            let key = String(href[range.upperBound...])
+            // Arabic or Thai genres are percent-encoded in a link, and would be encoded again in the search.
+            let slug = String(href[range.upperBound...])
+            let key = slug.removingPercentEncoding ?? slug
             guard !key.isEmpty, !key.contains("/"), seen.insert(key).inserted else { return nil }
             let own = link.ownText().trimmingCharacters(in: .whitespacesAndNewlines)
             let title = own.isEmpty ? ((try? link.select(".menu-image-title").first()?.text()) ?? key) : own
             return FilterTag(key: key, title: title.capitalized)
+        }.sorted { $0.title < $1.title }
+    }
+
+    /// The boxes on the search page's advanced form.
+    func madaraSearchTags(_ document: Document) throws -> [FilterTag] {
+        var seen = Set<String>()
+        return try document.select("input[name^=genre]").array().compactMap { input -> FilterTag? in
+            let key = try input.attr("value")
+            guard !key.isEmpty, seen.insert(key).inserted else { return nil }
+            let id = try input.attr("id")
+            let label = try (id.isEmpty ? nil : document.select("label").array().first { try $0.attr("for") == id }) ?? input.parent()
+            let title = try label?.text().trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return FilterTag(key: key, title: (title.isEmpty ? key : title).capitalized)
         }.sorted { $0.title < $1.title }
     }
 
