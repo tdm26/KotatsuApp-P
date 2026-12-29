@@ -3,6 +3,34 @@ import XCTest
 
 @MainActor
 final class LookBackTests: XCTestCase {
+    func testTheRecapTakesTheTextInPieces() async throws {
+        XCTAssertEqual(StoryRecap.parts(of: ["12", "Run\n now!", "", "They're here."]), ["Run now!\nThey're here."])
+        XCTAssertEqual(StoryRecap.parts(of: []), [])
+        let long = (1...400).map { "Line \($0) of a long talk that goes on for a while, about nothing much." }
+        let parts = StoryRecap.parts(of: long, most: 3)
+        XCTAssertEqual(parts.count, 3)
+        XCTAssertTrue(parts.allSatisfy { $0.count <= 6100 })
+        XCTAssertTrue(try XCTUnwrap(parts.last).hasSuffix("much."))
+        XCTAssertTrue(parts.last?.contains("Line 400 ") == true, "The newest part stays")
+        XCTAssertFalse(parts.joined().contains("Line 1 "))
+        let japanese = StoryRecap.parts(of: Array(repeating: "私は学校に行きます", count: 400), most: 9)
+        XCTAssertTrue(japanese.allSatisfy { $0.count <= 1700 })
+
+        var prompts: [String] = []
+        let recap = try await StoryRecap.recap(title: "Moon", bubbles: long, language: "English") { _, prompt in
+            prompts.append(prompt)
+            return " Note \(prompts.count). "
+        }
+        XCTAssertEqual(prompts.count, StoryRecap.parts(of: long).count + 1)
+        XCTAssertTrue(prompts[1].contains("What happened before: Note 1."))
+        XCTAssertEqual(recap, "Note \(prompts.count).")
+        let nothing = try await StoryRecap.recap(title: "Moon", bubbles: ["1"], language: "English") { _, _ in
+            XCTFail("Nothing to ask")
+            return ""
+        }
+        XCTAssertNil(nothing)
+    }
+
     private let manga = Manga(id: "m", title: "M")
     private let chapters = (1...3).map { Chapter(id: "c\($0)", title: "", chapterNumber: "\($0)") }
 

@@ -24,14 +24,14 @@ enum LookBack {
 
     /// The last pages read, going back into the chapter before when the place is near a chapter's start.
     @MainActor
-    static func load(progress: ReadingProgress, chapters: [Chapter], pages: (Chapter) async throws -> [Page]) async throws -> [Part] {
+    static func load(progress: ReadingProgress, chapters: [Chapter], count: Int = pageCount, pages: (Chapter) async throws -> [Page]) async throws -> [Part] {
         let current = progress.place(in: chapters) ?? progress.chapter
         let all = try await pages(current)
-        let read = Array(all.prefix(readPages(progress, of: all.count)).suffix(pageCount))
+        let read = Array(all.prefix(readPages(progress, of: all.count)).suffix(count))
         var parts = read.isEmpty ? [] : [Part(chapter: current, pages: read)]
-        if read.count < pageCount, let before = ChapterNavigator.previous(before: current, in: chapters, skipDuplicates: true) {
+        if read.count < count, let before = ChapterNavigator.previous(before: current, in: chapters, skipDuplicates: true) {
             do {
-                let last = Array(try await pages(before).suffix(pageCount - read.count))
+                let last = Array(try await pages(before).suffix(count - read.count))
                 if !last.isEmpty { parts.insert(Part(chapter: before, pages: last), at: 0) }
             } catch where !parts.isEmpty {
                 // What was read of this chapter is still worth showing.
@@ -72,6 +72,9 @@ struct LookBackView: View {
                                 .foregroundStyle(.secondary)
                                 .padding()
                         }
+                        if !parts.isEmpty, StoryRecap.isAvailable {
+                            StoryRecapView(title: manga.title) { try await lastPages(StoryRecap.pageCount).flatMap(\.pages) }.padding(.horizontal)
+                        }
                         ForEach(parts) { part in
                             Text(part.chapter.displayTitle).font(.headline).padding(.horizontal)
                             ForEach(part.pages) { LookBackPage(page: $0) }
@@ -102,15 +105,19 @@ struct LookBackView: View {
 
     private func load() async {
         errorMessage = nil
-        let repository = registry.filledRepository(for: manga.sourceID)
         do {
-            parts = try await LookBack.load(progress: progress, chapters: chapters) { chapter in
-                if let saved = downloads.localPages(mangaKey: manga.key, chapterID: chapter.id) { return saved }
-                guard let repository else { throw RepositoryError.unavailable("This title's site isn't available, and the chapter isn't downloaded.") }
-                return try await repository.chapterPages(chapterID: chapter.id)
-            }
+            parts = try await lastPages(LookBack.pageCount)
         } catch {
             errorMessage = error.userMessage
+        }
+    }
+
+    private func lastPages(_ count: Int) async throws -> [LookBack.Part] {
+        let repository = registry.filledRepository(for: manga.sourceID)
+        return try await LookBack.load(progress: progress, chapters: chapters, count: count) { chapter in
+            if let saved = downloads.localPages(mangaKey: manga.key, chapterID: chapter.id) { return saved }
+            guard let repository else { throw RepositoryError.unavailable("This title's site isn't available, and the chapter isn't downloaded.") }
+            return try await repository.chapterPages(chapterID: chapter.id)
         }
     }
 }

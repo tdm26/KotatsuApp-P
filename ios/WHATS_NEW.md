@@ -1,3 +1,5 @@
+- Look back can sum up the last chapters you read in a few sentences, from the text on their pages. It's written on your device and needs iOS 26 with Apple Intelligence
+- Mac and iPad keyboards: Command with 1 to 4 opens the library, history, explore and downloads, Command-R checks for new chapters and Command-comma opens the settings
 - Tracking: see and set your score on AniList, MyAnimeList and Kitsu, on a linked title's Tracking page. Settings › Tracking can also send your stars as scores, and offer tracking whenever you add a title
 - Library search understands status:completed, unread:>10, chapters:<50, stars:5 and genre:drama,comedy
 - Keep a library search or filter as a view: it shows next to your categories

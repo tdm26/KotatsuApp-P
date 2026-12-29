@@ -67,6 +67,7 @@ final class ScreenshotTests: XCTestCase {
         try await draw("07-history", HistoryView(), sample)
         let place = try XCTUnwrap(sample.progress.progress(for: manga.key))
         try await draw("34-look-back", LookBackView(manga: manga, progress: place, chapters: sample.chapters) {}, sample)
+        try await draw("41-recap", StoryRecapView(title: manga.title, pages: { [] }).padding(), sample)
         try await draw("35-find-text", PageSearchView(manga: manga, query: "lamp") { _, _ in }, sample)
         try await draw("18-name-and-cover", EditLooksSheet(manga: manga), sample)
         try await draw("17-new-on-sites", NavigationStack { NewOnSitesView(repositories: sample.registry.repositories) }, sample)

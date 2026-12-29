@@ -86,6 +86,7 @@ struct KotatsuApp: App {
                     Task { await alerts.updateBadge(count) }
                 }
         }
+        .commands { AppCommands() }
         .backgroundTask(.appRefresh(ChapterAlerts.taskIdentifier)) {
             await ChapterAlerts.shared.schedule()
             await ChapterAlerts.shared.runCheck(library: LibraryStore.shared, registry: SourceRegistry.shared)

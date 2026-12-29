@@ -1,4 +1,5 @@
 import AppIntents
+import Combine
 import Foundation
 
 /// Where a shortcut, Siri or a link asked the app to go.
@@ -42,6 +43,8 @@ enum AppRoute: Equatable {
 final class AppRouter: ObservableObject {
     static let shared = AppRouter()
     @Published var pending: AppRoute?
+    /// Asked for with the keyboard or the Mac's menu bar.
+    let tabs = PassthroughSubject<MainView.MainTab, Never>()
 }
 
 struct ContinueReadingIntent: AppIntent {
