@@ -154,7 +154,15 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         }
         if site.engine == .madara { return try await madaraList(query: trimmed, order: order, page: page, filter: filter) }
         let html = try await getHTML(mangaReaderListURL(query: trimmed, order: order, page: page, filter: filter))
-        return try parseMangaReaderList(SwiftSoup.parse(html, baseURL.absoluteString))
+        let found = try parseMangaReaderList(SwiftSoup.parse(html, baseURL.absoluteString))
+        guard found.isEmpty, page == 0, !trimmed.isEmpty, filter.isEmpty else { return found }
+        // Some sites replaced or broke the search page. Their list of titles can look for a name as well.
+        guard let list = try? await getHTML(mangaReaderListURL(query: trimmed, order: order, page: 0, filter: filter, usesList: true)) else { return found }
+        let words = trimmed.lowercased().split(separator: " ")
+        // A list that ignores the name would show every title.
+        return try parseMangaReaderList(SwiftSoup.parse(list, baseURL.absoluteString)).filter { manga in
+            words.contains { manga.title.lowercased().contains($0) }
+        }
     }
 
     /// Most Madara sites answer the theme's "load more" request. Some have switched it off (HTTP 400 or an
@@ -267,9 +275,9 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         return form
     }
 
-    func mangaReaderListURL(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter = MangaFilter()) -> URL {
+    func mangaReaderListURL(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter = MangaFilter(), usesList: Bool = false) -> URL {
         // The search page knows no filters. The list does, and can look for a name too.
-        if !query.isEmpty, filter.isEmpty {
+        if !query.isEmpty, filter.isEmpty, !usesList {
             return url(path: "/page/\(page + 1)/", query: [("s", query)])
         }
         let orderValue: String

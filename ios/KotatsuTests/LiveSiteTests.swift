@@ -62,7 +62,7 @@ final class LiveSiteTests: XCTestCase {
             let found = (try? await limited { try await site.listManga(query: word, order: site.sortOrders.first ?? .popular, page: 0) }) ?? []
             let hits = found.filter { $0.title.localizedCaseInsensitiveContains(word) }.count
             let filters = await filterNote(site, list: list, opened: details.manga)
-            return line("ok", "\(list.count) titles, \(details.chapters.count) chapters, \(pages.count) pages, search found \(hits) of \(found.count)\(filters)")
+            return line("ok", "\(list.count) titles, \(details.chapters.count) chapters, \(pages.count) pages, search for \"\(word)\" found \(hits) of \(found.count)\(filters)")
         } catch {
             if error.verificationURL != nil, !error.needsSignIn { return line("robot-check", step.rawValue) }
             return line("error-" + step.rawValue, error.userMessage)
