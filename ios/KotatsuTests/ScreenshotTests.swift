@@ -25,6 +25,33 @@ final class ScreenshotTests: XCTestCase {
         if let temporary { try? FileManager.default.removeItem(at: temporary) }
     }
 
+    /// A made-up page with Japanese in columns and in lines.
+    private static func comicPage() -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 1000), format: format).image { context in
+            UIColor.lightGray.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 1200, height: 1000))
+            for area in [CGRect(x: 780, y: 60, width: 340, height: 480), CGRect(x: 80, y: 80, width: 420, height: 240), CGRect(x: 150, y: 620, width: 800, height: 280)] {
+                UIColor.white.setFill()
+                UIColor.black.setStroke()
+                let bubble = UIBezierPath(ovalIn: area)
+                bubble.lineWidth = 5
+                bubble.fill()
+                bubble.stroke()
+            }
+            let ink: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 44, weight: .medium), .foregroundColor: UIColor.black]
+            for (index, column) in ["明日学校に", "行きます。", "一緒に来ない"].enumerated() {
+                for (row, letter) in column.enumerated() {
+                    (String(letter) as NSString).draw(at: CGPoint(x: 990 - index * 60, y: 160 + row * 48), withAttributes: ink)
+                }
+            }
+            ("いいえ、結構です" as NSString).draw(at: CGPoint(x: 115, y: 170), withAttributes: ink)
+            ("それなら一人で行きます" as NSString).draw(at: CGPoint(x: 310, y: 690), withAttributes: ink)
+            ("後悔しますよ" as NSString).draw(at: CGPoint(x: 410, y: 750), withAttributes: ink)
+        }
+    }
+
     func testDrawTheMainScreens() async throws {
         let sample = try SampleLibrary(folder: temporary, defaults: defaults)
         let manga = sample.titles[0]
@@ -60,6 +87,12 @@ final class ScreenshotTests: XCTestCase {
         try await draw("33-trip", TripView(), sample)
         try await draw("28-own-comics", NavigationStack { OwnComicsView() }, sample)
         try await draw("29-words", PageWordsView(page: PageText(bubbles: ["私は学校に行きます。", "Wait, don't go without me!"]), title: "Moon"), sample)
+        let original = Self.comicPage()
+        let found = try await PageTextRecognizer.bubbles(in: original, rightToLeft: true)
+        print("BUBBLES", found.map(\.text))
+        let english = ["I'm going to school tomorrow. Won't you come with me?", "No, thanks!", "Then I'll go alone, and you will be sorry."]
+        let translated = BubblePainter.paint(found.enumerated().map { .init(box: $0.element.box, text: english[$0.offset % english.count]) }, on: original)
+        try await draw("42-bubbles", VStack { Image(uiImage: original).resizable().scaledToFit(); Image(uiImage: translated).resizable().scaledToFit() }.padding(), sample)
         if let site = sample.registry.repository(for: "sample") {
             try await draw("24-site", NavigationStack { SourceBrowseView(repository: site, saved: search) }, sample)
         }

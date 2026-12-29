@@ -1,3 +1,5 @@
+- Translate in the bubbles: in the reader's page tools (⋯). The next pages are translated while you read, on your device, and the words show inside the speech bubbles. Needs iOS 18 or macOS 26
+- Japanese written in columns is read in the right order when you translate, look up words or have a page read aloud
 - Two more sites in English: MangaKatana and MangaHere
 - Each chapter keeps its own page: when you read something else of a title in between, a chapter you left halfway opens where you stopped, and the chapter list shows the page
 - Shortcuts app: open a library title, turn incognito mode on or off (for example when a Focus starts), and get the minutes you read today

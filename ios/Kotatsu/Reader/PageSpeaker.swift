@@ -8,6 +8,8 @@ struct SpeechBubble: Equatable, Sendable {
     var panel = 0
     /// Where it starts on the page, from 0 to 1.
     var top: CGFloat = 0
+    /// Its place on the page, in parts from 0 to 1.
+    var box: CGRect = .zero
 }
 
 /// Puts the lines found on a page together into bubbles, in the order they're read.
@@ -16,6 +18,8 @@ enum SpeechBubbles {
         let text: String
         /// Parts of the page from 0 to 1, from the top left.
         let box: CGRect
+        /// Written from top to bottom, as in Japanese comics.
+        var isColumn = false
     }
 
     private struct Group {
@@ -28,16 +32,16 @@ enum SpeechBubbles {
         let placed = groups.map { group in (group: group, panel: panel(of: group.box, in: panels)) }
         return panels.indices.flatMap { index in
             ordered(placed.filter { $0.panel == index }.map(\.group), rightToLeft: rightToLeft)
-                .map { SpeechBubble(text: joined($0.lines.map(\.text)), panel: index, top: $0.box.minY) }
+                .map { SpeechBubble(text: joined($0.lines.map(\.text)), panel: index, top: $0.box.minY, box: $0.box) }
         }
     }
 
     /// A line belongs to the bubble right above it when they share enough of their width.
     private static func grouped(_ lines: [Line]) -> [Group] {
-        var groups: [Group] = []
-        for line in lines.sorted(by: { $0.box.minY < $1.box.minY }) where !line.text.trimmingCharacters(in: .whitespaces).isEmpty {
+        var groups = columns(lines.filter(\.isColumn))
+        for line in lines.filter({ !$0.isColumn }).sorted(by: { $0.box.minY < $1.box.minY }) where !line.text.trimmingCharacters(in: .whitespaces).isEmpty {
             let index = groups.firstIndex { group in
-                guard let last = group.lines.last?.box else { return false }
+                guard let last = group.lines.last?.box, group.lines.last?.isColumn == false else { return false }
                 let gap = line.box.minY - last.maxY
                 let shared = min(line.box.maxX, group.box.maxX) - max(line.box.minX, group.box.minX)
                 let height = min(last.height, line.box.height)
@@ -51,6 +55,33 @@ enum SpeechBubbles {
             }
         }
         return groups
+    }
+
+    /// Columns are read from right to left: a column belongs to the bubble right beside it when they share enough of their height.
+    private static func columns(_ lines: [Line]) -> [Group] {
+        var groups: [Group] = []
+        for line in lines.sorted(by: { $0.box.maxX > $1.box.maxX }) where !line.text.trimmingCharacters(in: .whitespaces).isEmpty {
+            let index = groups.firstIndex { group in
+                guard let last = group.lines.last?.box else { return false }
+                let gap = last.minX - line.box.maxX
+                let shared = min(line.box.maxY, group.box.maxY) - max(line.box.minY, group.box.minY)
+                let width = min(last.width, line.box.width)
+                return gap < width && gap > -width && shared > min(line.box.height, group.box.height) * 0.4
+            }
+            if let index {
+                groups[index].lines.append(line)
+                groups[index].box = groups[index].box.union(line.box)
+            } else {
+                groups.append(Group(lines: [line], box: line.box))
+            }
+        }
+        return groups
+    }
+
+    /// Chinese and Japanese have no spaces between words.
+    private static func hasNoSpaces(_ character: Character?) -> Bool {
+        guard let scalar = character?.unicodeScalars.first?.value else { return false }
+        return (0x3000...0x30FF).contains(scalar) || (0x3400...0x9FFF).contains(scalar) || (0xFF00...0xFF9F).contains(scalar)
     }
 
     /// The panel the middle of a bubble is in, or the nearest one.
@@ -88,6 +119,8 @@ enum SpeechBubbles {
                 text = line
             } else if text.hasSuffix("-"), text.dropLast().last?.isLetter == true {
                 text = String(text.dropLast()) + line
+            } else if hasNoSpaces(text.last), hasNoSpaces(line.first) {
+                text += line
             } else {
                 text += " " + line
             }

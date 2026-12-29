@@ -43,7 +43,8 @@ enum PageTextRecognizer {
                 // Vision's boxes start at the bottom left of the part.
                 let box = observation.boundingBox
                 let top = (area.minY + (1 - box.maxY) * area.height) / height
-                let line = SpeechBubbles.Line(text: text, box: CGRect(x: box.minX, y: top, width: box.width, height: box.height * area.height / height))
+                let isColumn = text.count > 1 && box.height * area.height > box.width * area.width * 1.5
+                let line = SpeechBubbles.Line(text: text, box: CGRect(x: box.minX, y: top, width: box.width, height: box.height * area.height / height), isColumn: isColumn)
                 return owner(of: line.box.midY * height, width: image.width, height: image.height) == tile ? line : nil
             }
         }

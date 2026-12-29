@@ -1,0 +1,52 @@
+import XCTest
+@testable import Kotatsu
+
+final class PageTranslatorTests: XCTestCase {
+    /// White paper with a black frame around the given bubble.
+    private func page(bubble: ClosedRange<Int>) -> BubblePainter.Pixels {
+        var bytes = [UInt8](repeating: 0, count: 100 * 100 * 4)
+        for y in bubble { for x in bubble { for channel in 0..<3 { bytes[(y * 100 + x) * 4 + channel] = 255 } } }
+        return .init(width: 100, height: 100, bytes: bytes)
+    }
+
+    func testTranslationsUseTheEmptyRoomInTheBubble() throws {
+        let pixels = page(bubble: 20...79)
+        let room = try XCTUnwrap(BubblePainter.rooms(for: [CGRect(x: 0.45, y: 0.3, width: 0.1, height: 0.4)], in: pixels).first)
+        XCTAssertEqual(room.paper, [255, 255, 255])
+        XCTAssertGreaterThan(room.area.width, 40)
+        // Never over the bubble's edge.
+        XCTAssertTrue(CGRect(x: 20, y: 20, width: 60, height: 60).contains(room.area), "\(room.area)")
+    }
+
+    func testTranslationsDoNotCoverEachOther() {
+        let boxes = [CGRect(x: 0.3, y: 0.3, width: 0.1, height: 0.4), CGRect(x: 0.6, y: 0.3, width: 0.1, height: 0.4)]
+        let rooms = BubblePainter.rooms(for: boxes, in: page(bubble: 5...94))
+        XCTAssertEqual(rooms.count, 2)
+        XCTAssertFalse(rooms[0].area.intersects(rooms[1].area))
+    }
+
+    func testLettersShrinkUntilTheTextFits() {
+        let room = CGSize(width: 120, height: 60)
+        let short = BubblePainter.font(for: "Hi!", in: room, from: 8, to: 40)
+        let long = BubblePainter.font(for: "I never thought I would see you here again after all this time", in: room, from: 8, to: 40)
+        XCTAssertEqual(short.pointSize, 40)
+        XCTAssertLessThan(long.pointSize, 20)
+    }
+
+    func testColumnsAreReadFromTheRight() {
+        func column(_ text: String, _ x: Double) -> SpeechBubbles.Line {
+            .init(text: text, box: CGRect(x: x, y: 0.1, width: 0.04, height: 0.3), isColumn: true)
+        }
+        let lines = [column("行きます", 0.1), column("学校に", 0.15), column("私は", 0.2), column("はい", 0.7)]
+        let bubbles = SpeechBubbles.make(lines, panels: PanelFinder.wholePage, rightToLeft: true)
+        XCTAssertEqual(bubbles.map(\.text), ["はい", "私は学校に行きます"])
+        XCTAssertEqual(bubbles.last?.box.minX ?? 0, 0.1, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testLanguageOfAPage() {
+        XCTAssertEqual(PageTranslator.language(of: "私は明日学校に行きます。一緒に行きませんか")?.languageCode, "ja")
+        XCTAssertNil(PageTranslator.language(of: "Ah!"))
+        XCTAssertEqual(PageTranslator.sentence(" where are you?"), "Where are you?")
+    }
+}

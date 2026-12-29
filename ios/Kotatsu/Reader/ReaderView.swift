@@ -28,6 +28,7 @@ struct ReaderView: View {
     @State private var autoScrollOn = false
     @State private var readsAloud = false
     @StateObject private var speaker = PageSpeaker()
+    @StateObject private var translator = PageTranslator()
     @State private var toast: String?
     @State private var isShowingSpreads = false
     /// Pages of this chapter that are drawn as two pages at once.
@@ -191,6 +192,7 @@ struct ReaderView: View {
         .task(id: pagedAutoScrollKey) { await runPagedAutoScroll() }
         .sheet(item: $sharedPage) { ShareSheet(items: [$0.image]).presentationDetents([.medium, .large]) }
         .modifier(PageTranslationModifier(text: $translationText))
+        .modifier(TranslatesPages(translator: translator, place: translationPlace, onPlace: translateNearbyPages, onTrouble: showToast))
         .sheet(item: $pageText) { PageWordsView(page: $0, title: manga.title) }
         .alert("Bookmark note", isPresented: $showNoteEditor) {
             TextField("Note", text: $noteDraft, axis: .vertical)
@@ -408,6 +410,20 @@ struct ReaderView: View {
             autoScrollOn = false
             showToast("Auto-scroll stopped: last chapter")
         }
+    }
+
+    // MARK: Translation in place
+
+    private var translationPlace: String {
+        viewModel.isLoading || viewModel.pages.isEmpty ? "none" : "\(viewModel.chapter.id)#\(viewModel.currentPage)#\(activeMode.rawValue)"
+    }
+
+    /// The page being read comes first, then the next two so they're ready, and the one before to go back to.
+    private func translateNearbyPages() {
+        guard translator.isOn, !viewModel.isLoading, !viewModel.pages.isEmpty else { return }
+        let current = min(viewModel.currentPage, viewModel.pages.count - 1)
+        let near = [current, current + 1, current + 2, current - 1].filter { viewModel.pages.indices.contains($0) }
+        translator.want(near.map { viewModel.pages[$0] }, maxWidth: pageWidth, rightToLeft: mode == .rightToLeft)
     }
 
     // MARK: Read aloud
@@ -743,6 +759,7 @@ struct ReaderView: View {
             page: page,
             maxWidth: maxWidth,
             zoomable: zoomable,
+            translated: translator.pictures[page.url],
             isBookmarked: bookmarks.contains(mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: page.index),
             sharpness: settings.sharpness,
             cleans: settings.cleansScans,
@@ -1008,6 +1025,19 @@ struct ReaderView: View {
                 }
             } label: {
                 Label("Translate page", systemImage: "translate")
+            }
+            if PageTranslator.isAvailable {
+                Button {
+                    if translator.isOn {
+                        translator.turnOff()
+                    } else {
+                        translator.turnOn()
+                        showControls = false
+                        showToast("Translating the speech bubbles")
+                    }
+                } label: {
+                    Label(translator.isOn ? "Show the original words" : "Translate in the bubbles", systemImage: translator.isOn ? "text.bubble.fill" : "text.bubble")
+                }
             }
             Button {
                 withCurrentPage { image in
@@ -1510,6 +1540,8 @@ struct ReaderPageImage: View {
     let page: Page
     let maxWidth: CGFloat
     let zoomable: Bool
+    /// The page with translated speech bubbles, shown instead of the original.
+    var translated: UIImage?
     var isBookmarked = false
     var sharpness: Double = 0
     var cleans = false
@@ -1599,10 +1631,11 @@ struct ReaderPageImage: View {
         .fullScreenCover(isPresented: $isZoomed) {
             if let image { ZoomedPage(image: image) }
         }
-        .task(id: "\(page.url.absoluteString)#\(attempt)#\(sharpness)#\(cleans)#\(trim.rawValue)") {
+        .task(id: "\(page.url.absoluteString)#\(attempt)#\(sharpness)#\(cleans)#\(trim.rawValue)#\(translated.map { ObjectIdentifier($0).hashValue } ?? 0)") {
             error = nil
             do {
-                let loaded = try await ImageLoader.shared.image(for: page.url, headers: page.headers, maxWidth: maxWidth)
+                let loaded: UIImage
+                if let translated { loaded = translated } else { loaded = try await ImageLoader.shared.image(for: page.url, headers: page.headers, maxWidth: maxWidth) }
                 image = await Self.processed(loaded, sharpness: sharpness, cleans: cleans, trim: trim)
             } catch is CancellationError {
                 return
