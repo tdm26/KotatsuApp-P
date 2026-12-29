@@ -22,17 +22,6 @@ final class SelectorSiteTests: XCTestCase {
         XCTAssertEqual(chapters.map(\.chapterNumber), ["1", "2"])
     }
 
-    func testAtsumaru() throws {
-        let site = AtsumaruRepository()
-        let manga = try XCTUnwrap(site.parseManga(["id": "a1", "title": "Moon", "image": "posters/a1.webp", "genres": [["id": "1", "name": "Drama"]]]))
-        XCTAssertEqual(manga.coverURL?.absoluteString, "https://atsu.moe/static/posters/a1.webp")
-        XCTAssertEqual(manga.tags, ["Drama"])
-        let chapters = AtsumaruRepository.parseChapters([["id": "c2", "number": 10.5, "title": "Chapter 10.5"], ["id": "c1", "number": 1]], mangaID: "a1")
-        XCTAssertEqual(chapters.map(\.id), ["a1/c1", "a1/c2"])
-        XCTAssertEqual(chapters.map(\.chapterNumber), ["1", "10.5"])
-        XCTAssertEqual(site.titleIDs(for: try XCTUnwrap(URL(string: "https://atsu.moe/manga/a1"))), ["a1"])
-    }
-
     func testMangaKatana() throws {
         let site = SelectorRepository(site: try XCTUnwrap(SelectorRepository.sites.first { $0.id == "MANGAKATANA" }))
         let title = try page("""

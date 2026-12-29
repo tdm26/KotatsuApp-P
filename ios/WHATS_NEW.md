@@ -1,3 +1,4 @@
+- Two more sites in English: MangaKatana and MangaHere
 - Each chapter keeps its own page: when you read something else of a title in between, a chapter you left halfway opens where you stopped, and the chapter list shows the page
 - Shortcuts app: open a library title, turn incognito mode on or off (for example when a Focus starts), and get the minutes you read today
 - Look back can sum up the last chapters you read in a few sentences, from the text on their pages. It's written on your device and needs iOS 26 with Apple Intelligence
