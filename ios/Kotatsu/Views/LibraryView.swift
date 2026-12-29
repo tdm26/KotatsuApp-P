@@ -678,8 +678,10 @@ struct LibraryView: View {
     }
 
     private func chip(title: String, count: Int, id: UUID?) -> some View {
-        let selected = selectedCategory == id
+        let isInView = savedViews.list.contains { $0.isSame(as: currentView) }
+        let selected = selectedCategory == id && !isInView
         return Button {
+            if isInView { open(SavedView(name: "")) }
             selectedCategory = id
         } label: {
             Text("\(title) \(count)")

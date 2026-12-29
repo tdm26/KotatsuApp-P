@@ -30,7 +30,10 @@ struct SavedViews: RawRepresentable, Equatable {
     }
 
     var rawValue: String {
-        guard let data = try? JSONEncoder().encode(list) else { return "[]" }
+        // Two of these are the same when their texts are, so the names in it need a fixed order.
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard let data = try? encoder.encode(list) else { return "[]" }
         return String(decoding: data, as: UTF8.self)
     }
 

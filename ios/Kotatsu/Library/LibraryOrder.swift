@@ -56,7 +56,9 @@ struct CategorySorts: RawRepresentable, Equatable {
     }
 
     var rawValue: String {
-        guard let data = try? JSONEncoder().encode(orders) else { return "{}" }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard let data = try? encoder.encode(orders) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
     }
 
