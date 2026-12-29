@@ -44,6 +44,17 @@ final class PageTranslatorTests: XCTestCase {
     }
 
     @MainActor
+    func testTranslationIsRememberedForEachTitle() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "translator-\(UUID().uuidString)"))
+        PageTranslator.remember(true, for: "a", in: defaults)
+        PageTranslator.remember(true, for: "a", in: defaults)
+        XCTAssertTrue(PageTranslator.remembers("a", in: defaults))
+        XCTAssertFalse(PageTranslator.remembers("b", in: defaults))
+        PageTranslator.remember(false, for: "a", in: defaults)
+        XCTAssertFalse(PageTranslator.remembers("a", in: defaults))
+    }
+
+    @MainActor
     func testLanguageOfAPage() {
         XCTAssertEqual(PageTranslator.language(of: "私は明日学校に行きます。一緒に行きませんか")?.languageCode, "ja")
         XCTAssertNil(PageTranslator.language(of: "Ah!"))

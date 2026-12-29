@@ -29,7 +29,27 @@ final class PageTranslator: ObservableObject {
     @Published private(set) var source: Locale.Language?
     /// The translated pages near the one being read.
     @Published private(set) var pictures: [URL: UIImage] = [:]
-    let target = Locale.Language(identifier: Locale.preferredLanguages.first ?? "en")
+    /// The language to translate into. Set when translating starts.
+    private(set) var target = PageTranslator.chosenTarget
+    /// The language picked in the reader's settings; empty for the device's own.
+    static let targetKey = "kotatsu.reader.translate-into.v1"
+    private static let titlesKey = "kotatsu.reader.translated-titles.v1"
+
+    static var chosenTarget: Locale.Language {
+        let chosen = UserDefaults.standard.string(forKey: targetKey) ?? ""
+        return Locale.Language(identifier: chosen.isEmpty ? Locale.preferredLanguages.first ?? "en" : chosen)
+    }
+
+    /// Titles whose chapters open translated, because it was left on.
+    static func remembers(_ mangaKey: String, in defaults: UserDefaults = .standard) -> Bool {
+        (defaults.stringArray(forKey: titlesKey) ?? []).contains(mangaKey)
+    }
+
+    static func remember(_ isOn: Bool, for mangaKey: String, in defaults: UserDefaults = .standard) {
+        var titles = (defaults.stringArray(forKey: titlesKey) ?? []).filter { $0 != mangaKey }
+        if isOn { titles.append(mangaKey) }
+        defaults.set(titles, forKey: titlesKey)
+    }
 
     private struct Job {
         let texts: [String]
@@ -44,6 +64,8 @@ final class PageTranslator: ObservableObject {
 
     func turnOn() {
         trouble = nil
+        translations = [:]
+        target = Self.chosenTarget
         isOn = true
     }
 
@@ -150,6 +172,29 @@ final class PageTranslator: ObservableObject {
     static func sentence(_ text: String) -> String {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return text.prefix(1).uppercased() + text.dropFirst()
+    }
+}
+
+/// Reader settings: the language "Translate in the bubbles" translates into.
+struct TranslationLanguagePicker: View {
+    @AppStorage(PageTranslator.targetKey) private var target = ""
+    @State private var languages: [String] = []
+
+    var body: some View {
+        Picker("Translate into", selection: $target) {
+            Text("Device language").tag("")
+            // The chosen one is always there, also before the list has loaded.
+            ForEach(languages.contains(target) || target.isEmpty ? languages : [target] + languages, id: \.self) { language in
+                Text(Locale.current.localizedString(forIdentifier: language) ?? language).tag(language)
+            }
+        }
+        .task {
+            guard #available(iOS 18.0, macCatalyst 26.0, *) else { return }
+            let found = await LanguageAvailability().supportedLanguages.map(\.minimalIdentifier)
+            languages = Array(Set(found)).sorted {
+                (Locale.current.localizedString(forIdentifier: $0) ?? $0) < (Locale.current.localizedString(forIdentifier: $1) ?? $1)
+            }
+        }
     }
 }
 

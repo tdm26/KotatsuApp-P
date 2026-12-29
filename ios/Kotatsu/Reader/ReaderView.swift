@@ -180,6 +180,7 @@ struct ReaderView: View {
             let tags = manga.tags.isEmpty ? LibraryStore.shared.entry(for: manga.key)?.manga.tags ?? [] : manga.tags
             mode = settings.mode(for: manga.key, tags: tags)
             pullBack.onPull = { goToChapterBefore() }
+            if PageTranslator.isAvailable, PageTranslator.remembers(manga.key) { translator.turnOn() }
             autoScroller.onReachedEnd = { [weak viewModel] in
                 guard let next = viewModel?.nextChapter else {
                     autoScrollOn = false
@@ -1028,6 +1029,7 @@ struct ReaderView: View {
             }
             if PageTranslator.isAvailable {
                 Button {
+                    PageTranslator.remember(!translator.isOn, for: manga.key)
                     if translator.isOn {
                         translator.turnOff()
                     } else {
@@ -1385,6 +1387,16 @@ struct ReaderSettingsSheet: View {
                     Text("Read aloud")
                 } footer: {
                     Text("Start it from the page tools (⋯) in the reader. The phone reads the speech bubbles and turns the pages. It works best with clearly lettered text.")
+                }
+
+                if PageTranslator.isAvailable {
+                    Section {
+                        TranslationLanguagePicker()
+                    } header: {
+                        Text("Translate in the bubbles")
+                    } footer: {
+                        Text("Turn it on from the page tools (⋯) in the reader; the app remembers it for each title. Pages are translated on your device, which may first ask to download a language. A new language counts the next time you turn it on.")
+                    }
                 }
 
                 Section {
