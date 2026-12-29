@@ -1,4 +1,6 @@
 - Tracking: see and set your score on AniList, MyAnimeList and Kitsu, on a linked title's Tracking page. Settings › Tracking can also send your stars as scores, and offer tracking whenever you add a title
+- Home servers behind Cloudflare Access or a similar login page: type the headers it asks for when you add the server
+- Library: the Read next row can be hidden
 - Turn off translation groups you don't like for a title: its page › ⋯ › Translation groups. Their chapters are no longer listed, counted, announced or downloaded
 - New widget "New chapters" for the Home Screen: titles in your library with new chapters, and the ones expected this week
 - Reader: going back from a chapter's first page opens the last page of the chapter before. Tap or swipe back, or pull a webtoon down and let go

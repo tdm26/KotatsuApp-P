@@ -221,8 +221,8 @@ final class SourceRegistry: ObservableObject {
     }
 
     /// Connects a home server, or replaces the one at the same address.
-    func addServer(_ server: HomeServer, apiKey: String) {
-        HomeServers.shared.add(server, apiKey: apiKey)
+    func addServer(_ server: HomeServer, apiKey: String, headers: String = "") {
+        HomeServers.shared.add(server, apiKey: apiKey, headers: headers)
         repositories.removeAll { $0.source.id == server.id }
         repositories.append(server.repository)
         setEnabled(true, sourceID: server.id)
@@ -308,10 +308,10 @@ struct SourceHTTP: Sendable {
     /// A site that no longer answers may have moved, see `SiteMoves`.
     private func answer(to request: URLRequest) async throws -> (Data, URLResponse) {
         do {
-            return try await session.data(for: SiteMoves.shared.applied(to: request))
+            return try await session.data(for: SiteMoves.shared.applied(to: request), delegate: HomeServerRedirects.shared)
         } catch let error as URLError where SiteMoves.canMeanMoved(error.code) {
             guard let host = request.url?.host, await SiteMoves.shared.look(for: host, session: session) else { throw error }
-            return try await session.data(for: SiteMoves.shared.applied(to: request))
+            return try await session.data(for: SiteMoves.shared.applied(to: request), delegate: HomeServerRedirects.shared)
         }
     }
 

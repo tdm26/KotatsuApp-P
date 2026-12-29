@@ -35,6 +35,30 @@ final class HomeServerTests: XCTestCase {
         XCTAssertTrue(later.all.isEmpty)
     }
 
+    func testOwnHeadersStayWithTheServer() throws {
+        XCTAssertEqual(HomeServer.headers(in: " CF-Access-Client-Id: a.access \n\nCF-Access-Client-Secret:b:c"),
+                       ["CF-Access-Client-Id": "a.access", "CF-Access-Client-Secret": "b:c"])
+        XCTAssertEqual(HomeServer.headers(in: " \n"), [:])
+        XCTAssertNil(HomeServer.headers(in: "no header"))
+        XCTAssertNil(HomeServer.headers(in: "Name:"))
+        XCTAssertNil(HomeServer.headers(in: "Two words: x"))
+
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "home-headers-\(UUID().uuidString)"))
+        let servers = HomeServers(defaults: defaults, readKey: { _ in nil }, writeKey: { _, _ in })
+        servers.add(server, apiKey: "secret", headers: "X-Door: open\nX-API-Key: wrong")
+        XCTAssertEqual(servers.headers(for: server.baseURL.appendingPathComponent("api")), ["X-Door": "open", "X-API-Key": "secret"])
+        XCTAssertTrue(servers.headers(for: URL(string: "https://example.com/")!).isEmpty)
+        XCTAssertFalse(String(decoding: try XCTUnwrap(defaults.data(forKey: "kotatsu.home-servers.v1")), as: UTF8.self).contains("open"))
+        let start = server.baseURL.appendingPathComponent("api")
+        var request = URLRequest(url: URL(string: "https://example.com/login")!)
+        request.allHTTPHeaderFields = ["X-Door": "open", "X-API-Key": "secret", "Accept": "*/*"]
+        XCTAssertEqual(servers.redirected(request, from: start).allHTTPHeaderFields, ["Accept": "*/*"])
+        request.url = server.baseURL.appendingPathComponent("other")
+        XCTAssertEqual(servers.redirected(request, from: start).value(forHTTPHeaderField: "X-Door"), "open")
+        servers.add(server, apiKey: "secret")
+        XCTAssertEqual(servers.headers(for: server.baseURL), ["X-API-Key": "secret"])
+    }
+
     func testReadingKomgasAnswers() throws {
         let site = KomgaRepository(server: server)
         let manga = try XCTUnwrap(site.parseManga([

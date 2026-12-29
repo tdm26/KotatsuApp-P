@@ -69,10 +69,12 @@ struct CatalogRepository: MangaRepository, ReadingServer, @unchecked Sendable {
     let client: SiteClient
     /// Used while a server is being added; saved servers get their login from `HomeServers`.
     private let login: HomeServerLogin?
+    private let extraHeaders: [String: String]
 
-    init(server: HomeServer, login: HomeServerLogin? = nil, session: URLSession = .shared) {
+    init(server: HomeServer, login: HomeServerLogin? = nil, extraHeaders: [String: String] = [:], session: URLSession = .shared) {
         self.server = server
         self.login = login
+        self.extraHeaders = extraHeaders
         client = SiteClient(baseURL: server.baseURL, name: server.name, session: session)
     }
 
@@ -102,7 +104,7 @@ struct CatalogRepository: MangaRepository, ReadingServer, @unchecked Sendable {
         let address = client.url(place)
         let page = login?.open(address) ?? HomeServers.shared.opened(address)
         var headers = ["Accept": "application/atom+xml, application/xml;q=0.9, */*;q=0.8"]
-        headers.merge(login.map { server.owns(page) ? $0.headers : [:] } ?? HomeServers.shared.headers(for: page)) { $1 }
+        headers.merge(login.map { server.owns(page) ? extraHeaders.merging($0.headers) { $1 } : [:] } ?? HomeServers.shared.headers(for: page)) { $1 }
         return (try await client.http.data(for: page, headers: headers), page)
     }
 

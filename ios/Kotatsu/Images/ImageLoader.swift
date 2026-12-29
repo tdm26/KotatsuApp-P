@@ -54,7 +54,7 @@ actor ImageLoader {
     }
 
     private func answer(to request: URLRequest, from other: URLSession? = nil) async throws -> Data {
-        let (data, response) = try await (other ?? session).data(for: request)
+        let (data, response) = try await (other ?? session).data(for: request, delegate: HomeServerRedirects.shared)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw RepositoryError.requestFailed("The image server returned HTTP \(http.statusCode).")
         }

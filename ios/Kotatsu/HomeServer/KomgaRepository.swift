@@ -16,11 +16,13 @@ struct KomgaRepository: MangaRepository, ReadingServer, @unchecked Sendable {
     let client: SiteClient
     /// Used while a server is being added; saved servers get their key from `HomeServers`.
     private let apiKey: String?
+    private let extraHeaders: [String: String]
     private let policyOverride: ContentPolicy?
 
-    init(server: HomeServer, apiKey: String? = nil, session: URLSession = .shared, policy: ContentPolicy? = nil) {
+    init(server: HomeServer, apiKey: String? = nil, extraHeaders: [String: String] = [:], session: URLSession = .shared, policy: ContentPolicy? = nil) {
         self.server = server
         self.apiKey = apiKey
+        self.extraHeaders = extraHeaders
         client = SiteClient(baseURL: server.baseURL, name: server.name, session: session)
         policyOverride = policy
     }
@@ -39,7 +41,7 @@ struct KomgaRepository: MangaRepository, ReadingServer, @unchecked Sendable {
 
     private func json(_ path: String, _ query: [(String, String)] = []) async throws -> Any {
         let url = client.url("/api/v1/" + path, query)
-        return try await client.json(url, headers: apiKey.map { ["X-API-Key": $0] } ?? HomeServers.shared.headers(for: url))
+        return try await client.json(url, headers: apiKey.map { extraHeaders.merging(["X-API-Key": $0]) { $1 } } ?? HomeServers.shared.headers(for: url))
     }
 
     func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {

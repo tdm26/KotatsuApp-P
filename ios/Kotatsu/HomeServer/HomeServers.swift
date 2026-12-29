@@ -10,6 +10,8 @@ struct HomeServer: Codable, Equatable, Identifiable, Sendable {
     let baseURL: URL
     /// Where the OPDS catalog starts, without its key. Komga servers have none.
     var catalog: String?
+    /// Set when the Keychain also has headers of the reader's own for this server.
+    var hasHeaders: Bool?
 
     var id: String {
         (catalog == nil ? Self.idPrefix : Self.catalogPrefix) + (baseURL.absoluteString + (catalog ?? "")).uppercased().map { $0.isLetter || $0.isNumber ? String($0) : "_" }.joined()
@@ -40,6 +42,21 @@ struct HomeServer: Codable, Equatable, Identifiable, Sendable {
     /// Names without a dot, ".local" names and plain IP addresses. Only these may go without encryption.
     static func isAtHome(_ host: String) -> Bool {
         !host.contains(".") || host.hasSuffix(".local") || host.allSatisfy { $0.isNumber || $0 == "." }
+    }
+
+    /// Headers typed one to a line, "Name: value". Cloudflare Access, Authelia and the like ask for them.
+    /// Nil when a line isn't one.
+    static func headers(in text: String) -> [String: String]? {
+        var found: [String: String] = [:]
+        for line in text.split(whereSeparator: \.isNewline).map({ $0.trimmingCharacters(in: .whitespaces) }) where !line.isEmpty {
+            guard let colon = line.firstIndex(of: ":") else { return nil }
+            let name = line[..<colon].trimmingCharacters(in: .whitespaces)
+            let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            let isName = name.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "-_.".unicodeScalars.contains($0)) }
+            guard !name.isEmpty, isName, !value.isEmpty else { return nil }
+            found[name] = value
+        }
+        return found
     }
 
     /// Whether an address belongs to this server, so that its key may be sent there.
@@ -89,6 +106,7 @@ final class HomeServers: @unchecked Sendable {
     static let shared = HomeServers()
 
     private static let key = "kotatsu.home-servers.v1"
+    private static let headersSuffix = ".headers"
     private let lock = NSLock()
     private let defaults: UserDefaults
     private let readKey: @Sendable (String) -> String?
@@ -106,13 +124,19 @@ final class HomeServers: @unchecked Sendable {
 
     var all: [HomeServer] { lock.withLock { saved } }
 
-    func add(_ server: HomeServer, apiKey: String) {
+    /// `headers` go with everything asked from the server, one to a line.
+    func add(_ server: HomeServer, apiKey: String, headers: String = "") {
+        let extra = HomeServer.headers(in: headers) ?? [:]
+        var server = server
+        server.hasHeaders = extra.isEmpty ? nil : true
         lock.withLock {
             saved.removeAll { $0.id == server.id }
             saved.append(server)
             keys[server.id] = apiKey
+            keys[server.id + Self.headersSuffix] = extra.isEmpty ? nil : headers
             store()
         }
+        writeKey(extra.isEmpty ? nil : headers, "home-server." + server.id + Self.headersSuffix)
         writeKey(apiKey, "home-server." + server.id)
     }
 
@@ -120,8 +144,10 @@ final class HomeServers: @unchecked Sendable {
         lock.withLock {
             saved.removeAll { $0.id == id }
             keys[id] = nil
+            keys[id + Self.headersSuffix] = nil
             store()
         }
+        writeKey(nil, "home-server." + id + Self.headersSuffix)
         writeKey(nil, "home-server." + id)
     }
 
@@ -149,12 +175,33 @@ final class HomeServers: @unchecked Sendable {
         }
     }
 
+    /// A request that is sent on to another address, without the server's key and headers unless it's still the same server.
+    func redirected(_ request: URLRequest, from original: URL?) -> URLRequest {
+        guard let original, let target = request.url else { return request }
+        let secrets = headers(for: original)
+        guard !secrets.isEmpty, headers(for: target) != secrets else { return request }
+        var clean = request
+        for name in secrets.keys { clean.setValue(nil, forHTTPHeaderField: name) }
+        return clean
+    }
+
     /// The key for an address on one of the servers; nothing for any other address.
     func headers(for url: URL) -> [String: String] {
         lock.withLock {
             guard let server = saved.first(where: { $0.owns(url) }) else { return [:] }
-            if server.catalog != nil { return login(server.id)?.headers ?? [:] }
-            return secret(server.id).map { ["X-API-Key": $0] } ?? [:]
+            let own = server.catalog != nil ? login(server.id)?.headers ?? [:] : secret(server.id).map { ["X-API-Key": $0] } ?? [:]
+            guard server.hasHeaders == true, let extra = secret(server.id + Self.headersSuffix).flatMap(HomeServer.headers(in:)) else { return own }
+            return extra.merging(own) { $1 }
         }
+    }
+}
+
+/// Keeps a home server's key from following a request to another server.
+final class HomeServerRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+    static let shared = HomeServerRedirects()
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(HomeServers.shared.redirected(request, from: task.originalRequest?.url))
     }
 }

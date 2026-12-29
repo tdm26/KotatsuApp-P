@@ -25,6 +25,7 @@ struct LibraryView: View {
     @AppStorage("kotatsu.library.filter-downloaded.v1") private var downloadedOnly = false
     @AppStorage("kotatsu.library.show-unread.v1") private var showUnread = true
     @AppStorage("kotatsu.library.show-continue.v1") private var showContinue = true
+    @AppStorage("kotatsu.library.show-read-next.v1") private var showReadNext = true
     @AppStorage("kotatsu.library.show-layout.v1") private var layout: CoverSize = .medium
     @AppStorage("kotatsu.library.show-grouping.v1") private var grouping: LibraryGrouping = .none
     @State private var closedGroups = Set<String>()
@@ -130,7 +131,7 @@ struct LibraryView: View {
                         }
                         if !isSelecting, filter.isEmpty { outageBanners }
                         continueRow
-                        if !isSelecting, !isFiltering, filter.isEmpty, selectedCategory == nil { ReadNextRow() }
+                        if showReadNext, !isSelecting, !isFiltering, filter.isEmpty, selectedCategory == nil { ReadNextRow() }
                         let shown = items
                         if shown.isEmpty, isFiltering {
                             ContentUnavailableView {
@@ -479,6 +480,7 @@ struct LibraryView: View {
                     .pickerStyle(.menu)
                     Toggle("Show unread counts", isOn: $showUnread)
                     Toggle("Show Continue reading", isOn: $showContinue)
+                    Toggle("Show Read next", isOn: $showReadNext)
                     Button {
                         path.append(.duplicates)
                     } label: {

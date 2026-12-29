@@ -11,6 +11,8 @@ struct HomeServerView: View {
     @State private var address = ""
     @State private var apiKey = ""
     @State private var name = ""
+    @State private var headers = ""
+    @State private var showsHeaders = false
     @State private var isChecking = false
     @State private var problem: String?
     @State private var connected: String?
@@ -49,6 +51,16 @@ struct HomeServerView: View {
                     SecureField("Password (if it asks for one)", text: $password)
                 }
                 TextField("Name (optional)", text: $name)
+                DisclosureGroup("Behind a login page?", isExpanded: $showsHeaders) {
+                    TextField("CF-Access-Client-Id: …", text: $headers, axis: .vertical)
+                        .lineLimit(2...6)
+                        .font(.callout.monospaced())
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Text("If Cloudflare Access or something like it guards your server, type the headers it asks for, one on each line. They are only sent to this server.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Button {
                     Task { await connect() }
                 } label: {
@@ -85,18 +97,22 @@ struct HomeServerView: View {
         }
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let extra = HomeServer.headers(in: headers) else {
+            problem = "Each header needs its own line, like CF-Access-Client-Id: 1234."
+            return
+        }
         isChecking = true
         defer { isChecking = false }
         if kind == .catalog {
-            await connectCatalog(url, name: typed.isEmpty ? url.host ?? "Home server" : typed)
+            await connectCatalog(url, name: typed.isEmpty ? url.host ?? "Home server" : typed, extra: extra)
             return
         }
         let server = HomeServer(name: typed.isEmpty ? "Komga" : typed, baseURL: url)
         do {
-            _ = try await KomgaRepository(server: server, apiKey: key).listManga(query: "", order: .alphabetical, page: 0)
-            registry.addServer(server, apiKey: key)
+            _ = try await KomgaRepository(server: server, apiKey: key, extraHeaders: extra).listManga(query: "", order: .alphabetical, page: 0)
+            registry.addServer(server, apiKey: key, headers: headers)
             connected = server.name
-            (address, apiKey, name) = ("", "", "")
+            (address, apiKey, name, headers) = ("", "", "", "")
         } catch {
             let text = error.localizedDescription
             problem = text.contains("HTTP 401") || text.contains("HTTP 403")
@@ -105,7 +121,7 @@ struct HomeServerView: View {
         }
     }
 
-    private func connectCatalog(_ url: URL, name: String) async {
+    private func connectCatalog(_ url: URL, name: String, extra: [String: String]) async {
         var origin = URLComponents()
         (origin.scheme, origin.host, origin.port) = (url.scheme, url.host, url.port)
         guard let base = origin.url else { return }
@@ -115,10 +131,10 @@ struct HomeServerView: View {
             let (catalog, login) = HomeServerLogin.split(path: path, user: user.trimmingCharacters(in: .whitespaces), password: password)
             let server = HomeServer(name: name, baseURL: base, catalog: catalog)
             do {
-                _ = try await CatalogRepository(server: server, login: login).folder(catalog)
-                registry.addServer(server, apiKey: String(decoding: try JSONEncoder().encode(login), as: UTF8.self))
+                _ = try await CatalogRepository(server: server, login: login, extraHeaders: extra).folder(catalog)
+                registry.addServer(server, apiKey: String(decoding: try JSONEncoder().encode(login), as: UTF8.self), headers: headers)
                 (connected, problem) = (server.name, nil)
-                (address, user, password, self.name) = ("", "", "", "")
+                (address, user, password, self.name, headers) = ("", "", "", "", "")
                 return
             } catch {
                 let text = error.localizedDescription
