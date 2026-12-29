@@ -84,6 +84,14 @@ struct ReadingProgress: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// The page in a chapter that was left before its end, when another chapter of the title was opened after it.
+struct LeftPlace: Codable, Equatable, Sendable {
+    var pageIndex: Int
+    var pageCount: Int
+    var pageOffset: Double?
+    var date: Date
+}
+
 /// Reading history: the latest position per manga plus which chapters were finished.
 @MainActor
 final class ReadingProgressStore: ObservableObject {
@@ -119,6 +127,12 @@ final class ReadingProgressStore: ObservableObject {
     /// When chapters were marked unread, by title. Another device that still has them as read learns it from this.
     private(set) var unreadMarks: [String: [String: Date]]
 
+    /// By title and chapter. Only on this device; the place in history is the one that syncs.
+    private(set) var leftPlaces: [String: [String: LeftPlace]] {
+        didSet { if leftPlaces != oldValue { write(leftPlaces, key: key + ".left", saver: nil) } }
+    }
+    private static let mostLeftPlaces = 30
+
     /// Called when chapters are marked read or unread here, but not for marks that come from a backup, sync or a server.
     var marksChanged: ((_ mangaKey: String, _ chapterIDs: [String], _ read: Bool) -> Void)?
 
@@ -149,6 +163,7 @@ final class ReadingProgressStore: ObservableObject {
         let oldest = Date().addingTimeInterval(-180 * 86_400)
         unreadMarks = (defaults.data(forKey: key + ".unread-marks").flatMap { try? JSONDecoder().decode([String: [String: Date]].self, from: $0) } ?? [:])
             .mapValues { $0.filter { $0.value > oldest } }.filter { !$0.value.isEmpty }
+        leftPlaces = defaults.data(forKey: key + ".left").flatMap { try? JSONDecoder().decode([String: [String: LeftPlace]].self, from: $0) } ?? [:]
         incognito = defaults.bool(forKey: key + ".incognito")
         privateTitles = Set(defaults.stringArray(forKey: key + ".private") ?? [])
         privateSites = Set(defaults.stringArray(forKey: key + ".private-sites") ?? [])
@@ -201,6 +216,7 @@ final class ReadingProgressStore: ObservableObject {
             persist()
             return
         }
+        keepPlaceLeft(for: chapter.id, mangaKey: manga.key, isFinished: isLastPage)
         var changed = entries
         changed.removeAll { $0.mangaKey == manga.key }
         changed.insert(progress, at: 0)
@@ -211,6 +227,29 @@ final class ReadingProgressStore: ObservableObject {
             if isNew { marksChanged?(manga.key, [chapter.id], true) }
         }
         persist()
+    }
+
+    /// Called before the title's place moves to `chapterID`.
+    private func keepPlaceLeft(for chapterID: String, mangaKey: String, isFinished: Bool) {
+        var places = leftPlaces[mangaKey] ?? [:]
+        places[chapterID] = nil
+        if let old = progress(for: mangaKey), old.chapterID != chapterID, old.pageIndex > 0, !old.isChapterFinished,
+           !isRead(chapterID: old.chapterID, mangaKey: mangaKey) {
+            places[old.chapterID] = LeftPlace(pageIndex: old.pageIndex, pageCount: old.pageCount, pageOffset: old.pageOffset, date: old.updatedAt)
+            if places.count > Self.mostLeftPlaces, let oldest = places.min(by: { $0.value.date < $1.value.date })?.key { places[oldest] = nil }
+        }
+        leftPlaces[mangaKey] = places.isEmpty ? nil : places
+    }
+
+    private func forgetPlacesLeft(in chapterIDs: [String], mangaKey: String) {
+        guard var places = leftPlaces[mangaKey] else { return }
+        for id in chapterIDs { places[id] = nil }
+        leftPlaces[mangaKey] = places.isEmpty ? nil : places
+    }
+
+    /// The page a chapter was left at, unless it's where the title's place is now.
+    func leftPlace(chapterID: String, mangaKey: String) -> LeftPlace? {
+        isRead(chapterID: chapterID, mangaKey: mangaKey) ? nil : leftPlaces[mangaKey]?[chapterID]
     }
 
     /// Lets the screens that show history draw the pages turned since the last time.
@@ -239,6 +278,7 @@ final class ReadingProgressStore: ObservableObject {
             for id in changed { unreadMarks[mangaKey, default: [:]][id] = now }
             persistUnread()
         }
+        forgetPlacesLeft(in: chapterIDs, mangaKey: mangaKey)
         readChapters[mangaKey] = set
         persistRead()
         if !changed.isEmpty, !isPrivate(mangaKey) { marksChanged?(mangaKey, changed, read) }
@@ -247,6 +287,7 @@ final class ReadingProgressStore: ObservableObject {
     /// Marks chapters that were read somewhere else, such as on the reader's own server.
     func addReadElsewhere(_ chapterIDs: [String], mangaKey: String) {
         guard !Set(chapterIDs).isSubset(of: readChapters[mangaKey] ?? []) else { return }
+        forgetPlacesLeft(in: chapterIDs, mangaKey: mangaKey)
         readChapters[mangaKey, default: []].formUnion(chapterIDs)
         persistRead()
     }
@@ -300,6 +341,7 @@ final class ReadingProgressStore: ObservableObject {
 
     func remove(mangaKey: String) {
         entries.removeAll { $0.mangaKey == mangaKey }
+        leftPlaces[mangaKey] = nil
         persist()
     }
 
@@ -314,6 +356,7 @@ final class ReadingProgressStore: ObservableObject {
     /// Removes several titles' places and read marks at once (sync).
     func remove(history: Set<String>, readMarks: Set<String>) {
         entries.removeAll { history.contains($0.mangaKey) }
+        leftPlaces = leftPlaces.filter { !history.contains($0.key) }
         for key in readMarks { readChapters[key] = nil }
         persist()
         persistRead()
@@ -322,6 +365,7 @@ final class ReadingProgressStore: ObservableObject {
     func clearAll() {
         entries = []
         readChapters = [:]
+        leftPlaces = [:]
         persist()
         persistRead()
     }

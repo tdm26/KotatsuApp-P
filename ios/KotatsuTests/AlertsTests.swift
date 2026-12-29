@@ -379,6 +379,37 @@ final class MALKitsuTests: XCTestCase {
         XCTAssertEqual(Tracker.status(after: 10, from: .current, total: 10), .completed)
     }
 
+    func testAChapterLeftHalfwayKeepsItsPage() throws {
+        let suite = "left-places-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ReadingProgressStore(defaults: defaults)
+        let manga = Manga(id: "m", sourceID: "S", title: "M")
+        let chapters = ["1", "2", "3"].map { Chapter(id: $0, title: "Chapter \($0)", chapterNumber: $0) }
+        func left(_ id: String, in store: ReadingProgressStore) -> Int? { store.leftPlace(chapterID: id, mangaKey: manga.key)?.pageIndex }
+
+        store.save(manga: manga, chapter: chapters[0], pageIndex: 4, pageCount: 9)
+        store.setPageOffset(0.5, mangaKey: manga.key, chapterID: "1", pageIndex: 4)
+        XCTAssertNil(left("1", in: store), "That's where the title is now")
+        store.save(manga: manga, chapter: chapters[1], pageIndex: 0, pageCount: 9)
+        XCTAssertEqual(left("1", in: store), 4)
+        XCTAssertEqual(store.leftPlace(chapterID: "1", mangaKey: manga.key)?.pageOffset, 0.5)
+        store.save(manga: manga, chapter: chapters[2], pageIndex: 3, pageCount: 9)
+        XCTAssertNil(left("2", in: store), "Only looked at its first page")
+        XCTAssertEqual(left("1", in: ReadingProgressStore(defaults: defaults)), 4, "Still there after a restart")
+
+        store.save(manga: manga, chapter: chapters[0], pageIndex: 8, pageCount: 9)
+        XCTAssertNil(left("1", in: store), "Finished")
+        XCTAssertEqual(left("3", in: store), 3)
+        store.setRead(true, chapterIDs: ["3"], mangaKey: manga.key)
+        store.setRead(false, chapterIDs: ["3"], mangaKey: manga.key)
+        XCTAssertNil(left("3", in: store))
+        store.save(manga: manga, chapter: chapters[1], pageIndex: 2, pageCount: 9)
+        store.save(manga: manga, chapter: chapters[2], pageIndex: 0, pageCount: 9)
+        store.remove(mangaKey: manga.key)
+        XCTAssertTrue(store.leftPlaces.isEmpty)
+    }
+
     func testReadMarksFromAService() throws {
         let suite = "AlertsTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

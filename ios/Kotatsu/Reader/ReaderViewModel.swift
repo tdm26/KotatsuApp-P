@@ -110,8 +110,10 @@ final class ReaderViewModel: ObservableObject {
             } else {
                 let saved = progressStore.progress(for: manga.key)
                 let place = Self.savedPlace(saved, chapterID: chapter.id, continues: continues)
-                restoredPageIndex = min(max(0, place?.pageIndex ?? 0), pages.count - 1)
-                restoredPageOffset = place?.pageOffset
+                // Another chapter was read in between.
+                let left = saved?.chapterID == chapter.id ? nil : progressStore.leftPlace(chapterID: chapter.id, mangaKey: manga.key)
+                restoredPageIndex = min(max(0, place?.pageIndex ?? left?.pageIndex ?? 0), pages.count - 1)
+                restoredPageOffset = place?.pageOffset ?? left?.pageOffset
                 if let start = pendingStartPage {
                     restoredPageIndex = min(max(0, start), pages.count - 1)
                     pendingStartPage = nil

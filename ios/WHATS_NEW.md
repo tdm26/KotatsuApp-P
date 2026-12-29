@@ -1,3 +1,5 @@
+- Each chapter keeps its own page: when you read something else of a title in between, a chapter you left halfway opens where you stopped, and the chapter list shows the page
+- Shortcuts app: open a library title, turn incognito mode on or off (for example when a Focus starts), and get the minutes you read today
 - Look back can sum up the last chapters you read in a few sentences, from the text on their pages. It's written on your device and needs iOS 26 with Apple Intelligence
 - Mac and iPad keyboards: Command with 1 to 4 opens the library, history, explore and downloads, Command-R checks for new chapters and Command-comma opens the settings
 - Tracking: see and set your score on AniList, MyAnimeList and Kitsu, on a linked title's Tracking page. Settings › Tracking can also send your stars as scores, and offer tracking whenever you add a title

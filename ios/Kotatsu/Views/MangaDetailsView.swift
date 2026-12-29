@@ -581,6 +581,8 @@ struct MangaDetailsView: View {
                         if isCurrent, let savedProgress {
                             Text("Page \(savedProgress.pageIndex + 1)/\(max(savedProgress.pageCount, 1))")
                                 .foregroundStyle(Color.accentColor)
+                        } else if !isRead, let left = progressStore.leftPlace(chapterID: chapter.id, mangaKey: manga.key) {
+                            Text("Page \(left.pageIndex + 1)/\(max(left.pageCount, 1))")
                         }
                     }
                     .font(.caption)

@@ -139,6 +139,11 @@ final class NewFeaturesTests: XCTestCase {
     // MARK: Shortcuts
 
     func testNewChapterShortcutText() {
+        let store = LibraryStore(filename: nil)
+        for (id, title) in [("2", "Beta"), ("1", "alpha"), ("3", "Secret")] { store.add(Manga(id: id, sourceID: "s", title: title)) }
+        let hidden = Set(store.entries.filter { $0.manga.title == "Secret" }.map(\.id))
+        XCTAssertEqual(LibraryTitle.all(in: store, hidden: hidden, isLocked: false).map(\.name), ["alpha", "Beta"])
+        XCTAssertTrue(LibraryTitle.all(in: store, hidden: hidden, isLocked: true).isEmpty)
         XCTAssertEqual(CheckForNewChaptersIntent.summary([], total: 0), "No new chapters.")
         XCTAssertEqual(CheckForNewChaptersIntent.summary([], total: 4), "No new chapters since the last check. You have 4 unread.")
         XCTAssertEqual(CheckForNewChaptersIntent.summary([2, 1], total: 3), "3 new chapters in 2 titles.")
