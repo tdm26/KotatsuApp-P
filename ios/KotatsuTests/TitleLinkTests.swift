@@ -66,6 +66,36 @@ final class TitleLinkTests: XCTestCase {
         XCTAssertTrue(library.matches("action -drama site:asura", siteName: "Asura", note: ""))
         XCTAssertFalse(library.matches("genre:action", siteName: "Asura", note: ""))
         XCTAssertFalse(library.matches("action -comedy", siteName: "Asura", note: ""))
+        XCTAssertTrue(library.matches("genre:drama,comedy", siteName: "Asura", note: ""), "either")
+        XCTAssertFalse(library.matches("-genre:drama,comedy", siteName: "Asura", note: ""))
+    }
+
+    @MainActor
+    func testLibrarySearchByNumbersAndStatus() throws {
+        let store = LibraryStore(filename: nil)
+        let manga = Manga(id: "1", sourceID: "s", title: "Action Hero", status: "Publishing")
+        store.add(manga)
+        let entry = try XCTUnwrap(store.entry(for: manga.key))
+        func finds(_ query: String, unread: Int? = 12) -> Bool {
+            entry.matches(query, siteName: "", note: "", numbers: .init(unread: unread, chapters: 40, stars: 4))
+        }
+        for query in ["unread:>10", "unread:12", "chapters:<=40 stars:>=4", "-unread:<5", "status:ongoing", "unread:>", "hero stars:4"] { XCTAssertTrue(finds(query), query) }
+        for query in ["unread:>12", "stars:5", "-unread:>3", "status:completed", "villain stars:4"] { XCTAssertFalse(finds(query), query) }
+        XCTAssertFalse(finds("unread:>0", unread: nil), "not known yet")
+    }
+
+    func testSavedViews() throws {
+        var views = SavedViews()
+        views.save(SavedView(name: "  "))
+        views.save(SavedView(name: "Long ones", query: "chapters:>100", show: LibraryFilter.unread.rawValue))
+        views.save(SavedView(name: "long ones ", query: "chapters:>200"))
+        XCTAssertEqual(views.list.map(\.query), ["chapters:>200"])
+        let copy = try XCTUnwrap(SavedViews(rawValue: views.rawValue))
+        XCTAssertEqual(copy, views)
+        XCTAssertTrue(copy.list[0].isSame(as: SavedView(name: "", query: "chapters:>200")))
+        XCTAssertFalse(copy.list[0].isSame(as: SavedView(name: "")))
+        views.remove(copy.list[0].id)
+        XCTAssertTrue(views.list.isEmpty)
     }
 }
 

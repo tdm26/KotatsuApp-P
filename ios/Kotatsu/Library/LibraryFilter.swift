@@ -37,7 +37,23 @@ enum LibraryFilter: String, CaseIterable, Identifiable, Sendable {
 /// The parts of what's typed into the library search.
 enum LibrarySearch {
     enum Field: String {
-        case anything, genre, author, site
+        case anything, genre, author, site, status, unread, chapters, stars
+
+        var isNumber: Bool { [.unread, .chapters, .stars].contains(self) }
+    }
+
+    /// What a title's numbers are, for "unread:>10". Nil is not known yet.
+    struct Numbers {
+        var unread: Int?
+        var chapters: Int?
+        var stars = 0
+    }
+
+    /// Whether a number is ">10", "<=3" or "5". Nil while it's still being typed.
+    static func compare(_ number: Int, with text: String) -> Bool? {
+        let tests: [(String, (Int, Int) -> Bool)] = [(">=", { $0 >= $1 }), ("<=", { $0 <= $1 }), (">", { $0 > $1 }), ("<", { $0 < $1 }), ("=", { $0 == $1 }), ("", { $0 == $1 })]
+        guard let test = tests.first(where: { text.hasPrefix($0.0) }), let limit = Int(text.dropFirst(test.0.count)) else { return nil }
+        return test.1(number, limit)
     }
 
     struct Term: Equatable {
@@ -46,7 +62,8 @@ enum LibrarySearch {
         var isExcluded = false
     }
 
-    private static let names: [String: Field] = ["genre": .genre, "tag": .genre, "author": .author, "artist": .author, "site": .site, "source": .site]
+    private static let names: [String: Field] = ["genre": .genre, "tag": .genre, "author": .author, "artist": .author, "site": .site, "source": .site,
+                                                 "status": .status, "unread": .unread, "chapters": .chapters, "stars": .stars, "rating": .stars]
 
     static func terms(in query: String) -> [Term] {
         var words: [String] = []
@@ -82,18 +99,27 @@ enum LibrarySearch {
 
 extension FavouriteEntry {
     /// Library search: every word has to be somewhere in the title, authors, tags, site name or note.
-    /// "-word" leaves titles with it out, "genre:", "author:" and "site:" look in one place, and "two words" stay together.
-    func matches(_ query: String, siteName: String, note: String) -> Bool {
+    /// "-word" leaves titles with it out, "genre:", "author:", "site:" and "status:" look in one place, and "two words" stay together.
+    /// There "drama,comedy" is either of them. "unread:>10", "chapters:<50" and "stars:5" compare numbers.
+    func matches(_ query: String, siteName: String, note: String, numbers: @autoclosure () -> LibrarySearch.Numbers = .init()) -> Bool {
         let everything = ([manga.title, siteName, note] + manga.authors + manga.tags).joined(separator: "\n")
         return LibrarySearch.terms(in: query).allSatisfy { term in
+            if term.field.isNumber {
+                let all = numbers()
+                let number = term.field == .unread ? all.unread : term.field == .chapters ? all.chapters : all.stars
+                guard let number else { return false }
+                return LibrarySearch.compare(number, with: term.text).map { $0 != term.isExcluded } ?? true
+            }
             let text: String
             switch term.field {
-            case .anything: text = everything
+            case .unread, .chapters, .stars, .anything: text = everything
+            case .status: text = [manga.status, manga.statusTitle].compactMap { $0 }.joined(separator: "\n")
             case .genre: text = manga.tags.joined(separator: "\n")
             case .author: text = manga.authors.joined(separator: "\n")
             case .site: text = siteName
             }
-            return text.localizedStandardContains(term.text) != term.isExcluded
+            let wanted = term.field == .anything ? [term.text] : term.text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            return wanted.contains { text.localizedStandardContains($0) } != term.isExcluded
         }
     }
 

@@ -1,4 +1,6 @@
 - Tracking: see and set your score on AniList, MyAnimeList and Kitsu, on a linked title's Tracking page. Settings › Tracking can also send your stars as scores, and offer tracking whenever you add a title
+- Library search understands status:completed, unread:>10, chapters:<50, stars:5 and genre:drama,comedy
+- Keep a library search or filter as a view: it shows next to your categories
 - Home servers behind Cloudflare Access or a similar login page: type the headers it asks for when you add the server
 - Library: the Read next row can be hidden
 - Turn off translation groups you don't like for a title: its page › ⋯ › Translation groups. Their chapters are no longer listed, counted, announced or downloaded

@@ -28,6 +28,9 @@ struct LibraryView: View {
     @AppStorage("kotatsu.library.show-read-next.v1") private var showReadNext = true
     @AppStorage("kotatsu.library.show-layout.v1") private var layout: CoverSize = .medium
     @AppStorage("kotatsu.library.show-grouping.v1") private var grouping: LibraryGrouping = .none
+    @AppStorage(SavedViews.key) private var savedViews = SavedViews()
+    @State private var namesView = false
+    @State private var viewName = ""
     @State private var closedGroups = Set<String>()
     @State private var titlesToMove: TitlesToMove?
     @State private var readerRoute: ReaderRoute?
@@ -60,7 +63,7 @@ struct LibraryView: View {
         let hidden = privacy.hidden(in: library.entries)
         var list = library.entries(in: selectedCategory).filter { !hidden.contains($0.id) }
         if !filter.isEmpty {
-            list = list.filter { $0.matches(filter, siteName: registry.sourceName($0.manga.sourceID), note: notes.text(for: $0.id) + "\n" + looks.name(for: $0.id)) }
+            list = list.filter { $0.matches(filter, siteName: registry.sourceName($0.manga.sourceID), note: notes.text(for: $0.id) + "\n" + looks.name(for: $0.id), numbers: numbers(of: $0)) }
         }
         if let genre { list = list.filter { LibraryGenre.has(genre, $0) } }
         if downloadedOnly {
@@ -77,6 +80,24 @@ struct LibraryView: View {
             }
         }
         return sort.apply(list, title: { looks.title(for: $0.id, original: $0.manga.title) }, stars: { ratings.stars(for: $0) }) { progressStore.progress(for: $0)?.updatedAt }
+    }
+
+    private func numbers(of entry: FavouriteEntry) -> LibrarySearch.Numbers {
+        .init(unread: UnreadCounts.shared.count(entry, read: progressStore.readChapters[entry.id] ?? []),
+              chapters: entry.knownChapterIDs.isEmpty ? nil : Set(entry.chapterKeys ?? entry.knownChapterIDs).count, stars: ratings.stars(for: entry.id))
+    }
+
+    /// What the library shows now, to keep under a name.
+    private var currentView: SavedView {
+        SavedView(name: "", query: filter.trimmingCharacters(in: .whitespaces), show: show.rawValue, downloadedOnly: downloadedOnly, genre: genre, category: selectedCategory)
+    }
+
+    private func open(_ view: SavedView) {
+        filter = view.query
+        show = LibraryFilter(rawValue: view.show) ?? .all
+        downloadedOnly = view.downloadedOnly
+        genre = view.genre
+        selectedCategory = view.category.flatMap { id in library.categories.contains { $0.id == id } ? id : nil }
     }
 
     private var isFiltering: Bool { show != .all || downloadedOnly || genre != nil }
@@ -115,6 +136,12 @@ struct LibraryView: View {
                             }
                             .buttonStyle(.bordered)
                             .padding(.horizontal)
+                            Button { askForName() } label: {
+                                Label("Keep this search as a view", systemImage: "bookmark")
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .buttonStyle(.bordered)
+                            .padding(.horizontal)
                         }
                         if let error = library.lastUpdateError {
                             NavigationLink(value: Screen.updateProblems) {
@@ -139,6 +166,10 @@ struct LibraryView: View {
                             } actions: {
                                 Button("Show everything") { clearFilter() }
                             }
+                        }
+                        if shown.isEmpty, !isFiltering, !filter.isEmpty {
+                            ContentUnavailableView("No titles found", systemImage: "magnifyingglass",
+                                                   description: Text("You can also search with status:completed, unread:>10, chapters:<50, stars:5 or genre:drama,comedy. Put - in front to leave titles out."))
                         }
                         LazyVGrid(
                             columns: layout == .list ? [GridItem(.flexible())] : GridLayout.columns(for: typeSize, covers: layout),
@@ -187,6 +218,17 @@ struct LibraryView: View {
                     endSelection()
                 }
             }
+            .alert("Name this view", isPresented: $namesView) {
+                TextField("Name", text: $viewName)
+                Button("Save") {
+                    var view = currentView
+                    view.name = viewName
+                    savedViews.save(view)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("It keeps the search and filter, and shows next to your categories.")
+            }
             .sheet(item: $titlesToMove, onDismiss: endSelection) { MoveTitlesView(entries: $0.entries) }
             .sheet(isPresented: $showManageCategories) {
                 ManageCategoriesView()
@@ -204,6 +246,11 @@ struct LibraryView: View {
         guard case let .title(key)? = router.pending else { return }
         router.pending = nil
         if let manga = library.entries.first(where: { $0.id == key })?.manga { path = [.manga(manga)] }
+    }
+
+    private func askForName() {
+        viewName = ""
+        namesView = true
     }
 
     private func clearFilter() {
@@ -432,6 +479,9 @@ struct LibraryView: View {
                         }
                         .pickerStyle(.menu)
                     }
+                    if isFiltering {
+                        Button { askForName() } label: { Label("Keep as a view", systemImage: "bookmark") }
+                    }
                 } label: {
                     Image(systemName: isFiltering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                 }
@@ -599,9 +649,31 @@ struct LibraryView: View {
                 ForEach(privacy.visible(library.categories)) { category in
                     chip(title: category.title, count: library.count(in: category.id), id: category.id)
                 }
+                ForEach(savedViews.list.filter { view in view.category.map { id in privacy.visible(library.categories).contains { $0.id == id } } ?? true }) { view in
+                    savedChip(view)
+                }
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
+        }
+    }
+
+    private func savedChip(_ view: SavedView) -> some View {
+        let selected = view.isSame(as: currentView)
+        return Button {
+            open(selected ? SavedView(name: "") : view)
+        } label: {
+            Label(view.name, systemImage: "line.3.horizontal.decrease")
+                .font(.subheadline.weight(selected ? .semibold : .regular))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(Capsule().fill(selected ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.12)))
+                .foregroundStyle(selected ? Color.accentColor : Color.primary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .contextMenu {
+            Button(role: .destructive) { savedViews.remove(view.id) } label: { Label("Remove this view", systemImage: "trash") }
         }
     }
 
