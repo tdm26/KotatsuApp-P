@@ -138,6 +138,7 @@ final class NewFeaturesTests: XCTestCase {
 
     // MARK: Shortcuts
 
+    @MainActor
     func testNewChapterShortcutText() {
         let store = LibraryStore(filename: nil)
         for (id, title) in [("2", "Beta"), ("1", "alpha"), ("3", "Secret")] { store.add(Manga(id: id, sourceID: "s", title: title)) }
