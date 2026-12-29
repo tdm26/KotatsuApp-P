@@ -28,4 +28,12 @@ final class MmrcmsTests: XCTestCase {
         XCTAssertEqual(details.chapters.map(\.chapterNumber), ["1", "2"])
         XCTAssertNotNil(details.chapters[1].publishedAt)
     }
+
+    func testMmrcmsSearchBoxAnswer() {
+        let site = MmrcmsRepository(site: MmrcmsRepository.sites[2])
+        let answer: [String: Any] = ["suggestions": [["value": "One Piece", "data": "one_piece"], ["value": ""]]]
+        XCTAssertEqual(site.suggestions(answer, like: "/bleach").map(\.id), ["/one_piece"])
+        XCTAssertEqual(site.suggestions(answer, like: "/manga/bleach").map(\.id), ["/manga/one_piece"])
+        XCTAssertTrue(site.suggestions([], like: "/bleach").isEmpty)
+    }
 }

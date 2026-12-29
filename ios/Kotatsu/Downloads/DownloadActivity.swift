@@ -24,10 +24,10 @@ final class DownloadLiveActivity {
     private var activity: Activity<DownloadActivityAttributes>?
     private var lastUpdate = Date.distantPast
 
-    func update(job: DownloadJob, done: Int, total: Int, remainingChapters: Int) {
+    func update(title: String, chapter: String, done: Int, total: Int, remainingChapters: Int) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let state = DownloadActivityAttributes.ContentState(
-            title: job.manga.title, chapter: job.chapter.displayTitle, done: done, total: total, remainingChapters: remainingChapters
+            title: title, chapter: chapter, done: done, total: total, remainingChapters: remainingChapters
         )
         let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(120))
         if let activity {
@@ -39,6 +39,13 @@ final class DownloadLiveActivity {
             activity = try? Activity.request(attributes: DownloadActivityAttributes(), content: content)
             lastUpdate = Date()
         }
+    }
+
+    /// Takes it away at once, without a last message.
+    func dismiss() {
+        guard let activity else { return }
+        self.activity = nil
+        Task { await activity.end(nil, dismissalPolicy: .immediate) }
     }
 
     func end(message: String) {
@@ -53,7 +60,8 @@ final class DownloadLiveActivity {
 @MainActor
 final class DownloadLiveActivity {
     static let shared = DownloadLiveActivity()
-    func update(job: DownloadJob, done: Int, total: Int, remainingChapters: Int) {}
+    func update(title: String, chapter: String, done: Int, total: Int, remainingChapters: Int) {}
+    func dismiss() {}
     func end(message: String) {}
 }
 #endif

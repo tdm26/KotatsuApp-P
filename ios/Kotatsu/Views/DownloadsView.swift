@@ -75,6 +75,8 @@ struct DownloadsView: View {
                              ? "No internet connection. Downloads go on by themselves when it's back."
                              : downloads.isPaused
                              ? "Tap Resume to go on. Pages that were already downloaded are kept."
+                             : ContinuedDownloads.shared.isRunning
+                             ? "You can leave the app. Downloads go on, and the Lock Screen shows how far they are."
                              : "iPhone pauses downloads shortly after you leave the app. They go on where they stopped when you open it again.")
                     }
                 }

@@ -30,6 +30,17 @@ final class DownloadQueueTests: XCTestCase {
         XCTFail("Timed out: \(what)")
     }
 
+    func testQueueProgressCountsWholeChapters() {
+        var progress = QueueProgress()
+        XCTAssertTrue(progress.units(done: 5, of: 10, remainingChapters: 4) == (50, 400))
+        progress.finishedChapters = 1
+        XCTAssertTrue(progress.units(done: 0, of: 0, remainingChapters: 3) == (100, 400))
+        XCTAssertTrue(progress.units(done: 9, of: 3, remainingChapters: 0) == (200, 200))
+        XCTAssertEqual(QueueProgress.subtitle(chapter: "Chapter 5", remainingChapters: 1), "Chapter 5")
+        XCTAssertEqual(QueueProgress.subtitle(chapter: "Chapter 5", remainingChapters: 3), "Chapter 5, 2 more after it")
+        XCTAssertNotNil(ContinuedDownloads.identifier, "The name is missing in Info.plist, so downloads would stop in the background")
+    }
+
     func testRetryOnlyFetchesTheMissingPages() async throws {
         let server = PageServer(brokenPage: 2)
         let downloads = manager(server)

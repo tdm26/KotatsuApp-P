@@ -54,10 +54,27 @@ struct MmrcmsRepository: MangaRepository, @unchecked Sendable {
             return try parseList(try await client.document(client.url("/latest-release", [("page", String(page + 1))])))
         }
         let byName = order == .alphabetical
-        return try parseList(try await client.document(client.url("/filterList", [
+        let found = try parseList(try await client.document(client.url("/filterList", [
             ("page", String(page + 1)), ("author", ""), ("tag", ""), ("alpha", query), ("cat", filter.tags.sorted().first ?? ""),
             ("sortBy", byName ? "name" : "views"), ("asc", byName ? "true" : "false")
         ])))
+        guard found.isEmpty, page == 0, !query.isEmpty, filter.tags.isEmpty else { return found }
+        // "alpha" only finds names that start with the words. The site's own search box looks inside names too.
+        guard let answer = try? await client.json(client.url("/search", [("query", query)])),
+              let example = try? await parseList(client.document(client.url("/filterList", [("page", "1"), ("sortBy", "views"), ("asc", "false")]))).first else { return found }
+        return suggestions(answer, like: example.id)
+    }
+
+    /// The search box answers with names and the last part of their address; `example` is the address of any title.
+    func suggestions(_ json: Any, like example: String) -> [Manga] {
+        guard let items = (json as? [String: Any])?["suggestions"] as? [[String: Any]] else { return [] }
+        let folder = example.split(separator: "/").dropLast().map { "/" + $0 }.joined()
+        return SiteClient.uniqueManga(items.compactMap { item in
+            guard let title = item["value"] as? String, let slug = item["data"] as? String, !title.isEmpty, !slug.isEmpty else { return nil }
+            let path = "\(folder)/\(slug)"
+            return Manga(id: path, sourceID: site.id, title: title, coverURL: client.absoluteURL("/uploads/manga/\(slug)/cover/cover_250x350.jpg"),
+                         contentRating: .unknown, webURL: client.absoluteURL(path))
+        })
     }
 
     func parseList(_ document: Document) throws -> [Manga] {

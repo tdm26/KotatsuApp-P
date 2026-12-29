@@ -44,7 +44,7 @@ struct DownloadJob: Identifiable, Hashable, Sendable {
 /// Files go to Documents/Downloads/<source>/<manga>/<chapter>/ with a manifest.json.
 @MainActor
 final class DownloadManager: ObservableObject {
-    static let shared = DownloadManager(registry: .shared)
+    static let shared = DownloadManager(registry: .shared, continuesInBackground: true)
 
     @Published private(set) var library: [DownloadedManga] = []
     @Published private(set) var queue: [DownloadJob] = [] {
@@ -65,6 +65,9 @@ final class DownloadManager: ObservableObject {
     private var isSuspended = false
     private var backgroundTask = UIBackgroundTaskIdentifier.invalid
     private var reconnectObserver: NSObjectProtocol?
+    /// Asks iOS to let the queue go on after the app is left. Off in tests.
+    private let continuesInBackground: Bool
+    private var progress = QueueProgress()
 
     /// The queue as kept on disk, so closing the app doesn't lose it.
     private struct SavedQueue: Codable {
@@ -78,8 +81,9 @@ final class DownloadManager: ObservableObject {
         var items: [Item]
     }
 
-    init(registry: SourceRegistry, root: URL? = nil, fetchPage: ((Page) async throws -> Data)? = nil) {
+    init(registry: SourceRegistry, root: URL? = nil, continuesInBackground: Bool = false, fetchPage: ((Page) async throws -> Data)? = nil) {
         self.registry = registry
+        self.continuesInBackground = continuesInBackground
         self.root = root ?? AppPaths.downloadsDirectory
         self.fetchPage = fetchPage ?? { page in
             let data = try await ImageLoader.shared.data(for: page.url, headers: page.headers, keeps: false)
@@ -231,10 +235,38 @@ final class DownloadManager: ObservableObject {
     // MARK: Worker
 
     private func startIfNeeded() {
+        askToContinue()
         // A worker that was told to stop checks again when it's done, so there is never more than one.
         guard worker == nil, canRun, queue.contains(where: { $0.state == .queued }) else { return }
         worker = Task { [weak self] in
             await self?.runQueue()
+        }
+    }
+
+    /// One chapter is mostly done in the time iOS gives anyway.
+    private func askToContinue() {
+        guard continuesInBackground, canRun else { return }
+        let waiting = queue.filter { !$0.isFailed }
+        guard waiting.count > 1, let first = waiting.first else { return }
+        let task = ContinuedDownloads.shared, names = lockScreenNames(first)
+        task.onStop = { [weak self] in self?.continuedTaskStopped() }
+        task.request(title: names.title, subtitle: QueueProgress.subtitle(chapter: names.chapter, remainingChapters: waiting.count))
+    }
+
+    /// Anyone can see the Lock Screen, so titles in private categories aren't named there.
+    private func lockScreenNames(_ job: DownloadJob) -> (title: String, chapter: String) {
+        PrivateCategories.shared.titles(in: LibraryStore.shared.entries).contains(job.manga.key)
+            ? ("Kotatsu", "Downloading") : (PersonalLooks.shared.apply(job.manga).title, job.chapter.displayTitle)
+    }
+
+    private func continuedTaskStopped() {
+        guard worker != nil else { return }
+        if UIApplication.shared.applicationState == .background {
+            // iOS needed the room, or the user stopped it. Goes on when the app is opened.
+            isSuspended = true
+            worker?.cancel()
+        } else {
+            pause()
         }
     }
 
@@ -244,16 +276,24 @@ final class DownloadManager: ObservableObject {
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Kotatsu downloads") { [weak self] in
             // iOS closes apps that don't stop here. Called on the main thread.
             MainActor.assumeIsolated {
-                self?.isSuspended = true
-                self?.worker?.cancel()
+                if !ContinuedDownloads.shared.isRunning {
+                    self?.isSuspended = true
+                    self?.worker?.cancel()
+                }
                 self?.endBackgroundTask()
             }
         }
         while !Task.isCancelled, canRun, let next = queue.first(where: { $0.state == .queued }) {
             await download(next)
+            progress.finishedChapters += 1
+        }
+        worker = nil
+        let isDone = !canRun || !queue.contains { $0.state == .queued }
+        if isDone {
+            progress = QueueProgress()
+            if continuesInBackground { ContinuedDownloads.shared.finish(success: canRun) }
         }
         endBackgroundTask()
-        worker = nil
         if !canRun {
             DownloadLiveActivity.shared.end(message: isWaitingForNetwork ? "Downloads wait for a connection" : "Downloads paused")
         } else if queue.contains(where: { $0.state == .queued }) {
@@ -366,11 +406,21 @@ final class DownloadManager: ObservableObject {
         var files = pages.indices.map { saved[Self.pageName($0)] }
         var missing = pages.indices.filter { files[$0] == nil }[...]
         var failure: Error?
+        let names = lockScreenNames(job)
 
         func showProgress() {
             let done = files.count - files.filter { $0 == nil }.count
             setState(.running(done: done, total: pages.count), for: job.id)
-            DownloadLiveActivity.shared.update(job: job, done: done, total: pages.count, remainingChapters: queue.filter { !$0.isFailed }.count)
+            let remaining = queue.filter { !$0.isFailed }.count
+            if continuesInBackground, ContinuedDownloads.shared.isRunning {
+                // iOS shows the progress itself then; two would be one too many.
+                DownloadLiveActivity.shared.dismiss()
+                let units = progress.units(done: done, of: pages.count, remainingChapters: remaining)
+                ContinuedDownloads.shared.update(title: names.title, subtitle: QueueProgress.subtitle(chapter: names.chapter, remainingChapters: remaining),
+                                                 done: units.done, total: units.total)
+            } else {
+                DownloadLiveActivity.shared.update(title: names.title, chapter: names.chapter, done: done, total: pages.count, remainingChapters: remaining)
+            }
         }
         showProgress()
 
