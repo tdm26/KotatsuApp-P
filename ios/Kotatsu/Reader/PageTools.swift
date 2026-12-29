@@ -21,7 +21,9 @@ enum PageTextRecognizer {
         return try await Task.detached(priority: .userInitiated) {
             let isStrip = cgImage.height > cgImage.width * 5 / 2
             let panels = isStrip ? PanelFinder.wholePage : PanelFinder.panels(in: cgImage, rightToLeft: rightToLeft)
-            return SpeechBubbles.make(try lines(in: cgImage), panels: panels, rightToLeft: rightToLeft)
+            var lines = try Self.lines(in: cgImage)
+            if !isStrip { lines = TextColumns.merged(lines, (try? TextColumns.read(in: cgImage, besides: lines)) ?? []) }
+            return SpeechBubbles.make(lines, panels: panels, rightToLeft: rightToLeft)
         }.value
     }
 
