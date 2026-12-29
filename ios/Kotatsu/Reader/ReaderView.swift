@@ -1402,7 +1402,7 @@ struct ReaderSettingsSheet: View {
                 } header: {
                     Text("Read aloud")
                 } footer: {
-                    Text("Start it from the page tools (⋯) in the reader. The phone reads the speech bubbles and turns the pages. With "Translate in the bubbles" on, you hear the translation. It works best with clearly lettered text.")
+                    Text("Start it from the page tools (⋯) in the reader. The phone reads the speech bubbles and turns the pages. With \"Translate in the bubbles\" on, you hear the translation. It works best with clearly lettered text.")
                 }
 
                 if PageTranslator.isAvailable {
