@@ -122,6 +122,7 @@ final class ScreenshotTests: XCTestCase {
         UserDefaults.standard.set(0, forKey: EveningShade.toKey)
         try await draw("23-reader-evening", reader(manga, sample), sample)
         eveningKeys.forEach(UserDefaults.standard.removeObject(forKey:))
+        try await draw("43-translate-into", Form { TranslationLanguagePicker() }, sample)
         try await draw("11-reader-settings", ReaderSettingsSheet(mode: .constant(.webtoon), autoScrollOn: .constant(false), sleepMinutes: .constant(0)), sample)
         try await draw("13-elsewhere", ChapterElsewhereView(manga: sample.elsewhere, chapter: sample.chapters[4]) { _ in }, sample)
         try await draw("20-dark-library", LibraryView(), sample, dark: true)
