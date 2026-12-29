@@ -85,14 +85,22 @@ struct AniListBackend: TrackerBackend {
     }
 
     func current(mediaID: Int, token: String, session: URLSession) async throws -> TrackSavedEntry? {
-        let data = try await graphQL("query ($id: Int) { Media(id: $id) { mediaListEntry { id status progress } } }",
+        let data = try await graphQL("query ($id: Int) { Media(id: $id) { mediaListEntry { id status progress score(format: POINT_100) } } }",
                                      variables: ["id": mediaID], token: token, session: session)
         return Self.parseCurrent(data)
     }
 
     static func parseCurrent(_ data: [String: Any]) -> TrackSavedEntry? {
         guard let entry = (data["Media"] as? [String: Any])?["mediaListEntry"] as? [String: Any], let id = entry["id"] as? Int else { return nil }
-        return TrackSavedEntry(id: id, progress: entry["progress"] as? Int ?? 0, status: (entry["status"] as? String).flatMap(TrackStatus.init(rawValue:)))
+        return TrackSavedEntry(id: id, progress: entry["progress"] as? Int ?? 0, status: (entry["status"] as? String).flatMap(TrackStatus.init(rawValue:)),
+                               score: (entry["score"] as? NSNumber).map { $0.doubleValue / 10 })
+    }
+
+    var scores: [Double] { stride(from: 1, through: 10, by: 0.5).map { $0 } }
+
+    func setScore(_ score: Double, mediaID: Int, entryID: Int?, token: String, session: URLSession) async throws {
+        _ = try await graphQL("mutation ($mediaId: Int, $score: Int) { SaveMediaListEntry(mediaId: $mediaId, scoreRaw: $score) { id } }",
+                              variables: ["mediaId": mediaID, "score": Int((score * 10).rounded())], token: token, session: session)
     }
 
     var canList: Bool { true }
@@ -263,7 +271,23 @@ struct MALBackend: TrackerBackend {
     func current(mediaID: Int, token: String, session: URLSession) async throws -> TrackSavedEntry? {
         let json = try await get("/manga/\(mediaID)", [URLQueryItem(name: "fields", value: "my_list_status")], token: token, session: session)
         guard let existing = json["my_list_status"] as? [String: Any] else { return nil }
-        return TrackSavedEntry(id: mediaID, progress: existing["num_chapters_read"] as? Int ?? 0, status: Self.trackStatus(existing["status"] as? String))
+        return TrackSavedEntry(id: mediaID, progress: existing["num_chapters_read"] as? Int ?? 0, status: Self.trackStatus(existing["status"] as? String),
+                               score: (existing["score"] as? NSNumber)?.doubleValue)
+    }
+
+    var scores: [Double] { (1...10).map(Double.init) }
+
+    func setScore(_ score: Double, mediaID: Int, entryID: Int?, token: String, session: URLSession) async throws {
+        _ = try await update(mediaID, [("score", String(Int(score.rounded())))], token: token, session: session)
+    }
+
+    private func update(_ mediaID: Int, _ items: [(String, String)], token: String, session: URLSession) async throws -> [String: Any] {
+        var request = URLRequest(url: URL(string: "\(Self.api)/manga/\(mediaID)/my_list_status")!)
+        request.httpMethod = "PUT"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = TrackerHTTP.form(items)
+        return try await TrackerHTTP.send(request, session: session, name: name) as? [String: Any] ?? [:]
     }
 
     func save(mediaID: Int, entryID: Int?, progress: Int?, status: TrackStatus?, token: String, session: URLSession) async throws -> TrackSavedEntry {
@@ -275,12 +299,7 @@ struct MALBackend: TrackerBackend {
             if let existing = try await current(mediaID: mediaID, token: token, session: session) { return existing }
             items.append(("status", "reading"))
         }
-        var request = URLRequest(url: URL(string: "\(Self.api)/manga/\(mediaID)/my_list_status")!)
-        request.httpMethod = "PUT"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request.httpBody = TrackerHTTP.form(items)
-        let json = try await TrackerHTTP.send(request, session: session, name: name) as? [String: Any] ?? [:]
+        let json = try await update(mediaID, items, token: token, session: session)
         return TrackSavedEntry(id: mediaID, progress: json["num_chapters_read"] as? Int ?? progress ?? 0, status: Self.trackStatus(json["status"] as? String))
     }
 }
@@ -402,12 +421,27 @@ struct KitsuBackend: TrackerBackend {
         }
     }
 
-    private func entry(_ json: [String: Any]) -> TrackSavedEntry? {
+    var scores: [Double] { stride(from: 1, through: 10, by: 0.5).map { $0 } }
+
+    func setScore(_ score: Double, mediaID: Int, entryID: Int?, token: String, session: URLSession) async throws {
+        var number = entryID
+        if number == nil { number = try await current(mediaID: mediaID, token: token, session: session)?.id }
+        guard let number else { throw TrackerError.server(name, "the title isn't on your list") }
+        // Kitsu counts in twentieths, and null takes the score away.
+        let rating: Any = score > 0 ? Int((score * 2).rounded()) as Any : NSNull() as Any
+        let body: [String: Any] = ["data": ["type": "libraryEntries", "id": String(number), "attributes": ["ratingTwenty": rating]]]
+        _ = try await call("PATCH", "/api/edge/library-entries/\(number)", body: body, token: token, session: session)
+    }
+
+    static func parseEntry(_ json: [String: Any]) -> TrackSavedEntry? {
         guard let data = json["data"] as? [String: Any] ?? (json["data"] as? [[String: Any]])?.first,
               let id = (data["id"] as? String).flatMap({ Int($0) }) else { return nil }
         let attributes = data["attributes"] as? [String: Any]
-        return TrackSavedEntry(id: id, progress: attributes?["progress"] as? Int ?? 0, status: Self.trackStatus(attributes?["status"] as? String))
+        return TrackSavedEntry(id: id, progress: attributes?["progress"] as? Int ?? 0, status: trackStatus(attributes?["status"] as? String),
+                               score: attributes.map { ($0["ratingTwenty"] as? NSNumber).map { $0.doubleValue / 2 } ?? 0 })
     }
+
+    private func entry(_ json: [String: Any]) -> TrackSavedEntry? { Self.parseEntry(json) }
 
     func current(mediaID: Int, token: String, session: URLSession) async throws -> TrackSavedEntry? {
         try await current(mediaID, account: try await user(token: token, session: session).id, token: token, session: session)

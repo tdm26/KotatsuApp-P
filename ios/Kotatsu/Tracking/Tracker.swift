@@ -27,6 +27,8 @@ struct TrackLink: Codable, Hashable, Sendable {
     var status: TrackStatus
     var progress: Int
     var totalChapters: Int?
+    /// The user's own score out of 10 on the service. 0 is no score, nil is not known yet.
+    var score: Double? = nil
 }
 
 struct TrackMedia: Identifiable, Hashable, Sendable {
@@ -50,6 +52,7 @@ struct TrackSavedEntry: Sendable {
     let id: Int
     let progress: Int
     let status: TrackStatus?
+    var score: Double? = nil
 }
 
 /// A title on the user's list on a service.
@@ -107,6 +110,10 @@ protocol TrackerBackend: Sendable {
     func save(mediaID: Int, entryID: Int?, progress: Int?, status: TrackStatus?, token: String, session: URLSession) async throws -> TrackSavedEntry
     /// Where a title stands on the user's list, nil when it isn't there. Changes nothing.
     func current(mediaID: Int, token: String, session: URLSession) async throws -> TrackSavedEntry?
+    /// The scores out of 10 the service takes; empty when the app can't set them there.
+    var scores: [Double] { get }
+    /// Sets the user's score. 0 takes it away.
+    func setScore(_ score: Double, mediaID: Int, entryID: Int?, token: String, session: URLSession) async throws
     /// Whether `list` works for this service.
     var canList: Bool { get }
     /// Every title on the user's list.
@@ -114,6 +121,10 @@ protocol TrackerBackend: Sendable {
 }
 
 extension TrackerBackend {
+    var scores: [Double] { [] }
+    func setScore(_ score: Double, mediaID: Int, entryID: Int?, token: String, session: URLSession) async throws {
+        throw TrackerError.server(name, "scores can't be set from here")
+    }
     var canList: Bool { false }
     func list(token: String, session: URLSession) async throws -> [TrackListEntry] { [] }
     var pause: UInt64 { 700_000_000 }
@@ -464,6 +475,7 @@ final class Tracker: ObservableObject, Identifiable {
         link.entryID = entry.id
         link.progress = entry.progress
         link.status = entry.status ?? link.status
+        link.score = entry.score ?? link.score
         guard link != links[mangaKey] else { return }
         links[mangaKey] = link
         persist()
@@ -478,6 +490,47 @@ final class Tracker: ObservableObject, Identifiable {
         } catch {
             if !(error is CancellationError) { lastError = error.userMessage }
         }
+    }
+
+    /// Sets the score of a linked title. False when that didn't work; `lastError` then says why.
+    @discardableResult
+    func setScore(_ score: Double, mangaKey: String) async -> Bool {
+        guard let link = links[mangaKey], !backend.scores.isEmpty else { return false }
+        do {
+            try await authorized { [backend, session] token in
+                try await backend.setScore(score, mediaID: link.mediaID, entryID: link.entryID, token: token, session: session)
+            }
+            links[mangaKey]?.score = score
+            persist()
+            lastError = nil
+            return true
+        } catch {
+            lastError = error.userMessage
+            return false
+        }
+    }
+
+    /// Settings > Tracking > Send my stars.
+    static let sendsStarsKey = "kotatsu.tracking.send-stars.v1"
+    /// Settings > Tracking > Offer tracking for new titles.
+    static let offersKey = "kotatsu.tracking.offer.v1"
+
+    /// Sends the stars given in the app to every service the title is linked to: five stars are 10 out of 10.
+    static func starsChanged(_ stars: Int, mangaKey: String) async {
+        guard UserDefaults.standard.bool(forKey: sendsStarsKey), !ReadingProgressStore.shared.isPrivate(mangaKey) else { return }
+        for tracker in all where tracker.isSignedIn { await tracker.setScore(Double(stars * 2), mangaKey: mangaKey) }
+    }
+
+    /// Whether to show the Tracking page for a title that was just added.
+    static func shouldOffer(for mangaKey: String) -> Bool {
+        guard UserDefaults.standard.bool(forKey: offersKey) else { return false }
+        let signedIn = all.filter(\.isSignedIn)
+        return !signedIn.isEmpty && signedIn.allSatisfy { $0.links[mangaKey] == nil }
+    }
+
+    /// "8" or "8.5".
+    nonisolated static func scoreText(_ score: Double) -> String {
+        score == 0 ? "No score" : score.formatted(.number.precision(.fractionLength(0...1)))
     }
 
     /// The entries a title is linked to, such as "anilist:30013".

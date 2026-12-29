@@ -338,6 +338,32 @@ final class MALKitsuTests: XCTestCase {
         XCTAssertEqual(tracker.links["m"]?.status, .current)
     }
 
+    func testScores() async throws {
+        let file = "tracking-test-\(UUID().uuidString).json"
+        // Links saved by older builds have no score.
+        let link = TrackLink(mediaID: 1, entryID: 2, title: "T", coverURL: nil, siteURL: nil, status: .current, progress: 5, totalChapters: nil)
+        JSONFileStore<[String: TrackLink]>(filename: file).save(["m": link])
+        let backend = ListBackend(entry: TrackSavedEntry(id: 2, progress: 5, status: .current, score: 8.7))
+        let tracker = Tracker(backend: backend, linksFile: file, readKey: { $0 == "list-test.token" ? "t" : nil }, writeKey: { _, _ in })
+        XCTAssertNil(tracker.links["m"]?.score)
+        await tracker.refresh(mangaKey: "m")
+        XCTAssertEqual(tracker.links["m"]?.score, 8.7)
+        let isSaved = await tracker.setScore(9, mangaKey: "m")
+        XCTAssertTrue(isSaved)
+        XCTAssertEqual(tracker.links["m"]?.score, 9)
+        let sent = await backend.sentScores
+        XCTAssertEqual(sent, [9])
+        await tracker.update(mangaKey: "m", progress: 6)
+        XCTAssertEqual(tracker.links["m"]?.score, 9, "progress leaves the score alone")
+
+        let listed: [String: Any] = ["Media": ["mediaListEntry": ["id": 9, "status": "PAUSED", "progress": 12, "score": 85] as [String: Any]]]
+        XCTAssertEqual(AniListBackend.parseCurrent(listed)?.score, 8.5)
+        let kitsu = KitsuBackend.parseEntry(["data": [["id": "4", "attributes": ["progress": 3, "status": "current", "ratingTwenty": 17] as [String: Any]] as [String: Any]]])
+        XCTAssertEqual(kitsu?.score, 8.5)
+        XCTAssertEqual(Tracker.scoreText(8.5), 8.5.formatted())
+        XCTAssertEqual(Tracker.scoreText(10), "10")
+    }
+
     func testCurrentEntryOnAniList() {
         let listed: [String: Any] = ["Media": ["mediaListEntry": ["id": 9, "status": "PAUSED", "progress": 12] as [String: Any]]]
         XCTAssertEqual(AniListBackend.parseCurrent(listed)?.progress, 12)
@@ -483,6 +509,10 @@ private actor ListBackend: TrackerBackend {
     nonisolated let signIn = TrackerSignIn.password
     private(set) var entry: TrackSavedEntry?
     private(set) var saves: [Int?] = []
+    private(set) var sentScores: [Double] = []
+    nonisolated var scores: [Double] { [9, 10] }
+
+    func setScore(_ score: Double, mediaID: Int, entryID: Int?, token: String, session: URLSession) async throws { sentScores.append(score) }
 
     init(entry: TrackSavedEntry?) { self.entry = entry }
 

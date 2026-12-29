@@ -502,6 +502,7 @@ struct MangaDetailsView: View {
                     duplicateOf = duplicate
                 } else {
                     library.add(displayManga, chapters: chapters)
+                    if Tracker.shouldOffer(for: manga.key) { showTracking = true }
                 }
             } label: {
                 Image(systemName: library.isFavourite(displayManga) ? "heart.fill" : "heart")

@@ -42,12 +42,18 @@ struct RatingStars: View {
     let mangaKey: String
     @ObservedObject private var ratings = PersonalRatings.shared
 
+    private func rate(_ stars: Int) {
+        ratings.set(stars, for: mangaKey)
+        let key = mangaKey
+        Task { await Tracker.starsChanged(stars, mangaKey: key) }
+    }
+
     var body: some View {
         let stars = ratings.stars(for: mangaKey)
         HStack(spacing: 2) {
             ForEach(1...PersonalRatings.most, id: \.self) { star in
                 Button {
-                    ratings.set(star == stars ? 0 : star, for: mangaKey)
+                    rate(star == stars ? 0 : star)
                 } label: {
                     Image(systemName: star <= stars ? "star.fill" : "star")
                         .foregroundStyle(star <= stars ? Color.yellow : Color.secondary)
@@ -62,8 +68,8 @@ struct RatingStars: View {
         .accessibilityValue(stars == 0 ? "Not rated" : "\(stars) of \(PersonalRatings.most) stars")
         .accessibilityAdjustableAction { direction in
             switch direction {
-            case .increment: ratings.set(min(stars + 1, PersonalRatings.most), for: mangaKey)
-            case .decrement: ratings.set(max(stars - 1, 0), for: mangaKey)
+            case .increment: rate(min(stars + 1, PersonalRatings.most))
+            case .decrement: rate(max(stars - 1, 0))
             @unknown default: break
             }
         }

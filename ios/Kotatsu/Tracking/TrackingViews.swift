@@ -3,6 +3,9 @@ import SwiftUI
 
 /// Settings > Tracking: sign in to AniList, MyAnimeList, Kitsu and MangaUpdates.
 struct TrackingSection: View {
+    @AppStorage(Tracker.sendsStarsKey) private var sendsStars = false
+    @AppStorage(Tracker.offersKey) private var offers = false
+
     var body: some View {
         Section {
             ForEach(Tracker.all) { tracker in
@@ -12,6 +15,12 @@ struct TrackingSection: View {
             Text("Tracking")
         } footer: {
             Text("Link titles from a title's ••• menu › Tracking, or many at once with Link library titles. Finished chapters then update your progress on every linked service, like on Android.")
+        }
+        Section {
+            Toggle("Offer tracking for new titles", isOn: $offers)
+            Toggle("Send my stars as scores", isOn: $sendsStars)
+        } footer: {
+            Text("The first opens a title's Tracking page when you add it to your library. The second sets your score on AniList, MyAnimeList and Kitsu when you rate a linked title: five stars are 10 out of 10.")
         }
     }
 }
@@ -209,6 +218,15 @@ struct TrackingSheet: View {
                 Stepper(value: Binding(get: { link.progress }, set: { value in save(progress: value) }), in: 0...max(link.totalChapters ?? 9999, link.progress)) {
                     LabeledContent("Chapters read", value: link.totalChapters.map { "\(link.progress) / \($0)" } ?? "\(link.progress)")
                 }
+                if !tracker.backend.scores.isEmpty {
+                    let score = link.score ?? 0
+                    Picker("Score", selection: Binding(get: { score }, set: { save(score: $0) })) {
+                        Text(Tracker.scoreText(0)).tag(0.0)
+                        ForEach(tracker.backend.scores.reversed(), id: \.self) { Text(Tracker.scoreText($0)).tag($0) }
+                        // Set on the website, in smaller steps.
+                        if score != 0, !tracker.backend.scores.contains(score) { Text(Tracker.scoreText(score)).tag(score) }
+                    }
+                }
             } footer: {
                 if let error = tracker.lastError { Text(error) }
             }
@@ -268,6 +286,14 @@ struct TrackingSheet: View {
             if results.isEmpty { searchError = "No matches. Try another title." }
         } catch {
             searchError = error.userMessage
+        }
+    }
+
+    private func save(score: Double) {
+        isSaving = true
+        Task {
+            await tracker.setScore(score, mangaKey: manga.key)
+            isSaving = false
         }
     }
 
