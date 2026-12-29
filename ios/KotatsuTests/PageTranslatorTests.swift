@@ -54,6 +54,13 @@ final class PageTranslatorTests: XCTestCase {
         XCTAssertFalse(PageTranslator.remembers("a", in: defaults))
     }
 
+    func testBackgroundTakesTheColourOfThePagesSides() {
+        XCTAssertEqual(PageEdge.find(in: .init(width: 10, height: 10, bytes: [UInt8](repeating: 250, count: 400))), PageEdge(red: 250, green: 250, blue: 250))
+        // A drawing up to the edge has no single colour.
+        let drawing = (0..<400).map { UInt8($0 / 40 * 25) }
+        XCTAssertNil(PageEdge.find(in: .init(width: 10, height: 10, bytes: drawing)))
+    }
+
     @MainActor
     func testLanguageOfAPage() {
         XCTAssertEqual(PageTranslator.language(of: "私は明日学校に行きます。一緒に行きませんか")?.languageCode, "ja")

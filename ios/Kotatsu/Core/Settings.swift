@@ -63,12 +63,13 @@ enum ReaderMode: String, CaseIterable, Identifiable, Codable, Sendable {
 }
 
 enum ReaderBackground: String, CaseIterable, Identifiable, Sendable {
-    case black, white, sepia, system
+    case black, white, sepia, system, page
     var id: String { rawValue }
-    var title: String { rawValue.capitalized }
+    var title: String { self == .page ? "Match the page" : rawValue.capitalized }
     var color: Color {
         switch self {
-        case .black: return .black
+        // The reader puts the page's own colour over it.
+        case .black, .page: return .black
         case .white: return .white
         case .sepia: return Color(red: 0.96, green: 0.92, blue: 0.83)
         case .system: return Color(.systemBackground)

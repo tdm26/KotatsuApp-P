@@ -6,6 +6,8 @@ enum BubblePainter {
         /// Where the original words are: parts of the page from 0 to 1, from the top left.
         let box: CGRect
         let text: String
+        /// The panel it's in, when the page has several.
+        var panel = 0
     }
 
     /// A small copy of a page to look at its colours.

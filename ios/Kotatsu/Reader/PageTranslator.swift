@@ -97,6 +97,17 @@ final class PageTranslator: ObservableObject {
         }
     }
 
+    /// What a page says in your language, to read it aloud. Waits a little for a page that isn't ready; nil when there's no translation.
+    func words(on page: Page) async -> [SpeechBubble]? {
+        for _ in 0..<60 where isOn && !Task.isCancelled {
+            if let bubbles = translations[page.url] {
+                return bubbles.isEmpty ? nil : bubbles.map { SpeechBubble(text: $0.text, panel: $0.panel, top: $0.box.minY, box: $0.box) }
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        return nil
+    }
+
     private func nextPage() -> Page? {
         wanted.isEmpty ? nil : wanted.removeFirst()
     }
@@ -130,7 +141,7 @@ final class PageTranslator: ObservableObject {
                 return
             }
             guard !Task.isCancelled else { return }
-            translations[page.url] = zip(bubbles, answers).map { BubblePainter.Bubble(box: $0.box, text: Self.sentence($1)) }
+            translations[page.url] = zip(bubbles, answers).map { BubblePainter.Bubble(box: $0.box, text: Self.sentence($1), panel: $0.panel) }
         }
         guard let bubbles = translations[page.url], !bubbles.isEmpty else { return }
         let picture = await Task.detached(priority: .userInitiated) { BubblePainter.paint(bubbles, on: image) }.value

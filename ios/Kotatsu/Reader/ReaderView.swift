@@ -36,6 +36,8 @@ struct ReaderView: View {
     /// The panels found on each page, by the page's address.
     @State private var panels: [URL: [CGRect]] = [:]
     @State private var panelPlace = PanelPlace()
+    /// The colour along the sides of each page, by its address, for the "Match the page" background.
+    @State private var edges: [URL: PageEdge] = [:]
     /// How far the last page was zoomed in, for "Keep zoom".
     @State private var keptZoom: CGFloat = 1
     /// Pairs pages 1 and 2 instead of leaving the first alone, for chapters where the halves of a picture end up apart.
@@ -77,7 +79,8 @@ struct ReaderView: View {
 
     var body: some View {
         ZStack {
-            settings.background.color.ignoresSafeArea()
+            backgroundColor.ignoresSafeArea()
+                .animation(.easeInOut(duration: 0.25), value: backgroundColor)
                 .task(id: readAloudKey) { await runReadAloud() }
                 .onChange(of: readsAloud) { _, isOn in
                     if isOn {
@@ -252,6 +255,7 @@ struct ReaderView: View {
             pairsFromFirstPage = false
             jumpedFrom = nil
             panels = [:]
+            edges = [:]
             panelPlace = PanelPlace(page: viewModel.currentPage)
         }
         .onChange(of: settings.keepScreenOn) { _, value in UIApplication.shared.isIdleTimerDisabled = value }
@@ -413,6 +417,13 @@ struct ReaderView: View {
         }
     }
 
+    /// The last page with a clear colour decides, so the background doesn't jump at every full-page drawing.
+    private var backgroundColor: Color {
+        guard settings.background == .page, !viewModel.pages.isEmpty else { return settings.background.color }
+        let current = min(viewModel.currentPage, viewModel.pages.count - 1)
+        return viewModel.pages[...current].last { edges[$0.url] != nil }.flatMap { edges[$0.url]?.color } ?? settings.background.color
+    }
+
     // MARK: Translation in place
 
     private var translationPlace: String {
@@ -444,7 +455,11 @@ struct ReaderView: View {
             let page = viewModel.pages[index]
             let image = try? await ImageLoader.shared.image(for: page.url, headers: page.headers, maxWidth: 3000)
             var bubbles: [SpeechBubble] = []
-            if let image { bubbles = (try? await PageTextRecognizer.bubbles(in: image, rightToLeft: mode == .rightToLeft)) ?? [] }
+            if translator.isOn, let translated = await translator.words(on: page) {
+                bubbles = translated
+            } else if let image {
+                bubbles = (try? await PageTextRecognizer.bubbles(in: image, rightToLeft: mode == .rightToLeft)) ?? []
+            }
             guard !Task.isCancelled else { return }
             // Time to look at a page without words.
             if bubbles.isEmpty { try? await Task.sleep(for: .seconds(3)) }
@@ -679,7 +694,7 @@ struct ReaderView: View {
         return CurlingPages(items: isRightToLeft ? ordered.reversed() : ordered,
                             selection: selection.wrappedValue,
                             spineOnRight: isRightToLeft,
-                            background: settings.background.color,
+                            background: backgroundColor,
                             onSelect: { selection.wrappedValue = $0 }) { item in
             if item >= count { chapterEndFooter } else if item < viewModel.pages.count { content(item) }
         }
@@ -771,6 +786,7 @@ struct ReaderView: View {
             fillsFromRight: canKeepZoom && settings.fillsWidePages && !readsPanels ? activeMode == .rightToLeft : nil,
             zoomsOnDoubleTap: settings.doubleTapZoom,
             onPanels: { panels[page.url] = $0 },
+            onEdge: settings.background == .page ? { edges[page.url] = $0 } : nil,
             onTap: { point in
                 autoScroller.pauseBriefly()
                 if zoomable { handlePagedTap(tapPosition(point)) } else { handleStripTap(point) }
@@ -1386,7 +1402,7 @@ struct ReaderSettingsSheet: View {
                 } header: {
                     Text("Read aloud")
                 } footer: {
-                    Text("Start it from the page tools (⋯) in the reader. The phone reads the speech bubbles and turns the pages. It works best with clearly lettered text.")
+                    Text("Start it from the page tools (⋯) in the reader. The phone reads the speech bubbles and turns the pages. With "Translate in the bubbles" on, you hear the translation. It works best with clearly lettered text.")
                 }
 
                 if PageTranslator.isAvailable {
@@ -1566,6 +1582,8 @@ struct ReaderPageImage: View {
     var fillsFromRight: Bool?
     var zoomsOnDoubleTap = true
     var onPanels: (([CGRect]) -> Void)?
+    /// Set when the background takes on the page's colour.
+    var onEdge: ((PageEdge?) -> Void)?
     /// Where the page was tapped, from 0 to 1. For a page that can't be zoomed: the point on the screen.
     var onTap: (CGPoint) -> Void
     var onBookmark: (() -> Void)? = nil
@@ -1643,12 +1661,13 @@ struct ReaderPageImage: View {
         .fullScreenCover(isPresented: $isZoomed) {
             if let image { ZoomedPage(image: image) }
         }
-        .task(id: "\(page.url.absoluteString)#\(attempt)#\(sharpness)#\(cleans)#\(trim.rawValue)#\(translated.map { ObjectIdentifier($0).hashValue } ?? 0)") {
+        .task(id: "\(page.url.absoluteString)#\(attempt)#\(sharpness)#\(cleans)#\(trim.rawValue)#\(onEdge != nil)#\(translated.map { ObjectIdentifier($0).hashValue } ?? 0)") {
             error = nil
             do {
                 let loaded: UIImage
                 if let translated { loaded = translated } else { loaded = try await ImageLoader.shared.image(for: page.url, headers: page.headers, maxWidth: maxWidth) }
                 image = await Self.processed(loaded, sharpness: sharpness, cleans: cleans, trim: trim)
+                if let onEdge { onEdge(await PageEdge.of(cleans ? image ?? loaded : loaded)) }
             } catch is CancellationError {
                 return
             } catch {
