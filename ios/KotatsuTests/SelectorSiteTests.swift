@@ -22,6 +22,26 @@ final class SelectorSiteTests: XCTestCase {
         XCTAssertEqual(chapters.map(\.chapterNumber), ["1", "2"])
     }
 
+    func testMangaKatana() throws {
+        let site = SelectorRepository(site: try XCTUnwrap(SelectorRepository.sites.first { $0.id == "MANGAKATANA" }))
+        let title = try page("""
+        <head><link rel="canonical" href="https://mangakatana.com/manga/moon.12"></head><h1 class="logo">Site</h1><h1 class="heading">Moon</h1>
+        <div class="genres"><a>Drama</a></div><div class="value status">Ongoing</div>
+        <table><tr><td><div class="chapter"><a href="https://mangakatana.com/manga/moon.12/c2">Chapter 2: Up</a></div></td><td><div class="update_time">Dec-29-2026</div></td></tr>
+        <tr><td><div class="chapter"><a href="https://mangakatana.com/manga/moon.12/c1">Chapter 1</a></div></td><td><div class="update_time">Dec-15-2026</div></td></tr></table>
+        """)
+        let only = try XCTUnwrap(site.onlyResult(title))
+        XCTAssertEqual(only.id, "/manga/moon.12")
+        XCTAssertEqual(only.title, "Moon")
+        XCTAssertEqual(only.status, "Ongoing")
+        let chapters = try site.parseChapters(title)
+        XCTAssertEqual(chapters.map(\.chapterNumber), ["1", "2"])
+        XCTAssertEqual(Calendar.current.dateComponents([.month, .day], from: try XCTUnwrap(chapters.last?.publishedAt)), DateComponents(month: 12, day: 29))
+        let code = "var htnc=['x'];var ytaw=['https://i1.example/a/1.jpg','https://i1.example/a/2.jpg',];$('#p').attr('data-src', ytaw[i]);"
+        XCTAssertEqual(SelectorRepository.mangaKatanaPages(code).map(\.lastPathComponent), ["1.jpg", "2.jpg"])
+        XCTAssertTrue(SelectorRepository.mangaKatanaPages("var a=[];").isEmpty)
+    }
+
     func testTitlesBesideTheLink() throws {
         let site = SelectorRepository(site: try XCTUnwrap(SelectorRepository.sites.first { $0.id == "TRUYENQQ" }))
         let list = try site.parseList(try page("""

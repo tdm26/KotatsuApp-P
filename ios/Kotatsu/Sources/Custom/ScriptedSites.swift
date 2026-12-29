@@ -18,8 +18,47 @@ extension SelectorRepository {
              readPages: { document, client in
                  try mangaManaPages(try script(in: document, with: "var pages ="), hosts: try script(in: document, with: "var cdn = "),
                                     address: document.location(), domain: client.host)
+             }),
+        Site(id: "MANGAKATANA", name: "MangaKatana", domain: "mangakatana.com", coverage: "Manga in English", orders: [.updated, .newest, .alphabetical],
+             list: { query, order, page in
+                 if !query.isEmpty { return ("/page/\(page)", [("search", query), ("search_by", "book_name")]) }
+                 let sort = order == .newest ? "new" : order == .alphabetical ? "az" : "latest"
+                 return ("/manga/page/\(page)", [("filter", "1"), ("order", sort)])
+             },
+             item: "div#book_list > div.item", itemLink: "h3.title > a", cover: "div.wrap_img img, img",
+             heading: "h1.heading", summary: ".summary > p", genres: ".genres > a", status: ".value.status", author: ".author",
+             chapter: "tr:has(.chapter)", chapterLink: ".chapter a", chapterDate: ".update_time", datePattern: "MMM-dd-yyyy", image: "",
+             readPages: { document, _ in mangaKatanaPages(try document.select("script").array().map { $0.data() }.joined(separator: "\n")) }),
+        Site(id: "MANGAHERE", name: "MangaHere", domain: "www.mangahere.cc", coverage: "Manga in English", orders: [.popular, .updated],
+             list: { query, order, page in
+                 if !query.isEmpty { return ("/search", [("title", query), ("page", String(page))]) }
+                 return ("/directory/\(page).htm" + (order == .updated ? "?latest" : ""), [])
+             },
+             item: ".manga-list-1-list li, .manga-list-4-list > li", itemLink: ".manga-list-1-item-title a, .manga-list-4-item-title a", cover: "img",
+             heading: ".detail-info-right-title-font", summary: ".fullcontent, .detail-info-right-content", genres: ".detail-info-right-tag-list a",
+             status: ".detail-info-right-title-tip", author: ".detail-info-right-say a",
+             chapter: "ul.detail-main-list > li", chapterLink: "a", chapterTitle: ".title3", chapterDate: ".title2", datePattern: "MMM dd,yyyy", image: "",
+             readPages: { document, client in
+                 // The site's page for phones has every picture in one list.
+                 let place = client.relativePath(document.location()) ?? ""
+                 guard place.hasPrefix("/manga/"), let phone = address("https://m.mangahere.cc/roll_manga/" + place.dropFirst(7)) else { return [] }
+                 return try await client.document(phone).select("#viewer img").array().compactMap { image in
+                     let kept = try image.attr("data-original")
+                     let text = kept.isEmpty ? try image.attr("src") : kept
+                     return address(text.hasPrefix("//") ? "https:" + text : text)
+                 }
              })
     ]
+
+    // MARK: MangaKatana
+
+    /// The pages are in a list of its own name: "var ytaw=['https://…','https://…',];", used as "'data-src', ytaw[i]".
+    static func mangaKatanaPages(_ code: String) -> [URL] {
+        guard let use = code.range(of: #"data-src['"]\s*,\s*\w+"#, options: .regularExpression),
+              let name = code[use].split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "_" }).last,
+              let list = code.between("var \(name)=[", "]") ?? code.between("var \(name) = [", "]") else { return [] }
+        return list.split(separator: ",").compactMap { address($0.trimmingCharacters(in: CharacterSet(charactersIn: "'\" \n\r\t"))) }
+    }
 
     // MARK: MangaMana
 

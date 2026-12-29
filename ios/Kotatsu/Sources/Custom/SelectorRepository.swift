@@ -21,6 +21,8 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
         /// Where the title is, when the link holds more than that.
         var itemTitle: String?
         var cover: String?
+        /// The title on its own page, when that isn't the page's heading.
+        var heading: String?
         let summary: String
         var genres: String?
         var status: String?
@@ -28,6 +30,10 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
         let chapter: String
         /// The link inside a chapter's row.
         let chapterLink: String
+        /// Where the chapter's name is, when the link holds more than that.
+        var chapterTitle: String?
+        var chapterDate: String?
+        var datePattern: String?
         /// Added to a chapter's address for the page that has every image.
         var chapterSuffix = ""
         let image: String
@@ -134,9 +140,19 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
         guard SiteClient.currentPolicy(policyOverride).allows(.unknown) else { return [] }
         if !words.isEmpty, let find = site.find { return page == 0 ? try await find(words, client) : [] }
         guard let address = site.list(words, order, page + 1) else { return [] }
-        let found = try parseList(try await client.document(client.url(address.path, address.query)))
+        let document = try await client.document(client.url(address.path, address.query))
+        let found = try parseList(document)
+        if found.isEmpty, !words.isEmpty, page == 0, let only = try onlyResult(document) { return [only] }
         guard site.searchesHere, !words.isEmpty else { return found }
         return found.filter { $0.title.localizedCaseInsensitiveContains(words) }
+    }
+
+    /// Some sites open the title at once when a search finds only one.
+    func onlyResult(_ document: Document) throws -> Manga? {
+        guard try document.select(site.chapter).first() != nil,
+              let address = try document.select("link[rel=canonical], meta[property=og:url]").first(),
+              let id = client.relativePath(try address.attr(address.tagName() == "link" ? "href" : "content")), id != "/" else { return nil }
+        return try parseManga(document, id: id)
     }
 
     func parseList(_ document: Document) throws -> [Manga] {
@@ -179,7 +195,7 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
         let tags = try site.genres.map { SiteClient.texts(try document.select($0)) } ?? []
         let rated = WordPressRepository.rating(for: tags)
         let picture = try document.select("meta[property=og:image]").first()?.attr("content") ?? ""
-        var heading = try document.select("h1").first()?.text() ?? ""
+        var heading = try document.select(site.heading ?? "h1").first()?.text() ?? ""
         if heading.isEmpty { heading = try document.select("meta[property=og:title]").first()?.attr("content") ?? "" }
         var summary = SiteClient.texts(try document.select(site.summary)).joined(separator: "\n")
         if summary.isEmpty { summary = try document.select("meta[name=description]").first()?.attr("content") ?? "" }
@@ -200,8 +216,11 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
         let chapters = try document.select(site.chapter).array().compactMap { row -> Chapter? in
             guard let link = try row.select(site.chapterLink).first(),
                   let id = client.relativePath(try link.attr("href")), seen.insert(id).inserted else { return nil }
-            let title = try link.text()
-            return Chapter(id: id, title: title, chapterNumber: Self.number(title))
+            let named = try site.chapterTitle.flatMap { try row.select($0).first()?.text() } ?? ""
+            let title = named.isEmpty ? try link.text() : named
+            let date = try site.chapterDate.flatMap { try row.select($0).first()?.text() }
+            return Chapter(id: id, title: title, chapterNumber: Self.number(title),
+                           publishedAt: WordPressDates.parse(date, pattern: site.datePattern, language: site.language))
         }
         return chapters.reversed()
     }
