@@ -68,10 +68,11 @@ struct LibraryView: View {
         }
         if show != .all {
             let lastRead = Dictionary(progressStore.entries.map { ($0.mangaKey, $0.updatedAt) }, uniquingKeysWith: max)
+            let bookmarked = show == .bookmarked ? Set(BookmarksStore.shared.bookmarks.map(\.manga.key)) : []
             list = list.filter { entry in
                 let read = progressStore.readChapters[entry.id] ?? []
                 return show.includes(unread: UnreadCounts.shared.count(entry, read: read), newChapters: entry.newChapterCount,
-                                     started: lastRead[entry.id] != nil || !read.isEmpty, lastRead: lastRead[entry.id])
+                                     started: lastRead[entry.id] != nil || !read.isEmpty, lastRead: lastRead[entry.id], hasBookmarks: bookmarked.contains(entry.id))
             }
         }
         return sort.apply(list, title: { looks.title(for: $0.id, original: $0.manga.title) }, stars: { ratings.stars(for: $0) }) { progressStore.progress(for: $0)?.updatedAt }

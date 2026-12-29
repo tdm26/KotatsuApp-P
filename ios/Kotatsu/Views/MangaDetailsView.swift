@@ -427,7 +427,7 @@ struct MangaDetailsView: View {
                 RatingStars(mangaKey: manga.key)
             }
             if !displayManga.description.isEmpty {
-                DescriptionText(text: displayManga.description)
+                DescriptionText(text: displayManga.description, opensTitles: true)
             }
             if !displayManga.tags.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {

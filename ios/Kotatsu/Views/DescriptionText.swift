@@ -4,22 +4,32 @@ import SwiftUI
 /// A title's description: tap to read all of it, or translate it when it's in another language than the phone.
 struct DescriptionText: View {
     let text: String
+    /// Whether links to titles on the app's sites open in the app.
+    var opensTitles = false
+    @EnvironmentObject private var registry: SourceRegistry
+    @Environment(\.openScreen) private var openScreen
+    @State private var formatted: AttributedString?
     @State private var isExpanded = false
     @State private var translating: String?
     @State private var language: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(text)
+            Text(formatted ?? AttributedString(text))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .lineLimit(isExpanded ? nil : 4)
                 .onTapGesture { isExpanded.toggle() }
+                .environment(\.openURL, OpenURLAction { url in
+                    guard opensTitles, TitleLink.sites(for: url, in: registry.repositories).contains(where: { !$0.titleIDs(for: url).isEmpty }) else { return .systemAction }
+                    openScreen(.link(url))
+                    return .handled
+                })
             // Apple's translation sheet isn't offered on the Mac.
             #if !targetEnvironment(macCatalyst)
             if #available(iOS 17.4, *), let language {
                 Button {
-                    translating = text
+                    translating = formatted.map { String($0.characters) } ?? text
                 } label: {
                     Label("Translate from \(language)", systemImage: "translate")
                         .font(.caption)
@@ -30,7 +40,9 @@ struct DescriptionText: View {
             #endif
         }
         .task(id: text) {
-            language = Self.foreignLanguage(of: text).map { Locale.current.localizedString(forLanguageCode: $0) ?? $0 }
+            let formatted = DescriptionFormat.attributed(text)
+            self.formatted = formatted
+            language = Self.foreignLanguage(of: String(formatted.characters)).map { Locale.current.localizedString(forLanguageCode: $0) ?? $0 }
         }
     }
 

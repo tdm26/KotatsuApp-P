@@ -68,6 +68,10 @@ final class ReaderViewModel: ObservableObject {
         ChapterNavigator.previous(before: chapter, in: chapters, skipDuplicates: settings.skipDuplicates)
     }
 
+    /// The chapter was entered from its end, by paging back. Being on its last page doesn't mean it was read then,
+    /// and the place in the chapter you came from is kept until a page is turned.
+    private var isLookingBack = false
+
     /// The page the server knows about, as far as the app can tell.
     private var sentPage = 0
 
@@ -222,8 +226,10 @@ final class ReaderViewModel: ObservableObject {
         server.sendPlace(bookID: chapter.id, page: currentPage)
     }
 
-    func open(_ chapter: Chapter) async {
+    func open(_ chapter: Chapter, atEnd: Bool = false) async {
         sendPlace()
+        isLookingBack = atEnd
+        if atEnd { pendingStartPage = .max }
         self.chapter = chapter
         cleanUpFinishedChapters()
         await load()
@@ -254,6 +260,13 @@ final class ReaderViewModel: ObservableObject {
     func recordPage(_ index: Int) {
         guard hasRestoredPosition, !pages.isEmpty else { return }
         let safeIndex = min(max(0, index), pages.count - 1)
+        if isLookingBack {
+            if safeIndex == pages.count - 1 {
+                currentPage = safeIndex
+                return
+            }
+            isLookingBack = false
+        }
         if safeIndex != currentPage || !hasRecordedStats, !progressStore.isPrivate(manga.key) {
             hasRecordedStats = true
             ReadingStatsStore.shared.recordPage(manga: manga)

@@ -41,6 +41,7 @@ struct ReaderView: View {
     @State private var pairsFromFirstPage = false
     @State private var screenSize: CGSize = .zero
     @State private var strip = WebtoonStripState()
+    @State private var pullBack = PullBack()
     @State private var sharedPage: SharedPage?
     @State private var pageText: PageText?
     @State private var translationText: String?
@@ -177,6 +178,7 @@ struct ReaderView: View {
             // A title opened from History carries no tags; the library has them.
             let tags = manga.tags.isEmpty ? LibraryStore.shared.entry(for: manga.key)?.manga.tags ?? [] : manga.tags
             mode = settings.mode(for: manga.key, tags: tags)
+            pullBack.onPull = { goToChapterBefore() }
             autoScroller.onReachedEnd = { [weak viewModel] in
                 guard let next = viewModel?.nextChapter else {
                     autoScrollOn = false
@@ -316,14 +318,30 @@ struct ReaderView: View {
         viewModel.finishRestoringPosition()
     }
 
-    private func open(_ chapter: Chapter) {
+    private func open(_ chapter: Chapter, atEnd: Bool = false) {
         Task {
             strip.reset()
-            await viewModel.open(chapter)
-            webtoonPosition = 0
-            verticalPosition = 0
-            sliderValue = 0
+            await viewModel.open(chapter, atEnd: atEnd)
+            let page = viewModel.restoredPageIndex
+            webtoonPosition = page
+            verticalPosition = page
+            sliderValue = Double(page)
         }
+    }
+
+    /// Paging back from the first page goes on at the end of the chapter before.
+    private func goToChapterBefore() {
+        guard !viewModel.isLoading, !viewModel.pages.isEmpty else { return }
+        guard let previous = viewModel.previousChapter else {
+            // Until the list has loaded there's no telling.
+            if viewModel.chapters.count > 1 { showToast("This is the first chapter") }
+            return
+        }
+        autoScrollOn = false
+        readsAloud = false
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        showToast(previous.displayTitle)
+        open(previous, atEnd: true)
     }
 
     private func showToast(_ message: String) {
@@ -498,6 +516,7 @@ struct ReaderView: View {
             .background(ScrollViewLocator { scrollView in
                 autoScroller.canHold = settings.holdToScroll
                 autoScroller.scrollView = scrollView
+                pullBack.attach(to: scrollView, edge: .top)
                 autoScroller.canAdvance = { [strip] in !strip.isWaitingForPages }
             })
         }
@@ -546,6 +565,7 @@ struct ReaderView: View {
                     .id(viewModel.pages.count)
             }
             .scrollTargetLayout()
+            .background(ScrollViewLocator { pullBack.attach(to: $0, edge: .top) })
         }
         .scrollTargetBehavior(.paging)
         .scrollIndicators(.hidden)
@@ -663,6 +683,11 @@ struct ReaderView: View {
         }
     }
 
+    /// Finds the scroll view behind the sliding pages, from inside the first one.
+    private var pullBackLocator: some View {
+        ScrollViewLocator { pullBack.attach(to: $0, edge: activeMode == .rightToLeft ? .right : .left) }
+    }
+
     private var slidingSpreads: some View {
         let list = activeMode == .rightToLeft ? Array(spreads.reversed()) : spreads
         return TabView(selection: spreadSelection) {
@@ -670,7 +695,9 @@ struct ReaderView: View {
                 chapterEndFooter.tag(viewModel.pages.count)
             }
             ForEach(list, id: \.self) { spread in
-                spreadPages(spread).tag(spread[0])
+                spreadPages(spread)
+                    .background { if spread[0] == 0 { pullBackLocator } }
+                    .tag(spread[0])
             }
             if activeMode != .rightToLeft {
                 chapterEndFooter.tag(viewModel.pages.count)
@@ -699,6 +726,7 @@ struct ReaderView: View {
             }
             ForEach(ordered) { page in
                 pageImage(page, maxWidth: Self.singleWidth, zoomable: true, canKeepZoom: true)
+                    .background { if page.index == 0 { pullBackLocator } }
                     .tag(page.index)
             }
             if activeMode != .rightToLeft {
@@ -795,7 +823,16 @@ struct ReaderView: View {
         if activeMode.isPaged, isShowingSpreads, let spread = PageSpreads.spread(containing: viewModel.currentPage, in: spreads) {
             target = forward ? (spread.last ?? viewModel.currentPage) + 1 : (spread.first ?? viewModel.currentPage) - 1
         }
-        guard target >= 0, target <= viewModel.pages.count else { return }
+        if target < 0 {
+            // The first page of a webtoon can be long: go to its top first.
+            if activeMode == .webtoon, let scrollView = autoScroller.scrollView, scrollView.contentOffset.y > 20 - scrollView.adjustedContentInset.top {
+                scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: -scrollView.adjustedContentInset.top), animated: true)
+            } else {
+                goToChapterBefore()
+            }
+            return
+        }
+        guard target <= viewModel.pages.count else { return }
         panelPlace = .entering(target, forward: forward)
         withAnimation(turnAnimation) { goToPage(target) }
     }

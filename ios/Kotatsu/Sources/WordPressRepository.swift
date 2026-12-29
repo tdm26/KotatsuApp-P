@@ -478,7 +478,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
 
     func parseMadaraDetails(_ document: Document, path: String) throws -> Manga {
         let title = try document.select("h1").first()?.text() ?? document.select("meta[property=og:title]").attr("content")
-        let description = try document.select(site.selectDesc ?? "div.description-summary div.summary__content, div.summary_content div.post-content_item > h5 + div, div.summary_content div.manga-excerpt, div.post-content div.manga-summary, div.post-content div.desc, div.c-page__content div.summary__content").first()?.text() ?? ""
+        let description = DescriptionFormat.paragraphs(try document.select(site.selectDesc ?? "div.description-summary div.summary__content, div.summary_content div.post-content_item > h5 + div, div.summary_content div.manga-excerpt, div.post-content div.manga-summary, div.post-content div.desc, div.c-page__content div.summary__content").first()) ?? ""
         let tags = try document.select(site.selectGenre ?? "div.genres-content a").array().compactMap { try? $0.text() }
         let authors = try document.select("div.author-content a, div.artist-content a").array().compactMap { try? $0.text() }
         var status: String?
@@ -566,7 +566,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         for selector in titleCandidates {
             if let text = try document.select(selector).first()?.text(), !text.isEmpty { title = text; break }
         }
-        let description = try document.select(site.detailsDescriptionSelector ?? "div.entry-content").first()?.text() ?? ""
+        let description = DescriptionFormat.paragraphs(try document.select(site.detailsDescriptionSelector ?? "div.entry-content").first()) ?? ""
         let tags = try document.select(".seriestugenre > a, .wd-full .mgen > a, .mgen a").array().compactMap { try? $0.text() }
         let nsfw = try document.select(".restrictcontainer, .info-right .alr, .postbody .alr").first() != nil
         var status: String?

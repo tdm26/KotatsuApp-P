@@ -95,6 +95,15 @@ final class AppWalkthroughTests: XCTestCase {
         press("Next chapter")
         // A second try finds the title renamed.
         XCTAssertTrue(shows(isNew ? "Sample Story, Chapter 2" : ", Chapter 2"))
+        // Pulling the first page down goes to the end of the chapter before.
+        Thread.sleep(forTimeInterval: 1.5)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertTrue(shows(", Chapter 1"))
+        XCTAssertTrue(app.buttons["Page 5 of 5"].waitForExistence(timeout: 20))
+        picture("49-chapter-before")
+        press("Next chapter")
+        XCTAssertTrue(shows(", Chapter 2"))
         press("Reader settings")
         Thread.sleep(forTimeInterval: 1)
         picture("43-reader-settings")

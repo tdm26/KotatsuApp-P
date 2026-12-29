@@ -115,7 +115,7 @@ struct IkenRepository: MangaRepository, @unchecked Sendable {
     }
 
     static func plainText(_ html: String) -> String {
-        (try? SwiftSoup.parse(html).text()) ?? html
+        DescriptionFormat.paragraphs(html: html) ?? html
     }
 
     func mangaDetails(id: String) async throws -> MangaDetails {
@@ -585,7 +585,7 @@ struct DynastyScansRepository: MangaRepository, @unchecked Sendable {
         let tags = SiteClient.texts(try main.select("div.tag-tags a"))
         let manga = Manga(
             id: path, sourceID: Self.source.id, title: title.isEmpty ? path : title,
-            description: try main.select("div.description").first()?.text() ?? "",
+            description: DescriptionFormat.paragraphs(try main.select("div.description").first()) ?? "",
             coverURL: try main.select("img.thumbnail").first().flatMap(SiteClient.imageURL),
             contentRating: WordPressRepository.rating(for: tags), webURL: client.absoluteURL(path),
             tags: tags, status: Self.status(statusText)

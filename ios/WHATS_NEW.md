@@ -1,3 +1,6 @@
+- Reader: going back from a chapter's first page opens the last page of the chapter before. Tap or swipe back, or pull a webtoon down and let go
+- Descriptions show headings, lists and links properly instead of ** and [ ] signs, and keep their paragraphs. A link to a title on one of your sites opens in the app
+- Library: filter for titles with bookmarks
 - iOS 26 and later: downloads and long checks for new chapters can go on after you leave the app. The Lock Screen shows how far they are and has a button to stop them
 - Titles in private categories are no longer named on the Lock Screen while they download
 - Fix: search found nothing on ScanVf and AnzMangasHd unless you typed the start of the name

@@ -96,6 +96,51 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertNil(reader.takeRestoredOffset(for: 2))
     }
 
+    @MainActor
+    func testPagingBackOpensTheEndWithoutMarkingItRead() async throws {
+        let store = ReadingProgressStore(defaults: defaults(), key: "p")
+        let manga = Manga(id: "back", sourceID: "s", title: "M")
+        let list = [chapter("c1", "1"), chapter("c2", "2")]
+        let reader = ReaderViewModel(manga: manga, chapter: list[1], chapters: list, repository: OffsetRepository(), progressStore: store)
+        await reader.load()
+        reader.finishRestoringPosition()
+        let before = try XCTUnwrap(reader.previousChapter)
+        await reader.open(before, atEnd: true)
+        XCTAssertEqual(reader.currentPage, 7)
+        reader.recordPage(7)
+        XCTAssertFalse(store.isRead(chapterID: "c1", mangaKey: manga.key))
+        XCTAssertEqual(store.progress(for: manga.key)?.chapterID, "c2", "just looking keeps the place")
+        reader.recordPage(6)
+        XCTAssertEqual(store.progress(for: manga.key)?.chapterID, "c1")
+        XCTAssertEqual(store.progress(for: manga.key)?.pageIndex, 6)
+        reader.recordPage(7)
+        XCTAssertTrue(store.isRead(chapterID: "c1", mangaKey: manga.key))
+    }
+
+    func testOnlyALongPullGoesBackAChapter() {
+        let size = CGSize(width: 400, height: 800), long = CGSize(width: 400, height: 5000), wide = CGSize(width: 2000, height: 800)
+        func far(_ edge: PullBack.Edge, _ x: CGFloat, _ y: CGFloat, _ content: CGSize, _ inset: UIEdgeInsets = .zero) -> Bool {
+            PullBack.isFarEnough(edge, offset: CGPoint(x: x, y: y), size: size, content: content, inset: inset)
+        }
+        XCTAssertTrue(far(.top, 0, -80, long))
+        XCTAssertFalse(far(.top, 0, -80, long, UIEdgeInsets(top: 50, left: 0, bottom: 0, right: 0)))
+        XCTAssertTrue(far(.left, -75, 0, wide))
+        XCTAssertFalse(far(.left, 1600, 0, wide))
+        XCTAssertTrue(far(.right, 1680, 0, wide))
+        XCTAssertFalse(far(.right, 1600, 0, wide))
+    }
+
+    func testDescriptionsAreReadable() {
+        func plain(_ text: String) -> String { String(DescriptionFormat.attributed(text).characters) }
+        XCTAssertEqual(plain("# Story\nA **bold** tale.\n\n\n---\n**Links:**\n- [Official English](https://example.org/a)"),
+                       "Story\nA bold tale.\n\nLinks:\n\u{2022} Official English")
+        XCTAssertEqual(plain("<p>One &amp; two</p><p>Three<br>four</p>"), "One & two\nThree\nfour")
+        XCTAssertEqual(plain("5 * 3 < 20, snake_case_name"), "5 * 3 < 20, snake_case_name")
+        XCTAssertEqual(plain(""), "")
+        let links = DescriptionFormat.attributed("[a](https://example.org/a) [b](tel:123)").runs.compactMap(\.link)
+        XCTAssertEqual(links.map(\.absoluteString), ["https://example.org/a"])
+    }
+
     func testWebtoonsOpenAsAStripUnlessChosenOtherwise() {
         let settings = ReaderSettingsStore(defaults: defaults())
         settings.defaultMode = .rightToLeft
@@ -374,6 +419,8 @@ final class ReadingComfortTests: XCTestCase {
     func testLibraryFilters() {
         XCTAssertTrue(LibraryFilter.unread.includes(unread: nil, newChapters: 0, started: false))
         XCTAssertFalse(LibraryFilter.unread.includes(unread: 0, newChapters: 0, started: true))
+        XCTAssertFalse(LibraryFilter.bookmarked.includes(unread: 3, newChapters: 0, started: true))
+        XCTAssertTrue(LibraryFilter.bookmarked.includes(unread: 0, newChapters: 0, started: true, hasBookmarks: true))
         XCTAssertTrue(LibraryFilter.caughtUp.includes(unread: 0, newChapters: 0, started: true))
         XCTAssertFalse(LibraryFilter.caughtUp.includes(unread: nil, newChapters: 0, started: true))
         XCTAssertFalse(LibraryFilter.notStarted.includes(unread: 3, newChapters: 0, started: true))
