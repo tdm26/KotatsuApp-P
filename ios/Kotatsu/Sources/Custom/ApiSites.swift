@@ -66,7 +66,7 @@ struct KomiicRepository: MangaRepository, @unchecked Sendable {
         } else {
             let status = filter.status == .ongoing ? "ONGOING" : filter.status == .completed ? "END" : ""
             let pagination: [String: Any] = ["limit": 20, "offset": page * 20, "orderBy": order == .updated ? "DATE_UPDATED" : "MONTH_VIEWS",
-                                             "status": status, "asc": true]
+                                             "status": status, "asc": filter.tags.isEmpty]
             if !filter.tags.isEmpty {
                 let data = try await ask("comicByCategories",
                                          "query comicByCategories($categoryId: [ID!]!, $pagination: Pagination!) { comicByCategories(categoryId: $categoryId, pagination: $pagination) { \(Self.fields) } }",

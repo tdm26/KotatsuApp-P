@@ -175,14 +175,17 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             let html = try await getHTML(madaraSearchURL(query: query, order: order, page: page, filter: filter))
             let document = try SwiftSoup.parse(html, baseURL.absoluteString)
             let found = try parseMadaraList(document)
-            if !found.isEmpty || page > 0 { return found }
+            if !found.isEmpty || (page > 0 && (filter.isEmpty || !query.isEmpty)) { return found }
             if !query.isEmpty { return try AnyThemeParser(repository: self).titles(document, query: query) }
-            guard filter.isEmpty else { return [] }
+            guard filter.isEmpty else { return try await madaraGenrePage(order: order, page: page, filter: filter) }
         } catch {
             if error is CancellationError { throw error }
             // Nothing found, or past the last page.
             if loadMoreAnswered && !query.isEmpty { return [] }
-            if page > 0, error.userMessage.contains("HTTP 404") { return [] }
+            if error.userMessage.contains("HTTP 404") {
+                if query.isEmpty, !filter.isEmpty { return try await madaraGenrePage(order: order, page: page, filter: filter) }
+                if page > 0 { return [] }
+            }
             guard page == 0, query.isEmpty, filter.isEmpty, error.verificationURL == nil else { throw error }
         }
         // A theme of the site's own: read its list of titles instead.
@@ -191,6 +194,21 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         let document = try SwiftSoup.parse(try await getHTML(url(path: list)), baseURL.absoluteString)
         let found = try parseMadaraList(document)
         return found.isEmpty ? try AnyThemeParser(repository: self).titles(document) : found
+    }
+
+    /// A few sites only search for words. A single genre still has a page of its own there.
+    private func madaraGenrePage(order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
+        guard filter.tags.count == 1, filter.status == nil, let genre = filter.tags.first else { return [] }
+        let path = "/" + (site.tagPrefix ?? "manga-genre/") + genre + (page > 0 ? "/page/\(page + 1)/" : "/")
+        let sort = [MangaSortOrder.popular: "views", .updated: "latest", .newest: "new-manga", .alphabetical: "alphabet"][order] ?? "views"
+        do {
+            let html = try await getHTML(url(path: path, query: [("m_orderby", sort)]))
+            return try parseMadaraList(SwiftSoup.parse(html, baseURL.absoluteString))
+        } catch {
+            // No such page, or past the last one.
+            if error.userMessage.contains("HTTP 404") { return [] }
+            throw error
+        }
     }
 
     private func madaraSearchURL(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter = MangaFilter()) -> URL {
@@ -339,11 +357,14 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
     func madaraSearchTags(_ document: Document) throws -> [FilterTag] {
         var seen = Set<String>()
         return try document.select("input[name^=genre]").array().compactMap { input -> FilterTag? in
-            let key = try input.attr("value")
+            let value = try input.attr("value")
+            let key = value.removingPercentEncoding ?? value
             guard !key.isEmpty, seen.insert(key).inserted else { return nil }
             let id = try input.attr("id")
             let label = try (id.isEmpty ? nil : document.select("label").array().first { try $0.attr("for") == id }) ?? input.parent()
-            let title = try label?.text().trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            // Some add how many titles there are: "3D 4,348" or "Drama (12)".
+            let title = try (label?.text() ?? "").replacingOccurrences(of: #"\s+(\([\d.,]+\)|\d{1,3}(,\d{3})+)\s*$"#, with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             return FilterTag(key: key, title: (title.isEmpty ? key : title).capitalized)
         }.sorted { $0.title < $1.title }
     }

@@ -130,8 +130,8 @@ final class WordPressParserTests: XCTestCase {
         let menu = try SwiftSoup.parse(#"<header><ul class="second-menu"><li><a href="https://madara.example.test/manga-genre/%d9%85%d8%ba/">مغ</a></li></ul></header>"#)
         XCTAssertEqual(try madara.madaraTags(menu).map(\.key), ["مغ"])
         let form = try SwiftSoup.parse(#"""
-        <div class="checkbox-group"><div class="checkbox"><input id="b" value="drama" name="genre[]" type="checkbox"/><label for="b"> Drama </label></div>
-        <div class="checkbox"><input id="a" value="sci-fi" name="genre[]" type="checkbox"/><label for="a">sci-fi</label></div></div>
+        <div class="checkbox-group"><div class="checkbox"><input id="b" value="drama" name="genre[]" type="checkbox"/><label for="b"> Drama (12) </label></div>
+        <div class="checkbox"><input id="a" value="sci-fi" name="genre[]" type="checkbox"/><label for="a">sci-fi 4,348</label></div></div>
         """#)
         XCTAssertEqual(try madara.madaraSearchTags(form), [FilterTag(key: "drama", title: "Drama"), FilterTag(key: "sci-fi", title: "Sci-Fi")])
     }
