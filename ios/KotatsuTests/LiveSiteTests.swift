@@ -69,15 +69,28 @@ final class LiveSiteTests: XCTestCase {
         }
     }
 
-    /// Whether leaving out a genre of a listed title takes it off the list, and how much of the list each type keeps.
+    /// Whether the filters do something: with a genre of a listed title it should stay on the list and others go, without it the title should go.
     nonisolated private static func filterNote(_ site: MangaRepository, list: [Manga], opened: Manga) async -> String {
-        guard let options = try? await limited({ try await site.filterOptions() }), options.allowsExcluding || !options.kinds.isEmpty else { return "" }
+        guard let options = try? await limited({ try await site.filterOptions() }), !options.isEmpty else { return "" }
         let order = site.sortOrders.first ?? .popular
         func titles(_ filter: MangaFilter) async -> [String]? {
             (try? await limited { try await site.listManga(query: "", order: order, page: 0, filter: filter) })?.map(\.id)
         }
         var note = ", \(options.tags.count) genres, can leave out: \(options.allowsExcluding)"
         let genres = Set(opened.tags.map { $0.lowercased() })
+        func compared(_ found: [String]?) -> String {
+            guard let found else { return "failed" }
+            return "\(found.count) titles, \(Set(found).intersection(list.map(\.id)).count) from the list, \(found.contains(opened.id) ? "has" : "lacks") the title"
+        }
+        // A genre that few titles have tells more than one that all of them have.
+        if let tag = options.tags.last(where: { genres.contains($0.title.lowercased()) }) {
+            note += ", with \(tag.title) [\(tag.key)]: " + compared(await titles(MangaFilter(tags: [tag.key])))
+        } else if let tag = options.tags.first {
+            note += ", none of the title's genres (\(opened.tags.prefix(3).joined(separator: "/"))) offered, with \(tag.title) [\(tag.key)]: " + compared(await titles(MangaFilter(tags: [tag.key])))
+        }
+        if options.statuses.contains(.completed) {
+            note += ", completed (title: \(opened.statusTitle ?? "?")): " + compared(await titles(MangaFilter(status: .completed)))
+        }
         if options.allowsExcluding {
             for tag in options.tags.filter({ genres.contains($0.title.lowercased()) }).prefix(2) {
                 let left = await titles(MangaFilter(excluded: [tag.key]))
