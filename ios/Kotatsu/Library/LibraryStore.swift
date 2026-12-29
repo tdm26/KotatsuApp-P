@@ -416,7 +416,14 @@ final class LibraryStore: ObservableObject {
         var lanes = Dictionary(grouping: toCheck, by: \.manga.sourceID)
             .compactMap { sourceID, titles in registry.filledRepository(for: sourceID).map { (repository: $0, titles: titles) } }
             .sorted { $0.titles.count > $1.titles.count }
-        updateProgress = (0, lanes.reduce(0) { $0 + $1.titles.count })
+        let count = lanes.reduce(0) { $0 + $1.titles.count }
+        updateProgress = (0, count)
+        stopsCheck = false
+        // A short check is done before iOS stops the app anyway.
+        if !isAutomatic, count >= 20 {
+            ContinuedWork.updates.onStop = { [weak self] in self?.stopsCheck = true }
+            ContinuedWork.updates.request(title: "Checking for new chapters", subtitle: counted(count, "title"))
+        }
 
         var results: [LaneResult] = []
         await withTaskGroup(of: LaneResult.self) { group in
@@ -438,13 +445,14 @@ final class LibraryStore: ObservableObject {
         if !updateProblems.isEmpty {
             lastUpdateError = "\(counted(updateProblems.count, "title")) could not be checked."
         }
-        if !Task.isCancelled {
+        if !Task.isCancelled, !stopsCheck {
             SiteOutages.shared.record(answered: Set(results.filter(\.answered).map(\.sourceID)),
                                       // A server at home doesn't answer while you're out.
                                       silent: Set(results.filter(\.isSilent).map(\.sourceID)).subtracting([LocalRepository.source.id])
                                           .filter { !HomeServer.isServer($0) })
         }
         isCheckingUpdates = false
+        ContinuedWork.updates.finish(success: !stopsCheck)
         let position: (Manga) -> Int = { order[$0.key] ?? .max }
         let fresh = results.flatMap(\.fresh).sorted { position($0.manga) < position($1.manga) }
             .map { (manga: $0.manga, chapters: $0.chapters) }
@@ -455,6 +463,8 @@ final class LibraryStore: ObservableObject {
     }
 
     private static let sitesCheckedAtOnce = 6
+    /// The check was stopped from the Lock Screen, or iOS ended it.
+    private var stopsCheck = false
     static let onlyExpectedKey = "kotatsu.chapter-alerts.only-expected"
     static let skipFinishedKey = "kotatsu.chapter-alerts.skip-finished"
 
@@ -476,7 +486,7 @@ final class LibraryStore: ObservableObject {
         result.sourceID = repository.source.id
         for entry in titles {
             // iOS can end a background check early; stop asking the site then.
-            if Task.isCancelled { break }
+            if Task.isCancelled || stopsCheck { break }
             do {
                 let details = try await repository.mangaDetails(id: entry.manga.id)
                 result.answered = true
@@ -498,6 +508,8 @@ final class LibraryStore: ObservableObject {
                 if error.verificationURL != nil { result.answered = true }
             }
             quietly { updateProgress.done += 1 }
+            ContinuedWork.updates.update(title: "Checking for new chapters", subtitle: "\(updateProgress.done) of \(counted(updateProgress.total, "title"))",
+                                         done: Int64(updateProgress.done), total: Int64(updateProgress.total))
         }
         save()
         return result

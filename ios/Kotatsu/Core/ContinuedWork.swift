@@ -6,8 +6,9 @@ import UIKit
 /// iOS normally stops an app about half a minute after it's left. From iOS 26 on, an app can ask to go on
 /// with work the user started; iOS then shows the progress itself, with a button to stop it.
 @MainActor
-final class ContinuedDownloads {
-    static let shared = ContinuedDownloads()
+final class ContinuedWork {
+    static let downloads = ContinuedWork(".downloads")
+    static let updates = ContinuedWork(".updates")
 
     private enum State {
         case idle
@@ -24,8 +25,11 @@ final class ContinuedDownloads {
     var onStop: (() -> Void)?
 
     /// The name from Info.plist, so it's always one iOS allows.
-    static let identifier = (Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String])?
-        .first { $0.hasSuffix(".downloads") }
+    let identifier: String?
+
+    private init(_ ending: String) {
+        identifier = (Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String])?.first { $0.hasSuffix(ending) }
+    }
 
     /// While it runs, the app isn't stopped in the background.
     var isRunning: Bool {
@@ -35,17 +39,17 @@ final class ContinuedDownloads {
 
     /// iOS only accepts this while the app is open.
     func request(title: String, subtitle: String) {
-        guard #available(iOS 26.0, *), case .idle = state, let identifier = Self.identifier,
+        guard #available(iOS 26.0, *), case .idle = state, let identifier,
               UIApplication.shared.applicationState != .background else { return }
         // Asking without a registered handler, or registering twice, would crash the app.
         if isRegistered == nil {
-            isRegistered = BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { task in
-                MainActor.assumeIsolated { ContinuedDownloads.shared.begin(task) }
+            isRegistered = BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { [weak self] task in
+                MainActor.assumeIsolated { self?.begin(task) }
             }
         }
         guard isRegistered == true else { return }
         let request = BGContinuedProcessingTaskRequest(identifier: identifier, title: title, subtitle: subtitle)
-        // Now or not at all: without it, downloads work as on older systems.
+        // Now or not at all: without it, the work goes on as on older systems.
         request.strategy = .fail
         do {
             try BGTaskScheduler.shared.submit(request)
@@ -60,9 +64,9 @@ final class ContinuedDownloads {
         guard case .requested = state else { return task.setTaskCompleted(success: true) }
         state = .running(task)
         lastTitleUpdate = .distantPast
-        task.expirationHandler = {
+        task.expirationHandler = { [weak self] in
             // iOS doesn't say on which thread this comes.
-            Task { @MainActor in ContinuedDownloads.shared.stopped() }
+            Task { @MainActor in self?.stopped() }
         }
     }
 
@@ -86,7 +90,7 @@ final class ContinuedDownloads {
         switch state {
         case .idle: break
         case .requested:
-            if let identifier = Self.identifier { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier) }
+            if let identifier { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier) }
         case let .running(task): task.setTaskCompleted(success: success)
         }
         state = .idle
@@ -95,8 +99,9 @@ final class ContinuedDownloads {
 #else
 /// The Mac doesn't stop apps in the background, so this does nothing there.
 @MainActor
-final class ContinuedDownloads {
-    static let shared = ContinuedDownloads()
+final class ContinuedWork {
+    static let downloads = ContinuedWork()
+    static let updates = ContinuedWork()
     var onStop: (() -> Void)?
     let isRunning = false
     func request(title: String, subtitle: String) {}

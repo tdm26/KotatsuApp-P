@@ -1,3 +1,6 @@
+- iOS 26 and later: downloads and long checks for new chapters can go on after you leave the app. The Lock Screen shows how far they are and has a button to stop them
+- Titles in private categories are no longer named on the Lock Screen while they download
+- Fix: search found nothing on ScanVf and AnzMangasHd unless you typed the start of the name
 - Fix: genres in Arabic, Thai and other scripts did nothing when you filtered by them
 - About 20 more sites have genres to filter by
 - Filter: pick manga, manhwa or manhua, on MangaDex, Weeb Central, MangaPill and many other sites. Where the site can do it, tap a genre twice to leave it out. Saved searches keep both

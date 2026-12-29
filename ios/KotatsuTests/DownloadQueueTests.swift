@@ -38,7 +38,8 @@ final class DownloadQueueTests: XCTestCase {
         XCTAssertTrue(progress.units(done: 9, of: 3, remainingChapters: 0) == (200, 200))
         XCTAssertEqual(QueueProgress.subtitle(chapter: "Chapter 5", remainingChapters: 1), "Chapter 5")
         XCTAssertEqual(QueueProgress.subtitle(chapter: "Chapter 5", remainingChapters: 3), "Chapter 5, 2 more after it")
-        XCTAssertNotNil(ContinuedDownloads.identifier, "The name is missing in Info.plist, so downloads would stop in the background")
+        XCTAssertNotNil(ContinuedWork.downloads.identifier, "The name is missing in Info.plist, so downloads would stop in the background")
+        XCTAssertNotNil(ContinuedWork.updates.identifier)
     }
 
     func testRetryOnlyFetchesTheMissingPages() async throws {

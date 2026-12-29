@@ -24,6 +24,7 @@
 	<array>
 		<string>org.koitharu.kotatsu.ios.check-updates</string>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).downloads</string>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).updates</string>
 	</array>
 	<key>NSSupportsLiveActivities</key>
 	<true/>

@@ -153,16 +153,28 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         default: break
         }
         if site.engine == .madara { return try await madaraList(query: trimmed, order: order, page: page, filter: filter) }
-        let html = try await getHTML(mangaReaderListURL(query: trimmed, order: order, page: page, filter: filter))
-        let found = try parseMangaReaderList(SwiftSoup.parse(html, baseURL.absoluteString))
+        var found: [Manga] = [], check: Error?
+        do {
+            let html = try await getHTML(mangaReaderListURL(query: trimmed, order: order, page: page, filter: filter))
+            found = try parseMangaReaderList(SwiftSoup.parse(html, baseURL.absoluteString))
+        } catch let error as RepositoryError {
+            guard case .verificationRequired = error, page == 0, !trimmed.isEmpty, filter.isEmpty else { throw error }
+            check = error
+        }
         guard found.isEmpty, page == 0, !trimmed.isEmpty, filter.isEmpty else { return found }
-        // Some sites replaced or broke the search page. Their list of titles can look for a name as well.
-        guard let list = try? await getHTML(mangaReaderListURL(query: trimmed, order: order, page: 0, filter: filter, usesList: true)) else { return found }
+        // Some sites replaced or broke the search page, or ask for a robot check only there.
+        // Their list of titles can look for a name as well.
+        guard let list = try? await getHTML(mangaReaderListURL(query: trimmed, order: order, page: 0, filter: filter, usesList: true)) else {
+            if let check { throw check }
+            return found
+        }
         let words = trimmed.lowercased().split(separator: " ")
         // A list that ignores the name would show every title.
-        return try parseMangaReaderList(SwiftSoup.parse(list, baseURL.absoluteString)).filter { manga in
+        let named = try parseMangaReaderList(SwiftSoup.parse(list, baseURL.absoluteString)).filter { manga in
             words.contains { manga.title.lowercased().contains($0) }
         }
+        if named.isEmpty, let check { throw check }
+        return named
     }
 
     /// Most Madara sites answer the theme's "load more" request. Some have switched it off (HTTP 400 or an

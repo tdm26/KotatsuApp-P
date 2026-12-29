@@ -248,7 +248,7 @@ final class DownloadManager: ObservableObject {
         guard continuesInBackground, canRun else { return }
         let waiting = queue.filter { !$0.isFailed }
         guard waiting.count > 1, let first = waiting.first else { return }
-        let task = ContinuedDownloads.shared, names = lockScreenNames(first)
+        let task = ContinuedWork.downloads, names = lockScreenNames(first)
         task.onStop = { [weak self] in self?.continuedTaskStopped() }
         task.request(title: names.title, subtitle: QueueProgress.subtitle(chapter: names.chapter, remainingChapters: waiting.count))
     }
@@ -276,7 +276,7 @@ final class DownloadManager: ObservableObject {
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Kotatsu downloads") { [weak self] in
             // iOS closes apps that don't stop here. Called on the main thread.
             MainActor.assumeIsolated {
-                if !ContinuedDownloads.shared.isRunning {
+                if !ContinuedWork.downloads.isRunning {
                     self?.isSuspended = true
                     self?.worker?.cancel()
                 }
@@ -291,7 +291,7 @@ final class DownloadManager: ObservableObject {
         let isDone = !canRun || !queue.contains { $0.state == .queued }
         if isDone {
             progress = QueueProgress()
-            if continuesInBackground { ContinuedDownloads.shared.finish(success: canRun) }
+            if continuesInBackground { ContinuedWork.downloads.finish(success: canRun) }
         }
         endBackgroundTask()
         if !canRun {
@@ -412,11 +412,11 @@ final class DownloadManager: ObservableObject {
             let done = files.count - files.filter { $0 == nil }.count
             setState(.running(done: done, total: pages.count), for: job.id)
             let remaining = queue.filter { !$0.isFailed }.count
-            if continuesInBackground, ContinuedDownloads.shared.isRunning {
+            if continuesInBackground, ContinuedWork.downloads.isRunning {
                 // iOS shows the progress itself then; two would be one too many.
                 DownloadLiveActivity.shared.dismiss()
                 let units = progress.units(done: done, of: pages.count, remainingChapters: remaining)
-                ContinuedDownloads.shared.update(title: names.title, subtitle: QueueProgress.subtitle(chapter: names.chapter, remainingChapters: remaining),
+                ContinuedWork.downloads.update(title: names.title, subtitle: QueueProgress.subtitle(chapter: names.chapter, remainingChapters: remaining),
                                                  done: units.done, total: units.total)
             } else {
                 DownloadLiveActivity.shared.update(title: names.title, chapter: names.chapter, done: done, total: pages.count, remainingChapters: remaining)
