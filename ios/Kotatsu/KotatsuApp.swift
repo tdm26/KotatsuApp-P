@@ -89,6 +89,7 @@ struct KotatsuApp: App {
         .backgroundTask(.appRefresh(ChapterAlerts.taskIdentifier)) {
             await ChapterAlerts.shared.schedule()
             await ChapterAlerts.shared.runCheck(library: LibraryStore.shared, registry: SourceRegistry.shared)
+            await WidgetBridge.update(progress: .shared, library: .shared)
             BackgroundSaver.flushAll()
         }
     }

@@ -1,3 +1,5 @@
+- Turn off translation groups you don't like for a title: its page › ⋯ › Translation groups. Their chapters are no longer listed, counted, announced or downloaded
+- New widget "New chapters" for the Home Screen: titles in your library with new chapters, and the ones expected this week
 - Reader: going back from a chapter's first page opens the last page of the chapter before. Tap or swipe back, or pull a webtoon down and let go
 - Descriptions show headings, lists and links properly instead of ** and [ ] signs, and keep their paragraphs. A link to a title on one of your sites opens in the app
 - Library: filter for titles with bookmarks

@@ -19,10 +19,20 @@ struct WidgetSnapshot: Codable, Equatable {
         let readToday: Bool
     }
 
+    /// A library title with new chapters, or one that should get one this week.
+    struct Title: Codable, Equatable {
+        let mangaKey: String
+        let title: String
+        let coverURL: URL?
+        let newChapters: Int
+        let expected: Date?
+    }
+
     var recent: [Item]
     var newChapters: Int
     var updatedAt: Date
     var reading: Reading? = nil
+    var titles: [Title]? = nil
 
     static let appGroup = "group.com.kotatsu.reader"
 

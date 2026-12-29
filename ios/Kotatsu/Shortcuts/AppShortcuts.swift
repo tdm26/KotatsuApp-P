@@ -24,6 +24,10 @@ enum AppRoute: Equatable {
             self = .link(link)
             return
         }
+        if url.host == "updates" {
+            self = .updates
+            return
+        }
         let key = items?.first { $0.name == "key" }?.value
         switch (url.host, key) {
         case let ("read", key?) where !key.isEmpty: self = .read(key)

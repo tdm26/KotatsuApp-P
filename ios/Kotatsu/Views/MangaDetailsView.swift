@@ -14,6 +14,8 @@ struct MangaDetailsView: View {
     @State private var duplicateOf: FavouriteEntry?
     @State private var noteText = ""
     @State private var showCategories = false
+    @State private var showGroups = false
+    @ObservedObject private var groups = HiddenGroups.shared
     @State private var newestFirst = true
     @ObservedObject private var notes = NotesStore.shared
     @EnvironmentObject private var readerSettings: ReaderSettingsStore
@@ -41,6 +43,8 @@ struct MangaDetailsView: View {
     }
 
     /// Online chapters, or the downloaded ones when offline.
+    private var hiddenGroupCount: Int { groups.hidden(for: manga.key).count }
+
     private var chapters: [Chapter] {
         if let details = viewModel.details { return details.chapters }
         return downloads.downloadedChapters(mangaKey: manga.key).map(\.chapter)
@@ -200,6 +204,9 @@ struct MangaDetailsView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(chapters.count) chapters")
+                            if hiddenGroupCount > 0 {
+                                Text("\(counted(hiddenGroupCount, "translation group")) hidden").font(.caption).textCase(nil)
+                            }
                             if let savedProgress, let rest = ReadingStatsStore.shared.restText(chapters: chapters, read: readMarks, place: savedProgress) {
                                 Text(rest).font(.caption).textCase(nil)
                             }
@@ -253,6 +260,9 @@ struct MangaDetailsView: View {
             if library.isFavourite(details.manga) {
                 library.markSeen(mangaKey: manga.key, chapters: details.chapters)
             }
+        }
+        .sheet(isPresented: $showGroups) {
+            HiddenGroupsSheet(mangaKey: manga.key, chapters: chapters) { Task { await viewModel.load() } }
         }
         .sheet(isPresented: $showCategories) {
             CategoryPickerSheet(manga: displayManga, chapters: chapters)
@@ -707,6 +717,13 @@ struct MangaDetailsView: View {
                 }
                 if library.isFavourite(manga) {
                     TitleRulesMenu(mangaKey: manga.key)
+                }
+                if hiddenGroupCount > 0 || HiddenGroups.names(in: chapters).count > 1 {
+                    Button {
+                        showGroups = true
+                    } label: {
+                        Label("Translation groups", systemImage: "person.2")
+                    }
                 }
                 Section {
                     ReadNextButton(manga: displayManga)

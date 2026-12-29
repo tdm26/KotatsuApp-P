@@ -178,6 +178,23 @@ final class WidgetAndThemeTests: XCTestCase {
         XCTAssertEqual(manga.title, "Widget Fixture")
     }
 
+    func testWidgetListsNewChaptersFirst() {
+        let now = Date(), day = 86_400.0
+        func entry(_ id: String, new: Int, last: Double) -> FavouriteEntry {
+            var entry = FavouriteEntry(manga: Manga(id: id, sourceID: "S", title: id), categoryIDs: [], addedAt: now, knownChapterIDs: ["c"], newChapterCount: new)
+            // Weekly, the last one `last` days ago.
+            entry.releaseDates = (0..<6).map { now.addingTimeInterval(-(last + Double($0) * 7) * day) }
+            return entry
+        }
+        let titles = WidgetBridge.titles(in: [entry("later", new: 0, last: 1), entry("older", new: 1, last: 4), entry("soon", new: 0, last: 5), entry("fresh", new: 3, last: 1),
+                                              entry("weekAway", new: 0, last: 0)], now: now)
+        XCTAssertEqual(titles.map(\.title).prefix(4), ["fresh", "older", "soon", "later"])
+        XCTAssertEqual(titles[0].newChapters, 3)
+        XCTAssertNil(titles[0].expected)
+        XCTAssertNotNil(titles[2].expected)
+        XCTAssertEqual(AppRoute(url: URL(string: "kotatsu://updates")!), .updates)
+    }
+
     func testThemes() {
         XCTAssertNil(ThemeMode.system.colorScheme)
         XCTAssertEqual(ThemeMode.dark.colorScheme, .dark)

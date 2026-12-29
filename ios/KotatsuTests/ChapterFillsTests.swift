@@ -52,6 +52,22 @@ final class ChapterFillsTests: XCTestCase {
         XCTAssertEqual(kept.chapters.map(\.id), filled.chapters.map(\.id))
     }
 
+    func testHiddenGroupsAreLeftOut() async throws {
+        func chapter(_ id: String, _ number: String, _ group: String?) -> Chapter { Chapter(id: id, title: "", chapterNumber: number, scanlator: group) }
+        let groups = HiddenGroups(filename: nil)
+        let base = FakeSite(id: "A", chapters: [chapter("1a", "1", "Good"), chapter("1b", "1", "Bad"), chapter("2", "2", "Bad"), chapter("3", "3", nil)])
+        let site = FilledRepository(base: base, sites: [base], fills: ChapterFills(filename: nil), groups: groups)
+        groups.set(["Bad"], known: ["Bad", "Good"], for: "A:m")
+        let left = try await site.mangaDetails(id: "m").chapters
+        XCTAssertEqual(left.map(\.id), ["1a", "3"])
+        XCTAssertEqual(groups.groups(for: "A:m", chapters: left), ["Bad", "Good"], "a hidden group can be brought back")
+        // A list never ends up empty.
+        XCTAssertEqual(groups.visible([chapter("9", "9", "Bad")], of: "A:m").count, 1)
+        groups.set([], known: ["Bad", "Good"], for: "A:m")
+        let all = try await site.mangaDetails(id: "m").chapters
+        XCTAssertEqual(all.count, 4)
+    }
+
     func testFillsMoveWithTheTitle() {
         let fills = ChapterFills(filename: nil)
         fills.set(.init(manga: Manga(id: "n", sourceID: "B", title: "T"), chapters: []), for: "A:m")

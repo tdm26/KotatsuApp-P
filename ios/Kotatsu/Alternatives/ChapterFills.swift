@@ -122,6 +122,7 @@ struct FilledRepository: MangaRepository {
     let base: MangaRepository
     let sites: [MangaRepository]
     let fills: ChapterFills
+    var groups = HiddenGroups.shared
 
     var source: MangaSource { base.source }
     var sortOrders: [MangaSortOrder] { base.sortOrders }
@@ -138,14 +139,19 @@ struct FilledRepository: MangaRepository {
 
     func mangaDetails(id: String) async throws -> MangaDetails {
         let key = MangaKey.make(sourceID: source.id, mangaID: id)
-        guard let fill = fills.fill(for: key) else { return try await base.mangaDetails(id: id) }
+        guard let fill = fills.fill(for: key) else { return try await ownDetails(id: id, key: key) }
         async let other = latest(fill)
-        let own = try await base.mangaDetails(id: id)
+        let own = try await ownDetails(id: id, key: key)
         let found = await other
         if let found { fills.remember(found, from: fill.manga, for: key) }
         let name = site(fill.manga.sourceID)?.source.name ?? fill.manga.sourceID
         return MangaDetails(manga: own.manga, chapters: ChapterFills.merge(own.chapters, with: found ?? fill.chapters,
                                                                            sourceID: fill.manga.sourceID, siteName: name))
+    }
+
+    private func ownDetails(id: String, key: String) async throws -> MangaDetails {
+        let details = try await base.mangaDetails(id: id)
+        return MangaDetails(manga: details.manga, chapters: groups.visible(details.chapters, of: key))
     }
 
     /// Nil when the other site doesn't answer; then its last list is used, so its chapters don't come and go.
