@@ -90,6 +90,8 @@ final class ScreenshotTests: XCTestCase {
         try await draw("30-tablet-library", LibraryView(), sample, size: tablet)
         try await draw("31-tablet-manga", NavigationStack { MangaDetailsView(manga: manga) }, sample, size: tablet)
         try await draw("32-tablet-explore", ExploreView(), sample, size: tablet)
+        let byGroups = (1...9).map { Chapter(id: "g\($0)", title: "", chapterNumber: String($0), scanlator: ["Lantern Scans", "Quick Pages", "Night Tide"][$0 % 3]) }
+        try await draw("37-groups", HiddenGroupsSheet(mangaKey: "shots", chapters: byGroups) {}, sample)
         try await draw("36-tap-zones", NavigationStack { TapZonesEditor() }, sample)
         sample.readerSettings.webtoonWidth = 0.6
         sample.readerSettings.sidePageBar = true
