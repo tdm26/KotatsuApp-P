@@ -138,7 +138,18 @@ final class ScreenshotTests: XCTestCase {
         sample.readerSettings.webtoonWidth = 0.6
         sample.readerSettings.sidePageBar = true
         try await draw("12-reader-narrow", reader(manga, sample), sample)
+        try await draw("47-large-library", LibraryView(), sample, largeText: true)
+        try await draw("47-large-manga", NavigationStack { MangaDetailsView(manga: manga) }, sample, largeText: true)
+        try await draw("47-large-explore", ExploreView(), sample, largeText: true)
+        try await draw("47-large-history", HistoryView(), sample, largeText: true)
+        try await draw("47-large-downloads", DownloadsView(), sample, largeText: true)
+        try await draw("47-large-updates", NavigationStack { UpdatesFeedView() }, sample, largeText: true)
+        try await draw("47-large-reader", reader(manga, sample), sample, largeText: true)
+        try await draw("47-large-statistics", NavigationStack { StatsView() }, sample, largeText: true)
         let sideways = CGSize(width: 844, height: 390)
+        try await draw("48-sideways-library", LibraryView(), sample, size: sideways, isPhone: true)
+        try await draw("48-sideways-manga", NavigationStack { MangaDetailsView(manga: manga) }, sample, size: sideways, isPhone: true)
+        try await draw("48-sideways-explore", ExploreView(), sample, size: sideways, isPhone: true)
         sample.readerSettings.defaultMode = .leftToRight
         try await draw("44-two-pages", reader(manga, sample, page: 1), sample, size: sideways)
         sample.readerSettings.fillsWidth = true
@@ -152,7 +163,7 @@ final class ScreenshotTests: XCTestCase {
                    progressStore: sample.progress, downloads: sample.downloads)
     }
 
-    private func draw(_ name: String, _ view: some View, _ sample: SampleLibrary, dark: Bool = false, size: CGSize? = nil) async throws {
+    private func draw(_ name: String, _ view: some View, _ sample: SampleLibrary, dark: Bool = false, size: CGSize? = nil, isPhone: Bool = false, largeText: Bool = false) async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.windowLevel = .alert + 1
@@ -161,8 +172,10 @@ final class ScreenshotTests: XCTestCase {
         if let size {
             // Laid out like a tablet, though the simulator is an iPhone.
             window.frame = CGRect(origin: .zero, size: size)
-            window.traitOverrides.horizontalSizeClass = .regular
+            window.traitOverrides.horizontalSizeClass = isPhone ? .compact : .regular
+            if isPhone { window.traitOverrides.verticalSizeClass = .compact }
         }
+        if largeText { window.traitOverrides.preferredContentSizeCategory = .accessibilityLarge }
         window.makeKeyAndVisible()
         // Covers and pages load in the background.
         try await Task.sleep(nanoseconds: 2_000_000_000)

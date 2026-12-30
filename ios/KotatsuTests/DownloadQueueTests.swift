@@ -59,6 +59,23 @@ final class DownloadQueueTests: XCTestCase {
         XCTAssertEqual(counts[3], 1)
     }
 
+    func testAChapterWithOneLostPageIsStillSaved() async throws {
+        let downloads = manager(PageServer(gonePages: [2]))
+        downloads.enqueue(manga: manga, chapters: [first])
+        try await waitUntil("the chapter finishes") { downloads.queue.isEmpty }
+        let pages = try XCTUnwrap(downloads.localPages(mangaKey: manga.key, chapterID: "c1"))
+        XCTAssertEqual(pages.map { $0.url.lastPathComponent }, ["0001.jpg", "0002.jpg", "0003.png", "0004.jpg"])
+        XCTAssertTrue(DownloadManager.isPicture(try Data(contentsOf: pages[2].url)))
+    }
+
+    func testAChapterWithManyLostPagesFails() async throws {
+        let downloads = manager(PageServer(gonePages: [1, 2]))
+        downloads.enqueue(manga: manga, chapters: [first])
+        try await waitUntil("the chapter fails") { downloads.queue.first?.isFailed == true }
+        XCTAssertFalse(downloads.isDownloaded(mangaKey: manga.key, chapterID: "c1"))
+        XCTAssertEqual([3, 4, 25, 60].map(DownloadManager.mayMiss), [0, 1, 2, 6])
+    }
+
     func testPausedQueueSurvivesARestart() async throws {
         let server = PageServer()
         let downloads = manager(server)
@@ -169,11 +186,13 @@ private actor PageServer {
     private(set) var requests: [Int: Int] = [:]
     private var brokenPage: Int?
 
+    private let gonePages: Set<Int>
     private let slowFirst: Bool
     private let asksForCheck: Bool
 
-    init(brokenPage: Int? = nil, slowFirst: Bool = false, asksForCheck: Bool = false) {
+    init(brokenPage: Int? = nil, gonePages: Set<Int> = [], slowFirst: Bool = false, asksForCheck: Bool = false) {
         self.brokenPage = brokenPage
+        self.gonePages = gonePages
         self.slowFirst = slowFirst
         self.asksForCheck = asksForCheck
     }
@@ -184,6 +203,7 @@ private actor PageServer {
         requests[page.index, default: 0] += 1
         if asksForCheck { throw RepositoryError.verificationRequired(source: "S", url: page.url) }
         if slowFirst { try await Task.sleep(nanoseconds: UInt64(4 - page.index) * 50_000_000) }
+        if gonePages.contains(page.index) { throw RepositoryError.gone("HTTP 404") }
         if page.index == brokenPage { throw RepositoryError.requestFailed("Broken page") }
         return Data([0xFF, 0xD8, 0xFF, 0x00])
     }

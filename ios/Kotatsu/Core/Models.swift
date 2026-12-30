@@ -206,6 +206,8 @@ enum ContentFilterMode: String, CaseIterable, Identifiable, Sendable {
 enum RepositoryError: LocalizedError, Equatable {
     case invalidResponse
     case requestFailed(String)
+    /// The server says there's no such picture, so asking again won't help.
+    case gone(String)
     case decodingFailed
     case unavailable(String)
     /// The site answered with a bot check (usually Cloudflare); open it in the browser once.
@@ -220,7 +222,7 @@ enum RepositoryError: LocalizedError, Equatable {
             return message
         case .invalidResponse:
             return "The source returned an unexpected response."
-        case let .requestFailed(message):
+        case let .requestFailed(message), let .gone(message):
             return message
         case .decodingFailed:
             return "The source response could not be read."

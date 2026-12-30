@@ -406,6 +406,7 @@ final class DownloadManager: ObservableObject {
         var files = pages.indices.map { saved[Self.pageName($0)] }
         var missing = pages.indices.filter { files[$0] == nil }[...]
         var failure: Error?
+        var gone: [Int] = []
         let names = lockScreenNames(job)
 
         func showProgress() {
@@ -424,13 +425,14 @@ final class DownloadManager: ObservableObject {
         }
         showProgress()
 
-        try await withThrowingTaskGroup(of: (Int, PageFile).self) { group in
+        try await withThrowingTaskGroup(of: (Int, PageFile?).self) { group in
             func startNext() {
                 guard let position = missing.popFirst() else { return }
                 let page = pages[position], name = Self.pageName(position)
                 group.addTask {
-                    let data = try await self.fetchWithRetry(page)
+                    let data = try await self.fetchUnlessGone(page)
                     try Task.checkCancellation()
+                    guard let data else { return (position, nil) }
                     return (position, try Self.write(data, name: name, page: page, to: folder))
                 }
             }
@@ -441,8 +443,15 @@ final class DownloadManager: ObservableObject {
                 guard queue.contains(where: { $0.id == job.id }) else { throw CancellationError() }
                 switch result {
                 case let .success((position, file)):
-                    files[position] = file
-                    showProgress()
+                    if let file {
+                        files[position] = file
+                        showProgress()
+                    } else {
+                        gone.append(position)
+                        if gone.count > Self.mayMiss(of: pages.count) {
+                            failure = failure ?? RepositoryError.unavailable("The site is missing several pages of this chapter.")
+                        }
+                    }
                     if failure == nil { startNext() }
                 case let .failure(error):
                     failure = failure ?? error
@@ -450,7 +459,33 @@ final class DownloadManager: ObservableObject {
             }
         }
         if let failure { throw failure }
+        for position in gone {
+            files[position] = try Self.write(Self.emptyPage(position + 1), name: Self.pageName(position), page: pages[position], to: folder)
+        }
         return files.compactMap { $0 }
+    }
+
+    /// A chapter is still worth having when the site lost a page of it, but not when it lost many.
+    nonisolated static func mayMiss(of count: Int) -> Int { count < 4 ? 0 : max(1, count / 10) }
+
+    /// Stands in for a page the site doesn't have.
+    private static func emptyPage(_ number: Int) -> Data {
+        let size = CGSize(width: 800, height: 1200), format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+            UIColor(white: 0.93, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            let style = NSMutableParagraphStyle()
+            style.alignment = .center
+            ("Page \(number) is missing on the site" as NSString).draw(in: CGRect(x: 60, y: 560, width: 680, height: 160), withAttributes: [
+                .font: UIFont.systemFont(ofSize: 36, weight: .medium), .foregroundColor: UIColor(white: 0.35, alpha: 1), .paragraphStyle: style
+            ])
+        }
+    }
+
+    /// Nil when the site doesn't have the picture any more.
+    private func fetchUnlessGone(_ page: Page) async throws -> Data? {
+        do { return try await fetchWithRetry(page) } catch RepositoryError.gone { return nil }
     }
 
     /// "0001" for the first page.

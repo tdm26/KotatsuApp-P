@@ -1,3 +1,4 @@
+- Downloads: when a site has lost a page of a chapter, the rest is saved and a note stands in for that page. Before, the whole chapter failed
 - Two pages side by side meet in the middle on a phone held sideways, instead of standing apart. For a bit of space between them, there's a setting (reader settings › Layout)
 - Fix: "Fill the width when the screen is wide" did nothing unless two pages side by side and "Fit layout to screen shape" were both off
 - The reader's own chapter list shows volumes too
