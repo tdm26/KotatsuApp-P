@@ -182,6 +182,28 @@ final class AppWalkthroughTests: XCTestCase {
         XCTAssertTrue(app.buttons["Page 2 of 2"].waitForExistence(timeout: 20), "The page turns after its last panel")
     }
 
+    func test7PinchAWebtoon() {
+        launch(["-kotatsu.reader.mode.v1", "webtoon"])
+        openSample(chapter: 1)
+        XCTAssertTrue(app.buttons["Page 1 of 5"].waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1.5)
+        app.windows.firstMatch.pinch(withScale: 2, velocity: 2)
+        Thread.sleep(forTimeInterval: 1)
+        picture("50-pinch")
+        // To the right side of the strip, then up to its first line.
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+        middle.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)))
+        Thread.sleep(forTimeInterval: 1)
+        picture("50-pinch-side")
+        app.swipeDown()
+        Thread.sleep(forTimeInterval: 1.5)
+        picture("50-pinch-top")
+        app.windows.firstMatch.pinch(withScale: 0.3, velocity: -2)
+        Thread.sleep(forTimeInterval: 1)
+        picture("50-pinch-out")
+        XCTAssertTrue(app.buttons["Close reader"].firstMatch.exists)
+    }
+
     /// Pages that lead on to other pages: what is opened from them has to end up on top.
     func test6InnerPagesLeadOn() {
         launch()

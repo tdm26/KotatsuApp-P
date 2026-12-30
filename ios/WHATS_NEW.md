@@ -1,3 +1,4 @@
+- Pinch to zoom in webtoons: zoom the whole strip up to three times, keep scrolling, and drag to the sides. Pinch back to fit the screen
 - Reader background "Match the page": the space around a page takes on the page's own colour, white or black (reader settings › Background)
 - Read aloud speaks the translation when "Translate in the bubbles" is on
 - Translate in the bubbles: in the reader's page tools (⋯). The next pages are translated while you read, on your device, and the words show inside the speech bubbles. The app remembers it for each title, and the reader's settings have the language. Needs iOS 18 or macOS 26

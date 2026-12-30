@@ -44,6 +44,7 @@ struct ReaderView: View {
     @State private var pairsFromFirstPage = false
     @State private var screenSize: CGSize = .zero
     @State private var strip = WebtoonStripState()
+    @State private var stripZoom = StripZoom()
     @State private var pullBack = PullBack()
     @State private var sharedPage: SharedPage?
     @State private var pageText: PageText?
@@ -549,6 +550,8 @@ struct ReaderView: View {
                 autoScroller.canHold = settings.holdToScroll
                 autoScroller.scrollView = scrollView
                 pullBack.attach(to: scrollView, edge: .top)
+                stripZoom.onMove = { [weak autoScroller] in autoScroller?.wasMovedByKeys = true }
+                stripZoom.attach(to: scrollView)
                 autoScroller.canAdvance = { [strip] in !strip.isWaitingForPages }
             })
         }
@@ -557,6 +560,7 @@ struct ReaderView: View {
             if let value, value >= 0, !hasReachedEnd { viewModel.recordPage(value) }
         }
         .ignoresSafeArea(edges: .horizontal)
+        .modifier(StripZoomed(zoom: stripZoom))
     }
 
     /// Pages of a webtoon can be many screens tall, so the page number alone isn't enough to continue from.

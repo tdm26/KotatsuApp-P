@@ -62,6 +62,14 @@ final class PageTranslatorTests: XCTestCase {
     }
 
     @MainActor
+    func testTooManyLongPagesAreLetGo() {
+        let pages = (1...3).map { URL(string: "https://example.org/\($0)")! }
+        XCTAssertEqual(PageTranslator.dropped(from: pages, sizes: [pages[0]: 60, pages[1]: 10], limit: 50), [pages[1]])
+        XCTAssertEqual(PageTranslator.dropped(from: pages, sizes: [pages[0]: 20, pages[1]: 10, pages[2]: 30], limit: 50), [pages[2]])
+        XCTAssertEqual(PageTranslator.dropped(from: [pages[0]], sizes: [pages[0]: 1, pages[1]: 1], limit: 50), [pages[1]])
+    }
+
+    @MainActor
     func testLanguageOfAPage() {
         XCTAssertEqual(PageTranslator.language(of: "私は明日学校に行きます。一緒に行きませんか")?.languageCode, "ja")
         XCTAssertNil(PageTranslator.language(of: "Ah!"))

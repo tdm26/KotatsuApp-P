@@ -59,6 +59,8 @@ final class PageTranslator: ObservableObject {
     /// What each page says in your language. Kept while the reader is open, so going back is quick.
     private var translations: [URL: [BubblePainter.Bubble]] = [:]
     private var wanted: [Page] = []
+    /// The pages asked for last, the most important first.
+    private var near: [URL] = []
     private var jobs: [Job] = []
     private var worker: Task<Void, Never>?
 
@@ -85,7 +87,7 @@ final class PageTranslator: ObservableObject {
     func want(_ pages: [Page], maxWidth: CGFloat, rightToLeft: Bool) {
         guard isOn else { return }
         // Whole pictures are large, so only the ones close by stay.
-        let near = Set(pages.map(\.url))
+        near = pages.map(\.url)
         if pictures.keys.contains(where: { !near.contains($0) }) { pictures = pictures.filter { near.contains($0.key) } }
         wanted = pages.filter { pictures[$0.url] == nil && translations[$0.url]?.isEmpty != true }
         guard worker == nil, !wanted.isEmpty else { return }
@@ -145,7 +147,23 @@ final class PageTranslator: ObservableObject {
         }
         guard let bubbles = translations[page.url], !bubbles.isEmpty else { return }
         let picture = await Task.detached(priority: .userInitiated) { BubblePainter.paint(bubbles, on: image) }.value
-        if !Task.isCancelled { pictures[page.url] = picture }
+        guard !Task.isCancelled else { return }
+        pictures[page.url] = picture
+        let sizes = pictures.mapValues { Int($0.size.width * $0.scale * $0.size.height * $0.scale) }
+        let dropped = Self.dropped(from: near, sizes: sizes)
+        if !dropped.isEmpty { pictures = pictures.filter { !dropped.contains($0.key) } }
+    }
+
+    /// Long webtoon pages take a lot of memory, so the least important ones go when they're too much together. The first always stays.
+    static func dropped(from near: [URL], sizes: [URL: Int], limit: Int = 50_000_000) -> Set<URL> {
+        var total = 0
+        var dropped = Set(sizes.keys).subtracting(near)
+        for (index, url) in near.enumerated() {
+            guard let size = sizes[url] else { continue }
+            total += size
+            if index > 0, total > limit { dropped.insert(url) }
+        }
+        return dropped
     }
 
     private func answers(to texts: [String]) async -> [String]? {

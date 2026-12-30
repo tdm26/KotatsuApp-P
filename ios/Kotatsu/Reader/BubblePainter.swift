@@ -57,6 +57,8 @@ enum BubblePainter {
         let format = UIGraphicsImageRendererFormat()
         format.scale = image.scale
         format.opaque = true
+        // The default can take twice the memory, for colours these pages don't have.
+        format.preferredRange = .standard
         return UIGraphicsImageRenderer(size: image.size, format: format).image { _ in
             image.draw(at: .zero)
             for (bubble, room) in zip(bubbles, rooms) {

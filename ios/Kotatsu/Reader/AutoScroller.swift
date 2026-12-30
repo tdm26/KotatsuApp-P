@@ -92,7 +92,7 @@ final class AutoScroller: ObservableObject {
     }
 
     /// Keys move the scroll view directly, so the reader has to follow the page on screen itself.
-    private(set) var wasMovedByKeys = false
+    var wasMovedByKeys = false
 
     /// How far a tap scrolls a webtoon: `height` is where it was, from 0 (top) to 1. Nil in the middle, which shows the controls.
     nonisolated static func tapScroll(at height: Double) -> Double? {
