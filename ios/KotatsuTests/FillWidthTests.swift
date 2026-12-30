@@ -30,6 +30,20 @@ final class FillWidthTests: XCTestCase {
         XCTAssertFalse(PageSpreads.areShown(book: false, mode: .off, size: wide, fillsWidth: false))
     }
 
+    func testACategoryHasItsOwnReadingMode() throws {
+        let settings = ReaderSettingsStore(defaults: try XCTUnwrap(UserDefaults(suiteName: "modes-\(UUID().uuidString)")))
+        let manga = UUID(), webtoons = UUID()
+        settings.defaultMode = .leftToRight
+        settings.setMode(.rightToLeft, forCategory: manga)
+        XCTAssertEqual(settings.mode(for: "a", categories: [webtoons, manga]), .rightToLeft)
+        XCTAssertEqual(settings.mode(for: "a", tags: ["Manhwa"], categories: [manga]), .rightToLeft)
+        XCTAssertEqual(settings.mode(for: "a", categories: [webtoons]), .leftToRight)
+        settings.setMode(.vertical, for: "a")
+        XCTAssertEqual(settings.mode(for: "a", categories: [manga]), .vertical)
+        settings.setMode(nil, forCategory: manga)
+        XCTAssertEqual(settings.mode(for: "b", categories: [manga]), .leftToRight)
+    }
+
     func testATallPageStartsAtItsTopWithoutTheBars() {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

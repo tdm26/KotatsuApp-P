@@ -182,8 +182,11 @@ struct ReaderView: View {
             guard !didStart else { return }
             didStart = true
             // A title opened from History carries no tags; the library has them.
-            let tags = manga.tags.isEmpty ? LibraryStore.shared.entry(for: manga.key)?.manga.tags ?? [] : manga.tags
-            mode = settings.mode(for: manga.key, tags: tags)
+            let entry = LibraryStore.shared.entry(for: manga.key)
+            let tags = manga.tags.isEmpty ? entry?.manga.tags ?? [] : manga.tags
+            // In two categories, the first one in the library's order counts.
+            let categories = LibraryStore.shared.categories.map(\.id).filter { entry?.categoryIDs.contains($0) == true }
+            mode = settings.mode(for: manga.key, tags: tags, categories: categories)
             pullBack.onPull = { goToChapterBefore() }
             if PageTranslator.isAvailable, PageTranslator.remembers(manga.key) { translator.turnOn() }
             autoScroller.onReachedEnd = { [weak viewModel] in

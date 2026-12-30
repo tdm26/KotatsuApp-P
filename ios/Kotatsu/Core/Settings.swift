@@ -153,6 +153,8 @@ final class ReaderSettingsStore: ObservableObject {
     @Published var panelView: Bool { didSet { defaults.set(panelView, forKey: Keys.panelView) } }
     /// Per-manga override, like Android's per-title reader mode.
     @Published private(set) var perManga: [String: ReaderMode]
+    /// Modes for library categories, by the category's id.
+    @Published private(set) var perCategory: [String: ReaderMode]
 
     private let defaults: UserDefaults
 
@@ -162,6 +164,7 @@ final class ReaderSettingsStore: ObservableObject {
         static let screenOn = "kotatsu.reader.screen-on.v1"
         static let background = "kotatsu.reader.background.v1"
         static let gaps = "kotatsu.reader.webtoon-gaps.v1"
+        static let perCategory = "kotatsu.reader.per-category.v1"
         static let perManga = "kotatsu.reader.per-manga.v1"
         static let autoSpeed = "kotatsu.reader.autoscroll-speed.v1"
         static let pageNumbers = "kotatsu.reader.page-numbers.v1"
@@ -237,6 +240,7 @@ final class ReaderSettingsStore: ObservableObject {
         pageTurn = PageTurnStyle(rawValue: defaults.string(forKey: Keys.pageTurn) ?? "") ?? .slide
         let raw = defaults.dictionary(forKey: Keys.perManga) as? [String: String] ?? [:]
         perManga = raw.compactMapValues(ReaderMode.init(rawValue:))
+        perCategory = (defaults.dictionary(forKey: Keys.perCategory) as? [String: String] ?? [:]).compactMapValues(ReaderMode.init(rawValue:))
     }
 
     /// Re-reads every value (after settings were synced from another device).
@@ -279,6 +283,7 @@ final class ReaderSettingsStore: ObservableObject {
         pageTurn = fresh.pageTurn
         panelView = fresh.panelView
         perManga = fresh.perManga
+        perCategory = fresh.perCategory
     }
 
     /// Whether pages may load before they're needed on this connection.
@@ -297,10 +302,16 @@ final class ReaderSettingsStore: ObservableObject {
     /// Seconds to stay on a page in paged modes (45 s … 1.5 s).
     var autoScrollPageSeconds: Double { AutoScrollMath.pageSeconds(autoScrollSpeed) }
 
-    /// The mode chosen for this title, or the one that suits it.
-    func mode(for mangaKey: String, tags: [String] = []) -> ReaderMode {
-        if let chosen = perManga[mangaKey] { return chosen }
+    /// The mode chosen for this title or for its category, or the one that suits it.
+    func mode(for mangaKey: String, tags: [String] = [], categories: [UUID] = []) -> ReaderMode {
+        if let chosen = perManga[mangaKey] ?? categories.lazy.compactMap({ self.perCategory[$0.uuidString] }).first { return chosen }
         return stripForWebtoons && defaultMode.isPaged && ReaderMode.isLongStrip(tags: tags) ? .webtoon : defaultMode
+    }
+
+    /// Nil goes back to the usual mode.
+    func setMode(_ mode: ReaderMode?, forCategory id: UUID) {
+        perCategory[id.uuidString] = mode
+        defaults.set(perCategory.mapValues(\.rawValue), forKey: Keys.perCategory)
     }
 
     func setMode(_ mode: ReaderMode, for mangaKey: String) {

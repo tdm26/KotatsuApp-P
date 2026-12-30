@@ -1,3 +1,5 @@
+- Give each library category its own reading mode, for example right to left for manga and a long strip for webtoons (Library › ⋯ › Manage categories)
+- Library: show only covers, without the names under them (⋯ › Show names under covers)
 - After an update, the library shows what changed. The whole list is in Settings › Updates, help and about › What's new. When a newer version is out, only the changes you don't have yet are listed
 - Large text: History shows its page, time and site again instead of dots, stars no longer overlap, and the reader's bar has room for the title
 - Downloads: when a site has lost a page of a chapter, the rest is saved and a note stands in for that page. Before, the whole chapter failed

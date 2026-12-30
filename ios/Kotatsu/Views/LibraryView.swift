@@ -26,6 +26,7 @@ struct LibraryView: View {
     @AppStorage("kotatsu.library.show-unread.v1") private var showUnread = true
     @AppStorage("kotatsu.library.show-continue.v1") private var showContinue = true
     @AppStorage("kotatsu.library.show-read-next.v1") private var showReadNext = true
+    @AppStorage("kotatsu.library.show-names.v1") private var showNames = true
     @AppStorage("kotatsu.library.show-layout.v1") private var layout: CoverSize = .medium
     @AppStorage("kotatsu.library.show-grouping.v1") private var grouping: LibraryGrouping = .none
     @AppStorage(SavedViews.key) private var savedViews = SavedViews()
@@ -384,7 +385,7 @@ struct LibraryView: View {
             LibraryListRow(manga: looks.apply(entry.manga), siteName: registry.sourceName(entry.manga.sourceID),
                            newChapters: entry.newChapterCount, unread: unread, progress: progress)
         } else {
-            MangaGridCell(manga: entry.manga, badge: entry.newChapterCount, progress: progress?.fraction, unread: unread)
+            MangaGridCell(manga: entry.manga, badge: entry.newChapterCount, progress: progress?.fraction, unread: unread, showsName: showNames)
         }
     }
 
@@ -531,6 +532,7 @@ struct LibraryView: View {
                         ForEach(CoverSize.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.menu)
+                    if layout != .list { Toggle("Show names under covers", isOn: $showNames) }
                     Toggle("Show unread counts", isOn: $showUnread)
                     Toggle("Show Continue reading", isOn: $showContinue)
                     Toggle("Show Read next", isOn: $showReadNext)
@@ -712,6 +714,11 @@ struct ManageCategoriesView: View {
     @State private var renameText = ""
     @State private var deleting: FavouriteCategory?
     @ObservedObject private var privacy = PrivateCategories.shared
+    @ObservedObject private var readerSettings = ReaderSettingsStore.shared
+
+    private func mode(of category: FavouriteCategory) -> Binding<ReaderMode?> {
+        Binding(get: { readerSettings.perCategory[category.id.uuidString] }, set: { readerSettings.setMode($0, forCategory: category.id) })
+    }
 
     /// Nil while some are hidden: the places in the list don't match the library's then.
     private var move: ((IndexSet, Int) -> Void)? {
@@ -769,6 +776,18 @@ struct ManageCategoriesView: View {
                         }
                         .disabled(newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
+                }
+                Section {
+                    ForEach(privacy.visible(library.categories)) { category in
+                        Picker(category.title, selection: mode(of: category)) {
+                            Text("As usual").tag(ReaderMode?.none)
+                            ForEach(ReaderMode.allCases) { Text($0.title).tag(ReaderMode?.some($0)) }
+                        }
+                    }
+                } header: {
+                    Text("Reading mode")
+                } footer: {
+                    Text("How titles of a category open in the reader. A mode you pick for a single title goes first. With Fit layout to screen shape on, pages still scroll down on a tall screen.")
                 }
             }
             .navigationTitle("Categories")

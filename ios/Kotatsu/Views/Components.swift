@@ -59,6 +59,7 @@ struct MangaGridCell: View {
     var progress: Double?
     /// Chapters left to read; nil hides the count.
     var unread: Int?
+    var showsName = true
     @ObservedObject private var looks = PersonalLooks.shared
 
     var body: some View {
@@ -100,10 +101,12 @@ struct MangaGridCell: View {
                         .frame(height: 3)
                     }
                 }
-            Text(manga.title)
-                .font(.caption.weight(.medium))
-                .lineLimit(2, reservesSpace: true)
-                .foregroundStyle(.primary)
+            if showsName {
+                Text(manga.title)
+                    .font(.caption.weight(.medium))
+                    .lineLimit(2, reservesSpace: true)
+                    .foregroundStyle(.primary)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.accessibilityText(title: manga.title, badge: badge, progress: progress, unread: unread))
