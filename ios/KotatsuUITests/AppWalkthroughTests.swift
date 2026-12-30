@@ -185,7 +185,8 @@ final class AppWalkthroughTests: XCTestCase {
     func test7PinchAWebtoon() {
         launch(["-kotatsu.reader.mode.v1", "webtoon"])
         openSample(chapter: 1)
-        XCTAssertTrue(app.buttons["Page 1 of 5"].waitForExistence(timeout: 20))
+        // Another test may have left the chapter further on.
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Page ' AND label ENDSWITH ' of 5'")).firstMatch.waitForExistence(timeout: 20))
         Thread.sleep(forTimeInterval: 1.5)
         app.windows.firstMatch.pinch(withScale: 2, velocity: 2)
         Thread.sleep(forTimeInterval: 1)
