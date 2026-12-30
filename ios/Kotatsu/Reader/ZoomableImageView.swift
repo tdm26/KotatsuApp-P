@@ -9,6 +9,19 @@ struct PageZoom {
     var onChange: (CGFloat) -> Void
 }
 
+/// Where a page stands in its half of the screen: two pages side by side meet in the middle, like in a book.
+enum PageSide: Equatable {
+    case left, middle, right
+
+    /// The picture as large as it fits.
+    func frame(image: CGSize, in view: CGSize) -> CGRect {
+        guard self != .middle, image.width > 0, image.height > 0, view.width > 0, view.height > 0 else { return CGRect(origin: .zero, size: view) }
+        let scale = min(view.width / image.width, view.height / image.height)
+        let size = CGSize(width: image.width * scale, height: image.height * scale)
+        return CGRect(x: self == .left ? 0 : view.width - size.width, y: (view.height - size.height) / 2, width: size.width, height: size.height)
+    }
+}
+
 /// A pinch-to-zoom page (UIScrollView) that reports single taps with their horizontal position,
 /// so the reader can turn pages by tapping the left or right side like on Android.
 struct ZoomableImageView: UIViewRepresentable {
@@ -20,6 +33,7 @@ struct ZoomableImageView: UIViewRepresentable {
     var fillsFromRight: Bool?
     /// Makes a tall page as wide as a wide screen. The rest of it is below.
     var fillsWidth = false
+    var side = PageSide.middle
     /// Told about the scroll view, to move down the page with a tap.
     var onScrollView: ((UIScrollView) -> Void)?
     /// Without it a tap doesn't have to wait for a second one.
@@ -46,17 +60,20 @@ struct ZoomableImageView: UIViewRepresentable {
         let imageView = UIImageView(image: image)
         imageView.contentMode = .scaleAspectFit
         imageView.isUserInteractionEnabled = true
-        imageView.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.addSubview(imageView)
+        let stage = PageStage(picture: imageView)
+        stage.side = side
+        stage.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.addSubview(stage)
         NSLayoutConstraint.activate([
-            imageView.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor),
-            imageView.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor),
-            imageView.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
-            imageView.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor),
-            imageView.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor),
-            imageView.heightAnchor.constraint(equalTo: scrollView.frameLayoutGuide.heightAnchor)
+            stage.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor),
+            stage.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor),
+            stage.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
+            stage.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor),
+            stage.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor),
+            stage.heightAnchor.constraint(equalTo: scrollView.frameLayoutGuide.heightAnchor)
         ])
         context.coordinator.imageView = imageView
+        context.coordinator.stage = stage
 
         let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
         doubleTap.numberOfTapsRequired = 2
@@ -79,9 +96,11 @@ struct ZoomableImageView: UIViewRepresentable {
             context.coordinator.fillsWidth = fillsWidth
             isNew = true
         }
+        context.coordinator.stage?.side = side
         onScrollView?(scrollView)
         if context.coordinator.imageView?.image !== image {
             context.coordinator.imageView?.image = image
+            context.coordinator.stage?.setNeedsLayout()
             scrollView.zoomScale = 1
             context.coordinator.focus = nil
             context.coordinator.shownZoom = 1
@@ -143,6 +162,27 @@ struct ZoomableImageView: UIViewRepresentable {
         return CGPoint(x: start(picture.minX, picture.maxX, view.width, fromEnd: fromRight), y: start(picture.minY, picture.maxY, view.height, fromEnd: false))
     }
 
+    /// Fills the screen, or half of it, and puts the picture where it belongs in there. This is what gets zoomed.
+    final class PageStage: UIView {
+        private let picture: UIImageView
+        var side = PageSide.middle {
+            didSet { if side != oldValue { setNeedsLayout() } }
+        }
+
+        init(picture: UIImageView) {
+            self.picture = picture
+            super.init(frame: .zero)
+            addSubview(picture)
+        }
+
+        required init?(coder: NSCoder) { fatalError("Not used") }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            picture.frame = side.frame(image: picture.image?.size ?? .zero, in: bounds.size)
+        }
+    }
+
     /// Rotating or resizing moves the panel, so it has to be found again.
     private final class ResizeAwareScrollView: UIScrollView {
         var onResize: ((UIScrollView) -> Void)?
@@ -159,6 +199,7 @@ struct ZoomableImageView: UIViewRepresentable {
     final class Coordinator: NSObject, UIScrollViewDelegate {
         var onTap: (CGPoint) -> Void
         weak var imageView: UIImageView?
+        weak var stage: PageStage?
         var focus: CGRect?
         var zoom: PageZoom?
         /// The kept zoom this page already took over, or gave.
@@ -235,7 +276,7 @@ struct ZoomableImageView: UIViewRepresentable {
             if scrollView.contentInset != inset { scrollView.contentInset = inset }
         }
 
-        func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? { stage ?? imageView }
 
         @objc func handleSingleTap(_ gesture: UITapGestureRecognizer) {
             guard let view = gesture.view, view.bounds.width > 0, view.bounds.height > 0 else { return }
@@ -250,7 +291,7 @@ struct ZoomableImageView: UIViewRepresentable {
             if scrollView.zoomScale > 1.01 {
                 scrollView.setZoomScale(1, animated: true)
             } else {
-                let point = gesture.location(in: imageView)
+                let point = gesture.location(in: viewForZooming(in: scrollView))
                 let size = CGSize(width: scrollView.bounds.width / 2.5, height: scrollView.bounds.height / 2.5)
                 scrollView.zoom(to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height), animated: true)
             }

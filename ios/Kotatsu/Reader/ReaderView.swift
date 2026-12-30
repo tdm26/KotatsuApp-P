@@ -298,7 +298,7 @@ struct ReaderView: View {
     /// The pixel width pages are loaded at in the current layout.
     private var pageWidth: CGFloat {
         if activeMode == .webtoon { return Self.webtoonWidth }
-        let isSpread = activeMode != .vertical && !settings.panelView && (layout.book || settings.doublePages.isActive(size: screenSize))
+        let isSpread = activeMode != .vertical && !settings.panelView && PageSpreads.areShown(book: layout.book, mode: settings.doublePages, size: screenSize, fillsWidth: settings.fillsWidth)
         return isSpread ? Self.spreadWidth : Self.singleWidth
     }
 
@@ -635,7 +635,7 @@ struct ReaderView: View {
 
     private var pagedReader: some View {
         GeometryReader { proxy in
-            let active = !settings.panelView && (layout.book || settings.doublePages.isActive(size: proxy.size)) && viewModel.pages.count > 1
+            let active = !settings.panelView && PageSpreads.areShown(book: layout.book, mode: settings.doublePages, size: proxy.size, fillsWidth: settings.fillsWidth) && viewModel.pages.count > 1
             Group {
                 if active { spreadReader } else { singlePageReader }
             }
@@ -708,11 +708,12 @@ struct ReaderView: View {
     }
 
     private func spreadPages(_ spread: [Int]) -> some View {
-        HStack(spacing: 0) {
+        HStack(spacing: spread.count > 1 ? CGFloat(settings.spreadGap) : 0) {
             let ordered = activeMode == .rightToLeft ? Array(spread.reversed()) : spread
             ForEach(Array(ordered.enumerated()), id: \.element) { position, pageIndex in
                 let isLeft = position == 0
-                pageImage(viewModel.pages[pageIndex], maxWidth: Self.spreadWidth, zoomable: true) { point in
+                pageImage(viewModel.pages[pageIndex], maxWidth: Self.spreadWidth, zoomable: true,
+                          side: spread.count == 1 ? .middle : isLeft ? .right : .left) { point in
                     // Report the tap as a position on the whole spread, so tap zones still work.
                     spread.count == 1 ? point : CGPoint(x: (isLeft ? 0 : 0.5) + point.x / 2, y: point.y)
                 }
@@ -775,7 +776,7 @@ struct ReaderView: View {
         .id(activeMode)
     }
 
-    private func pageImage(_ page: Page, maxWidth: CGFloat, zoomable: Bool, canKeepZoom: Bool = false, onSettled: ((Bool) -> Void)? = nil, tapPosition: @escaping (CGPoint) -> CGPoint = { $0 }) -> some View {
+    private func pageImage(_ page: Page, maxWidth: CGFloat, zoomable: Bool, canKeepZoom: Bool = false, side: PageSide = .middle, onSettled: ((Bool) -> Void)? = nil, tapPosition: @escaping (CGPoint) -> CGPoint = { $0 }) -> some View {
         ReaderPageImage(
             page: page,
             maxWidth: maxWidth,
@@ -790,6 +791,7 @@ struct ReaderView: View {
             zoom: canKeepZoom && settings.keepsZoom && !readsPanels ? PageZoom(scale: keptZoom, fromRight: activeMode == .rightToLeft) { keptZoom = $0 } : nil,
             fillsFromRight: canKeepZoom && settings.fillsWidePages && !readsPanels ? activeMode == .rightToLeft : nil,
             fillsWidth: canKeepZoom && settings.fillsWidth && !readsPanels,
+            side: side,
             onScrollView: canKeepZoom && settings.fillsWidth ? { pageScroller.add($0, for: page.url) } : nil,
             zoomsOnDoubleTap: settings.doubleTapZoom,
             onPanels: { panels[page.url] = $0 },
@@ -1526,13 +1528,18 @@ struct ReaderSettingsSheet: View {
                     Picker("Two pages side by side", selection: $settings.doublePages) {
                         ForEach(DoublePageMode.allCases) { Text($0.title).tag($0) }
                     }
+                    Picker("Space between two pages", selection: $settings.spreadGap) {
+                        Text("None").tag(0.0)
+                        Text("Small").tag(8.0)
+                        Text("Large").tag(24.0)
+                    }
                     Picker("Background", selection: $settings.background) {
                         ForEach(ReaderBackground.allCases) { Text($0.title).tag($0) }
                     }
                 } header: {
                     Text("Layout")
                 } footer: {
-                    Text("Curl works in the left-to-right and right-to-left modes. No animation is for taps, keys and volume buttons; swiping still slides the page. Filling the width is for one page at a time, on an iPad or a phone held sideways: a tap goes down the page first, then to the next one.")
+                    Text("Curl works in the left-to-right and right-to-left modes. No animation is for taps, keys and volume buttons; swiping still slides the page. Filling the width is for an iPad or a phone held sideways: a tap goes down the page first, then to the next one. Two pages side by side then only show when that is set to Always.")
                 }
             }
             .navigationTitle("Reader settings")
@@ -1594,6 +1601,7 @@ struct ReaderPageImage: View {
     var zoom: PageZoom?
     var fillsFromRight: Bool?
     var fillsWidth = false
+    var side = PageSide.middle
     var onScrollView: ((UIScrollView) -> Void)?
     var zoomsOnDoubleTap = true
     var onPanels: (([CGRect]) -> Void)?
@@ -1615,7 +1623,7 @@ struct ReaderPageImage: View {
         Group {
             if let image {
                 if zoomable {
-                    ZoomableImageView(image: image, focus: focus, zoom: zoom, fillsFromRight: fillsFromRight, fillsWidth: fillsWidth, onScrollView: onScrollView, zoomsOnDoubleTap: zoomsOnDoubleTap, onTap: onTap)
+                    ZoomableImageView(image: image, focus: focus, zoom: zoom, fillsFromRight: fillsFromRight, fillsWidth: fillsWidth, side: side, onScrollView: onScrollView, zoomsOnDoubleTap: zoomsOnDoubleTap, onTap: onTap)
                 } else {
                     Image(uiImage: image)
                         .resizable()

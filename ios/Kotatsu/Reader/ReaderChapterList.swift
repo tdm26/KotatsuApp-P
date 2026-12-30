@@ -21,8 +21,15 @@ struct ReaderChapterList: View {
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
-                List(visible) { chapter in
-                    row(chapter).id(chapter.id)
+                let visible = self.visible, volumes = VolumeGroup.make(from: visible)
+                List {
+                    if volumes.isEmpty {
+                        ForEach(visible) { row($0).id($0.id) }
+                    } else {
+                        ForEach(volumes) { group in
+                            Section(group.title) { ForEach(group.chapters) { row($0).id($0.id) } }
+                        }
+                    }
                 }
                 .listStyle(.plain)
                 .searchable(text: $query, prompt: "Chapter number or name")

@@ -138,10 +138,17 @@ final class ScreenshotTests: XCTestCase {
         sample.readerSettings.webtoonWidth = 0.6
         sample.readerSettings.sidePageBar = true
         try await draw("12-reader-narrow", reader(manga, sample), sample)
+        let sideways = CGSize(width: 844, height: 390)
+        sample.readerSettings.defaultMode = .leftToRight
+        try await draw("44-two-pages", reader(manga, sample, page: 1), sample, size: sideways)
+        sample.readerSettings.fillsWidth = true
+        try await draw("45-fill-width", reader(manga, sample, page: 1), sample, size: sideways)
+        let volumes = (1...6).map { Chapter(id: "v\($0)", title: "", chapterNumber: String($0), volumeNumber: String(($0 + 1) / 2)) }
+        try await draw("46-volumes", ReaderChapterList(manga: manga, chapters: volumes, currentID: "v3") { _ in }, sample)
     }
 
-    private func reader(_ manga: Manga, _ sample: SampleLibrary) -> some View {
-        ReaderView(manga: manga, chapter: sample.chapters[0], chapters: sample.chapters, repository: sample.registry.repository(for: manga.sourceID),
+    private func reader(_ manga: Manga, _ sample: SampleLibrary, page: Int? = nil) -> some View {
+        ReaderView(manga: manga, chapter: sample.chapters[0], chapters: sample.chapters, startPage: page, repository: sample.registry.repository(for: manga.sourceID),
                    progressStore: sample.progress, downloads: sample.downloads)
     }
 

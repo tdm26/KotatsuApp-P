@@ -1,3 +1,6 @@
+- Two pages side by side meet in the middle on a phone held sideways, instead of standing apart. For a bit of space between them, there's a setting (reader settings › Layout)
+- Fix: "Fill the width when the screen is wide" did nothing unless two pages side by side and "Fit layout to screen shape" were both off
+- The reader's own chapter list shows volumes too
 - Chapter lists show volumes: tap a volume to fold it away, or mark or download all of it from its menu (⋯). For titles whose site names the volumes
 - The app's browser, used for robot checks, blocks ads and stops pages from sending you to another site. Its menu (⋯) can turn the ad blocking off
 - Reader: "Fill the width when the screen is wide" shows one page as wide as an iPad or a phone held sideways. A tap goes down the page first, then to the next one (reader settings › Layout)

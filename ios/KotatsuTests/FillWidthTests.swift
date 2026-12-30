@@ -15,6 +15,21 @@ final class FillWidthTests: XCTestCase {
         XCTAssertNil(PageScroller.target(from: 0, forward: true, height: 800, content: 800))
     }
 
+    func testTwoPagesMeetInTheMiddle() {
+        let half = CGSize(width: 400, height: 300), page = CGSize(width: 100, height: 150)
+        XCTAssertEqual(PageSide.right.frame(image: page, in: half), CGRect(x: 200, y: 0, width: 200, height: 300))
+        XCTAssertEqual(PageSide.left.frame(image: page, in: half), CGRect(x: 0, y: 0, width: 200, height: 300))
+        XCTAssertEqual(PageSide.middle.frame(image: page, in: half), CGRect(origin: .zero, size: half))
+    }
+
+    func testFillingTheWidthGoesBeforePairsFromTheScreenShape() {
+        let wide = CGSize(width: 844, height: 390)
+        XCTAssertTrue(PageSpreads.areShown(book: true, mode: .landscape, size: wide, fillsWidth: false))
+        XCTAssertFalse(PageSpreads.areShown(book: true, mode: .landscape, size: wide, fillsWidth: true))
+        XCTAssertTrue(PageSpreads.areShown(book: false, mode: .always, size: wide, fillsWidth: true))
+        XCTAssertFalse(PageSpreads.areShown(book: false, mode: .off, size: wide, fillsWidth: false))
+    }
+
     func testATallPageStartsAtItsTopWithoutTheBars() {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

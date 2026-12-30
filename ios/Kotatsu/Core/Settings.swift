@@ -116,6 +116,9 @@ final class ReaderSettingsStore: ObservableObject {
     @Published var sidePageBar: Bool { didSet { defaults.set(sidePageBar, forKey: Keys.sidePageBar) } }
     /// Two pages side by side in the paged modes (iPad and landscape).
     @Published var doublePages: DoublePageMode { didSet { defaults.set(doublePages.rawValue, forKey: Keys.doublePages) } }
+    /// Points between the two pages.
+    @Published var spreadGap: Double { didSet { defaults.set(spreadGap, forKey: Keys.spreadGap) } }
+
     /// Book spreads when the screen is wide, scrolling down when it is tall (foldables, rotation, split screen).
     @Published var adaptiveLayout: Bool { didSet { defaults.set(adaptiveLayout, forKey: Keys.adaptiveLayout) } }
     /// 0...1 sharpening for low-quality scans.
@@ -175,6 +178,7 @@ final class ReaderSettingsStore: ObservableObject {
         static let holdToScroll = "kotatsu.reader.hold-to-scroll.v1"
         static let sharpness = "kotatsu.reader.sharpness.v1"
         static let doublePages = "kotatsu.reader.double-pages.v1"
+        static let spreadGap = "kotatsu.reader.spread-gap.v1"
         static let adaptiveLayout = "kotatsu.reader.adaptive-layout.v1"
         static let cleansScans = "kotatsu.reader.clean-scans.v1"
         static let cropBorders = "kotatsu.reader.crop-borders.v1"
@@ -215,6 +219,7 @@ final class ReaderSettingsStore: ObservableObject {
         sidePageBar = defaults.bool(forKey: Keys.sidePageBar)
         sharpness = defaults.object(forKey: Keys.sharpness) as? Double ?? 0
         doublePages = DoublePageMode(rawValue: defaults.string(forKey: Keys.doublePages) ?? "") ?? .landscape
+        spreadGap = min(max(defaults.double(forKey: Keys.spreadGap), 0), 60)
         adaptiveLayout = defaults.object(forKey: Keys.adaptiveLayout) as? Bool ?? true
         cleansScans = defaults.bool(forKey: Keys.cleansScans)
         cropBorders = defaults.bool(forKey: Keys.cropBorders)
@@ -257,6 +262,7 @@ final class ReaderSettingsStore: ObservableObject {
         sidePageBar = fresh.sidePageBar
         sharpness = fresh.sharpness
         doublePages = fresh.doublePages
+        spreadGap = fresh.spreadGap
         adaptiveLayout = fresh.adaptiveLayout
         cleansScans = fresh.cleansScans
         cropBorders = fresh.cropBorders
@@ -364,6 +370,12 @@ enum PageSpreads {
             index += pairs ? 2 : 1
         }
         return result
+    }
+
+    /// Whether two pages share the screen. One page as wide as the screen was asked for by hand, so it goes before
+    /// pairs that come from the screen's shape, but not before "Always".
+    static func areShown(book: Bool, mode: DoublePageMode, size: CGSize, fillsWidth: Bool) -> Bool {
+        mode == .always || (!fillsWidth && (book || mode.isActive(size: size)))
     }
 
     static func isWide(_ size: CGSize) -> Bool { size.width > size.height * 1.15 }
