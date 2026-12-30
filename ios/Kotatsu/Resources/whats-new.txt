@@ -1,3 +1,4 @@
+- Downloads: choose several titles and delete them together (⋯ › Choose several)
 - Give each library category its own reading mode, for example right to left for manga and a long strip for webtoons (Library › ⋯ › Manage categories)
 - Library: show only covers, without the names under them (⋯ › Show names under covers)
 - After an update, the library shows what changed. The whole list is in Settings › Updates, help and about › What's new. When a newer version is out, only the changes you don't have yet are listed

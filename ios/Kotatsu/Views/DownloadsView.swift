@@ -12,6 +12,9 @@ struct DownloadsView: View {
     @EnvironmentObject private var library: LibraryStore
     @ObservedObject private var privacy = PrivateCategories.shared
     @State private var path: [Screen] = []
+    @State private var editMode = EditMode.inactive
+    @State private var chosen: Set<String> = []
+    @State private var confirmDeleteChosen = false
 
     /// Downloaded chapters already read to the end.
     private var readChapters: [DownloadedChapter] {
@@ -26,8 +29,10 @@ struct DownloadsView: View {
     var body: some View {
         let read = readChapters
         let hidden = privacy.hidden(in: library.entries)
+        let shown = sort.sorted(downloads.library).filter { !hidden.contains($0.id) }
+        let picked = shown.filter { chosen.contains($0.id) }
         ScreenStack(path: $path) {
-            List {
+            List(selection: editMode.isEditing ? $chosen : nil) {
                 if !downloads.queue.isEmpty {
                     Section {
                         if let url = downloads.queue.first(where: { $0.checkURL != nil })?.checkURL {
@@ -35,6 +40,7 @@ struct DownloadsView: View {
                         }
                         ForEach(downloads.queue.filter { !hidden.contains($0.manga.key) }) { job in
                             DownloadJobRow(job: job, isPaused: downloads.isPaused)
+                                .selectionDisabled()
                                 .swipeActions {
                                     Button(role: .destructive) {
                                         downloads.cancel(job.id)
@@ -90,7 +96,7 @@ struct DownloadsView: View {
                     .listRowBackground(Color.clear)
                 } else if !downloads.library.isEmpty {
                     Section {
-                        ForEach(sort.sorted(downloads.library).filter { !hidden.contains($0.id) }) { item in
+                        ForEach(shown) { item in
                             NavigationLink(value: Screen.manga(item.manga)) {
                                 MangaRow(manga: item.manga, subtitle: "\(item.chapters.count) chapters · \(item.byteCount.byteString)")
                             }
@@ -124,6 +130,31 @@ struct DownloadsView: View {
                     }
                 }
             }
+            .environment(\.editMode, $editMode)
+            .safeAreaInset(edge: .bottom) {
+                if editMode.isEditing {
+                    Button(role: .destructive) {
+                        confirmDeleteChosen = true
+                    } label: {
+                        Text(picked.isEmpty ? "Choose titles to delete"
+                             : "Delete \(counted(picked.count, "title")) (\(picked.reduce(0) { $0 + $1.byteCount }.byteString))")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.red)
+                    .controlSize(.large)
+                    .disabled(picked.isEmpty)
+                    .padding()
+                    .confirmationDialog("Delete the downloads of \(counted(picked.count, "title"))?", isPresented: $confirmDeleteChosen, titleVisibility: .visible) {
+                        Button("Delete", role: .destructive) {
+                            for item in picked { downloads.deleteManga(item.manga) }
+                            stopChoosing()
+                        }
+                    } message: {
+                        Text("The titles stay in your library, and so does your reading history. You can download them again.")
+                    }
+                }
+            }
             .navigationTitle("Downloads")
             .sheet(isPresented: $packsForTrip) { TripView() }
             .sheet(item: $exporting) { ComicExportView(manga: $0) }
@@ -132,14 +163,27 @@ struct DownloadsView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { packsForTrip = true } label: { Label("Pack for a trip", systemImage: "airplane") }
                 }
-                if downloads.library.count > 1 {
+                if editMode.isEditing {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(picked.count == shown.count ? "Choose none" : "Choose all") {
+                            chosen = picked.count == shown.count ? [] : Set(shown.map(\.id))
+                        }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { stopChoosing() }
+                    }
+                } else if shown.count > 1 {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
+                            Button("Choose several", systemImage: "checkmark.circle") {
+                                chosen = []
+                                withAnimation { editMode = .active }
+                            }
                             Picker("Sort by", selection: $sort) {
                                 ForEach(DownloadSort.allCases) { Text($0.title).tag($0) }
                             }
                         } label: {
-                            Label("Sort", systemImage: "arrow.up.arrow.down")
+                            Label("More", systemImage: "ellipsis.circle")
                         }
                     }
                 }
@@ -154,6 +198,13 @@ struct DownloadsView: View {
                 Text("Your reading history stays. You can download them again.")
             }
         }
+    }
+}
+
+extension DownloadsView {
+    private func stopChoosing() {
+        chosen = []
+        withAnimation { editMode = .inactive }
     }
 }
 
