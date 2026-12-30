@@ -152,6 +152,19 @@ final class ScreenshotTests: XCTestCase {
         _ = WhatsNew(defaults: defaults, notes: ["Old"])
         let newer = WhatsNew(defaults: defaults, notes: Array(WhatsNew.shared.notes.prefix(5)) + ["Old"])
         try await draw("49-whats-new", NavigationStack { VStack { WhatsNewBanner(news: newer); WhatsNewView() } }, sample)
+        let namesKey = "kotatsu.library.show-names.v1"
+        UserDefaults.standard.set(false, forKey: namesKey)
+        try await draw("46-covers-only", LibraryView(), sample)
+        UserDefaults.standard.removeObject(forKey: namesKey)
+        try await draw("46-categories", ManageCategoriesView(), sample)
+        // The inner screen of an iPhone Duo.
+        let duo = CGSize(width: 951, height: 669), duoTall = CGSize(width: 669, height: 951)
+        try await draw("51-duo-library", LibraryView(), sample, size: duo)
+        try await draw("51-duo-manga", NavigationStack { MangaDetailsView(manga: manga) }, sample, size: duo)
+        try await draw("51-duo-tall-manga", NavigationStack { MangaDetailsView(manga: manga) }, sample, size: duoTall)
+        sample.readerSettings.defaultMode = .rightToLeft
+        try await draw("51-duo-book", reader(manga, sample, page: 1), sample, size: duo)
+        try await draw("51-duo-tall-reader", reader(manga, sample, page: 1), sample, size: duoTall)
         let sideways = CGSize(width: 844, height: 390)
         try await draw("48-sideways-library", LibraryView(), sample, size: sideways, isPhone: true)
         try await draw("48-sideways-manga", NavigationStack { MangaDetailsView(manga: manga) }, sample, size: sideways, isPhone: true)

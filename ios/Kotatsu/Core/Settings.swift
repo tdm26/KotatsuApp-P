@@ -396,7 +396,7 @@ enum PageSpreads {
     }
 }
 
-/// Picks the reader layout from the screen's shape. There is no foldable-iPhone API yet, so this only looks
+/// Picks the reader layout from the screen's shape. The iPhone Duo and other foldables need nothing more: this only looks
 /// at the reader's size: it works the same for rotation, an unfolded foldable, iPad Split View and Slide Over.
 enum AdaptiveLayout {
     enum Shape: Equatable, Sendable { case wide, tall, other }
