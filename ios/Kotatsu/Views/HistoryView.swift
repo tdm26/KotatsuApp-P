@@ -189,6 +189,15 @@ private struct HistoryRow: View {
     let unread: Int?
     let onContinue: () -> Void
     @ObservedObject private var looks = PersonalLooks.shared
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// One text, so large letters go on in the next line. The day is in the section header.
+    private var caption: Text {
+        let parts = ["Page \(progress.pageIndex + 1)/\(max(progress.pageCount, 1))", progress.updatedAt.formatted(date: .omitted, time: .shortened), sourceName]
+        let text = Text(verbatim: parts.joined(separator: " · "))
+        guard let unread, unread > 0 else { return text }
+        return text + Text(verbatim: " · ") + Text("\(unread) unread").foregroundStyle(Color.accentColor)
+    }
 
     var body: some View {
         let shown = looks.apply(progress.manga)
@@ -202,20 +211,9 @@ private struct HistoryRow: View {
                 Text(progress.chapter.displayTitle)
                     .font(.subheadline)
                     .lineLimit(1)
-                HStack(spacing: 6) {
-                    Text("Page \(progress.pageIndex + 1)/\(max(progress.pageCount, 1))")
-                    Text("·")
-                    // The day is in the section header.
-                    Text(progress.updatedAt.formatted(date: .omitted, time: .shortened))
-                    Text("·")
-                    Text(sourceName)
-                    if let unread, unread > 0 {
-                        Text("·")
-                        Text("\(unread) unread").foregroundStyle(Color.accentColor)
-                    }
-                }
-                .lineLimit(1)
-                .font(.caption)
+                caption
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                    .font(.caption)
                 .foregroundStyle(.secondary)
                 ProgressView(value: progress.fraction)
                     .tint(Color.accentColor)

@@ -31,12 +31,14 @@ final class AppUpdates: ObservableObject {
     private let defaults: UserDefaults
     private let session: URLSession
     private let installedBuild: Int
+    private let known: Set<String>
 
-    init(defaults: UserDefaults = .standard, session: URLSession = .shared,
+    init(defaults: UserDefaults = .standard, session: URLSession = .shared, known: [String]? = nil,
          installedBuild: Int = Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 0) {
         self.defaults = defaults
         self.session = session
         self.installedBuild = installedBuild
+        self.known = Set(known ?? WhatsNew.shared.notes)
         isOn = defaults.object(forKey: Key.isOn) as? Bool ?? true
         hiddenBuild = defaults.integer(forKey: Key.hidden)
         latest = defaults.data(forKey: Key.latest).flatMap { try? JSONDecoder().decode(Release.self, from: $0) }
@@ -45,7 +47,8 @@ final class AppUpdates: ObservableObject {
     /// The newer build, if there is one. Builds made in Xcode have a tiny build number and are left alone.
     var newer: Release? {
         guard installedBuild >= 10, let latest, latest.build > installedBuild else { return nil }
-        return latest
+        // The release lists every change there ever was; this app already has most of them.
+        return Release(build: latest.build, notes: latest.notes.filter { !known.contains($0) })
     }
 
     /// The same, for the library: only while the check is on and until it's hidden.

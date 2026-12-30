@@ -168,7 +168,7 @@ jobs:
           NOTES="Latest iPhone build from ${GITHUB_HEAD_REF:-$GITHUB_REF_NAME} (${GITHUB_SHA::7}), build ${{ github.run_number }}. Install with Sideloadly or AltStore.
 
           What's new:
-          $(cat WHATS_NEW.md)"
+          $(cat Kotatsu/Resources/whats-new.txt)"
           # Lets AltStore and SideStore offer the new build on the phone itself.
           python3 scripts/altstore_source.py Kotatsu.ipa "0.2.${{ github.run_number }}" "${{ github.run_number }}" altstore.json
           if gh release view ios-latest >/dev/null 2>&1; then

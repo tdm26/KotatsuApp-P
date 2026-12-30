@@ -266,6 +266,9 @@ struct LibraryView: View {
         if let manga = (unread.isEmpty ? candidates : unread).randomElement()?.manga { path.append(.manga(manga)) }
     }
 
+    /// Wider with large text, so more than a few letters fit.
+    private var continueWidth: CGFloat { typeSize.isAccessibilitySize ? 132 : 84 }
+
     @ViewBuilder
     private var continueRow: some View {
         let recent = recentlyRead
@@ -281,11 +284,11 @@ struct LibraryView: View {
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     CoverImage(url: shown.coverURL, cornerRadius: 8)
-                                        .frame(width: 84, height: 116)
-                                    Text(shown.title).font(.caption.weight(.medium)).lineLimit(1)
+                                        .frame(width: continueWidth, height: continueWidth * 1.38)
+                                    Text(shown.title).font(.caption.weight(.medium)).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                                     Text(progress.chapter.displayTitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                                 }
-                                .frame(width: 84)
+                                .frame(width: continueWidth)
                             }
                             .buttonStyle(.plain)
                             .accessibilityElement(children: .ignore)
@@ -629,6 +632,7 @@ struct LibraryView: View {
     @ViewBuilder
     private var outageBanners: some View {
         AppUpdateBanner(updates: .shared)
+        WhatsNewBanner(news: .shared)
         let sources = registry.repositories.map(\.source)
         let notices = outages.notices(for: library.entries, knownSites: Set(sources.map(\.id)), knownDown: Set(sources.filter(\.isDown).map(\.id)))
         ForEach(notices.prefix(2)) { notice in

@@ -60,7 +60,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
         case .privacy: return ["Incognito mode", "App lock", "Face ID and passcode", "Lock after", "Show my library in iPhone search"]
         case .tracking: return ["AniList", "MyAnimeList", "Kitsu", "MangaUpdates", "Reading lists", "Link library titles", "Add titles from my list", "Offer tracking for new titles", "Send my stars as scores"]
         case .sync: return ["Sync between devices", "iCloud Drive", "Sync settings too", "Backup and restore", "Automatic backups", "Restore from Android, Tachiyomi or Mihon"]
-        case .about: return ["Tell me about new versions", "AltStore and SideStore", "Crash reports", "Version", "Show the welcome tour again"]
+        case .about: return ["Tell me about new versions", "What's new", "AltStore and SideStore", "Crash reports", "Version", "Show the welcome tour again"]
         }
     }
 
@@ -183,6 +183,11 @@ struct SettingsPageView: View {
     private var about: some View {
         AppUpdatesSection()
         Section {
+            NavigationLink {
+                WhatsNewView()
+            } label: {
+                Label("What's new", systemImage: "sparkles")
+            }
             NavigationLink {
                 CrashReportsView()
             } label: {

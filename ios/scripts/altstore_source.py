@@ -20,7 +20,7 @@ def main(ipa: str, version: str, build: str, output: str) -> None:
         info = plistlib.load(fh)
     with open(os.path.join(config, "Kotatsu.entitlements"), "rb") as fh:
         entitlements = plistlib.load(fh)
-    with open(os.path.join(HERE, "..", "WHATS_NEW.md"), encoding="utf-8") as fh:
+    with open(os.path.join(HERE, "..", "Kotatsu", "Resources", "whats-new.txt"), encoding="utf-8") as fh:
         news = fh.read().strip()
     app = {
         "name": "Kotatsu",

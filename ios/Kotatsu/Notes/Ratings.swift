@@ -57,7 +57,7 @@ struct RatingStars: View {
                 } label: {
                     Image(systemName: star <= stars ? "star.fill" : "star")
                         .foregroundStyle(star <= stars ? Color.yellow : Color.secondary)
-                        .frame(width: 30, height: 30)
+                        .frame(minWidth: 30, minHeight: 30)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)

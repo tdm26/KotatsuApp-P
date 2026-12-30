@@ -29,6 +29,21 @@ final class VolumesAndAdsTests: XCTestCase {
         XCTAssertNil(VolumeGroup.volume(of: chapter(12, title: "Chapter 12")))
     }
 
+    @MainActor
+    func testOnlyNewLinesShowAfterAnUpdate() throws {
+        XCTAssertGreaterThan(WhatsNew(defaults: try XCTUnwrap(UserDefaults(suiteName: "news-\(UUID().uuidString)"))).notes.count, 50, "The file is missing in the app")
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "news-\(UUID().uuidString)"))
+        XCTAssertTrue(WhatsNew(defaults: defaults, notes: ["b", "a"]).added.isEmpty, "A first install")
+        let updated = WhatsNew(defaults: defaults, notes: ["d", "c", "b", "a"])
+        XCTAssertEqual(updated.added, ["d", "c"])
+        updated.hide()
+        XCTAssertTrue(WhatsNew(defaults: defaults, notes: ["d", "c", "b", "a"]).added.isEmpty)
+        XCTAssertTrue(WhatsNew.lines(in: ["d"], newerThan: ["gone"]).isEmpty)
+
+        defaults.set(try JSONEncoder().encode(AppUpdates.Release(build: 90, notes: ["e", "d"])), forKey: "kotatsu.app-updates.latest")
+        XCTAssertEqual(AppUpdates(defaults: defaults, known: ["d", "c"], installedBuild: 80).newer?.notes, ["e"])
+    }
+
     func testOtherSites() throws {
         let page = URL(string: "https://www.site.com/a")
         XCTAssertFalse(AdShield.leaves(page, for: try XCTUnwrap(URL(string: "https://cdn.site.com/b"))))

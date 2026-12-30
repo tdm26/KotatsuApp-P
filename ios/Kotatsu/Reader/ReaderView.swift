@@ -1277,6 +1277,8 @@ struct ReaderView: View {
             .padding(.vertical, 12)
             .background(.ultraThinMaterial)
         }
+        // Larger, the buttons leave no room for the title and the chapter.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .transition(.opacity)
     }
 
