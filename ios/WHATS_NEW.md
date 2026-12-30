@@ -1,3 +1,5 @@
+- Chapter lists show volumes: tap a volume to fold it away, or mark or download all of it from its menu (⋯). For titles whose site names the volumes
+- The app's browser, used for robot checks, blocks ads and stops pages from sending you to another site. Its menu (⋯) can turn the ad blocking off
 - Reader: "Fill the width when the screen is wide" shows one page as wide as an iPad or a phone held sideways. A tap goes down the page first, then to the next one (reader settings › Layout)
 - "Translate in the bubbles" also translates speech bubbles that are cut in two between the pictures of a webtoon
 - Private DNS: when your internet provider blocks sites, the app can look them up at Cloudflare, Google, Quad9 or AdGuard instead (Settings › Sites and content)

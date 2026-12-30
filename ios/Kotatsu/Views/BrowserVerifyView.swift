@@ -9,14 +9,28 @@ struct BrowserVerifyView: View {
     var onFinish: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @State private var webView = WKWebView()
+    @StateObject private var shield = AdShield()
+    @AppStorage(AdShield.key) private var blocksAds = true
 
     var body: some View {
         NavigationStack {
-            WebViewContainer(webView: webView, url: url)
+            WebViewContainer(webView: webView)
                 .ignoresSafeArea(edges: .bottom)
                 .navigationTitle(url.host ?? "Website")
                 .navigationBarTitleDisplayMode(.inline)
+                .task(id: blocksAds) {
+                    shield.allowsOtherSites = signIn
+                    await shield.open(webView.url ?? url, in: webView, blocksAds: blocksAds)
+                }
                 .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Menu {
+                            Button("Reload", systemImage: "arrow.clockwise") { webView.reload() }
+                            Toggle("Block ads", systemImage: "hand.raised", isOn: $blocksAds)
+                        } label: {
+                            Label("Page options", systemImage: "ellipsis.circle")
+                        }
+                    }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") {
                             Task {
@@ -37,6 +51,18 @@ struct BrowserVerifyView: View {
                         .frame(maxWidth: .infinity)
                         .background(.bar)
                 }
+                .safeAreaInset(edge: .bottom) {
+                    if let host = shield.stopped?.host() {
+                        HStack {
+                            Text("Stopped this page from opening \(host).").font(.footnote)
+                            Spacer()
+                            Button("Open it") { shield.openStopped(in: webView) }
+                            Button("Close", systemImage: "xmark") { shield.stopped = nil }.labelStyle(.iconOnly)
+                        }
+                        .padding(12)
+                        .background(.bar)
+                    }
+                }
         }
     }
 
@@ -56,12 +82,10 @@ struct BrowserVerifyView: View {
 
 private struct WebViewContainer: UIViewRepresentable {
     let webView: WKWebView
-    let url: URL
 
     func makeUIView(context: Context) -> WKWebView {
         // Match the app's request User-Agent so the site's clearance cookie is accepted.
         webView.customUserAgent = SourceHTTP.userAgent
-        webView.load(URLRequest(url: url))
         return webView
     }
 

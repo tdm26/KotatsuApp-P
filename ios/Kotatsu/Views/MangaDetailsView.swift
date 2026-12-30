@@ -33,6 +33,8 @@ struct MangaDetailsView: View {
     @ObservedObject private var fills = ChapterFills.shared
     @State private var chapterFilter = ChapterFilter.all
     @State private var chapterQuery = ""
+    /// Volumes whose chapters are folded away.
+    @State private var folded = Set<String>()
 
     init(manga: Manga) {
         self.manga = manga
@@ -196,9 +198,16 @@ struct MangaDetailsView: View {
                     if visible.isEmpty {
                         Text("No chapters match.").foregroundStyle(.secondary)
                     }
-                    ForEach(visible) { chapter in
-                        chapterRow(chapter)
-                            .id(chapter.id)
+                    let volumes = VolumeGroup.make(from: visible)
+                    if volumes.isEmpty {
+                        ForEach(visible) { chapterRow($0).id($0.id) }
+                    } else {
+                        ForEach(volumes) { group in
+                            volumeRow(group)
+                            if !folded.contains(group.id) {
+                                ForEach(group.chapters) { chapterRow($0).id($0.id) }
+                            }
+                        }
                     }
                 } header: {
                     HStack {
@@ -216,6 +225,7 @@ struct MangaDetailsView: View {
                             Button {
                                 chapterFilter = .all
                                 chapterQuery = ""
+                                folded = []
                                 Task {
                                     // Let the list show every chapter again before scrolling to one of them.
                                     try? await Task.sleep(for: .milliseconds(150))
@@ -558,6 +568,48 @@ struct MangaDetailsView: View {
     }
 
     // MARK: Chapters
+
+    /// A volume's heading: a tap folds its chapters, the menu acts on all of them.
+    private func volumeRow(_ group: VolumeGroup) -> some View {
+        let isFolded = folded.contains(group.id)
+        let unread = group.chapters.filter { !progressStore.isRead(chapterID: $0.id, mangaKey: manga.key) }
+        let missing = group.chapters.filter { !downloads.isDownloaded(mangaKey: manga.key, chapterID: $0.id) }
+        return HStack {
+            Button {
+                withAnimation { if isFolded { folded.remove(group.id) } else { folded.insert(group.id) } }
+            } label: {
+                HStack {
+                    Image(systemName: isFolded ? "chevron.right" : "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .frame(width: 16)
+                        .accessibilityHidden(true)
+                    Text(group.title).font(.subheadline.weight(.semibold))
+                    Text(unread.isEmpty ? "Read" : "\(unread.count) of \(group.chapters.count) unread")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .accessibilityHint(isFolded ? "Shows its chapters" : "Hides its chapters")
+            Menu {
+                Button(unread.isEmpty ? "Mark as unread" : "Mark as read", systemImage: "eye") {
+                    progressStore.setRead(!unread.isEmpty, chapterIDs: group.chapters.map(\.id), mangaKey: manga.key)
+                }
+                if !missing.isEmpty, manga.sourceID != LocalRepository.source.id {
+                    // Oldest first, whichever way the list is sorted.
+                    Button("Download", systemImage: "arrow.down.circle") {
+                        downloads.enqueue(manga: displayManga, chapters: newestFirst ? missing.reversed() : missing)
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis").frame(width: 32, height: 28)
+            }
+            .accessibilityLabel("Options for \(group.title)")
+        }
+        .buttonStyle(.borderless)
+        .tint(.primary)
+    }
 
     @ViewBuilder
     private func chapterRow(_ chapter: Chapter) -> some View {

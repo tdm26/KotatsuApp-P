@@ -96,3 +96,39 @@ enum ChapterFilter: String, CaseIterable, Identifiable, Sendable {
         return chapter.displayTitle.localizedCaseInsensitiveContains(text)
     }
 }
+
+/// Chapters of one volume that follow each other in the list.
+struct VolumeGroup: Identifiable, Equatable, Sendable {
+    let id: String
+    /// Nil for chapters that aren't in a volume.
+    let volume: String?
+    var chapters: [Chapter]
+
+    var title: String { volume.map { "Volume \($0)" } ?? "Not in a volume" }
+
+    /// Empty when the list isn't told apart by volume, or jumps between volumes too much for headings to help.
+    static func make(from chapters: [Chapter]) -> [VolumeGroup] {
+        var groups: [VolumeGroup] = []
+        var seen: [String: Int] = [:]
+        for chapter in chapters {
+            let volume = Self.volume(of: chapter)
+            if let last = groups.last, last.volume == volume {
+                groups[groups.count - 1].chapters.append(chapter)
+                continue
+            }
+            let name = volume ?? ""
+            seen[name, default: 0] += 1
+            groups.append(VolumeGroup(id: "\(name)#\(seen[name] ?? 1)", volume: volume, chapters: [chapter]))
+        }
+        guard seen.keys.filter({ !$0.isEmpty }).count > 1, groups.count <= seen.count + 3, groups.count * 2 <= chapters.count else { return [] }
+        return groups
+    }
+
+    /// What the site says, or "Vol. 3" in the chapter's name.
+    static func volume(of chapter: Chapter) -> String? {
+        if let given = chapter.volumeNumber?.trimmingCharacters(in: .whitespaces), !given.isEmpty { return given }
+        guard let range = chapter.title.range(of: #"\bvol(?:ume)?[\s.]*\d+(?:\.\d+)?"#, options: [.regularExpression, .caseInsensitive]) else { return nil }
+        let number = chapter.title[range].drop { !$0.isNumber }.drop { $0 == "0" }
+        return number.isEmpty || number.hasPrefix(".") ? "0\(number)" : String(number)
+    }
+}
