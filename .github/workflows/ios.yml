@@ -239,7 +239,7 @@ jobs:
             echo "HANG-END"
           fi
           echo "WALK-END status $status"
-          for file in "$RUNNER_TEMP"/screens/4*.jpg; do
+          for file in "$RUNNER_TEMP"/screens/[45]*.jpg; do
             [ -e "$file" ] || continue
             echo "SCREEN-BEGIN $(basename "$file")"
             base64 -b 4000 -i "$file"
