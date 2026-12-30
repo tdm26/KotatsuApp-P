@@ -10,9 +10,10 @@
 You don't need to build it yourself. The latest builds are on the [**iPhone app (latest)** release](https://github.com/tdm26/KotatsuApp-P/releases/tag/ios-latest):
 
 - **`Kotatsu.ipa`**: the iPhone app. It's unsigned, so install it with Sideloadly or AltStore.
+- **`Kotatsu-Duo.ipa`**: the same app for iPhone Duo. It's made with Xcode 27.1, so it can fill the opened screen; `Kotatsu.ipa` only gets an iPhone-sized area there. It's added after the other files by running the workflow with `make_duo` on, because GitHub's Xcode 27 machines are often all taken.
 - **`Kotatsu-Mac.zip`**: the Mac app. Unzip it and run `xattr -cr Kotatsu.app` in Terminal before opening it the first time.
 
-The [iPhone app workflow](../.github/workflows/ios.yml) runs the tests and rebuilds both files on every push that changes this folder.
+The [iPhone app workflow](../.github/workflows/ios.yml) runs the tests and rebuilds `Kotatsu.ipa` and `Kotatsu-Mac.zip` on every push that changes this folder.
 
 ## What's in this folder
 

@@ -12,7 +12,9 @@ final class AppUpdates: ObservableObject {
     }
 
     nonisolated static let releasePage = URL(string: "https://github.com/tdm26/KotatsuApp-P/releases/tag/ios-latest")!
-    nonisolated static let sourceFile = "https://github.com/tdm26/KotatsuApp-P/releases/download/ios-latest/altstore.json"
+    nonisolated static var sourceFile: String {
+        "https://github.com/tdm26/KotatsuApp-P/releases/download/ios-latest/" + (isDuoBuild ? "altstore-duo.json" : "altstore.json")
+    }
     private static let api = URL(string: "https://api.github.com/repos/tdm26/KotatsuApp-P/releases/tags/ios-latest")!
 
     @Published var isOn: Bool { didSet { defaults.set(isOn, forKey: Key.isOn) } }
@@ -73,7 +75,7 @@ final class AppUpdates: ObservableObject {
         request.setValue(SourceHTTP.appUserAgent, forHTTPHeaderField: "User-Agent")
         do {
             let (data, response) = try await session.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200, let release = Self.parse(data, forMac: Self.isMac) else {
+            guard (response as? HTTPURLResponse)?.statusCode == 200, let release = Self.parse(data, file: Self.file) else {
                 message = "The release page couldn't be read. Try again later."
                 return
             }
@@ -93,9 +95,18 @@ final class AppUpdates: ObservableObject {
         #endif
     }
 
-    /// The build number and the "- " lines from the release's text. The Mac app is uploaded some minutes
-    /// after the iPhone app, so on a Mac the release only counts once its own file is the newer one.
-    nonisolated static func parse(_ data: Data, forMac: Bool) -> Release? {
+    /// Made with the iOS 27 SDK or newer: the build that fills an opened iPhone Duo.
+    nonisolated static var isDuoBuild: Bool {
+        guard !isMac, let sdk = Bundle.main.infoDictionary?["DTPlatformVersion"] as? String else { return false }
+        return (Int(sdk.prefix { $0 != "." }) ?? 0) >= 27
+    }
+
+    /// The file on the release page that this copy of the app came from.
+    nonisolated static var file: String { isMac ? "Kotatsu-Mac.zip" : isDuoBuild ? "Kotatsu-Duo.ipa" : "Kotatsu.ipa" }
+
+    /// The build number and the "- " lines from the release's text. The Mac and iPhone Duo apps are uploaded
+    /// some time after the iPhone app, so there the release only counts once their own file is the newer one.
+    nonisolated static func parse(_ data: Data, file: String) -> Release? {
         struct Answer: Decodable {
             struct Asset: Decodable { let name: String; let updated_at: String }
             let body: String?
@@ -104,10 +115,10 @@ final class AppUpdates: ObservableObject {
         guard let answer = try? JSONDecoder().decode(Answer.self, from: data), let body = answer.body,
               let range = body.range(of: #"build \d+"#, options: .regularExpression),
               let build = Int(body[range].dropFirst(6)) else { return nil }
-        if forMac {
+        if file != "Kotatsu.ipa" {
             func date(_ name: String) -> String { answer.assets.first { $0.name == name }?.updated_at ?? "" }
             // ISO dates in the same format sort like text.
-            guard date("Kotatsu-Mac.zip") > date("Kotatsu.ipa") else { return nil }
+            guard date(file) > date("Kotatsu.ipa") else { return nil }
         }
         let notes = body.components(separatedBy: .newlines).filter { $0.hasPrefix("- ") }
             .map { $0.dropFirst(2).trimmingCharacters(in: .whitespaces) }

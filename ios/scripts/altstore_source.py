@@ -35,7 +35,7 @@ def main(ipa: str, version: str, build: str, output: str) -> None:
             "buildVersion": build,
             "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "localizedDescription": news,
-            "downloadURL": f"{REPO}/releases/download/ios-latest/Kotatsu.ipa",
+            "downloadURL": f"{REPO}/releases/download/ios-latest/{os.path.basename(ipa)}",
             "size": os.path.getsize(ipa),
             "minOSVersion": "17.0",
         }],

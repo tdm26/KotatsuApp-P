@@ -178,9 +178,10 @@ final class AppUpdatesTests: XCTestCase {
 
     func testReleaseIsRead() {
         let data = answer(ipa: "2026-12-25T00:24:20Z", mac: "2026-12-24T23:45:00Z")
-        XCTAssertEqual(AppUpdates.parse(data, forMac: false), AppUpdates.Release(build: 84, notes: ["One thing", "Another"]))
-        XCTAssertNil(AppUpdates.parse(data, forMac: true), "The Mac file is still the old one")
-        XCTAssertEqual(AppUpdates.parse(answer(ipa: "2026-12-25T00:24:20Z", mac: "2026-12-25T00:34:54Z"), forMac: true)?.build, 84)
+        XCTAssertEqual(AppUpdates.parse(data, file: "Kotatsu.ipa"), AppUpdates.Release(build: 84, notes: ["One thing", "Another"]))
+        XCTAssertNil(AppUpdates.parse(data, file: "Kotatsu-Mac.zip"), "The Mac file is still the old one")
+        XCTAssertNil(AppUpdates.parse(data, file: "Kotatsu-Duo.ipa"), "There is no iPhone Duo file yet")
+        XCTAssertEqual(AppUpdates.parse(answer(ipa: "2026-12-25T00:24:20Z", mac: "2026-12-25T00:34:54Z"), file: "Kotatsu-Mac.zip")?.build, 84)
     }
 
     func testOnlyNewerBuildsAreAnnouncedUntilHidden() throws {
