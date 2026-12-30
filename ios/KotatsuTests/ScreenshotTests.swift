@@ -165,6 +165,7 @@ final class ScreenshotTests: XCTestCase {
         sample.readerSettings.defaultMode = .rightToLeft
         try await draw("51-duo-book", reader(manga, sample, page: 1), sample, size: duo)
         try await draw("51-duo-tall-reader", reader(manga, sample, page: 1), sample, size: duoTall)
+        try await draw("51-duo-unfolded-reader", reader(manga, sample, page: 1), sample, size: duoTall, unfolds: true)
         let sideways = CGSize(width: 844, height: 390)
         try await draw("48-sideways-library", LibraryView(), sample, size: sideways, isPhone: true)
         try await draw("48-sideways-manga", NavigationStack { MangaDetailsView(manga: manga) }, sample, size: sideways, isPhone: true)
@@ -182,12 +183,19 @@ final class ScreenshotTests: XCTestCase {
                    progressStore: sample.progress, downloads: sample.downloads)
     }
 
-    private func draw(_ name: String, _ view: some View, _ sample: SampleLibrary, dark: Bool = false, size: CGSize? = nil, isPhone: Bool = false, largeText: Bool = false) async throws {
+    private func draw(_ name: String, _ view: some View, _ sample: SampleLibrary, dark: Bool = false, size: CGSize? = nil, isPhone: Bool = false, largeText: Bool = false, unfolds: Bool = false) async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.windowLevel = .alert + 1
+        // The size comes first: what was laid out for the phone's own width may keep it.
+        if let size, !unfolds { window.frame = CGRect(origin: .zero, size: size) }
         window.rootViewController = UIHostingController(rootView: sample.environment(view))
         if dark { window.overrideUserInterfaceStyle = .dark }
+        if unfolds {
+            // Shown at the phone's size first, like a folding phone that is opened while reading.
+            window.makeKeyAndVisible()
+            try await Task.sleep(nanoseconds: 2_000_000_000)
+        }
         if let size {
             // Laid out like a tablet, though the simulator is an iPhone.
             window.frame = CGRect(origin: .zero, size: size)

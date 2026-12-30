@@ -209,6 +209,22 @@ final class AppWalkthroughTests: XCTestCase {
         XCTAssertTrue(app.buttons["Close reader"].firstMatch.waitForExistence(timeout: 20))
     }
 
+    /// The strip has to take the new width when the phone is turned while reading.
+    func test8TurnThePhone() {
+        launch(["-kotatsu.reader.mode.v1", "webtoon", "-kotatsu.reader.adaptive-layout.v1", "<false/>"])
+        openSample(chapter: 1)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Page ' AND label ENDSWITH ' of 5'")).firstMatch.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1.5)
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 3)
+        picture("52-turned")
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 3)
+        picture("52-turned-back")
+        XCTAssertTrue(app.buttons["Close reader"].firstMatch.waitForExistence(timeout: 20))
+    }
+
     /// Pages that lead on to other pages: what is opened from them has to end up on top.
     func test6InnerPagesLeadOn() {
         launch()
