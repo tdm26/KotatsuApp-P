@@ -1009,107 +1009,34 @@ struct ReaderView: View {
         bookmarks.contains(mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: viewModel.currentPage)
     }
 
-    /// Bookmark, page tools and settings; on the left for left-handed use.
+    /// The chosen tools, the menu with all of them, and settings; on the left for left-handed use.
     @ViewBuilder
     private var topActions: some View {
-        Button {
-            toggleBookmark(viewModel.currentPage)
-        } label: {
-            Image(systemName: currentPageBookmarked ? "bookmark.fill" : "bookmark")
-                .font(.title3)
-                .frame(width: 36, height: 36)
-        }
-        .disabled(viewModel.pages.isEmpty)
-        .accessibilityLabel(currentPageBookmarked ? "Remove bookmark" : "Bookmark this page")
-        .contextMenu {
+        ForEach(settings.barTools.filter(canUse)) { tool in
             Button {
-                noteDraft = bookmarks.bookmark(mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: viewModel.currentPage)?.note ?? ""
-                showNoteEditor = true
+                use(tool)
             } label: {
-                Label("Bookmark with a note", systemImage: "note.text")
+                Image(systemName: icon(of: tool))
+                    .font(.title3)
+                    .frame(width: 36, height: 36)
+            }
+            .disabled(viewModel.pages.isEmpty || isWorkingOnPage)
+            .accessibilityLabel(title(of: tool))
+            .contextMenu {
+                if tool == .bookmark {
+                    Button { use(.note) } label: { Label(ReaderTool.note.title, systemImage: ReaderTool.note.icon) }
+                }
             }
         }
         Menu {
-            Button {
-                withCurrentPage { sharedPage = SharedPage(image: $0) }
-            } label: {
-                Label("Share page", systemImage: "square.and.arrow.up")
-            }
-            Button {
-                withCurrentPage { image in
-                    UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
-                    showToast("Saved to Photos")
-                }
-            } label: {
-                Label("Save page to Photos", systemImage: "photo.badge.arrow.down")
-            }
-            Button {
-                withCurrentPage { image in
-                    showToast(PersonalLooks.shared.setCover(image, for: manga.key) ? "This page is now the cover" : "The cover couldn't be saved")
-                }
-            } label: {
-                Label("Use as cover", systemImage: "book.closed")
-            }
-            Button {
-                withCurrentPage { image in
-                    Task {
-                        let text = (try? await PageTextRecognizer.text(in: image, rightToLeft: mode == .rightToLeft)) ?? ""
-                        if text.isEmpty { showToast("No text found on this page") } else { translationText = text }
-                    }
-                }
-            } label: {
-                Label("Translate page", systemImage: "translate")
-            }
-            if PageTranslator.isAvailable {
-                Button {
-                    PageTranslator.remember(!translator.isOn, for: manga.key)
-                    if translator.isOn {
-                        translator.turnOff()
-                    } else {
-                        translator.turnOn()
-                        showControls = false
-                        showToast("Translating the speech bubbles")
-                    }
-                } label: {
-                    Label(translator.isOn ? "Show the original words" : "Translate in the bubbles", systemImage: translator.isOn ? "text.bubble.fill" : "text.bubble")
-                }
-            }
-            Button {
-                withCurrentPage { image in
-                    Task {
-                        let bubbles = (try? await PageTextRecognizer.bubbles(in: image, rightToLeft: mode == .rightToLeft)) ?? []
-                        if bubbles.isEmpty { showToast("No text found on this page") } else { pageText = PageText(bubbles: bubbles.map(\.text)) }
-                    }
-                }
-            } label: {
-                Label("Look up words", systemImage: "character.book.closed")
-            }
-            Button {
-                readsAloud.toggle()
-                if readsAloud {
-                    showControls = false
-                    showToast("Reading aloud")
-                }
-            } label: {
-                Label(readsAloud ? "Stop reading aloud" : "Read aloud", systemImage: readsAloud ? "speaker.slash" : "speaker.wave.2")
+            // A button in the bar already.
+            ForEach(ReaderTool.allCases.filter { canUse($0) && !($0 == .bookmark && settings.barTools.contains($0)) }) { tool in
+                Button { use(tool) } label: { Label(title(of: tool), systemImage: icon(of: tool)) }
             }
             if isShowingSpreads {
                 Button { shiftPairs() } label: {
                     Label("Pair pages differently", systemImage: "book.pages")
                 }
-            }
-            if onSwitchSite != nil {
-                Button {
-                    showElsewhere = true
-                } label: {
-                    Label("Read this chapter on another site", systemImage: "arrow.triangle.swap")
-                }
-            }
-            Button {
-                noteDraft = bookmarks.bookmark(mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: viewModel.currentPage)?.note ?? ""
-                showNoteEditor = true
-            } label: {
-                Label("Bookmark with a note", systemImage: "note.text")
             }
         } label: {
             Group {
@@ -1131,6 +1058,85 @@ struct ReaderView: View {
                 .frame(width: 36, height: 36)
         }
         .accessibilityLabel("Reader settings")
+    }
+
+    private func canUse(_ tool: ReaderTool) -> Bool {
+        switch tool {
+        case .bubbles: return PageTranslator.isAvailable
+        case .elsewhere: return onSwitchSite != nil
+        default: return true
+        }
+    }
+
+    private func title(of tool: ReaderTool) -> String {
+        switch tool {
+        case .bookmark where currentPageBookmarked: return "Remove bookmark"
+        case .bubbles where translator.isOn: return "Show the original words"
+        case .aloud where readsAloud: return "Stop reading aloud"
+        default: return tool.title
+        }
+    }
+
+    private func icon(of tool: ReaderTool) -> String {
+        switch tool {
+        case .bookmark where currentPageBookmarked: return "bookmark.fill"
+        case .bubbles where translator.isOn: return "text.bubble.fill"
+        case .aloud where readsAloud: return "speaker.slash"
+        default: return tool.icon
+        }
+    }
+
+    private func use(_ tool: ReaderTool) {
+        switch tool {
+        case .bookmark:
+            toggleBookmark(viewModel.currentPage)
+        case .share:
+            withCurrentPage { sharedPage = SharedPage(image: $0) }
+        case .savePicture:
+            withCurrentPage { image in
+                UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
+                showToast("Saved to Photos")
+            }
+        case .cover:
+            withCurrentPage { image in
+                showToast(PersonalLooks.shared.setCover(image, for: manga.key) ? "This page is now the cover" : "The cover couldn't be saved")
+            }
+        case .translate:
+            withCurrentPage { image in
+                Task {
+                    let text = (try? await PageTextRecognizer.text(in: image, rightToLeft: mode == .rightToLeft)) ?? ""
+                    if text.isEmpty { showToast("No text found on this page") } else { translationText = text }
+                }
+            }
+        case .bubbles:
+            guard PageTranslator.isAvailable else { return }
+            PageTranslator.remember(!translator.isOn, for: manga.key)
+            if translator.isOn {
+                translator.turnOff()
+            } else {
+                translator.turnOn()
+                showControls = false
+                showToast("Translating the speech bubbles")
+            }
+        case .words:
+            withCurrentPage { image in
+                Task {
+                    let bubbles = (try? await PageTextRecognizer.bubbles(in: image, rightToLeft: mode == .rightToLeft)) ?? []
+                    if bubbles.isEmpty { showToast("No text found on this page") } else { pageText = PageText(bubbles: bubbles.map(\.text)) }
+                }
+            }
+        case .aloud:
+            readsAloud.toggle()
+            if readsAloud {
+                showControls = false
+                showToast("Reading aloud")
+            }
+        case .elsewhere:
+            showElsewhere = true
+        case .note:
+            noteDraft = bookmarks.bookmark(mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: viewModel.currentPage)?.note ?? ""
+            showNoteEditor = true
+        }
     }
 
     /// Loads the page on screen (from the cache when it's already shown) and hands it over.
@@ -1485,6 +1491,7 @@ struct ReaderSettingsSheet: View {
                     if settings.showPageNumbers {
                         Toggle("Show time and battery", isOn: $settings.showClock)
                     }
+                    NavigationLink("Buttons in the top bar") { ReaderToolsEditor() }
                     Toggle("Page slider at the side when pages go down", isOn: $settings.sidePageBar)
                     Toggle("Keep screen on", isOn: $settings.keepScreenOn)
                     Toggle("Tap to turn pages", isOn: $settings.tapToTurn)

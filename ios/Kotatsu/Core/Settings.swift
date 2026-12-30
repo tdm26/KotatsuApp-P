@@ -82,6 +82,8 @@ final class ReaderSettingsStore: ObservableObject {
     static let shared = ReaderSettingsStore()
 
     @Published var defaultMode: ReaderMode { didSet { defaults.set(defaultMode.rawValue, forKey: Keys.mode) } }
+    /// The buttons in the reader's top bar, next to its menu.
+    @Published var barTools: [ReaderTool] { didSet { defaults.set(barTools.map(\.rawValue), forKey: Keys.barTools) } }
     @Published var tapToTurn: Bool { didSet { defaults.set(tapToTurn, forKey: Keys.tap) } }
     /// Taps near the top and bottom of a webtoon scroll by most of a screen.
     @Published var tapToScroll: Bool { didSet { defaults.set(tapToScroll, forKey: Keys.tapToScroll) } }
@@ -160,6 +162,7 @@ final class ReaderSettingsStore: ObservableObject {
 
     private enum Keys {
         static let mode = "kotatsu.reader.mode.v1"
+        static let barTools = "kotatsu.reader.bar-tools.v1"
         static let tap = "kotatsu.reader.tap.v1"
         static let screenOn = "kotatsu.reader.screen-on.v1"
         static let background = "kotatsu.reader.background.v1"
@@ -202,6 +205,7 @@ final class ReaderSettingsStore: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         defaultMode = ReaderMode(rawValue: defaults.string(forKey: Keys.mode) ?? "") ?? .webtoon
+        barTools = ReaderTool.read(defaults.stringArray(forKey: Keys.barTools))
         tapToTurn = defaults.object(forKey: Keys.tap) as? Bool ?? true
         tapToScroll = defaults.bool(forKey: Keys.tapToScroll)
         keepsZoom = defaults.bool(forKey: Keys.keepsZoom)
@@ -247,6 +251,7 @@ final class ReaderSettingsStore: ObservableObject {
     func reload() {
         let fresh = ReaderSettingsStore(defaults: defaults)
         defaultMode = fresh.defaultMode
+        barTools = fresh.barTools
         tapToTurn = fresh.tapToTurn
         tapToScroll = fresh.tapToScroll
         keepsZoom = fresh.keepsZoom

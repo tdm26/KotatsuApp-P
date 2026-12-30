@@ -20,6 +20,25 @@ final class ChapterNumberTests: XCTestCase {
 }
 
 @MainActor
+final class ReaderToolsTests: XCTestCase {
+    func testChoosingButtons() throws {
+        XCTAssertEqual(ReaderTool.toggled(.share, in: [.bookmark]), [.bookmark, .share])
+        XCTAssertEqual(ReaderTool.toggled(.bookmark, in: [.bookmark, .share]), [.share])
+        let full: [ReaderTool] = [.bookmark, .share, .aloud]
+        XCTAssertEqual(ReaderTool.toggled(.words, in: full), full, "No room for a fourth")
+        XCTAssertEqual(ReaderTool.read(["share", "gone", "share", "aloud", "words", "note"]), [.share, .aloud, .words])
+
+        let suite = "reader-tools-test"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = ReaderSettingsStore(defaults: defaults)
+        XCTAssertEqual(settings.barTools, [.bookmark])
+        settings.barTools = []
+        XCTAssertEqual(ReaderSettingsStore(defaults: defaults).barTools, [], "No buttons is a choice too")
+    }
+}
+
+@MainActor
 final class TimeToFinishTests: XCTestCase {
     func testRestOfATitle() {
         let stats = ReadingStatsStore(store: nil)

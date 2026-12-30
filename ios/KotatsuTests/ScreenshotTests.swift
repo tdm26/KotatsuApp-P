@@ -166,6 +166,10 @@ final class ScreenshotTests: XCTestCase {
         try await draw("51-duo-book", reader(manga, sample, page: 1), sample, size: duo)
         try await draw("51-duo-tall-reader", reader(manga, sample, page: 1), sample, size: duoTall)
         try await draw("51-duo-unfolded-reader", reader(manga, sample, page: 1), sample, size: duoTall, unfolds: true)
+        sample.readerSettings.barTools = [.bookmark, .translate, .aloud]
+        try await draw("53-bar-buttons", reader(manga, sample, page: 1), sample)
+        try await draw("53-bar-buttons-editor", NavigationStack { ReaderToolsEditor() }, sample)
+        sample.readerSettings.barTools = ReaderTool.usual
         let sideways = CGSize(width: 844, height: 390)
         try await draw("48-sideways-library", LibraryView(), sample, size: sideways, isPhone: true)
         try await draw("48-sideways-manga", NavigationStack { MangaDetailsView(manga: manga) }, sample, size: sideways, isPhone: true)
