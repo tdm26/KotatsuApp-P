@@ -95,9 +95,9 @@ jobs:
           echo "SITES-BEGIN"
           gzip -c sites.tsv | base64 -b 4000
           echo "SITES-END"
-          grep -E "LONG LIST|Executed|TEST (FAILED|SUCCEEDED)" build-sites.log || true
+          grep -aE "LONG LIST|Executed|TEST (FAILED|SUCCEEDED)" build-sites.log || true
           sleep 5
-          grep -E "error:" build-sites.log || true
+          grep -aE "error:" build-sites.log || true
           exit $status
 
       - name: Run tests on the simulator
@@ -113,7 +113,7 @@ jobs:
             -derivedDataPath build/tests \
             -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO > build-test.log 2>&1 || status=$?
-          grep -E "error:|LONG LIST|Test Case .* (passed|failed)|Executed|\*\* (BUILD|TEST)" build-test.log || true
+          grep -aE "error:|LONG LIST|Test Case .* (passed|failed)|Executed|\*\* (BUILD|TEST)" build-test.log || true
           exit $status
 
       # Made-up titles only. In the log as base64 so they can be read where artifact downloads can't.
@@ -138,7 +138,7 @@ jobs:
             -derivedDataPath build/device \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
             MARKETING_VERSION=0.2.${{ github.run_number }} CURRENT_PROJECT_VERSION=${{ github.run_number }} > build-device.log 2>&1 || status=$?
-          grep -E "error:|\*\* BUILD" build-device.log || true
+          grep -aE "error:|\*\* BUILD" build-device.log || true
           test $status -eq 0
           mkdir -p Payload
           cp -R build/device/Build/Products/Release-iphoneos/Kotatsu.app Payload/
@@ -222,11 +222,11 @@ jobs:
             fi
           fi
           echo "WALK-BEGIN"
-          grep -E "error:|Test Case .* (passed|failed)|Executed" build-walk.log || true
+          grep -aE "error:|Test Case .* (passed|failed)|Executed" build-walk.log || true
           # The tests didn't even start.
           grep -q "Test Case .* started" build-walk.log || tail -30 build-walk.log | cut -c1-400
           # What the test did last, then what was on screen.
-          if [ $status -ne 0 ]; then grep -E "^ +t = " build-walk.log | tail -45 || true; fi
+          if [ $status -ne 0 ]; then grep -aE "^ +t = " build-walk.log | tail -45 || true; fi
           grep -A120 "UI TREE" build-walk.log | head -300 || true
           # When the waiting began, and what kept moving.
           grep -nE -m1 -B12 "notification not received" build-walk.log || true
@@ -299,7 +299,7 @@ jobs:
             ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
             MARKETING_VERSION=0.2.${{ github.run_number }} CURRENT_PROJECT_VERSION=${{ github.run_number }} > build-mac.log 2>&1 || status=$?
-          grep -E "error:|\*\* BUILD" build-mac.log || true
+          grep -aE "error:|\*\* BUILD" build-mac.log || true
           test $status -eq 0
           APP=build/mac/Build/Products/Release-maccatalyst/Kotatsu.app
           # Ad-hoc signature so macOS on Apple chips will open it after "xattr -cr".

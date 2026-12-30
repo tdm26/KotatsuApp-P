@@ -35,6 +35,15 @@ final class StripZoom: NSObject, ObservableObject {
     private var startScale: CGFloat = 1
     private var lastCenter: CGPoint = .zero
     private var lastPan: CGFloat = 0
+    /// The strip's size and insets before it was zoomed. Drawing it larger changes the real ones, and following those never comes to rest.
+    private var rest = Rest()
+    private var isShiftWaiting = false
+
+    private struct Rest {
+        var size: CGSize = .zero
+        var inset: UIEdgeInsets = .zero
+        var window: CGSize = .zero
+    }
     /// Called when the strip is moved directly, which SwiftUI's scroll position doesn't see.
     var onMove: () -> Void = {}
 
@@ -53,7 +62,7 @@ final class StripZoom: NSObject, ObservableObject {
         self.pinch = pinch
         self.pan = pan
         observation = scrollView.observe(\.contentOffset) { [weak self] _, _ in
-            MainActor.assumeIsolated { self?.updateShift() }
+            MainActor.assumeIsolated { self?.scrolled() }
         }
     }
 
@@ -71,12 +80,24 @@ final class StripZoom: NSObject, ObservableObject {
         return (max(0, hidden - max(above, 0)) - max(0, hidden - max(below, 0))) * scale
     }
 
+    /// Waits for the layout that may be going on: changing the strip in the middle of it would start it over and over.
+    private func scrolled() {
+        guard place.scale > 1, !isShiftWaiting else { return }
+        isShiftWaiting = true
+        DispatchQueue.main.async { [weak self] in
+            self?.isShiftWaiting = false
+            self?.updateShift()
+        }
+    }
+
     private func updateShift() {
         guard let scrollView else { return }
-        let inset = scrollView.adjustedContentInset, offset = scrollView.contentOffset.y
-        let value = Self.shift(scale: place.scale, height: scrollView.bounds.height, above: offset + inset.top,
-                               below: scrollView.contentSize.height + inset.bottom - scrollView.bounds.height - offset)
-        if value != shift { shift = value }
+        // Turned or resized: start over at the normal size.
+        if place.scale > 1, let window = scrollView.window, window.bounds.size != rest.window { place = Place() }
+        let offset = scrollView.contentOffset.y
+        let value = Self.shift(scale: place.scale, height: rest.size.height, above: offset + rest.inset.top,
+                               below: scrollView.contentSize.height + rest.inset.bottom - rest.size.height - offset)
+        if abs(value - shift) > 0.5 || (value == 0 && shift != 0) { shift = value }
     }
 
     /// Where the fingers are, measured from the middle of the screen.
@@ -90,6 +111,9 @@ final class StripZoom: NSObject, ObservableObject {
         guard let scrollView else { return }
         switch recognizer.state {
         case .began:
+            if place.scale == 1 {
+                rest = Rest(size: scrollView.bounds.size, inset: scrollView.adjustedContentInset, window: scrollView.window?.bounds.size ?? .zero)
+            }
             startScale = place.scale
             lastCenter = center(of: recognizer)
             // The strip follows the fingers from here, not the scroll view.
@@ -98,9 +122,9 @@ final class StripZoom: NSObject, ObservableObject {
             // With one finger left the middle jumps to it.
             guard recognizer.numberOfTouches != 1 else { return }
             let center = center(of: recognizer), old = place
-            var new = old.zoomed(to: startScale * recognizer.scale, around: lastCenter.x, width: scrollView.bounds.width)
+            var new = old.zoomed(to: startScale * recognizer.scale, around: lastCenter.x, width: rest.size.width)
             new.x += center.x - lastCenter.x
-            place = new.kept(in: scrollView.bounds.width)
+            place = new.kept(in: rest.size.width)
             move(by: lastCenter.y * (1 / old.scale - 1 / new.scale) - (center.y - lastCenter.y) / new.scale)
             lastCenter = center
         case .ended, .cancelled, .failed:
@@ -115,8 +139,8 @@ final class StripZoom: NSObject, ObservableObject {
     private func move(by points: CGFloat) {
         guard let scrollView, points != 0 else { return updateShift() }
         onMove()
-        let top = -scrollView.adjustedContentInset.top
-        let bottom = max(top, scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom)
+        let top = -rest.inset.top
+        let bottom = max(top, scrollView.contentSize.height - rest.size.height + rest.inset.bottom)
         scrollView.contentOffset.y = min(max(scrollView.contentOffset.y + points, top), bottom)
         updateShift()
     }
@@ -129,10 +153,10 @@ final class StripZoom: NSObject, ObservableObject {
         case .began:
             lastPan = x
         case .changed:
-            place = Place(scale: place.scale, x: place.x + x - lastPan).kept(in: scrollView.bounds.width)
+            place = Place(scale: place.scale, x: place.x + x - lastPan).kept(in: rest.size.width)
             lastPan = x
         case .ended:
-            let onward = Place(scale: place.scale, x: place.x + recognizer.velocity(in: window).x * 0.12).kept(in: scrollView.bounds.width)
+            let onward = Place(scale: place.scale, x: place.x + recognizer.velocity(in: window).x * 0.12).kept(in: rest.size.width)
             withAnimation(.easeOut(duration: 0.3)) { place = onward }
         default:
             break
