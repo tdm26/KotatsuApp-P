@@ -1,3 +1,4 @@
+- "Translate in the bubbles" also translates speech bubbles that are cut in two between the pictures of a webtoon
 - Private DNS: when your internet provider blocks sites, the app can look them up at Cloudflare, Google, Quad9 or AdGuard instead (Settings › Sites and content)
 - Clear cookies, for when a site keeps asking for a robot check (Settings › Downloads and storage)
 - Pinch to zoom in webtoons: zoom the whole strip up to three times, keep scrolling, and drag to the sides. Pinch back to fit the screen

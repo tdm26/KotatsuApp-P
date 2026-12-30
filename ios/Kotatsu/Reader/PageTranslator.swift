@@ -57,16 +57,23 @@ final class PageTranslator: ObservableObject {
     }
 
     /// What each page says in your language. Kept while the reader is open, so going back is quick.
-    private var translations: [URL: [BubblePainter.Bubble]] = [:]
+    private var translations: [URL: [BubblePainter.Lettering]] = [:]
+    /// Bubbles that go on in a picture that isn't translated yet.
+    private var carried: [URL: [BubblePainter.Lettering]] = [:]
+    /// The whole chapter, when its pictures follow each other without a break.
+    private var strip: [Page] = []
     private var wanted: [Page] = []
     /// The pages asked for last, the most important first.
     private var near: [URL] = []
     private var jobs: [Job] = []
     private var worker: Task<Void, Never>?
+    /// How tall each page is, in widths of the page.
+    private var heights: [URL: CGFloat] = [:]
 
     func turnOn() {
         trouble = nil
         translations = [:]
+        carried = [:]
         target = Self.chosenTarget
         isOn = true
     }
@@ -83,9 +90,10 @@ final class PageTranslator: ObservableObject {
         left.forEach { $0.answer.resume(returning: nil) }
     }
 
-    /// The pages to translate now, the most important first. Replaces what was still waiting.
-    func want(_ pages: [Page], maxWidth: CGFloat, rightToLeft: Bool) {
+    /// The pages to translate now, the most important first. Replaces what was still waiting. `strip` is the chapter of a webtoon.
+    func want(_ pages: [Page], strip: [Page] = [], maxWidth: CGFloat, rightToLeft: Bool) {
         guard isOn else { return }
+        self.strip = strip
         // Whole pictures are large, so only the ones close by stay.
         near = pages.map(\.url)
         if pictures.keys.contains(where: { !near.contains($0) }) { pictures = pictures.filter { near.contains($0.key) } }
@@ -103,11 +111,19 @@ final class PageTranslator: ObservableObject {
     func words(on page: Page) async -> [SpeechBubble]? {
         for _ in 0..<60 where isOn && !Task.isCancelled {
             if let bubbles = translations[page.url] {
-                return bubbles.isEmpty ? nil : bubbles.map { SpeechBubble(text: $0.text, panel: $0.panel, top: $0.box.minY, box: $0.box) }
+                guard !bubbles.isEmpty else { return nil }
+                let height = max(heights[page.url] ?? 1, 0.01)
+                // A bubble cut in two is read with the picture it belongs to.
+                return bubbles.filter { !$0.isCarried }.map { SpeechBubble(text: $0.text, panel: $0.panel, top: max($0.area.minY, 0) / height) }
             }
             try? await Task.sleep(for: .milliseconds(300))
         }
         return nil
+    }
+
+    private func load(_ page: Page?, maxWidth: CGFloat) async -> UIImage? {
+        guard let page else { return nil }
+        return try? await ImageLoader.shared.image(for: page.url, headers: page.headers, maxWidth: maxWidth)
     }
 
     private func nextPage() -> Page? {
@@ -117,7 +133,20 @@ final class PageTranslator: ObservableObject {
     private func translate(_ page: Page, maxWidth: CGFloat, rightToLeft: Bool) async {
         guard let image = try? await ImageLoader.shared.image(for: page.url, headers: page.headers, maxWidth: maxWidth), !Task.isCancelled else { return }
         if translations[page.url] == nil {
-            let bubbles = ((try? await PageTextRecognizer.bubbles(in: image, rightToLeft: rightToLeft)) ?? []).filter { $0.text.contains(where: \.isLetter) }
+            let place = strip.firstIndex { $0.url == page.url }
+            let before = place.flatMap { $0 > 0 ? strip[$0 - 1] : nil }, after = place.flatMap { $0 + 1 < strip.count ? strip[$0 + 1] : nil }
+            let above = await load(before, maxWidth: maxWidth), below = await load(after, maxWidth: maxWidth)
+            guard !Task.isCancelled else { return }
+            let joined = await Task.detached(priority: .userInitiated) { BubblePainter.joined(image, before: above, after: below) }.value
+            let height = image.size.height / image.size.width, start = joined.above / image.size.width
+            heights[page.url] = height
+            let ready = carried[page.url] ?? []
+            let bubbles = ((try? await PageTextRecognizer.bubbles(in: joined.image, rightToLeft: rightToLeft)) ?? []).filter { bubble in
+                guard bubble.text.contains(where: \.isLetter) else { return false }
+                let full = joined.image.size.height / image.size.width
+                let area = CGRect(x: bubble.box.minX, y: bubble.box.minY * full - start, width: bubble.box.width, height: bubble.box.height * full)
+                return area.maxY > 0.005 && area.minY < height - 0.005 && !ready.contains { $0.area.intersects(area) }
+            }
             guard !Task.isCancelled else { return }
             let text = bubbles.map(\.text).joined(separator: "\n")
             // Later pages keep the language: a page with two short words is easily mistaken for another one.
@@ -130,23 +159,32 @@ final class PageTranslator: ObservableObject {
                 }
                 source = found
             }
-            guard !bubbles.isEmpty else {
-                translations[page.url] = []
-                return
-            }
-            guard source != nil else { return }
-            guard let answers = await self.answers(to: bubbles.map { SpeechBubbles.spoken($0.text) }), answers.count == bubbles.count else {
-                if !Task.isCancelled, isOn {
-                    turnOff()
-                    trouble = .failed
+            var letterings = ready
+            if !bubbles.isEmpty {
+                guard source != nil else { return }
+                guard let answers = await self.answers(to: bubbles.map { SpeechBubbles.spoken($0.text) }), answers.count == bubbles.count else {
+                    if !Task.isCancelled, isOn {
+                        turnOff()
+                        trouble = .failed
+                    }
+                    return
                 }
-                return
+                let translated = zip(bubbles, answers).map { BubblePainter.Bubble(box: $0.box, text: Self.sentence($1), panel: $0.panel) }
+                let planned = await Task.detached(priority: .userInitiated) { BubblePainter.plan(translated, on: joined.image) }.value
+                guard !Task.isCancelled else { return }
+                for var lettering in planned {
+                    lettering.area.origin.y -= start
+                    letterings.append(lettering)
+                    if let after, translations[after.url] == nil, lettering.area.maxY > height { carried[after.url, default: []].append(lettering.moved(by: -height)) }
+                    if let before, let above, translations[before.url] == nil, lettering.area.minY < 0 {
+                        carried[before.url, default: []].append(lettering.moved(by: above.size.height / above.size.width))
+                    }
+                }
             }
-            guard !Task.isCancelled else { return }
-            translations[page.url] = zip(bubbles, answers).map { BubblePainter.Bubble(box: $0.box, text: Self.sentence($1), panel: $0.panel) }
+            translations[page.url] = letterings
         }
-        guard let bubbles = translations[page.url], !bubbles.isEmpty else { return }
-        let picture = await Task.detached(priority: .userInitiated) { BubblePainter.paint(bubbles, on: image) }.value
+        guard let letterings = translations[page.url], !letterings.isEmpty else { return }
+        let picture = await Task.detached(priority: .userInitiated) { BubblePainter.draw(letterings, on: image) }.value
         guard !Task.isCancelled else { return }
         pictures[page.url] = picture
         let sizes = pictures.mapValues { Int($0.size.width * $0.scale * $0.size.height * $0.scale) }

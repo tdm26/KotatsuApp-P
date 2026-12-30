@@ -69,6 +69,36 @@ final class PageTranslatorTests: XCTestCase {
         XCTAssertEqual(PageTranslator.dropped(from: [pages[0]], sizes: [pages[0]: 1, pages[1]: 1], limit: 50), [pages[1]])
     }
 
+    func testABubbleCutInTwoIsDrawnOnBothPictures() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        func plain(_ height: CGFloat, _ colour: UIColor) -> UIImage {
+            UIGraphicsImageRenderer(size: CGSize(width: 400, height: height), format: format).image { context in
+                colour.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 400, height: height))
+            }
+        }
+        let page = plain(600, .white)
+        let joined = BubblePainter.joined(page, before: plain(1000, .white), after: plain(100, .white))
+        XCTAssertEqual(joined.above, 280)
+        XCTAssertEqual(joined.image.size, CGSize(width: 400, height: 980))
+        XCTAssertEqual(BubblePainter.joined(page, before: nil, after: nil).above, 0)
+
+        // From 500 to 700: the last 100 points are on the next picture.
+        let lettering = BubblePainter.Lettering(area: CGRect(x: 0.25, y: 1.25, width: 0.5, height: 0.5), paper: [0, 0, 0], text: "", points: 0.03)
+        let next = lettering.moved(by: -1.5)
+        XCTAssertTrue(next.isCarried)
+        func middle(_ image: UIImage, _ y: Int) throws -> [Int] {
+            let pixels = try XCTUnwrap(BubblePainter.Pixels(try XCTUnwrap(image.cgImage)))
+            return pixels.colour(200, y)
+        }
+        let first = BubblePainter.draw([lettering], on: page), second = BubblePainter.draw([next], on: page)
+        XCTAssertEqual(try middle(first, 595), [0, 0, 0])
+        XCTAssertEqual(try middle(first, 480), [255, 255, 255])
+        XCTAssertEqual(try middle(second, 5), [0, 0, 0])
+        XCTAssertEqual(try middle(second, 120), [255, 255, 255])
+    }
+
     @MainActor
     func testLanguageOfAPage() {
         XCTAssertEqual(PageTranslator.language(of: "私は明日学校に行きます。一緒に行きませんか")?.languageCode, "ja")

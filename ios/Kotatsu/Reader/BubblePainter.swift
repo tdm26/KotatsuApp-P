@@ -50,36 +50,87 @@ enum BubblePainter {
         var paper: [Int]
     }
 
+    /// A translation with its place on the page, ready to be drawn. Everything is measured in widths of the page, from its top left,
+    /// so a bubble that goes on in the next picture of a webtoon can be drawn on both.
+    struct Lettering: Equatable, Sendable {
+        var area: CGRect
+        let paper: [Int]
+        let text: String
+        let points: CGFloat
+        var panel = 0
+        /// Drawn here because it's cut in two, but it belongs to the picture before or after.
+        var isCarried = false
+
+        func moved(by y: CGFloat) -> Lettering {
+            var copy = self
+            copy.area.origin.y += y
+            copy.isCarried = true
+            return copy
+        }
+    }
+
     static func paint(_ bubbles: [Bubble], on image: UIImage) -> UIImage {
-        guard let cgImage = image.cgImage, let pixels = Pixels(cgImage), !bubbles.isEmpty else { return image }
-        let rooms = Self.rooms(for: bubbles.map(\.box), in: pixels)
-        let scale = image.size.width / CGFloat(pixels.width)
+        draw(plan(bubbles, on: image), on: image)
+    }
+
+    /// Finds the room for each translation and the size of its letters.
+    static func plan(_ bubbles: [Bubble], on image: UIImage) -> [Lettering] {
+        guard let cgImage = image.cgImage, let pixels = Pixels(cgImage), !bubbles.isEmpty else { return [] }
+        // Laid out on a page 1000 points wide.
+        let scale = 1000 / CGFloat(pixels.width)
+        return zip(bubbles, rooms(for: bubbles.map(\.box), in: pixels)).map { bubble, room in
+            var area = room.area.applying(CGAffineTransform(scaleX: scale, y: scale))
+            let font = Self.font(for: bubble.text, in: area.size, from: 1000 / 60, to: 1000 / 24)
+            let needed = Self.size(of: bubble.text, font: font, width: area.width)
+            // Too much text even in the smallest letters: the box grows, so nothing is cut off.
+            if needed.height > area.height { area = area.insetBy(dx: 0, dy: (area.height - needed.height) / 2) }
+            return Lettering(area: area.applying(CGAffineTransform(scaleX: 0.001, y: 0.001)), paper: room.paper, text: bubble.text,
+                             points: font.pointSize / 1000, panel: bubble.panel)
+        }
+    }
+
+    static func draw(_ letterings: [Lettering], on image: UIImage) -> UIImage {
+        guard !letterings.isEmpty else { return image }
         let format = UIGraphicsImageRendererFormat()
         format.scale = image.scale
         format.opaque = true
         // The default can take twice the memory, for colours these pages don't have.
         format.preferredRange = .standard
+        let width = image.size.width
         return UIGraphicsImageRenderer(size: image.size, format: format).image { _ in
             image.draw(at: .zero)
-            for (bubble, room) in zip(bubbles, rooms) {
-                letter(bubble.text, in: room, scale: scale, pageWidth: image.size.width)
+            for lettering in letterings {
+                let area = lettering.area.applying(CGAffineTransform(scaleX: width, y: width)), paper = lettering.paper
+                UIColor(red: CGFloat(paper[0]) / 255, green: CGFloat(paper[1]) / 255, blue: CGFloat(paper[2]) / 255, alpha: 1).setFill()
+                UIBezierPath(roundedRect: area, cornerRadius: min(area.width, area.height) * 0.15).fill()
+                let isDark = paper[0] * 299 + paper[1] * 587 + paper[2] * 114 < 128_000
+                let font = UIFont.systemFont(ofSize: lettering.points * width, weight: .semibold)
+                let height = Self.size(of: lettering.text, font: font, width: area.width).height
+                let place = CGRect(x: area.minX, y: area.midY - height / 2, width: area.width, height: height)
+                (lettering.text as NSString).draw(with: place, options: [.usesLineFragmentOrigin], attributes: attributes(font, ink: isDark ? .white : .black), context: nil)
             }
         }
     }
 
-    private static func letter(_ text: String, in room: Room, scale: CGFloat, pageWidth: CGFloat) {
-        var area = room.area.applying(CGAffineTransform(scaleX: scale, y: scale))
-        let smallest = pageWidth / 60
-        let font = Self.font(for: text, in: area.size, from: smallest, to: pageWidth / 24)
-        let needed = Self.size(of: text, font: font, width: area.width)
-        // Too much text even in the smallest letters: the box grows, so nothing is cut off.
-        if needed.height > area.height { area = area.insetBy(dx: 0, dy: (area.height - needed.height) / 2) }
-        let paper = UIColor(red: CGFloat(room.paper[0]) / 255, green: CGFloat(room.paper[1]) / 255, blue: CGFloat(room.paper[2]) / 255, alpha: 1)
-        paper.setFill()
-        UIBezierPath(roundedRect: area, cornerRadius: min(area.width, area.height) * 0.15).fill()
-        let isDark = room.paper[0] * 299 + room.paper[1] * 587 + room.paper[2] * 114 < 128_000
-        let place = CGRect(x: area.minX, y: area.midY - needed.height / 2, width: area.width, height: needed.height)
-        (text as NSString).draw(with: place, options: [.usesLineFragmentOrigin], attributes: attributes(font, ink: isDark ? .white : .black), context: nil)
+    /// The end of the picture before, the page, and the start of the one after, all as wide as the page. Also how much there is above the page.
+    static func joined(_ page: UIImage, before: UIImage?, after: UIImage?) -> (image: UIImage, above: CGFloat) {
+        let width = page.size.width
+        guard width > 0, before != nil || after != nil else { return (page, 0) }
+        func fitted(_ image: UIImage?) -> CGFloat {
+            guard let image, image.size.width > 0 else { return 0 }
+            return image.size.height * width / image.size.width
+        }
+        let above = min(fitted(before), width * 0.7).rounded(.down), below = min(fitted(after), width * 0.7).rounded(.down)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = page.scale
+        format.opaque = true
+        format.preferredRange = .standard
+        let image = UIGraphicsImageRenderer(size: CGSize(width: width, height: above + page.size.height + below), format: format).image { _ in
+            before?.draw(in: CGRect(x: 0, y: above - fitted(before), width: width, height: fitted(before)))
+            after?.draw(in: CGRect(x: 0, y: above + page.size.height, width: width, height: fitted(after)))
+            page.draw(at: CGPoint(x: 0, y: above))
+        }
+        return (image, above)
     }
 
     private static func attributes(_ font: UIFont, ink: UIColor) -> [NSAttributedString.Key: Any] {

@@ -436,7 +436,7 @@ struct ReaderView: View {
         guard translator.isOn, !viewModel.isLoading, !viewModel.pages.isEmpty else { return }
         let current = min(viewModel.currentPage, viewModel.pages.count - 1)
         let near = [current, current + 1, current + 2, current - 1].filter { viewModel.pages.indices.contains($0) }
-        translator.want(near.map { viewModel.pages[$0] }, maxWidth: pageWidth, rightToLeft: mode == .rightToLeft)
+        translator.want(near.map { viewModel.pages[$0] }, strip: activeMode == .webtoon ? viewModel.pages : [], maxWidth: pageWidth, rightToLeft: mode == .rightToLeft)
     }
 
     // MARK: Read aloud
