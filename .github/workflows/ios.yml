@@ -24,17 +24,65 @@ on:
         description: "How often to repeat the test in only_walk, to catch what goes wrong only sometimes"
         type: string
         default: "1"
+      check_duo:
+        description: "Only build with Xcode 27 and draw the screens on an iPhone Duo simulator"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 concurrency:
-  group: ios-${{ github.ref }}${{ inputs.check_sites && '-sites' || inputs.only_walk && '-walk' || '' }}
+  group: ios-${{ github.ref }}${{ inputs.check_sites && '-sites' || inputs.only_walk && '-walk' || inputs.check_duo && '-duo' || '' }}
   cancel-in-progress: true
 
 jobs:
+  # Only an app made with Xcode 27.1 or newer fills the opened iPhone Duo.
+  duo:
+    name: Xcode 27 and iPhone Duo
+    if: ${{ inputs.check_duo }}
+    runs-on: xcode-27
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v5
+      - name: What this machine has
+        run: |
+          sw_vers
+          ls -d /Applications/Xcode*.app
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i ios
+          xcrun simctl list runtimes
+          xcrun simctl list devicetypes | grep -i "duo\|iPhone 1[78]"
+          xcrun simctl list devices available | head -40
+          xcrun simctl help | head -80
+      - name: Draw the screens
+        env:
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screens
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          found = [d for r in json.load(sys.stdin)["devices"].values() for d in r if d["name"].startswith("iPhone")]
+          found.sort(key=lambda d: "Duo" not in d["name"])
+          print(found[0]["udid"] if found else "")')
+          status=0
+          xcodebuild test -project Kotatsu.xcodeproj -scheme Kotatsu -destination "id=$UDID" -derivedDataPath build/tests \
+            -only-testing:KotatsuTests/ScreenshotTests -only-testing:KotatsuTests/AdaptiveLayoutTests \
+            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO > build-test.log 2>&1 || status=$?
+          grep -aE "error:|Test Case .* (passed|failed)|Executed|\*\* (BUILD|TEST)" build-test.log || tail -40 build-test.log
+          for file in "$RUNNER_TEMP"/screens/*.jpg; do
+            [ -e "$file" ] || continue
+            echo "SCREEN-BEGIN $(basename "$file")"
+            base64 -b 4000 -i "$file"
+            echo "SCREEN-END"
+          done
+          exit $status
+
   build:
     name: Build, test and package
+    if: ${{ !inputs.check_duo }}
     # Intel, because Apple silicon runners were out of capacity and jobs got cancelled. Same Xcode; the app is still built for arm64.
     runs-on: macos-26-intel
     timeout-minutes: 115
@@ -278,7 +326,7 @@ jobs:
     if: ${{ !inputs.check_sites && !inputs.only_walk }}
     # Intel, because Apple silicon runners were out of capacity and jobs got cancelled. Same Xcode; the app is still built for arm64.
     runs-on: macos-26-intel
-    timeout-minutes: 45
+    timeout-minutes: 80
     # The iPhone app is the main build; a Mac problem must not hold it up.
     continue-on-error: true
     defaults:
