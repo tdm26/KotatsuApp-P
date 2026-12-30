@@ -934,6 +934,12 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(ZoomableImageView.fillOffset(view: upright, scale: 3, fromRight: true), CGPoint(x: 200, y: 150))
         XCTAssertNil(ZoomableImageView.fillScale(image: page, view: upright))
         XCTAssertNil(ZoomableImageView.fillScale(image: wide, view: view))
+        // A tall page fills the width of a wide screen, and its bars can't be scrolled to.
+        XCTAssertEqual(ZoomableImageView.widthScale(image: page, view: view), 3)
+        XCTAssertNil(ZoomableImageView.widthScale(image: page, view: upright))
+        XCTAssertNil(ZoomableImageView.widthScale(image: CGSize(width: 300, height: 100), view: view))
+        XCTAssertEqual(ZoomableImageView.sideBars(image: page, view: view, scale: 3), 300)
+        XCTAssertEqual(ZoomableImageView.sideBars(image: page, view: view, scale: 1), 0)
         let target = try XCTUnwrap(ZoomableImageView.target(for: CGRect(x: 0, y: 0, width: 0.5, height: 0.5), image: CGSize(width: 100, height: 200), view: CGSize(width: 300, height: 200)))
         XCTAssertEqual(target.minX, 99, accuracy: 0.01)
         XCTAssertEqual(target.width, 52, accuracy: 0.01)

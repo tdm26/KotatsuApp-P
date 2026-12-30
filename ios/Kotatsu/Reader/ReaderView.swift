@@ -45,6 +45,7 @@ struct ReaderView: View {
     @State private var screenSize: CGSize = .zero
     @State private var strip = WebtoonStripState()
     @State private var stripZoom = StripZoom()
+    @State private var pageScroller = PageScroller()
     @State private var pullBack = PullBack()
     @State private var sharedPage: SharedPage?
     @State private var pageText: PageText?
@@ -788,6 +789,8 @@ struct ReaderView: View {
             focus: focus(on: page),
             zoom: canKeepZoom && settings.keepsZoom && !readsPanels ? PageZoom(scale: keptZoom, fromRight: activeMode == .rightToLeft) { keptZoom = $0 } : nil,
             fillsFromRight: canKeepZoom && settings.fillsWidePages && !readsPanels ? activeMode == .rightToLeft : nil,
+            fillsWidth: canKeepZoom && settings.fillsWidth && !readsPanels,
+            onScrollView: canKeepZoom && settings.fillsWidth ? { pageScroller.add($0, for: page.url) } : nil,
             zoomsOnDoubleTap: settings.doubleTapZoom,
             onPanels: { panels[page.url] = $0 },
             onEdge: settings.background == .page ? { edges[page.url] = $0 } : nil,
@@ -856,6 +859,8 @@ struct ReaderView: View {
 
     private func turnPage(forward: Bool) {
         if stepPanel(forward: forward) { return }
+        if fillsWidth, viewModel.pages.indices.contains(viewModel.currentPage),
+           pageScroller.scroll(viewModel.pages[viewModel.currentPage].url, forward: forward) { return }
         var target = viewModel.currentPage + (forward ? 1 : -1)
         // In two-page view, step a whole spread.
         if activeMode.isPaged, isShowingSpreads, let spread = PageSpreads.spread(containing: viewModel.currentPage, in: spreads) {
@@ -874,6 +879,9 @@ struct ReaderView: View {
         panelPlace = .entering(target, forward: forward)
         withAnimation(turnAnimation) { goToPage(target) }
     }
+
+    /// One page at a time, as wide as a wide screen.
+    private var fillsWidth: Bool { settings.fillsWidth && activeMode.isPaged && !isShowingSpreads && !readsPanels }
 
     private var turnAnimation: Animation? {
         // Pages sliding by are what "Reduce Motion" is there to stop.
@@ -1509,6 +1517,7 @@ struct ReaderSettingsSheet: View {
 
                 Section {
                     Toggle("Keep zoom on the next page", isOn: $settings.keepsZoom)
+                    Toggle("Fill the width when the screen is wide", isOn: $settings.fillsWidth)
                     Toggle("Zoom in on wide pages", isOn: $settings.fillsWidePages)
                     Toggle("Double-tap to zoom", isOn: $settings.doubleTapZoom)
                     Picker("Turning pages", selection: $settings.pageTurn) {
@@ -1523,7 +1532,7 @@ struct ReaderSettingsSheet: View {
                 } header: {
                     Text("Layout")
                 } footer: {
-                    Text("Curl works in the left-to-right and right-to-left modes. No animation is for taps, keys and volume buttons; swiping still slides the page.")
+                    Text("Curl works in the left-to-right and right-to-left modes. No animation is for taps, keys and volume buttons; swiping still slides the page. Filling the width is for one page at a time, on an iPad or a phone held sideways: a tap goes down the page first, then to the next one.")
                 }
             }
             .navigationTitle("Reader settings")
@@ -1584,6 +1593,8 @@ struct ReaderPageImage: View {
     /// Set when zoom carries over from page to page.
     var zoom: PageZoom?
     var fillsFromRight: Bool?
+    var fillsWidth = false
+    var onScrollView: ((UIScrollView) -> Void)?
     var zoomsOnDoubleTap = true
     var onPanels: (([CGRect]) -> Void)?
     /// Set when the background takes on the page's colour.
@@ -1604,7 +1615,7 @@ struct ReaderPageImage: View {
         Group {
             if let image {
                 if zoomable {
-                    ZoomableImageView(image: image, focus: focus, zoom: zoom, fillsFromRight: fillsFromRight, zoomsOnDoubleTap: zoomsOnDoubleTap, onTap: onTap)
+                    ZoomableImageView(image: image, focus: focus, zoom: zoom, fillsFromRight: fillsFromRight, fillsWidth: fillsWidth, onScrollView: onScrollView, zoomsOnDoubleTap: zoomsOnDoubleTap, onTap: onTap)
                 } else {
                     Image(uiImage: image)
                         .resizable()

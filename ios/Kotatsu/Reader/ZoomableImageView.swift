@@ -18,6 +18,10 @@ struct ZoomableImageView: UIViewRepresentable {
     var zoom: PageZoom?
     /// Opens a drawing across two pages as tall as an upright screen, at its right side when true. Nil shows all of it.
     var fillsFromRight: Bool?
+    /// Makes a tall page as wide as a wide screen. The rest of it is below.
+    var fillsWidth = false
+    /// Told about the scroll view, to move down the page with a tap.
+    var onScrollView: ((UIScrollView) -> Void)?
     /// Without it a tap doesn't have to wait for a second one.
     var zoomsOnDoubleTap = true
     var onTap: (CGPoint) -> Void
@@ -71,6 +75,11 @@ struct ZoomableImageView: UIViewRepresentable {
         context.coordinator.doubleTap?.isEnabled = zoomsOnDoubleTap
         var isNew = context.coordinator.fillsFromRight != fillsFromRight
         context.coordinator.fillsFromRight = fillsFromRight
+        if context.coordinator.fillsWidth != fillsWidth {
+            context.coordinator.fillsWidth = fillsWidth
+            isNew = true
+        }
+        onScrollView?(scrollView)
         if context.coordinator.imageView?.image !== image {
             context.coordinator.imageView?.image = image
             scrollView.zoomScale = 1
@@ -102,6 +111,20 @@ struct ZoomableImageView: UIViewRepresentable {
         guard PageSpreads.isWide(image), image.height > 0, view.width > 0, view.height > view.width else { return nil }
         let scale = min(view.height / (view.width / image.width * image.height), 4)
         return scale > 1.05 ? scale : nil
+    }
+
+    /// How far to zoom in for a tall page to be as wide as a wide view.
+    static func widthScale(image: CGSize, view: CGSize) -> CGFloat? {
+        guard image.width > 0, image.height > 0, view.width > view.height, view.height > 0 else { return nil }
+        let scale = min(view.width / (view.height / image.height * image.width), 4)
+        return scale > 1.05 ? scale : nil
+    }
+
+    /// The empty bars left and right of the picture that needn't be scrolled to.
+    static func sideBars(image: CGSize, view: CGSize, scale: CGFloat) -> CGFloat {
+        guard image.width > 0, image.height > 0 else { return 0 }
+        let width = min(view.width, view.height / image.height * image.width)
+        return max(0, min((view.width - width) / 2 * scale, view.width * (scale - 1) / 2))
     }
 
     /// The side of the filled picture that is read first. It has no bars left and right, and equal ones above and below.
@@ -141,6 +164,7 @@ struct ZoomableImageView: UIViewRepresentable {
         /// The kept zoom this page already took over, or gave.
         var shownZoom: CGFloat = 1
         var fillsFromRight: Bool?
+        var fillsWidth = false
         weak var doubleTap: UITapGestureRecognizer?
         /// Zoomed in because it's wide, which says nothing about the pages after it.
         private var isFilled = false
@@ -165,6 +189,15 @@ struct ZoomableImageView: UIViewRepresentable {
                 shownZoom = 1
                 scrollView.setZoomScale(1, animated: false)
             }
+            if fillsWidth, focus == nil, let image = imageView?.image, let scale = ZoomableImageView.widthScale(image: image.size, view: scrollView.bounds.size) {
+                isFilled = true
+                scrollView.layoutIfNeeded()
+                scrollView.setZoomScale(scale, animated: false)
+                leaveOutBars(in: scrollView)
+                scrollView.contentOffset = CGPoint(x: scrollView.bounds.width * (scale - 1) / 2, y: 0)
+                return
+            }
+            leaveOutBars(in: scrollView)
             guard let fillsFromRight, focus == nil, let image = imageView?.image,
                   let scale = ZoomableImageView.fillScale(image: image.size, view: scrollView.bounds.size) else { return }
             isFilled = true
@@ -188,6 +221,18 @@ struct ZoomableImageView: UIViewRepresentable {
             guard let zoom, focus == nil, !isFilled, scrollView.window != nil, scale != shownZoom else { return }
             shownZoom = scale
             DispatchQueue.main.async { zoom.onChange(scale) }
+        }
+
+        func scrollViewDidZoom(_ scrollView: UIScrollView) { leaveOutBars(in: scrollView) }
+
+        /// Swiping sideways turns the page right away, instead of going through the bars first.
+        private func leaveOutBars(in scrollView: UIScrollView) {
+            var bars: CGFloat = 0
+            if fillsWidth, let image = imageView?.image {
+                bars = ZoomableImageView.sideBars(image: image.size, view: scrollView.bounds.size, scale: scrollView.zoomScale)
+            }
+            let inset = UIEdgeInsets(top: 0, left: -bars, bottom: 0, right: -bars)
+            if scrollView.contentInset != inset { scrollView.contentInset = inset }
         }
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }

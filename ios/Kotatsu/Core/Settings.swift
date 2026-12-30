@@ -88,6 +88,7 @@ final class ReaderSettingsStore: ObservableObject {
     /// The next page opens as far zoomed in as this one.
     @Published var keepsZoom: Bool { didSet { defaults.set(keepsZoom, forKey: Keys.keepsZoom) } }
     /// A drawing across two pages opens as tall as the screen when that is upright.
+    @Published var fillsWidth: Bool { didSet { defaults.set(fillsWidth, forKey: Keys.fillsWidth) } }
     @Published var fillsWidePages: Bool { didSet { defaults.set(fillsWidePages, forKey: Keys.fillsWidePages) } }
     /// Off, a tap turns the page at once instead of waiting for a second tap.
     @Published var doubleTapZoom: Bool { didSet { defaults.set(doubleTapZoom, forKey: Keys.doubleTapZoom) } }
@@ -168,6 +169,7 @@ final class ReaderSettingsStore: ObservableObject {
         static let sidePageBar = "kotatsu.reader.side-page-bar.v1"
         static let tapToScroll = "kotatsu.reader.tap-to-scroll.v1"
         static let keepsZoom = "kotatsu.reader.keeps-zoom.v1"
+        static let fillsWidth = "kotatsu.reader.fill-width.v1"
         static let fillsWidePages = "kotatsu.reader.fill-wide-pages.v1"
         static let doubleTapZoom = "kotatsu.reader.double-tap-zoom.v1"
         static let holdToScroll = "kotatsu.reader.hold-to-scroll.v1"
@@ -196,6 +198,7 @@ final class ReaderSettingsStore: ObservableObject {
         tapToTurn = defaults.object(forKey: Keys.tap) as? Bool ?? true
         tapToScroll = defaults.bool(forKey: Keys.tapToScroll)
         keepsZoom = defaults.bool(forKey: Keys.keepsZoom)
+        fillsWidth = defaults.bool(forKey: Keys.fillsWidth)
         fillsWidePages = defaults.bool(forKey: Keys.fillsWidePages)
         doubleTapZoom = defaults.object(forKey: Keys.doubleTapZoom) as? Bool ?? true
         holdToScroll = defaults.object(forKey: Keys.holdToScroll) as? Bool ?? true
@@ -238,6 +241,7 @@ final class ReaderSettingsStore: ObservableObject {
         tapToTurn = fresh.tapToTurn
         tapToScroll = fresh.tapToScroll
         keepsZoom = fresh.keepsZoom
+        fillsWidth = fresh.fillsWidth
         fillsWidePages = fresh.fillsWidePages
         doubleTapZoom = fresh.doubleTapZoom
         holdToScroll = fresh.holdToScroll

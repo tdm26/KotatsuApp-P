@@ -1,0 +1,43 @@
+import UIKit
+import XCTest
+@testable import Kotatsu
+
+@MainActor
+final class FillWidthTests: XCTestCase {
+    func testATapGoesDownThePageBeforeTurningIt() {
+        // A page of 2000 points on a screen of 800.
+        XCTAssertEqual(PageScroller.target(from: 0, forward: true, height: 800, content: 2000), 640)
+        XCTAssertEqual(PageScroller.target(from: 640, forward: true, height: 800, content: 2000), 1200)
+        XCTAssertNil(PageScroller.target(from: 1200, forward: true, height: 800, content: 2000))
+        XCTAssertEqual(PageScroller.target(from: 1200, forward: false, height: 800, content: 2000), 560)
+        XCTAssertEqual(PageScroller.target(from: 560, forward: false, height: 800, content: 2000), 0)
+        XCTAssertNil(PageScroller.target(from: 0, forward: false, height: 800, content: 2000))
+        XCTAssertNil(PageScroller.target(from: 0, forward: true, height: 800, content: 800))
+    }
+
+    func testATallPageStartsAtItsTopWithoutTheBars() {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 200), format: format).image { _ in }
+        let scrollView = UIScrollView(frame: CGRect(x: 0, y: 0, width: 300, height: 200))
+        scrollView.maximumZoomScale = 4
+        let imageView = UIImageView(image: image)
+        imageView.frame = scrollView.bounds
+        scrollView.addSubview(imageView)
+        scrollView.contentSize = scrollView.bounds.size
+        let coordinator = ZoomableImageView.Coordinator { _ in }
+        scrollView.delegate = coordinator
+        coordinator.imageView = imageView
+        coordinator.fillsWidth = true
+        coordinator.fillWidePage(in: scrollView)
+        XCTAssertEqual(scrollView.zoomScale, 3, accuracy: 0.01)
+        XCTAssertEqual(scrollView.contentOffset.x, 300, accuracy: 1)
+        XCTAssertEqual(scrollView.contentOffset.y, 0, accuracy: 1)
+        XCTAssertEqual(scrollView.contentInset.left, -300, accuracy: 1)
+        // Turned upright, it's a whole page again.
+        scrollView.frame = CGRect(x: 0, y: 0, width: 200, height: 300)
+        coordinator.fillWidePage(in: scrollView)
+        XCTAssertEqual(scrollView.zoomScale, 1, accuracy: 0.01)
+        XCTAssertEqual(scrollView.contentInset.left, 0, accuracy: 1)
+    }
+}

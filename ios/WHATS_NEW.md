@@ -1,3 +1,4 @@
+- Reader: "Fill the width when the screen is wide" shows one page as wide as an iPad or a phone held sideways. A tap goes down the page first, then to the next one (reader settings › Layout)
 - "Translate in the bubbles" also translates speech bubbles that are cut in two between the pictures of a webtoon
 - Private DNS: when your internet provider blocks sites, the app can look them up at Cloudflare, Google, Quad9 or AdGuard instead (Settings › Sites and content)
 - Clear cookies, for when a site keeps asking for a robot check (Settings › Downloads and storage)
