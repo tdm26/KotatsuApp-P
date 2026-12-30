@@ -7,6 +7,31 @@ import XCTest
 final class LiveSiteTests: XCTestCase {
     private enum Step: String { case list, details, pages }
 
+    /// Whether the app's connections really go by the chosen provider: with one that doesn't answer, no site is found.
+    func testPrivateDNSIsUsed() async throws {
+        guard ProcessInfo.processInfo.environment["CHECK_SITES"] == "1" else { throw XCTSkip("CHECK_SITES isn't set") }
+        defer { PrivateDNS.off.apply() }
+        func opens(_ address: String) async -> Bool {
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.timeoutIntervalForRequest = 20
+            let session = URLSession(configuration: configuration)
+            guard let url = URL(string: address), let (_, response) = try? await session.data(from: url) else { return false }
+            return response is HTTPURLResponse
+        }
+        // Different addresses, because a known one isn't looked up again.
+        let sites = ["https://www.wikipedia.org", "https://www.apple.com", "https://www.mozilla.org", "https://www.python.org"]
+        for (provider, site) in zip(PrivateDNS.allCases.dropFirst(), sites) {
+            provider.apply()
+            let isOpen = await opens(site)
+            print("SITE\tDNS-\(provider.rawValue)\ten\t\(isOpen ? "ok" : "no-answer")")
+            XCTAssertTrue(isOpen, provider.title)
+        }
+        PrivateDNS.require(URL(string: "https://dns.invalid/dns-query")!, addresses: ["192.0.2.1"])
+        let isOpen = await opens("https://www.swift.org")
+        print("SITE\tDNS-broken\ten\t\(isOpen ? "not-used" : "ok")")
+        XCTAssertFalse(isOpen, "Sites are still looked up the usual way")
+    }
+
     func testEverySite() async throws {
         guard ProcessInfo.processInfo.environment["CHECK_SITES"] == "1" else { throw XCTSkip("CHECK_SITES isn't set") }
         let modeKey = ContentFilterMode.defaultsKey

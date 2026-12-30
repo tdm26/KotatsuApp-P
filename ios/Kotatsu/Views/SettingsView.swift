@@ -54,9 +54,9 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .appearance: return ["Theme", "Dark mode", "Pure black (AMOLED)", "Colour", "Cover colours on title pages", "App icon", "Open the app on"]
         case .reader: return ["Default mode", "Open webtoons as a long strip", "Tap sides to turn pages", "Keep screen on while reading", "Gaps between webtoon pages", "Background"]
-        case .sites: return ["Sites", "Find and add sites", "Kids friendly", "Adult titles (18+)", "Hidden titles", "MangaDex chapter language", "Data saver (smaller images)"]
+        case .sites: return ["Sites", "Find and add sites", "Kids friendly", "Adult titles (18+)", "Hidden titles", "MangaDex chapter language", "Data saver (smaller images)", "Private DNS"]
         case .updates: return ["New chapter alerts", "Notifications", "Check every", "Skip finished series when checking", "Check titles when a chapter is expected"]
-        case .downloads: return ["Download new chapters", "Save ahead while reading", "Only on Wi-Fi", "Only while charging", "Delete chapters after reading", "Storage limit", "Clear image cache"]
+        case .downloads: return ["Download new chapters", "Save ahead while reading", "Only on Wi-Fi", "Only while charging", "Delete chapters after reading", "Storage limit", "Clear image cache", "Clear cookies"]
         case .privacy: return ["Incognito mode", "App lock", "Face ID and passcode", "Lock after", "Show my library in iPhone search"]
         case .tracking: return ["AniList", "MyAnimeList", "Kitsu", "MangaUpdates", "Reading lists", "Link library titles", "Add titles from my list", "Offer tracking for new titles", "Send my stars as scores"]
         case .sync: return ["Sync between devices", "iCloud Drive", "Sync settings too", "Backup and restore", "Automatic backups", "Restore from Android, Tachiyomi or Mihon"]
@@ -231,6 +231,7 @@ private struct SitesAndContentSections: View {
     @EnvironmentObject private var registry: SourceRegistry
     @AppStorage(MangaDexRepository.languageKey) private var mangaDexLanguage = "en"
     @AppStorage(MangaDexRepository.dataSaverKey) private var mangaDexDataSaver = false
+    @AppStorage(PrivateDNS.key) private var privateDNS = PrivateDNS.off
 
     private let languages: [(String, String)] = [
         ("en", "English"), ("es", "Spanish"), ("es-la", "Spanish (Latin America)"), ("pt-br", "Portuguese (Brazil)"),
@@ -271,12 +272,23 @@ private struct SitesAndContentSections: View {
             }
             Toggle("Data saver (smaller images)", isOn: $mangaDexDataSaver)
         }
+        Section {
+            Picker("Private DNS", selection: $privateDNS) {
+                ForEach(PrivateDNS.allCases) { Text($0.title).tag($0) }
+            }
+            .onChange(of: privateDNS) { _, value in value.apply() }
+        } header: {
+            Text("Connection")
+        } footer: {
+            Text("Try this when sites don't open on your internet connection but do on another one. The app then asks this provider where to find a site, instead of your internet provider. Robot checks in the app's browser don't use it, and a home server may need its number instead of its name.")
+        }
     }
 }
 
 private struct StorageSection: View {
     @EnvironmentObject private var downloads: DownloadManager
     @State private var cacheSize = 0
+    @State private var asksAboutCookies = false
 
     var body: some View {
         Section("Storage") {
@@ -289,6 +301,12 @@ private struct StorageSection: View {
                     cacheSize = await ImageLoader.shared.diskUsage()
                 }
             }
+            Button("Clear cookies") { asksAboutCookies = true }
+                .confirmationDialog("Clear cookies?", isPresented: $asksAboutCookies, titleVisibility: .visible) {
+                    Button("Clear cookies", role: .destructive) { Task { await BrowserVerifyView.forgetSites() } }
+                } message: {
+                    Text("This can help when a site keeps asking for a robot check. You'll be signed out of sites and may have to do their checks again. Your library stays.")
+                }
         }
         .task { cacheSize = await ImageLoader.shared.diskUsage() }
     }

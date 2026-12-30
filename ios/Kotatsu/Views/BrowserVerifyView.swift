@@ -40,6 +40,12 @@ struct BrowserVerifyView: View {
         }
     }
 
+    /// Clears what sites have stored: their cookies in the app and everything in its browser.
+    static func forgetSites() async {
+        HTTPCookieStorage.shared.removeCookies(since: .distantPast)
+        await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+    }
+
     private func copyCookies() async {
         let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
         for cookie in cookies {

@@ -18,6 +18,7 @@ struct KotatsuApp: App {
     init() {
         CrashReporter.shared.start()
         Onboarding.skipForExistingUsers()
+        if PrivateDNS.chosen != .off { PrivateDNS.chosen.apply() }
     }
 
     var body: some Scene {
