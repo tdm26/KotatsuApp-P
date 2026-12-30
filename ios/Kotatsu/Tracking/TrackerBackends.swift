@@ -85,7 +85,7 @@ struct AniListBackend: TrackerBackend {
     }
 
     func current(mediaID: Int, token: String, session: URLSession) async throws -> TrackSavedEntry? {
-        let data = try await graphQL("query ($id: Int) { Media(id: $id) { mediaListEntry { id status progress score(format: POINT_100) } } }",
+        let data = try await graphQL("query ($id: Int) { Media(id: $id) { mediaListEntry { id status progress private score(format: POINT_100) } } }",
                                      variables: ["id": mediaID], token: token, session: session)
         return Self.parseCurrent(data)
     }
@@ -93,7 +93,14 @@ struct AniListBackend: TrackerBackend {
     static func parseCurrent(_ data: [String: Any]) -> TrackSavedEntry? {
         guard let entry = (data["Media"] as? [String: Any])?["mediaListEntry"] as? [String: Any], let id = entry["id"] as? Int else { return nil }
         return TrackSavedEntry(id: id, progress: entry["progress"] as? Int ?? 0, status: (entry["status"] as? String).flatMap(TrackStatus.init(rawValue:)),
-                               score: (entry["score"] as? NSNumber).map { $0.doubleValue / 10 })
+                               score: (entry["score"] as? NSNumber).map { $0.doubleValue / 10 }, isPrivate: entry["private"] as? Bool)
+    }
+
+    var canHide: Bool { true }
+
+    func setPrivate(_ isPrivate: Bool, mediaID: Int, entryID: Int?, token: String, session: URLSession) async throws {
+        _ = try await graphQL("mutation ($mediaId: Int, $private: Boolean) { SaveMediaListEntry(mediaId: $mediaId, private: $private) { id } }",
+                              variables: ["mediaId": mediaID, "private": isPrivate], token: token, session: session)
     }
 
     var scores: [Double] { stride(from: 1, through: 10, by: 0.5).map { $0 } }
@@ -438,7 +445,18 @@ struct KitsuBackend: TrackerBackend {
               let id = (data["id"] as? String).flatMap({ Int($0) }) else { return nil }
         let attributes = data["attributes"] as? [String: Any]
         return TrackSavedEntry(id: id, progress: attributes?["progress"] as? Int ?? 0, status: trackStatus(attributes?["status"] as? String),
-                               score: attributes.map { ($0["ratingTwenty"] as? NSNumber).map { $0.doubleValue / 2 } ?? 0 })
+                               score: attributes.map { ($0["ratingTwenty"] as? NSNumber).map { $0.doubleValue / 2 } ?? 0 },
+                               isPrivate: attributes?["private"] as? Bool)
+    }
+
+    var canHide: Bool { true }
+
+    func setPrivate(_ isPrivate: Bool, mediaID: Int, entryID: Int?, token: String, session: URLSession) async throws {
+        var number = entryID
+        if number == nil { number = try await save(mediaID: mediaID, entryID: nil, progress: nil, status: nil, token: token, session: session).id }
+        guard let number else { return }
+        let body: [String: Any] = ["data": ["type": "libraryEntries", "id": String(number), "attributes": ["private": isPrivate]]]
+        _ = try await call("PATCH", "/api/edge/library-entries/\(number)", body: body, token: token, session: session)
     }
 
     private func entry(_ json: [String: Any]) -> TrackSavedEntry? { Self.parseEntry(json) }

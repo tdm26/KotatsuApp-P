@@ -29,6 +29,8 @@ struct TrackLink: Codable, Hashable, Sendable {
     var totalChapters: Int?
     /// The user's own score out of 10 on the service. 0 is no score, nil is not known yet.
     var score: Double? = nil
+    /// Whether only the user can see the entry on the service. nil is not known, or the service can't do it.
+    var isPrivate: Bool? = nil
 }
 
 struct TrackMedia: Identifiable, Hashable, Sendable {
@@ -53,6 +55,7 @@ struct TrackSavedEntry: Sendable {
     let progress: Int
     let status: TrackStatus?
     var score: Double? = nil
+    var isPrivate: Bool? = nil
 }
 
 /// A title on the user's list on a service.
@@ -114,6 +117,10 @@ protocol TrackerBackend: Sendable {
     var scores: [Double] { get }
     /// Sets the user's score. 0 takes it away.
     func setScore(_ score: Double, mediaID: Int, entryID: Int?, token: String, session: URLSession) async throws
+    /// Whether single entries can be hidden from everyone else.
+    var canHide: Bool { get }
+    /// Hides an entry from everyone else or shows it again. Puts the title on the list first when it isn't there.
+    func setPrivate(_ isPrivate: Bool, mediaID: Int, entryID: Int?, token: String, session: URLSession) async throws
     /// Whether `list` works for this service.
     var canList: Bool { get }
     /// Every title on the user's list.
@@ -124,6 +131,10 @@ extension TrackerBackend {
     var scores: [Double] { [] }
     func setScore(_ score: Double, mediaID: Int, entryID: Int?, token: String, session: URLSession) async throws {
         throw TrackerError.server(name, "scores can't be set from here")
+    }
+    var canHide: Bool { false }
+    func setPrivate(_ isPrivate: Bool, mediaID: Int, entryID: Int?, token: String, session: URLSession) async throws {
+        throw TrackerError.server(name, "entries can't be hidden there")
     }
     var canList: Bool { false }
     func list(token: String, session: URLSession) async throws -> [TrackListEntry] { [] }
@@ -351,12 +362,14 @@ final class Tracker: ObservableObject, Identifiable {
     }
 
     /// Links a title and adds it to the user's list (or reads the existing list entry).
-    func link(mangaKey: String, media: TrackMedia, readChapters: Int) async {
+    func link(mangaKey: String, media: TrackMedia, readChapters: Int, privately: Bool = false) async {
         do {
+            // First, so what follows never shows up for others.
+            if privately { try await sendPrivate(true, mediaID: media.id, entryID: nil) }
             let entry = try await save(mediaID: media.id, entryID: nil, progress: nil, status: nil)
             var link = TrackLink(
                 mediaID: media.id, entryID: entry.id, title: media.title, coverURL: media.coverURL, siteURL: media.siteURL,
-                status: entry.status ?? .current, progress: entry.progress, totalChapters: media.chapters
+                status: entry.status ?? .current, progress: entry.progress, totalChapters: media.chapters, isPrivate: privately ? true : nil
             )
             // Bring the service up to what was read here, never down.
             if readChapters > link.progress {
@@ -476,6 +489,7 @@ final class Tracker: ObservableObject, Identifiable {
         link.progress = entry.progress
         link.status = entry.status ?? link.status
         link.score = entry.score ?? link.score
+        link.isPrivate = entry.isPrivate ?? link.isPrivate
         guard link != links[mangaKey] else { return }
         links[mangaKey] = link
         persist()
@@ -501,6 +515,28 @@ final class Tracker: ObservableObject, Identifiable {
                 try await backend.setScore(score, mediaID: link.mediaID, entryID: link.entryID, token: token, session: session)
             }
             links[mangaKey]?.score = score
+            persist()
+            lastError = nil
+            return true
+        } catch {
+            lastError = error.userMessage
+            return false
+        }
+    }
+
+    private func sendPrivate(_ isPrivate: Bool, mediaID: Int, entryID: Int?) async throws {
+        try await authorized { [backend, session] token in
+            try await backend.setPrivate(isPrivate, mediaID: mediaID, entryID: entryID, token: token, session: session)
+        }
+    }
+
+    /// Hides a linked title from everyone else on the service, or shows it again. False when that didn't work.
+    @discardableResult
+    func setPrivate(_ isPrivate: Bool, mangaKey: String) async -> Bool {
+        guard let link = links[mangaKey], backend.canHide else { return false }
+        do {
+            try await sendPrivate(isPrivate, mediaID: link.mediaID, entryID: link.entryID)
+            links[mangaKey]?.isPrivate = isPrivate
             persist()
             lastError = nil
             return true

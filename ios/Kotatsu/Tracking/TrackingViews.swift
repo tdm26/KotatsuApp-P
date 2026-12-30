@@ -183,6 +183,7 @@ struct TrackingSheet: View {
     @State private var isSearching = false
     @State private var searchError: String?
     @State private var isSaving = false
+    @State private var linksPrivately = false
 
     var body: some View {
         Group {
@@ -227,8 +228,15 @@ struct TrackingSheet: View {
                         if score != 0, !tracker.backend.scores.contains(score) { Text(Tracker.scoreText(score)).tag(score) }
                     }
                 }
+                if tracker.backend.canHide {
+                    Toggle("Only I can see this", isOn: Binding(get: { link.isPrivate == true }, set: { save(isPrivate: $0) }))
+                }
             } footer: {
-                if let error = tracker.lastError { Text(error) }
+                if let error = tracker.lastError {
+                    Text(error)
+                } else if tracker.backend.canHide {
+                    Text("Only I can see this: hides the title from other people on \(tracker.name).")
+                }
             }
             if link.progress > readChapters, !chapters.isEmpty {
                 Section {
@@ -251,11 +259,15 @@ struct TrackingSheet: View {
             if isSearching { HStack { Spacer(); ProgressView(); Spacer() } }
             if let searchError { Text(searchError).foregroundStyle(.secondary) }
             if let error = tracker.lastError { Text(error).foregroundStyle(.red) }
+            if tracker.backend.canHide, !results.isEmpty {
+                Toggle("Only I can see it on \(tracker.name)", isOn: $linksPrivately)
+            }
             ForEach(results) { media in
                 Button {
                     isSaving = true
                     Task {
-                        await tracker.link(mangaKey: manga.key, media: media, readChapters: readChapters)
+                        await tracker.link(mangaKey: manga.key, media: media, readChapters: readChapters,
+                                           privately: tracker.backend.canHide && linksPrivately)
                         isSaving = false
                     }
                 } label: {
@@ -286,6 +298,14 @@ struct TrackingSheet: View {
             if results.isEmpty { searchError = "No matches. Try another title." }
         } catch {
             searchError = error.userMessage
+        }
+    }
+
+    private func save(isPrivate: Bool) {
+        isSaving = true
+        Task {
+            await tracker.setPrivate(isPrivate, mangaKey: manga.key)
+            isSaving = false
         }
     }
 

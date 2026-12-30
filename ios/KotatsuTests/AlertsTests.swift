@@ -371,6 +371,27 @@ final class MALKitsuTests: XCTestCase {
         XCTAssertNil(AniListBackend.parseCurrent(["Media": ["mediaListEntry": NSNull()]]))
     }
 
+    func testPrivateEntries() async throws {
+        let backend = ListBackend(entry: nil)
+        let tracker = Tracker(backend: backend, linksFile: nil, readKey: { $0 == "list-test.token" ? "t" : nil }, writeKey: { _, _ in })
+        let media = TrackMedia(id: 1, title: "T", nativeTitle: nil, coverURL: nil, siteURL: nil, chapters: nil)
+        await tracker.link(mangaKey: "m", media: media, readChapters: 3, privately: true)
+        var log = await backend.log
+        XCTAssertEqual(log, ["private true", "save", "save"], "hidden before anything else is sent")
+        XCTAssertEqual(tracker.links["m"]?.isPrivate, true)
+        await tracker.update(mangaKey: "m", progress: 4)
+        XCTAssertEqual(tracker.links["m"]?.isPrivate, true, "progress leaves it alone")
+        await tracker.setPrivate(false, mangaKey: "m")
+        XCTAssertEqual(tracker.links["m"]?.isPrivate, false)
+        log = await backend.log
+        XCTAssertEqual(log.last, "private false")
+
+        let listed: [String: Any] = ["Media": ["mediaListEntry": ["id": 9, "progress": 1, "private": true] as [String: Any]]]
+        XCTAssertEqual(AniListBackend.parseCurrent(listed)?.isPrivate, true)
+        let kitsu: [String: Any] = ["data": ["id": "7", "attributes": ["progress": 1, "private": true] as [String: Any]] as [String: Any]]
+        XCTAssertEqual(KitsuBackend.parseEntry(kitsu)?.isPrivate, true)
+    }
+
     func testStatusAfterAFinishedChapter() {
         XCTAssertEqual(Tracker.status(after: 3, from: .planning, total: nil), .current)
         XCTAssertEqual(Tracker.status(after: 3, from: .paused, total: 0), .current)
@@ -542,6 +563,10 @@ private actor ListBackend: TrackerBackend {
     private(set) var saves: [Int?] = []
     private(set) var sentScores: [Double] = []
     nonisolated var scores: [Double] { [9, 10] }
+    nonisolated var canHide: Bool { true }
+    private(set) var log: [String] = []
+
+    func setPrivate(_ isPrivate: Bool, mediaID: Int, entryID: Int?, token: String, session: URLSession) async throws { log.append("private \(isPrivate)") }
 
     func setScore(_ score: Double, mediaID: Int, entryID: Int?, token: String, session: URLSession) async throws { sentScores.append(score) }
 
@@ -553,6 +578,7 @@ private actor ListBackend: TrackerBackend {
     func current(mediaID: Int, token: String, session: URLSession) async throws -> TrackSavedEntry? { entry }
     func save(mediaID: Int, entryID: Int?, progress: Int?, status: TrackStatus?, token: String, session: URLSession) async throws -> TrackSavedEntry {
         saves.append(progress)
+        log.append("save")
         let saved = TrackSavedEntry(id: 2, progress: progress ?? entry?.progress ?? 0, status: status ?? entry?.status)
         entry = saved
         return saved
