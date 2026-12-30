@@ -196,13 +196,17 @@ final class AppWalkthroughTests: XCTestCase {
         middle.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)))
         Thread.sleep(forTimeInterval: 1)
         picture("50-pinch-side")
-        app.swipeDown()
+        for _ in 0..<3 { app.swipeDown(velocity: .fast) }
         Thread.sleep(forTimeInterval: 1.5)
         picture("50-pinch-top")
+        // The fingers of a pinch start far apart, where the bars would be in the way.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        Thread.sleep(forTimeInterval: 1)
         app.windows.firstMatch.pinch(withScale: 0.3, velocity: -2)
         Thread.sleep(forTimeInterval: 1)
         picture("50-pinch-out")
-        XCTAssertTrue(app.buttons["Close reader"].firstMatch.exists)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Close reader"].firstMatch.waitForExistence(timeout: 20))
     }
 
     /// Pages that lead on to other pages: what is opened from them has to end up on top.
