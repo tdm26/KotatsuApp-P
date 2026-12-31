@@ -29,71 +29,20 @@ final class BackupManager: ObservableObject {
         removals: SyncRemovals? = nil,
         now: Date = Date()
     ) throws -> Data {
+        try file(of: snapshot(library: library, progress: progress, bookmarks: bookmarks, registry: registry, notes: notes, removals: removals), now: now)
+    }
+
+    /// Everything that goes into a backup, as it is right now.
+    static func snapshot(
+        library: LibraryStore,
+        progress: ReadingProgressStore,
+        bookmarks: BookmarksStore,
+        registry: SourceRegistry,
+        notes: NotesStore? = nil,
+        removals: SyncRemovals? = nil
+    ) -> IOSBackupState {
         let notes = notes ?? .shared
-        let encoder = AndroidBackup.encoder
-        let createdAt = Int64(now.timeIntervalSince1970 * 1000)
-        var zip = ZipWriter()
-
-        let index = [AndroidBackup.Index(appId: AndroidBackup.appID, appVersion: 1033, createdAt: createdAt)]
-        zip.add(name: "index", data: try encoder.encode(index), date: now)
-
-        // Android category ids are numbers; number them in library order.
-        var categoryNumbers: [UUID: Int64] = [:]
-        let categories = library.categories.enumerated().map { offset, category -> AndroidBackup.Category in
-            let number = Int64(offset + 1)
-            categoryNumbers[category.id] = number
-            return AndroidBackup.Category(
-                categoryId: number, createdAt: millis(category.createdAt), sortKey: offset, title: category.title,
-                order: "NEWEST", track: true, showInLib: true
-            )
-        }
-        zip.add(name: "categories", data: try encoder.encode(categories), date: now)
-
-        var favourites: [AndroidBackup.Favourite] = []
-        for (offset, entry) in library.entries.enumerated() {
-            let manga = AndroidBackup.Manga(entry.manga)
-            for categoryID in entry.categoryIDs {
-                guard let number = categoryNumbers[categoryID] else { continue }
-                favourites.append(AndroidBackup.Favourite(
-                    mangaId: manga.id, categoryId: number, sortKey: offset, pinned: false,
-                    createdAt: millis(entry.addedAt), manga: manga
-                ))
-            }
-        }
-        zip.add(name: "favourites", data: try encoder.encode(favourites), date: now)
-
-        let history = progress.entries.map { item -> AndroidBackup.History in
-            let manga = AndroidBackup.Manga(item.manga)
-            return AndroidBackup.History(
-                mangaId: manga.id, createdAt: millis(item.updatedAt), updatedAt: millis(item.updatedAt),
-                chapterId: AndroidUID.generate(source: manga.source, url: item.chapterID),
-                page: item.pageIndex, scroll: 0, percent: -1, chapters: 0, manga: manga
-            )
-        }
-        zip.add(name: "history", data: try encoder.encode(history), date: now)
-
-        let groups = Dictionary(grouping: bookmarks.bookmarks, by: \.manga.key)
-        let bookmarkGroups = groups.values.compactMap { items -> AndroidBackup.BookmarkGroup? in
-            guard let first = items.first else { return nil }
-            let manga = AndroidBackup.Manga(first.manga)
-            let list = items.map { item -> AndroidBackup.Bookmark in
-                let chapterID = AndroidUID.generate(source: manga.source, url: item.chapter.id)
-                return AndroidBackup.Bookmark(
-                    mangaId: manga.id, pageId: AndroidUID.generate(source: manga.source, url: "\(item.chapter.id)/\(item.pageIndex)"),
-                    chapterId: chapterID, page: item.pageIndex, scroll: 0,
-                    imageUrl: item.imageURL?.absoluteString ?? "", createdAt: millis(item.createdAt), percent: 0
-                )
-            }
-            return AndroidBackup.BookmarkGroup(manga: manga, tags: manga.tags ?? [], bookmarks: list)
-        }
-        zip.add(name: "bookmarks", data: try encoder.encode(bookmarkGroups), date: now)
-
-        let sources = registry.enabledIDs.sorted().enumerated().map { offset, id in
-            AndroidBackup.Source(source: AndroidUID.androidSourceName(id), sortKey: offset, usedAt: 0, addedIn: 0, pinned: false, enabled: true)
-        }
-        zip.add(name: "sources", data: try encoder.encode(sources), date: now)
-
-        let state = IOSBackupState(
+        return IOSBackupState(
             categories: library.categories,
             entries: library.entries,
             progress: progress.entries,
@@ -115,11 +64,78 @@ final class BackupManager: ObservableObject {
             stats: ReadingStatsStore.shared.export(device: FolderSync.shared.deviceID),
             statsClearedDay: removals == nil ? nil : ReadingStatsStore.shared.clearedDay
         )
+    }
+
+    /// The backup file. With a big library this takes a while, so call it away from the main thread where possible.
+    nonisolated static func file(of state: IOSBackupState, now: Date = Date()) throws -> Data {
+        let encoder = AndroidBackup.encoder
+        let createdAt = Int64(now.timeIntervalSince1970 * 1000)
+        var zip = ZipWriter()
+
+        let index = [AndroidBackup.Index(appId: AndroidBackup.appID, appVersion: 1033, createdAt: createdAt)]
+        zip.add(name: "index", data: try encoder.encode(index), date: now)
+
+        // Android category ids are numbers; number them in library order.
+        var categoryNumbers: [UUID: Int64] = [:]
+        let categories = state.categories.enumerated().map { offset, category -> AndroidBackup.Category in
+            let number = Int64(offset + 1)
+            categoryNumbers[category.id] = number
+            return AndroidBackup.Category(
+                categoryId: number, createdAt: millis(category.createdAt), sortKey: offset, title: category.title,
+                order: "NEWEST", track: true, showInLib: true
+            )
+        }
+        zip.add(name: "categories", data: try encoder.encode(categories), date: now)
+
+        var favourites: [AndroidBackup.Favourite] = []
+        for (offset, entry) in state.entries.enumerated() {
+            let manga = AndroidBackup.Manga(entry.manga)
+            for categoryID in entry.categoryIDs {
+                guard let number = categoryNumbers[categoryID] else { continue }
+                favourites.append(AndroidBackup.Favourite(
+                    mangaId: manga.id, categoryId: number, sortKey: offset, pinned: false,
+                    createdAt: millis(entry.addedAt), manga: manga
+                ))
+            }
+        }
+        zip.add(name: "favourites", data: try encoder.encode(favourites), date: now)
+
+        let history = state.progress.map { item -> AndroidBackup.History in
+            let manga = AndroidBackup.Manga(item.manga)
+            return AndroidBackup.History(
+                mangaId: manga.id, createdAt: millis(item.updatedAt), updatedAt: millis(item.updatedAt),
+                chapterId: AndroidUID.generate(source: manga.source, url: item.chapterID),
+                page: item.pageIndex, scroll: 0, percent: -1, chapters: 0, manga: manga
+            )
+        }
+        zip.add(name: "history", data: try encoder.encode(history), date: now)
+
+        let groups = Dictionary(grouping: state.bookmarks, by: \.manga.key)
+        let bookmarkGroups = groups.values.compactMap { items -> AndroidBackup.BookmarkGroup? in
+            guard let first = items.first else { return nil }
+            let manga = AndroidBackup.Manga(first.manga)
+            let list = items.map { item -> AndroidBackup.Bookmark in
+                let chapterID = AndroidUID.generate(source: manga.source, url: item.chapter.id)
+                return AndroidBackup.Bookmark(
+                    mangaId: manga.id, pageId: AndroidUID.generate(source: manga.source, url: "\(item.chapter.id)/\(item.pageIndex)"),
+                    chapterId: chapterID, page: item.pageIndex, scroll: 0,
+                    imageUrl: item.imageURL?.absoluteString ?? "", createdAt: millis(item.createdAt), percent: 0
+                )
+            }
+            return AndroidBackup.BookmarkGroup(manga: manga, tags: manga.tags ?? [], bookmarks: list)
+        }
+        zip.add(name: "bookmarks", data: try encoder.encode(bookmarkGroups), date: now)
+
+        let sources = state.enabledSources.enumerated().map { offset, id in
+            AndroidBackup.Source(source: AndroidUID.androidSourceName(id), sortKey: offset, usedAt: 0, addedIn: 0, pinned: false, enabled: true)
+        }
+        zip.add(name: "sources", data: try encoder.encode(sources), date: now)
+
         zip.add(name: IOSBackupState.entryName, data: try JSONEncoder.kotatsu.encode(state), date: now)
         return zip.finish()
     }
 
-    private static func millis(_ date: Date) -> Int64 { Int64(date.timeIntervalSince1970 * 1000) }
+    nonisolated private static func millis(_ date: Date) -> Int64 { Int64(date.timeIntervalSince1970 * 1000) }
 
     // MARK: - Restore
 
@@ -171,34 +187,8 @@ final class BackupManager: ObservableObject {
         registry: SourceRegistry,
         prepare: ((inout IOSBackupState) -> Void)? = nil
     ) async throws -> RestoreSummary {
-        if let entry = zip.entry(named: IOSBackupState.entryName),
-           var state = try? JSONDecoder.kotatsu.decode(IOSBackupState.self, from: zip.contents(of: entry)) {
-            prepare?(&state)
-            var summary = RestoreSummary()
-            summary.sources = registry.enable(state.enabledSources)
-            let merged = library.mergeBackup(categories: state.categories, entries: state.entries)
-            summary.favourites = merged.entries
-            summary.categories = merged.categories
-            summary.history = progress.mergeBackup(progress: state.progress, readChapters: state.readChapters,
-                                                    unread: prepare == nil ? nil : state.unread ?? [:], left: state.leftPlaces ?? [:])
-            summary.bookmarks = bookmarks.mergeBackup(state.bookmarks)
-            NotesStore.shared.merge(state.notes ?? [:])
-            PersonalLooks.shared.mergeNames(state.names ?? [:])
-            PersonalRatings.shared.merge(state.ratings ?? [:])
-            PinnedTitles.shared.merge(state.pinned ?? [:])
-            let device = FolderSync.shared.deviceID
-            if prepare == nil {
-                ReadingStatsStore.shared.merge(state.stats ?? [], device: device)
-            } else {
-                ReadingStatsStore.shared.merge(state.stats ?? [], device: device, clearedDay: .some(state.statsClearedDay))
-            }
-            SavedWords.shared.merge(state.words ?? [:])
-            ReadNextList.shared.merge(state.readNext ?? [:])
-            if prepare == nil {
-                SavedSearches.shared.merge(state.savedSearches ?? [])
-                HiddenTitles.shared.merge(state.hidden ?? .init())
-            }
-            return summary
+        if let state = Self.state(in: zip) {
+            return merge(state, library: library, progress: progress, bookmarks: bookmarks, registry: registry, prepare: prepare)
         }
 
         let known = ["index", "history", "categories", "favourites", "bookmarks", "sources"]
@@ -288,6 +278,50 @@ final class BackupManager: ObservableObject {
             }
         }
         summary.bookmarks = bookmarks.mergeBackup(pageBookmarks)
+        return summary
+    }
+
+    /// What the iPhone app wrote, or nil for an Android backup.
+    nonisolated static func state(in zip: ZipReader) -> IOSBackupState? {
+        guard let entry = zip.entry(named: IOSBackupState.entryName) else { return nil }
+        return try? JSONDecoder.kotatsu.decode(IOSBackupState.self, from: zip.contents(of: entry))
+    }
+
+    /// Adds an iPhone backup's contents. With `prepare` it's a sync, which leaves some things out.
+    func merge(
+        _ state: IOSBackupState,
+        library: LibraryStore,
+        progress: ReadingProgressStore,
+        bookmarks: BookmarksStore,
+        registry: SourceRegistry,
+        prepare: ((inout IOSBackupState) -> Void)? = nil
+    ) -> RestoreSummary {
+        var state = state
+        prepare?(&state)
+        var summary = RestoreSummary()
+        summary.sources = registry.enable(state.enabledSources)
+        let merged = library.mergeBackup(categories: state.categories, entries: state.entries)
+        summary.favourites = merged.entries
+        summary.categories = merged.categories
+        summary.history = progress.mergeBackup(progress: state.progress, readChapters: state.readChapters,
+                                                unread: prepare == nil ? nil : state.unread ?? [:], left: state.leftPlaces ?? [:])
+        summary.bookmarks = bookmarks.mergeBackup(state.bookmarks)
+        NotesStore.shared.merge(state.notes ?? [:])
+        PersonalLooks.shared.mergeNames(state.names ?? [:])
+        PersonalRatings.shared.merge(state.ratings ?? [:])
+        PinnedTitles.shared.merge(state.pinned ?? [:])
+        let device = FolderSync.shared.deviceID
+        if prepare == nil {
+            ReadingStatsStore.shared.merge(state.stats ?? [], device: device)
+        } else {
+            ReadingStatsStore.shared.merge(state.stats ?? [], device: device, clearedDay: .some(state.statsClearedDay))
+        }
+        SavedWords.shared.merge(state.words ?? [:])
+        ReadNextList.shared.merge(state.readNext ?? [:])
+        if prepare == nil {
+            SavedSearches.shared.merge(state.savedSearches ?? [])
+            HiddenTitles.shared.merge(state.hidden ?? .init())
+        }
         return summary
     }
 

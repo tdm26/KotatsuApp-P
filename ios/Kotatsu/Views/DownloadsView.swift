@@ -23,7 +23,7 @@ struct DownloadsView: View {
 
     /// Waiting, and not first in line already.
     private func canGoFirst(_ job: DownloadJob) -> Bool {
-        job.state == .queued && downloads.queue.first { $0.state == .queued }?.id != job.id
+        downloads.waitsForWiFi(job) || (job.state == .queued && downloads.queue.first { $0.state == .queued }?.id != job.id)
     }
 
     var body: some View {
@@ -39,7 +39,7 @@ struct DownloadsView: View {
                             VerifyInBrowserButton(url: url) { downloads.retryFailed() }
                         }
                         ForEach(downloads.queue.filter { !hidden.contains($0.manga.key) }) { job in
-                            DownloadJobRow(job: job, isPaused: downloads.isPaused)
+                            DownloadJobRow(job: job, isPaused: downloads.isPaused, waitsForWiFi: downloads.waitsForWiFi(job))
                                 .selectionDisabled()
                                 .swipeActions {
                                     Button(role: .destructive) {
@@ -54,7 +54,7 @@ struct DownloadsView: View {
                                 }
                                 .contextMenu {
                                     if canGoFirst(job) {
-                                        Button("Download next", systemImage: "arrow.up.to.line") { downloads.downloadNext(job.id) }
+                                        Button(downloads.waitsForWiFi(job) ? "Download without Wi-Fi" : "Download next", systemImage: "arrow.up.to.line") { downloads.downloadNext(job.id) }
                                     }
                                     Button("Cancel", systemImage: "xmark", role: .destructive) { downloads.cancel(job.id) }
                                 }
@@ -236,6 +236,7 @@ enum DownloadSort: String, CaseIterable, Identifiable {
 private struct DownloadJobRow: View {
     let job: DownloadJob
     let isPaused: Bool
+    let waitsForWiFi: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -243,7 +244,7 @@ private struct DownloadJobRow: View {
             Text(job.chapter.displayTitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             switch job.state {
             case .queued:
-                Text(isPaused ? "Paused" : "Waiting…").font(.caption).foregroundStyle(.secondary)
+                Text(isPaused ? "Paused" : waitsForWiFi ? "Waiting for Wi-Fi" : "Waiting…").font(.caption).foregroundStyle(.secondary)
             case let .running(done, total):
                 if total > 0 {
                     ProgressView(value: Double(done), total: Double(total)) {

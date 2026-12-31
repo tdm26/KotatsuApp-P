@@ -76,7 +76,12 @@ final class SmartDownloads: ObservableObject {
     @Published var downloadAhead: Int { didSet { defaults.set(downloadAhead, forKey: Keys.ahead) } }
     /// Download new chapters of library titles when an update check finds them.
     @Published var autoDownloadNew: Bool { didSet { defaults.set(autoDownloadNew, forKey: Keys.auto) } }
-    @Published var wifiOnly: Bool { didSet { defaults.set(wifiOnly, forKey: Keys.wifi) } }
+    @Published var wifiOnly: Bool {
+        didSet {
+            defaults.set(wifiOnly, forKey: Keys.wifi)
+            if !wifiOnly { Task { DownloadManager.shared.automaticMayStart() } }
+        }
+    }
     /// Automatic downloads wait until the phone is charging.
     @Published var chargingOnly: Bool { didSet { defaults.set(chargingOnly, forKey: Keys.charging) } }
     /// Downloads stop when downloaded chapters take more than this many megabytes (0 = no limit).
@@ -145,7 +150,7 @@ final class SmartDownloads: ObservableObject {
             return
         }
         for item in items where !item.chapters.isEmpty {
-            downloads.enqueue(manga: item.manga, chapters: item.chapters)
+            downloads.enqueue(manga: item.manga, chapters: item.chapters, isAutomatic: true)
         }
     }
 
@@ -180,7 +185,7 @@ final class SmartDownloads: ObservableObject {
         }
         // A chapter that failed is left alone, so it isn't tried again on every chapter.
         let new = ahead.filter { downloads.job(mangaKey: manga.key, chapterID: $0.id) == nil }
-        if !new.isEmpty { downloads.enqueue(manga: manga, chapters: new) }
+        if !new.isEmpty { downloads.enqueue(manga: manga, chapters: new, isAutomatic: true) }
     }
 
     /// Called when the reader leaves chapters that were read to the end.

@@ -72,8 +72,8 @@ final class ChapterAlerts: ObservableObject {
         let previous = defaults.double(forKey: lastRunKey)
         defaults.set(Date().timeIntervalSince1970, forKey: lastRunKey)
         let found = await library.checkForUpdates(using: registry, isAutomatic: true, since: Date(timeIntervalSinceNow: 60 - TimeInterval(intervalHours * 3600)))
-        // iOS ended it early: the next check goes on with the titles that are left.
-        if Task.isCancelled { defaults.set(previous, forKey: lastRunKey) }
+        // iOS ended it early, or there was no connection: the next check goes on with the titles that are left.
+        if Task.isCancelled || NetworkStatus.shared.isOffline { defaults.set(previous, forKey: lastRunKey) }
         let hidden = PrivateCategories.shared.titles(in: library.entries)
         await notify(found.filter { !hidden.contains($0.manga.key) && !TitleRules.shared[$0.manga.key].isMuted }.map { ($0.manga, $0.chapters) })
         await updateBadge(library.totalNewChapters)
@@ -81,7 +81,7 @@ final class ChapterAlerts: ObservableObject {
 
     /// Called when the app comes to the foreground.
     func checkIfDue(library: LibraryStore, registry: SourceRegistry) async {
-        guard isEnabled, isDue(), !library.entries.isEmpty else { return }
+        guard isEnabled, isDue(), !library.entries.isEmpty, !NetworkStatus.shared.isOffline else { return }
         await runCheck(library: library, registry: registry)
     }
 

@@ -36,6 +36,8 @@ struct DownloadJob: Identifiable, Hashable, Sendable {
     var state: State
     /// Where the site asked to check that you're not a robot, when that's why it failed.
     var checkURL: URL?
+    /// Queued by the app rather than by hand, so "Only on Wi-Fi" counts for it.
+    var isAutomatic = false
 
     var id: String { manga.key + "/" + chapter.id }
 }
@@ -61,6 +63,9 @@ final class DownloadManager: ObservableObject {
     private var index: [String: DownloadedChapter] = [:]
     private let queueStore: JSONFileStore<SavedQueue>
     private let fetchPage: (Page) async throws -> Data
+    /// Whether chapters the app queued by itself may be fetched over the connection there is now.
+    private let mayFetchAutomatic: () -> Bool
+    private var wifiObserver: NSObjectProtocol?
     /// iOS ended the app's background time; the queue goes on when the app is opened again.
     private var isSuspended = false
     private var backgroundTask = UIBackgroundTaskIdentifier.invalid
@@ -76,14 +81,17 @@ final class DownloadManager: ObservableObject {
             let chapter: Chapter
             let error: String?
             var checkURL: URL?
+            var isAutomatic: Bool?
         }
         var isPaused: Bool
         var items: [Item]
     }
 
-    init(registry: SourceRegistry, root: URL? = nil, continuesInBackground: Bool = false, fetchPage: ((Page) async throws -> Data)? = nil) {
+    init(registry: SourceRegistry, root: URL? = nil, continuesInBackground: Bool = false,
+         mayFetchAutomatic: (() -> Bool)? = nil, fetchPage: ((Page) async throws -> Data)? = nil) {
         self.registry = registry
         self.continuesInBackground = continuesInBackground
+        self.mayFetchAutomatic = mayFetchAutomatic ?? { !SmartDownloads.shared.wifiOnly || NetworkStatus.shared.isOnUnmeteredNetwork }
         self.root = root ?? AppPaths.downloadsDirectory
         self.fetchPage = fetchPage ?? { page in
             let data = try await ImageLoader.shared.data(for: page.url, headers: page.headers, keeps: false)
@@ -94,7 +102,19 @@ final class DownloadManager: ObservableObject {
         queueStore = JSONFileStore(filename: "download-queue.json", directory: root ?? AppPaths.dataDirectory)
         reloadFromDisk()
         restoreQueue()
+        wifiObserver = NotificationCenter.default.addObserver(forName: NetworkStatus.didBecomeUnmetered, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.automaticMayStart() }
+        }
     }
+
+    /// Wi-Fi is back, or "Only on Wi-Fi" was turned off.
+    func automaticMayStart() { startIfNeeded() }
+
+    private func mayRun(_ job: DownloadJob) -> Bool { !job.isAutomatic || mayFetchAutomatic() }
+
+    func waitsForWiFi(_ job: DownloadJob) -> Bool { job.state == .queued && !mayRun(job) }
+
+    private var nextJob: DownloadJob? { queue.first { $0.state == .queued && mayRun($0) } }
 
     nonisolated static func isPicture(_ data: Data) -> Bool {
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return false }
@@ -106,12 +126,12 @@ final class DownloadManager: ObservableObject {
         isPaused = saved.isPaused
         queue = saved.items
             .filter { !isDownloaded(mangaKey: $0.manga.key, chapterID: $0.chapter.id) }
-            .map { DownloadJob(manga: $0.manga, chapter: $0.chapter, state: $0.error.map { .failed($0) } ?? .queued, checkURL: $0.checkURL) }
+            .map { DownloadJob(manga: $0.manga, chapter: $0.chapter, state: $0.error.map { .failed($0) } ?? .queued, checkURL: $0.checkURL, isAutomatic: $0.isAutomatic ?? false) }
     }
 
     /// Page progress changes the queue many times a second; only write when the saved part changed.
     private func saveQueueIfNeeded(old: [DownloadJob]) {
-        let changed = old.count != queue.count || zip(old, queue).contains { $0.id != $1.id || $0.isFailed != $1.isFailed }
+        let changed = old.count != queue.count || zip(old, queue).contains { $0.id != $1.id || $0.isFailed != $1.isFailed || $0.isAutomatic != $1.isAutomatic }
         if changed { saveQueue() }
     }
 
@@ -119,7 +139,7 @@ final class DownloadManager: ObservableObject {
         queueStore.save(SavedQueue(isPaused: isPaused, items: queue.map { job in
             var message: String?
             if case let .failed(text) = job.state { message = text }
-            return SavedQueue.Item(manga: job.manga, chapter: job.chapter, error: message, checkURL: job.checkURL)
+            return SavedQueue.Item(manga: job.manga, chapter: job.chapter, error: message, checkURL: job.checkURL, isAutomatic: job.isAutomatic)
         }))
     }
 
@@ -150,10 +170,11 @@ final class DownloadManager: ObservableObject {
 
     // MARK: Actions
 
-    func enqueue(manga: Manga, chapters: [Chapter]) {
+    func enqueue(manga: Manga, chapters: [Chapter], isAutomatic: Bool = false) {
         for chapter in chapters where !isDownloaded(mangaKey: manga.key, chapterID: chapter.id) {
-            let job = DownloadJob(manga: manga, chapter: chapter, state: .queued)
+            let job = DownloadJob(manga: manga, chapter: chapter, state: .queued, isAutomatic: isAutomatic)
             if let existing = queue.firstIndex(where: { $0.id == job.id }) {
+                if !isAutomatic, queue[existing].isAutomatic { queue[existing].isAutomatic = false }
                 if queue[existing].isFailed { setState(.queued, for: job.id) }
             } else {
                 queue.append(job)
@@ -168,13 +189,15 @@ final class DownloadManager: ObservableObject {
         cancelled.forEach(removePartialFiles)
     }
 
-    /// Puts a waiting chapter right after the one that's downloading.
+    /// Puts a waiting chapter right after the one that's downloading. It no longer waits for Wi-Fi then.
     func downloadNext(_ jobID: String) {
         guard let index = queue.firstIndex(where: { $0.id == jobID }), queue[index].state == .queued else { return }
         var changed = queue
-        let job = changed.remove(at: index)
+        var job = changed.remove(at: index)
+        job.isAutomatic = false
         changed.insert(job, at: changed.firstIndex { $0.state == .queued } ?? changed.endIndex)
         queue = changed
+        startIfNeeded()
     }
 
     func cancelAll() {
@@ -237,7 +260,7 @@ final class DownloadManager: ObservableObject {
     private func startIfNeeded() {
         askToContinue()
         // A worker that was told to stop checks again when it's done, so there is never more than one.
-        guard worker == nil, canRun, queue.contains(where: { $0.state == .queued }) else { return }
+        guard worker == nil, canRun, nextJob != nil else { return }
         worker = Task { [weak self] in
             await self?.runQueue()
         }
@@ -246,7 +269,7 @@ final class DownloadManager: ObservableObject {
     /// One chapter is mostly done in the time iOS gives anyway.
     private func askToContinue() {
         guard continuesInBackground, canRun else { return }
-        let waiting = queue.filter { !$0.isFailed }
+        let waiting = queue.filter { !$0.isFailed && mayRun($0) }
         guard waiting.count > 1, let first = waiting.first else { return }
         let task = ContinuedWork.downloads, names = lockScreenNames(first)
         task.onStop = { [weak self] in self?.continuedTaskStopped() }
@@ -283,12 +306,12 @@ final class DownloadManager: ObservableObject {
                 self?.endBackgroundTask()
             }
         }
-        while !Task.isCancelled, canRun, let next = queue.first(where: { $0.state == .queued }) {
+        while !Task.isCancelled, canRun, let next = nextJob {
             await download(next)
             progress.finishedChapters += 1
         }
         worker = nil
-        let isDone = !canRun || !queue.contains { $0.state == .queued }
+        let isDone = !canRun || nextJob == nil
         if isDone {
             progress = QueueProgress()
             if continuesInBackground { ContinuedWork.downloads.finish(success: canRun) }
@@ -296,8 +319,10 @@ final class DownloadManager: ObservableObject {
         endBackgroundTask()
         if !canRun {
             DownloadLiveActivity.shared.end(message: isWaitingForNetwork ? "Downloads wait for a connection" : "Downloads paused")
-        } else if queue.contains(where: { $0.state == .queued }) {
+        } else if nextJob != nil {
             startIfNeeded()
+        } else if queue.contains(where: { $0.state == .queued }) {
+            DownloadLiveActivity.shared.end(message: "Downloads wait for Wi-Fi")
         } else {
             let failed = queue.filter(\.isFailed).count
             DownloadLiveActivity.shared.end(message: failed == 0 ? "Downloads finished" : "Downloads finished, \(failed) failed")
@@ -440,7 +465,8 @@ final class DownloadManager: ObservableObject {
             while let result = await group.nextResult() {
                 // Cancelled while pages were on their way.
                 try Task.checkCancellation()
-                guard queue.contains(where: { $0.id == job.id }) else { throw CancellationError() }
+                // Cancelled, or Wi-Fi is gone: what's there stays for later.
+                guard let current = queue.first(where: { $0.id == job.id }), mayRun(current) else { throw CancellationError() }
                 switch result {
                 case let .success((position, file)):
                     if let file {

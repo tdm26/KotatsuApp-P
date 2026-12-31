@@ -22,6 +22,7 @@ final class AutoBackup: ObservableObject {
     private static let isOnKey = "kotatsu.auto-backup.on"
     private let defaults: UserDefaults
     private let folder: URL
+    private var isBackingUp = false
 
     init(defaults: UserDefaults = .standard, folder: URL? = nil) {
         self.defaults = defaults
@@ -50,14 +51,20 @@ final class AutoBackup: ObservableObject {
         return !Calendar.current.isDate(last, inSameDayAs: now)
     }
 
-    func backUpIfDue(library: LibraryStore, progress: ReadingProgressStore, bookmarks: BookmarksStore, registry: SourceRegistry) {
+    /// Notes what's here before it returns; the file is made after that, away from the main thread.
+    @discardableResult
+    func backUpIfDue(library: LibraryStore, progress: ReadingProgressStore, bookmarks: BookmarksStore, registry: SourceRegistry) -> Task<Void, Never>? {
         // An empty app has nothing to save, and must not push out the backups that do.
-        guard !library.entries.isEmpty || !progress.entries.isEmpty, isDue() else { return }
-        do {
-            let data = try BackupManager.makeBackup(library: library, progress: progress, bookmarks: bookmarks, registry: registry)
-            try save(data)
-        } catch {
-            AppLog.record("Automatic backup failed: \(error.userMessage)")
+        guard !isBackingUp, !library.entries.isEmpty || !progress.entries.isEmpty, isDue() else { return nil }
+        isBackingUp = true
+        let state = BackupManager.snapshot(library: library, progress: progress, bookmarks: bookmarks, registry: registry)
+        return Task {
+            defer { isBackingUp = false }
+            do {
+                try save(await Task.detached(priority: .utility) { try BackupManager.file(of: state) }.value)
+            } catch {
+                AppLog.record("Automatic backup failed: \(error.userMessage)")
+            }
         }
     }
 

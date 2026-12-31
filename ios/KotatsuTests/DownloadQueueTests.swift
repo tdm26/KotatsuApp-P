@@ -17,9 +17,9 @@ final class DownloadQueueTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
-    private func manager(_ server: PageServer) -> DownloadManager {
+    private func manager(_ server: PageServer, hasWiFi: @escaping () -> Bool = { true }) -> DownloadManager {
         let registry = SourceRegistry(repositories: [FourPageRepository()], defaults: UserDefaults(suiteName: "queue-\(UUID().uuidString)")!)
-        return DownloadManager(registry: registry, root: root, fetchPage: { try await server.data(for: $0) })
+        return DownloadManager(registry: registry, root: root, mayFetchAutomatic: hasWiFi, fetchPage: { try await server.data(for: $0) })
     }
 
     private func waitUntil(_ what: String, _ condition: () -> Bool) async throws {
@@ -115,6 +115,26 @@ final class DownloadQueueTests: XCTestCase {
         XCTAssertEqual(downloads.queue.map(\.chapter.id), ["c3", "c1", "c2"])
         downloads.downloadNext("unknown")
         XCTAssertEqual(downloads.queue.map(\.chapter.id), ["c3", "c1", "c2"])
+    }
+
+    func testAutomaticDownloadsKeepWaitingForWiFi() async throws {
+        var hasWiFi = false
+        let server = PageServer(), downloads = manager(server, hasWiFi: { hasWiFi })
+        let second = Chapter(id: "c2", title: ""), third = Chapter(id: "c3", title: "")
+        downloads.enqueue(manga: manga, chapters: [first, second], isAutomatic: true)
+        downloads.enqueue(manga: manga, chapters: [third])
+        try await waitUntil("the one asked for by hand finishes") { downloads.isDownloaded(mangaKey: self.manga.key, chapterID: "c3") }
+        XCTAssertEqual(downloads.queue.map(\.chapter.id), ["c1", "c2"])
+        XCTAssertTrue(downloads.queue.allSatisfy { downloads.waitsForWiFi($0) })
+        // Also after the app was closed.
+        XCTAssertTrue(manager(server, hasWiFi: { false }).queue.allSatisfy(\.isAutomatic))
+
+        downloads.downloadNext(manga.key + "/c2")
+        try await waitUntil("the chosen one finishes") { downloads.isDownloaded(mangaKey: self.manga.key, chapterID: "c2") }
+        XCTAssertFalse(downloads.isDownloaded(mangaKey: manga.key, chapterID: "c1"))
+        hasWiFi = true
+        downloads.automaticMayStart()
+        try await waitUntil("the rest finishes") { downloads.queue.isEmpty }
     }
 
     func testACheckStopsTheSitesOtherChapters() async throws {

@@ -85,7 +85,7 @@ final class BackupTests: XCTestCase {
         XCTAssertFalse(progress.isRead(chapterID: "/manga/solo-leveling/chapter-2/", mangaKey: entry.id))
     }
 
-    func testAutomaticBackupsKeepTheNewest() throws {
+    func testAutomaticBackupsKeepTheNewest() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let backups = AutoBackup(defaults: UserDefaults(suiteName: UUID().uuidString)!, folder: folder)
@@ -104,9 +104,57 @@ final class BackupTests: XCTestCase {
         backups.backUpIfDue(library: library, progress: progress, bookmarks: bookmarks, registry: registry)
         XCTAssertTrue(backups.files.isEmpty)
         library.add(Manga(id: "m", sourceID: "MANHUATOP", title: "M"))
-        backups.backUpIfDue(library: library, progress: progress, bookmarks: bookmarks, registry: registry)
+        let first = backups.backUpIfDue(library: library, progress: progress, bookmarks: bookmarks, registry: registry)
+        XCTAssertNil(backups.backUpIfDue(library: library, progress: progress, bookmarks: bookmarks, registry: registry), "One at a time")
+        await first?.value
         XCTAssertEqual(backups.files.count, 1)
         XCTAssertNoThrow(try ZipReader(url: XCTUnwrap(backups.files.first).url))
+    }
+
+    func testTwoDevicesSyncThroughAFolder() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sync-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func makeSync(_ name: String) throws -> FolderSync {
+            let data = folder.appendingPathComponent("data-\(name)", isDirectory: true)
+            try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+            let sync = FolderSync(defaults: UserDefaults(suiteName: UUID().uuidString)!, dataDirectory: data)
+            sync.includeSettings = false
+            sync.setFolder(folder)
+            return sync
+        }
+        let phone = try makeSync("phone"), tablet = try makeSync("tablet"), mine = makeStores(), other = makeStores()
+        func syncPhone() async { await phone.sync(library: mine.0, progress: mine.1, bookmarks: mine.2, registry: mine.3) }
+        func syncTablet() async { await tablet.sync(library: other.0, progress: other.1, bookmarks: other.2, registry: other.3) }
+        let one = Manga(id: "one", sourceID: "MANHUATOP", title: "One"), two = Manga(id: "two", sourceID: "MANHUATOP", title: "Two")
+
+        mine.0.add(one)
+        await syncPhone()
+        await syncTablet()
+        XCTAssertNil(phone.lastError)
+        XCTAssertNotNil(other.0.entry(for: one.key))
+
+        // Nothing new: the file stays as it is, so the other device doesn't read it again.
+        await syncPhone()
+        let file = folder.appendingPathComponent(phone.deviceFileName), old = Date(timeIntervalSince1970: 1_000_000)
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: file.path)
+        func changed() throws -> Date? { try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date }
+        await syncPhone()
+        XCTAssertEqual(try changed(), old)
+
+        // Added and removed while a sync is on its way: the one asked for after that takes both along.
+        // Files keep whole seconds, and the removal has to come after the adding.
+        try await Task.sleep(nanoseconds: 1_100_000_000)
+        let first = Task { await syncPhone() }
+        await Task.yield()
+        mine.0.add(two)
+        mine.0.remove(mangaKeys: [one.key])
+        await syncPhone()
+        await first.value
+        XCTAssertNotEqual(try changed(), old)
+        await syncTablet()
+        XCTAssertNotNil(other.0.entry(for: two.key))
+        XCTAssertNil(other.0.entry(for: one.key))
+        XCTAssertNil(mine.0.entry(for: one.key))
     }
 
     func testSyncLeavesOutAndRemovesWhatWasRemoved() async throws {

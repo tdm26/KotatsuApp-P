@@ -109,11 +109,29 @@ struct KotatsuApp: App {
     /// Writes this device's sync file while iOS still gives the app a moment in the background.
     private func syncFolder() {
         guard FolderSync.shared.isEnabled else { return }
-        let task = UIApplication.shared.beginBackgroundTask(withName: "kotatsu-sync")
+        let moment = BackgroundMoment("kotatsu-sync")
         Task {
             await FolderSync.shared.sync(library: library, progress: progressStore, bookmarks: bookmarks, registry: registry)
             BackgroundSaver.flushAll()
-            UIApplication.shared.endBackgroundTask(task)
+            moment.end()
         }
+    }
+}
+
+/// The time iOS gives an app that was just left. iOS closes apps that don't end it when it's up.
+@MainActor
+private final class BackgroundMoment {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init(_ name: String) {
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            MainActor.assumeIsolated { self?.end() }
+        }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }
