@@ -228,6 +228,42 @@ final class AppWalkthroughTests: XCTestCase {
         XCTAssertTrue(app.buttons["Close reader"].firstMatch.waitForExistence(timeout: 20))
     }
 
+    /// Turning the phone and back leaves the reader on the same page, whichever way it reads.
+    func testA1TurnInTheMiddle() {
+        let steady = ["-kotatsu.reader.adaptive-layout.v1", "<false/>"]
+        let ways: [(name: String, settings: [String], down: Bool)] = [
+            // As it comes: a strip upright, a book sideways.
+            ("strip-and-book", ["-kotatsu.reader.mode.v1", "webtoon"], true),
+            ("sideways-pages", ["-kotatsu.reader.mode.v1", "leftToRight"] + steady, false),
+            ("downward-pages", ["-kotatsu.reader.mode.v1", "vertical"] + steady, true)
+        ]
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for way in ways {
+            app.terminate()
+            launch(way.settings)
+            openSample(chapter: 2)
+            let counter = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Page ' AND label CONTAINS ' of '")).firstMatch
+            XCTAssertTrue(counter.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 1.5)
+            let from = app.coordinate(withNormalizedOffset: way.down ? CGVector(dx: 0.5, dy: 0.7) : CGVector(dx: 0.9, dy: 0.5))
+            let to = app.coordinate(withNormalizedOffset: way.down ? CGVector(dx: 0.5, dy: 0.25) : CGVector(dx: 0.1, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: to)
+            Thread.sleep(forTimeInterval: 2)
+            let page = counter.label
+            picture("55-\(way.name)-1")
+            XCUIDevice.shared.orientation = .landscapeLeft
+            Thread.sleep(forTimeInterval: 3)
+            picture("55-\(way.name)-2")
+            XCUIDevice.shared.orientation = .portrait
+            Thread.sleep(forTimeInterval: 3)
+            picture("55-\(way.name)-3")
+            // Goes on, to see all three.
+            continueAfterFailure = true
+            XCTAssertEqual(counter.label, page, way.name)
+            continueAfterFailure = false
+        }
+    }
+
     func test9ChooseChapters() {
         launch()
         openSampleTitle()
