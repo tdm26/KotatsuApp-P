@@ -45,6 +45,9 @@ struct ReaderView: View {
     @State private var screenSize: CGSize = .zero
     /// When the phone was last turned or unfolded: the strip moves about for a moment, which isn't reading.
     @State private var resizedAt = Date.distantPast
+    /// The strip is on its way back to its place after a turn. On a busy phone that takes longer than the usual moment.
+    @State private var isReturning = false
+    @State private var resizeCount = 0
     @State private var placeBeforeResize: WebtoonStripState.Place?
     /// The pages slid elsewhere by themselves while the phone was turned.
     @State private var hasStrayed = false
@@ -601,15 +604,20 @@ struct ReaderView: View {
 
     private var stripMargin: CGFloat { max(0, screenSize.width * (1 - settings.webtoonWidth) / 2) }
 
-    private var isResizing: Bool { Date().timeIntervalSince(resizedAt) < 0.8 }
+    private var isResizing: Bool { isReturning || Date().timeIntervalSince(resizedAt) < 0.8 }
 
     /// The page on top once the strip is at rest is the one being read.
     private func settleAfterResize() {
-        let turn = resizedAt
+        resizeCount += 1
+        let turn = resizeCount
+        isReturning = activeMode == .webtoon
         Task {
             try? await Task.sleep(for: .milliseconds(250))
-            if resizedAt == turn, let place = placeBeforeResize, activeMode == .webtoon { await returnTo(place) }
+            if resizeCount == turn, let place = placeBeforeResize, activeMode == .webtoon { await returnTo(place) }
             try? await Task.sleep(for: .milliseconds(900))
+            // Turned once more: that turn goes on from here.
+            guard resizeCount == turn else { return }
+            isReturning = false
             if hasStrayed, !isResizing {
                 hasStrayed = false
                 slidesBuild += 1
@@ -625,13 +633,12 @@ struct ReaderView: View {
         // The height of pages further off is a guess until they're shown, and the layout can take a while.
         // So this goes on until the strip has stayed put for a moment.
         var calm = 0
-        var mine = resizedAt
+        let turn = resizeCount
         for _ in 0..<14 where calm < 4 {
             // Turned once more, or a page was chosen in the meantime.
-            guard resizedAt == mine else { return }
+            guard resizeCount == turn, isReturning else { return }
             guard !viewModel.isLoading, let scrollView = autoScroller.scrollView, !scrollView.isDragging, !scrollView.isDecelerating else { return }
-            mine = Date()
-            resizedAt = mine
+            resizedAt = Date()
             if strip.topPage == place.page, abs(strip.top.percent - place.percent) <= 1 {
                 calm += 1
                 try? await Task.sleep(for: .milliseconds(200))
@@ -657,7 +664,8 @@ struct ReaderView: View {
         guard hasReachedEnd else { return }
         Task {
             // Not when it's only passing by, such as while the phone is being turned.
-            try? await Task.sleep(for: .milliseconds(isResizing ? 900 : 250))
+            try? await Task.sleep(for: .milliseconds(250))
+            while isResizing { try? await Task.sleep(for: .milliseconds(200)) }
             let last = viewModel.pages.count - 1
             if last >= 0, hasReachedEnd, viewModel.currentPage != last { viewModel.recordPage(last) }
         }
@@ -1016,6 +1024,7 @@ struct ReaderView: View {
     private func goToPage(_ page: Int) {
         // Asked for, so it counts right after turning the phone too.
         resizedAt = .distantPast
+        isReturning = false
         switch activeMode {
         case .webtoon: webtoonPosition = page
         case .vertical: verticalPosition = page
