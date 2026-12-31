@@ -309,7 +309,7 @@ jobs:
             mkdir -p "$LOCAL"
             python3 scripts/make_sample_comic.py "$LOCAL/Sample Story.cbz"
             # Stops before the step's own limit, so what happened up to then is still printed.
-            ( sleep 2520; pkill xcodebuild ) > /dev/null 2>&1 &
+            ( sleep $((2760 - SECONDS)); pkill xcodebuild ) > /dev/null 2>&1 &
             run test-without-building "${repeat[@]}" >> build-walk.log 2>&1 || status=$?
             # A slow machine sometimes can't start the tests at all; that says nothing about the app.
             if [ $status -ne 0 ] && grep -q "failed to initialize for UI testing" build-walk.log; then
