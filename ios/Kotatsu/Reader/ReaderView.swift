@@ -1168,7 +1168,7 @@ struct ReaderView: View {
 
     private var controls: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
+            HStack(spacing: settings.barTools.count > 1 ? 4 : 12) {
                 if settings.leftHanded {
                     topActions
                     Spacer()

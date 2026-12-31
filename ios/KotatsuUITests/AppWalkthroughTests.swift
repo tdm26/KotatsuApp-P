@@ -209,9 +209,9 @@ final class AppWalkthroughTests: XCTestCase {
         XCTAssertTrue(app.buttons["Close reader"].firstMatch.waitForExistence(timeout: 20))
     }
 
-    /// The strip has to take the new width when the phone is turned while reading.
+    /// The strip has to take the new width when the phone is turned while reading, and stay in the middle when it's narrower.
     func test8TurnThePhone() {
-        launch(["-kotatsu.reader.mode.v1", "webtoon", "-kotatsu.reader.adaptive-layout.v1", "<false/>"])
+        launch(["-kotatsu.reader.mode.v1", "webtoon", "-kotatsu.reader.adaptive-layout.v1", "<false/>", "-kotatsu.reader.webtoon-width.v1", "<real>0.6</real>"])
         openSample(chapter: 1)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Page ' AND label ENDSWITH ' of 5'")).firstMatch.waitForExistence(timeout: 20))
         Thread.sleep(forTimeInterval: 1.5)
@@ -223,6 +223,24 @@ final class AppWalkthroughTests: XCTestCase {
         Thread.sleep(forTimeInterval: 3)
         picture("52-turned-back")
         XCTAssertTrue(app.buttons["Close reader"].firstMatch.waitForExistence(timeout: 20))
+    }
+
+    func test9ChooseChapters() {
+        launch()
+        openSampleTitle()
+        func row(_ chapter: Int) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label CONTAINS 'Chapter \(chapter)'")).firstMatch }
+        XCTAssertTrue(row(2).waitForExistence(timeout: 15))
+        row(2).press(forDuration: 1.2)
+        let several = app.buttons["Choose several"].firstMatch
+        XCTAssertTrue(several.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 1)
+        several.tap()
+        XCTAssertTrue(app.staticTexts["1 chapter"].waitForExistence(timeout: 15))
+        app.buttons["Choose all"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Choose none"].waitForExistence(timeout: 15))
+        picture("54-choose-chapters")
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Choose none"].waitForNonExistence(timeout: 15))
     }
 
     /// Pages that lead on to other pages: what is opened from them has to end up on top.

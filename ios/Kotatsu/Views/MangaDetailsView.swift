@@ -35,6 +35,8 @@ struct MangaDetailsView: View {
     @State private var chapterQuery = ""
     /// Volumes whose chapters are folded away.
     @State private var folded = Set<String>()
+    /// Set while chapters are being picked.
+    @State private var choice: ChapterChoice?
 
     init(manga: Manga) {
         self.manga = manga
@@ -74,6 +76,13 @@ struct MangaDetailsView: View {
     var body: some View {
         ScrollViewReader { proxy in
             content(proxy)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let choice {
+                let shown = visibleChapters().map(\.id)
+                ChapterChoiceBar(chapters: chapters.filter { choice.ids.contains($0.id) }, manga: displayManga, hasAll: choice.hasAll(shown),
+                                 toggleAll: { self.choice?.toggleAll(shown) }, done: { withAnimation { self.choice = nil } })
+            }
         }
     }
 
@@ -619,9 +628,19 @@ struct MangaDetailsView: View {
         let job = downloads.job(mangaKey: manga.key, chapterID: chapter.id)
 
         Button {
-            readerRoute = ReaderRoute(manga: displayManga, chapter: chapter, chapters: chapters)
+            if choice != nil {
+                choice?.toggle(chapter.id)
+            } else {
+                readerRoute = ReaderRoute(manga: displayManga, chapter: chapter, chapters: chapters)
+            }
         } label: {
             HStack(spacing: 10) {
+                if let choice {
+                    let isChosen = choice.ids.contains(chapter.id)
+                    Image(systemName: isChosen ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(isChosen ? Color.accentColor : Color.secondary)
+                        .accessibilityLabel(isChosen ? "Chosen" : "Not chosen")
+                }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(chapter.displayTitle)
                         .foregroundStyle(isRead ? .secondary : .primary)
@@ -670,6 +689,13 @@ struct MangaDetailsView: View {
             .tint(.indigo)
         }
         .contextMenu {
+            if choice == nil {
+                Button("Choose several", systemImage: "checkmark.circle") { withAnimation { choice = ChapterChoice(chapter.id) } }
+            } else {
+                Button("Choose up to here", systemImage: "arrow.up.and.down.text.horizontal") {
+                    choice?.extend(to: chapter.id, in: visibleChapters().map(\.id))
+                }
+            }
             Button {
                 progressStore.setRead(!isRead, chapterIDs: [chapter.id], mangaKey: manga.key)
             } label: {
@@ -679,7 +705,7 @@ struct MangaDetailsView: View {
                 Button {
                     progressStore.setRead(true, chapterIDs: chapters[...index].map(\.id), mangaKey: manga.key)
                 } label: {
-                    Label("Mark previous as read", systemImage: "checkmark.circle")
+                    Label("Mark previous as read", systemImage: "checkmark.rectangle.stack")
                 }
                 Button {
                     downloads.enqueue(manga: displayManga, chapters: Array(chapters[index...]))
@@ -779,6 +805,11 @@ struct MangaDetailsView: View {
                     } label: {
                         Label("Translation groups", systemImage: "person.2")
                     }
+                }
+                Button {
+                    withAnimation { choice = ChapterChoice() }
+                } label: {
+                    Label("Choose chapters", systemImage: "checkmark.circle")
                 }
                 Section {
                     ReadNextButton(manga: displayManga)

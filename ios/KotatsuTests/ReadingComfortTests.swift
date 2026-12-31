@@ -19,6 +19,25 @@ final class ChapterNumberTests: XCTestCase {
     }
 }
 
+final class ChapterChoiceTests: XCTestCase {
+    func testPickingAStretch() {
+        let list = ["5", "4", "3", "2", "1"]
+        var choice = ChapterChoice("4")
+        choice.extend(to: "2", in: list)
+        XCTAssertEqual(choice.ids, ["4", "3", "2"])
+        choice.toggle("3")
+        XCTAssertEqual(choice.ids, ["4", "2"])
+        choice.toggle("1")
+        choice.extend(to: "5", in: list)
+        XCTAssertTrue(choice.hasAll(list), "Upwards works too")
+        choice.toggleAll(list)
+        XCTAssertEqual(choice.ids, [])
+        choice.extend(to: "3", in: list)
+        XCTAssertEqual(choice.ids, ["3"], "Nothing picked before it")
+        XCTAssertFalse(ChapterChoice().hasAll([]))
+    }
+}
+
 @MainActor
 final class ReaderToolsTests: XCTestCase {
     func testChoosingButtons() throws {

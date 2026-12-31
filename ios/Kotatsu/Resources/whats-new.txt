@@ -1,3 +1,4 @@
+- Choose several chapters of a title to mark, download or delete them together: touch and hold a chapter › Choose several. To pick a whole stretch, hold the last one › Choose up to here
 - Reader: choose up to three buttons for the top bar, such as Translate, Share page or Read aloud (reader settings › Display › Buttons in the top bar)
 - Tracking: hide single titles from other people on AniList and Kitsu (a title's ••• menu › Tracking › Only I can see this)
 - Downloads: choose several titles and delete them together (⋯ › Choose several)
