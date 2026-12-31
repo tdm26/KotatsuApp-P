@@ -1,5 +1,6 @@
 - Fix: turning the phone could move you to another page of a webtoon. It now goes back to the spot where you were, also when the pages take a while to settle
 - Fix: with webtoons set narrower than the screen, turning or unfolding the phone moved the strip to the left edge, and could mark the chapter as read
+- Sync and backups: chapters you left halfway keep their page on your other devices too
 - Choose several chapters of a title to mark, download or delete them together: touch and hold a chapter › Choose several. To pick a whole stretch, hold the last one › Choose up to here
 - Reader: choose up to three buttons for the top bar, such as Translate, Share page or Read aloud (reader settings › Display › Buttons in the top bar)
 - Tracking: hide single titles from other people on AniList and Kitsu (a title's ••• menu › Tracking › Only I can see this)

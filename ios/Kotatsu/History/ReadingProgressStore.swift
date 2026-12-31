@@ -92,6 +92,12 @@ struct LeftPlace: Codable, Equatable, Sendable {
     var date: Date
 }
 
+extension LeftPlace {
+    init(_ progress: ReadingProgress) {
+        self.init(pageIndex: progress.pageIndex, pageCount: progress.pageCount, pageOffset: progress.pageOffset, date: progress.updatedAt)
+    }
+}
+
 /// Reading history: the latest position per manga plus which chapters were finished.
 @MainActor
 final class ReadingProgressStore: ObservableObject {
@@ -127,7 +133,7 @@ final class ReadingProgressStore: ObservableObject {
     /// When chapters were marked unread, by title. Another device that still has them as read learns it from this.
     private(set) var unreadMarks: [String: [String: Date]]
 
-    /// By title and chapter. Only on this device; the place in history is the one that syncs.
+    /// By title and chapter. The title's newest place is in `entries`.
     private(set) var leftPlaces: [String: [String: LeftPlace]] {
         didSet { if leftPlaces != oldValue { write(leftPlaces, key: key + ".left", saver: nil) } }
     }
@@ -235,7 +241,7 @@ final class ReadingProgressStore: ObservableObject {
         places[chapterID] = nil
         if let old = progress(for: mangaKey), old.chapterID != chapterID, old.pageIndex > 0, !old.isChapterFinished,
            !isRead(chapterID: old.chapterID, mangaKey: mangaKey) {
-            places[old.chapterID] = LeftPlace(pageIndex: old.pageIndex, pageCount: old.pageCount, pageOffset: old.pageOffset, date: old.updatedAt)
+            places[old.chapterID] = LeftPlace(old)
             if places.count > Self.mostLeftPlaces, let oldest = places.min(by: { $0.value.date < $1.value.date })?.key { places[oldest] = nil }
         }
         leftPlaces[mangaKey] = places.isEmpty ? nil : places
@@ -307,11 +313,22 @@ final class ReadingProgressStore: ObservableObject {
     /// `unread` is only given by sync. A backup that is restored by hand brings back everything in it.
     @discardableResult
     func mergeBackup(progress incoming: [ReadingProgress], readChapters incomingRead: [String: Set<String>],
-                     unread incomingUnread: [String: [String: Date]]? = nil) -> Int {
+                     unread incomingUnread: [String: [String: Date]]? = nil, left incomingLeft: [String: [String: LeftPlace]] = [:]) -> Int {
         var changed = 0
+        var left = incomingLeft
+        /// The older of two places of a title is one that was left, when it's in another chapter.
+        func keep(_ older: ReadingProgress, newer: ReadingProgress) {
+            guard older.chapterID != newer.chapterID, older.pageIndex > 0, older.pageCount > 0, !older.isChapterFinished,
+                  older.updatedAt > left[older.mangaKey]?[older.chapterID]?.date ?? .distantPast else { return }
+            left[older.mangaKey, default: [:]][older.chapterID] = LeftPlace(older)
+        }
         for item in incoming {
             if let index = entries.firstIndex(where: { $0.mangaKey == item.mangaKey }) {
-                guard item.updatedAt > entries[index].updatedAt else { continue }
+                guard item.updatedAt > entries[index].updatedAt else {
+                    keep(item, newer: entries[index])
+                    continue
+                }
+                keep(entries[index], newer: item)
                 entries[index] = item
             } else {
                 entries.append(item)
@@ -334,9 +351,30 @@ final class ReadingProgressStore: ObservableObject {
             }
             readChapters[key, default: []].formUnion(chapters)
         }
+        mergeLeft(left, isSync: incomingUnread != nil)
         persist()
         persistRead()
         return changed
+    }
+
+    private func mergeLeft(_ incoming: [String: [String: LeftPlace]], isSync: Bool) {
+        var all = leftPlaces
+        for key in Set(incoming.keys).union(all.keys) {
+            // Titles that aren't in history anymore have no places either.
+            guard let now = progress(for: key) else { continue }
+            var places = (all[key] ?? [:]).merging(incoming[key] ?? [:]) { $1.date > $0.date ? $1 : $0 }
+            places = places.filter { id, place in
+                if id == now.chapterID || isRead(chapterID: id, mangaKey: key) { return false }
+                // Marked as unread since: it starts over.
+                if isSync, let mark = unreadMarks[key]?[id], place.date <= mark { return false }
+                return true
+            }
+            if places.count > Self.mostLeftPlaces {
+                places = Dictionary(uniqueKeysWithValues: places.sorted { $0.value.date > $1.value.date }.prefix(Self.mostLeftPlaces).map { ($0.key, $0.value) })
+            }
+            all[key] = places.isEmpty ? nil : places
+        }
+        leftPlaces = all
     }
 
     func remove(mangaKey: String) {

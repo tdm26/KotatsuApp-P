@@ -431,6 +431,47 @@ final class MALKitsuTests: XCTestCase {
         XCTAssertTrue(store.leftPlaces.isEmpty)
     }
 
+    func testPlacesLeftHalfwaySync() throws {
+        let suite = "left-sync-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let here = ReadingProgressStore(defaults: defaults, key: "here"), there = ReadingProgressStore(defaults: defaults, key: "there")
+        let manga = Manga(id: "m", sourceID: "S", title: "M")
+        let chapters = ["1", "2", "3"].map { Chapter(id: $0, title: "Chapter \($0)", chapterNumber: $0) }
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        func left(_ id: String, in store: ReadingProgressStore) -> Int? { store.leftPlace(chapterID: id, mangaKey: manga.key)?.pageIndex }
+        func send(_ from: ReadingProgressStore, to other: ReadingProgressStore) {
+            other.mergeBackup(progress: from.entries, readChapters: from.readChapters, unread: from.unreadMarks, left: from.leftPlaces)
+        }
+
+        here.save(manga: manga, chapter: chapters[0], pageIndex: 4, pageCount: 9, now: start)
+        here.save(manga: manga, chapter: chapters[1], pageIndex: 5, pageCount: 9, now: start.addingTimeInterval(10))
+        there.save(manga: manga, chapter: chapters[2], pageIndex: 2, pageCount: 9, now: start.addingTimeInterval(20))
+        send(here, to: there)
+        XCTAssertEqual(left("1", in: there), 4)
+        XCTAssertEqual(left("2", in: there), 5, "The other device's own place, which is older than this one")
+        XCTAssertNil(left("3", in: there), "That's where the title is now")
+        send(there, to: here)
+        XCTAssertEqual(left("2", in: here), 5, "Its place moved on to chapter 3")
+        XCTAssertEqual(here.progress(for: manga.key)?.chapterID, "3")
+
+        // Finished, or marked as unread, on one device: it doesn't come back from the other.
+        there.save(manga: manga, chapter: chapters[0], pageIndex: 8, pageCount: 9, now: start.addingTimeInterval(30))
+        there.setRead(true, chapterIDs: ["2"], mangaKey: manga.key)
+        there.setRead(false, chapterIDs: ["2"], mangaKey: manga.key)
+        send(here, to: there)
+        XCTAssertNil(left("1", in: there))
+        XCTAssertNil(left("2", in: there))
+        send(there, to: here)
+        XCTAssertNil(left("1", in: here))
+        XCTAssertNil(left("2", in: here))
+        XCTAssertEqual(left("3", in: here), 2)
+
+        there.remove(mangaKey: manga.key)
+        there.mergeBackup(progress: [], readChapters: [:], unread: [:], left: here.leftPlaces)
+        XCTAssertTrue(there.leftPlaces.isEmpty, "Not without its title")
+    }
+
     func testReadMarksFromAService() throws {
         let suite = "AlertsTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

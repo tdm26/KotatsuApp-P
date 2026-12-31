@@ -66,6 +66,11 @@ struct SyncRemovals: Codable, Equatable, Sendable {
         let lastRead = Dictionary(state.progress.map { ($0.mangaKey, $0.updatedAt) }, uniquingKeysWith: max)
         state.entries.removeAll { isRemoved(.library, $0.id, date: $0.addedAt) }
         state.progress.removeAll { isRemoved(.history, $0.mangaKey, date: $0.updatedAt) }
+        // Without a place in history, the title was removed on that device.
+        state.leftPlaces = state.leftPlaces.map { left in
+            let titles = Set(state.progress.map(\.mangaKey))
+            return left.filter { titles.contains($0.key) }
+        }
         state.readChapters = state.readChapters.filter { !isRemoved(.readMarks, $0.key, date: lastRead[$0.key] ?? .distantPast) }
         state.bookmarks.removeAll { isRemoved(.bookmark, $0.id, date: $0.createdAt) }
         let names = Dictionary(state.categories.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })

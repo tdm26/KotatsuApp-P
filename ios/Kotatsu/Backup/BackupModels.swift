@@ -240,6 +240,8 @@ struct IOSBackupState: Codable {
     var revived: [String: Date]?
     /// Only in sync files, see `ReadingProgressStore.unreadMarks`.
     var unread: [String: [String: Date]]? = nil
+    /// The page of each chapter that was left halfway; missing in older backups.
+    var leftPlaces: [String: [String: LeftPlace]]? = nil
 }
 
 struct RestoreSummary: Equatable {
