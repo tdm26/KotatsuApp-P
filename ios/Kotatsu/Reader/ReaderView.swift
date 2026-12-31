@@ -623,7 +623,9 @@ struct ReaderView: View {
                 slidesBuild += 1
             }
             guard activeMode == .webtoon, !isResizing, !hasReachedEnd, !viewModel.isLoading,
-                  let top = strip.topPage, top != viewModel.currentPage else { return }
+                  let top = strip.topPage, top != viewModel.currentPage,
+                  // Back where it was: the counter was right before. It's already on the next page when the top one is nearly gone.
+                  top != placeBeforeResize?.page else { return }
             viewModel.recordPage(top)
         }
     }
