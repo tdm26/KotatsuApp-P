@@ -114,7 +114,9 @@ final class AutoScroller: ObservableObject {
     /// Moves down without an animation, to get back to a place inside a page. Does nothing while a finger is on the screen.
     func jump(byPoints points: CGFloat) {
         guard let scrollView, !scrollView.isTracking, !scrollView.isDragging, !scrollView.isDecelerating else { return }
-        scrollView.contentOffset.y += points
+        let top = -scrollView.adjustedContentInset.top
+        let bottom = max(top, scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom)
+        scrollView.contentOffset.y = min(max(scrollView.contentOffset.y + points, top), bottom)
     }
 
     fileprivate func tick(_ link: CADisplayLink) {
@@ -195,10 +197,24 @@ final class WebtoonStripState {
     private(set) var topPage: Int?
     private(set) var top = TopSlice(percent: 0, height: 0)
 
-    func setTop(_ page: Int, _ slice: TopSlice) {
+    /// Where the top of the screen was: how far into which page.
+    struct Place: Equatable {
+        let page: Int
+        let percent: Int
+    }
+
+    private var past: [(at: Date, place: Place)] = []
+
+    func setTop(_ page: Int, _ slice: TopSlice, now: Date = Date()) {
         topPage = page
         top = slice
+        past.append((now, Place(page: page, percent: slice.percent)))
+        // Only the last moments matter, and always the newest one before them.
+        while past.count > 1, past[1].at < now.addingTimeInterval(-1) { past.removeFirst() }
     }
+
+    /// The place at a moment just past, such as before the phone was turned.
+    func place(at date: Date) -> Place? { past.last { $0.at <= date }?.place }
 
     /// The place inside `page` worth remembering; nil at its top, or when another page is on top.
     func offset(in page: Int) -> Double? {
@@ -207,6 +223,7 @@ final class WebtoonStripState {
 
     func reset() {
         topPage = nil
+        past = []
         isEndVisible = false
         visible = []
         settled = []

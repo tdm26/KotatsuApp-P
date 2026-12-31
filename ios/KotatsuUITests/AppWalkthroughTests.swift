@@ -232,8 +232,9 @@ final class AppWalkthroughTests: XCTestCase {
     func testA1TurnInTheMiddle() {
         let steady = ["-kotatsu.reader.adaptive-layout.v1", "<false/>"]
         let ways: [(name: String, settings: [String], down: Bool)] = [
-            // As it comes: a strip upright, a book sideways.
-            ("strip-and-book", ["-kotatsu.reader.mode.v1", "webtoon"], true),
+            ("strip", ["-kotatsu.reader.mode.v1", "webtoon"], true),
+            // Manga: a strip upright, a book sideways.
+            ("strip-and-book", ["-kotatsu.reader.mode.v1", "rightToLeft"], true),
             ("sideways-pages", ["-kotatsu.reader.mode.v1", "leftToRight"] + steady, false),
             ("downward-pages", ["-kotatsu.reader.mode.v1", "vertical"] + steady, true)
         ]
@@ -257,7 +258,7 @@ final class AppWalkthroughTests: XCTestCase {
             XCUIDevice.shared.orientation = .portrait
             Thread.sleep(forTimeInterval: 3)
             picture("55-\(way.name)-3")
-            // Goes on, to see all three.
+            // Goes on, to see all of them.
             continueAfterFailure = true
             XCTAssertEqual(counter.label, page, way.name)
             continueAfterFailure = false

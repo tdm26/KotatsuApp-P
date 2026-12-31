@@ -45,6 +45,7 @@ struct ReaderView: View {
     @State private var screenSize: CGSize = .zero
     /// When the phone was last turned or unfolded: the strip moves about for a moment, which isn't reading.
     @State private var resizedAt = Date.distantPast
+    @State private var placeBeforeResize: WebtoonStripState.Place?
     /// The pages slid elsewhere by themselves while the phone was turned.
     @State private var hasStrayed = false
     /// Counted up to build the sliding pages again, at the page being read.
@@ -175,6 +176,8 @@ struct ReaderView: View {
                 Color.clear
                     .onAppear { screenSize = proxy.size }
                     .onChange(of: proxy.size) { _, value in
+                        // The pages may have moved already, so where they were a moment ago.
+                        if !isResizing { placeBeforeResize = activeMode == .webtoon ? strip.place(at: Date().addingTimeInterval(-0.15)) : nil }
                         screenSize = value
                         resizedAt = Date()
                         settleAfterResize()
@@ -602,7 +605,10 @@ struct ReaderView: View {
 
     /// The page on top once the strip is at rest is the one being read.
     private func settleAfterResize() {
+        let turn = resizedAt
         Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            if resizedAt == turn, let place = placeBeforeResize, activeMode == .webtoon { await returnTo(place) }
             try? await Task.sleep(for: .milliseconds(900))
             if hasStrayed, !isResizing {
                 hasStrayed = false
@@ -611,6 +617,26 @@ struct ReaderView: View {
             guard activeMode == .webtoon, !isResizing, !hasReachedEnd, !viewModel.isLoading,
                   let top = strip.topPage, top != viewModel.currentPage else { return }
             viewModel.recordPage(top)
+        }
+    }
+
+    /// Pages get taller or shorter with the screen's width, and the strip then stops at another page.
+    private func returnTo(_ place: WebtoonStripState.Place) async {
+        // The height of pages further off is a guess until they're shown, so it can take more than one go.
+        for _ in 0..<3 {
+            guard !viewModel.isLoading, let scrollView = autoScroller.scrollView, !scrollView.isDragging, !scrollView.isDecelerating else { return }
+            if strip.topPage == place.page, abs(strip.top.percent - place.percent) <= 1 { return }
+            resizedAt = Date()
+            if strip.topPage != place.page {
+                webtoonPosition = nil
+                await Task.yield()
+                webtoonPosition = place.page
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+            if strip.topPage == place.page {
+                autoScroller.jump(byPoints: strip.top.height * CGFloat(place.percent - strip.top.percent) / 100)
+            }
+            try? await Task.sleep(for: .milliseconds(150))
         }
     }
 
