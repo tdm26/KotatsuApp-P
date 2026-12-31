@@ -45,6 +45,10 @@ struct ReaderView: View {
     @State private var screenSize: CGSize = .zero
     /// When the phone was last turned or unfolded: the strip moves about for a moment, which isn't reading.
     @State private var resizedAt = Date.distantPast
+    /// The pages slid elsewhere by themselves while the phone was turned.
+    @State private var hasStrayed = false
+    /// Counted up to build the sliding pages again, at the page being read.
+    @State private var slidesBuild = 0
     @State private var strip = WebtoonStripState()
     @State private var stripZoom = StripZoom()
     @State private var pageScroller = PageScroller()
@@ -600,6 +604,10 @@ struct ReaderView: View {
     private func settleAfterResize() {
         Task {
             try? await Task.sleep(for: .milliseconds(900))
+            if hasStrayed, !isResizing {
+                hasStrayed = false
+                slidesBuild += 1
+            }
             guard activeMode == .webtoon, !isResizing, !hasReachedEnd, !viewModel.isLoading,
                   let top = strip.topPage, top != viewModel.currentPage else { return }
             viewModel.recordPage(top)
@@ -655,6 +663,7 @@ struct ReaderView: View {
         Binding(
             get: { viewModel.currentPage },
             set: { newValue in
+                guard !strays(to: newValue, from: viewModel.currentPage) else { return }
                 if newValue < viewModel.pages.count {
                     viewModel.recordPage(newValue)
                 } else {
@@ -693,16 +702,31 @@ struct ReaderView: View {
         goToPage(PageSpreads.spread(containing: current, in: spreads)?.first ?? current)
     }
 
+    /// The first page of the spread being read.
+    private var spreadOnScreen: Int {
+        let current = viewModel.currentPage
+        if current >= viewModel.pages.count { return current }
+        return PageSpreads.spread(containing: current, in: spreads)?.first ?? current
+    }
+
+    /// While the phone is being turned, the sliding pages can end up somewhere else. Nobody turned a page then.
+    private func strays(to page: Int, from current: Int) -> Bool {
+        guard isResizing else { return false }
+        if page != current { hasStrayed = true }
+        return true
+    }
+
     /// Selection by spread: the tag is the spread's first page; reading progress records its last page.
     private var spreadSelection: Binding<Int> {
         Binding(
-            get: {
-                let current = viewModel.currentPage
-                if current >= viewModel.pages.count { return current }
-                return PageSpreads.spread(containing: current, in: spreads)?.first ?? current
-            },
+            get: { spreadOnScreen },
             set: { newValue in
+                // The layout also reports the spread it starts with; that isn't a turned page.
+                guard newValue != spreadOnScreen, !strays(to: newValue, from: spreadOnScreen) else { return }
                 guard newValue < viewModel.pages.count, let spread = PageSpreads.spread(containing: newValue, in: spreads) else {
+                    // Past the last spread, so its second page was read too.
+                    let last = viewModel.pages.count - 1
+                    if viewModel.currentPage < last, spreadOnScreen == spreads.last?.first { viewModel.recordPage(last) }
                     viewModel.currentPage = newValue
                     return
                 }
@@ -735,7 +759,7 @@ struct ReaderView: View {
             if item >= count { chapterEndFooter } else if item < viewModel.pages.count { content(item) }
         }
         .ignoresSafeArea()
-        .id("curl-\(viewModel.chapter.id)-\(activeMode)-\(isShowingSpreads)")
+        .id("curl-\(viewModel.chapter.id)-\(activeMode)-\(isShowingSpreads)-\(slidesBuild)")
     }
 
     private func spreadPages(_ spread: [Int]) -> some View {
@@ -773,7 +797,7 @@ struct ReaderView: View {
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
-        .id("spread-\(activeMode)")
+        .id("spread-\(activeMode)-\(slidesBuild)")
     }
 
     @ViewBuilder
@@ -804,7 +828,7 @@ struct ReaderView: View {
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
         .ignoresSafeArea()
-        .id(activeMode)
+        .id("pages-\(activeMode)-\(slidesBuild)")
     }
 
     private func pageImage(_ page: Page, maxWidth: CGFloat, zoomable: Bool, canKeepZoom: Bool = false, side: PageSide = .middle, onSettled: ((Bool) -> Void)? = nil, tapPosition: @escaping (CGPoint) -> CGPoint = { $0 }) -> some View {
@@ -953,6 +977,8 @@ struct ReaderView: View {
     }
 
     private func goToPage(_ page: Int) {
+        // Asked for, so it counts right after turning the phone too.
+        resizedAt = .distantPast
         switch activeMode {
         case .webtoon: webtoonPosition = page
         case .vertical: verticalPosition = page
