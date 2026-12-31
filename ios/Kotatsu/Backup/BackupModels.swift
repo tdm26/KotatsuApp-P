@@ -242,6 +242,8 @@ struct IOSBackupState: Codable {
     var unread: [String: [String: Date]]? = nil
     /// The page of each chapter that was left halfway; missing in older backups.
     var leftPlaces: [String: [String: LeftPlace]]? = nil
+    /// Titles pinned to the top of the library; missing in older backups.
+    var pinned: [String: MangaNote]? = nil
 }
 
 struct RestoreSummary: Equatable {

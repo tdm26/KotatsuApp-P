@@ -812,6 +812,7 @@ struct MangaDetailsView: View {
                     Label("Choose chapters", systemImage: "checkmark.circle")
                 }
                 Section {
+                    if library.isFavourite(displayManga) { PinButton(mangaKey: displayManga.key) }
                     ReadNextButton(manga: displayManga)
                     if savedProgress != nil {
                         Button {

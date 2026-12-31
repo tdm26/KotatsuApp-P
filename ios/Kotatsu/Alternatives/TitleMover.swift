@@ -35,6 +35,7 @@ enum TitleMover {
         looks.move(from: manga.key, to: target.manga.key)
         TitleRules.shared.move(from: manga.key, to: target.manga.key)
         PersonalRatings.shared.move(from: manga.key, to: target.manga.key)
+        PinnedTitles.shared.move(from: manga.key, to: target.manga.key)
         ChapterFills.shared.move(from: manga.key, to: target.manga.key)
         for tracker in Tracker.all { tracker.move(from: manga.key, to: target.manga.key) }
 

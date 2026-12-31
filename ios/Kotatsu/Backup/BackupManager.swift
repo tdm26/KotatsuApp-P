@@ -110,7 +110,8 @@ final class BackupManager: ObservableObject {
             removed: removals?.removed,
             revived: removals?.revived,
             unread: removals == nil ? nil : progress.unreadMarks,
-            leftPlaces: progress.leftPlaces
+            leftPlaces: progress.leftPlaces,
+            pinned: PinnedTitles.shared.all
         )
         zip.add(name: IOSBackupState.entryName, data: try JSONEncoder.kotatsu.encode(state), date: now)
         return zip.finish()
@@ -182,6 +183,7 @@ final class BackupManager: ObservableObject {
             NotesStore.shared.merge(state.notes ?? [:])
             PersonalLooks.shared.mergeNames(state.names ?? [:])
             PersonalRatings.shared.merge(state.ratings ?? [:])
+            PinnedTitles.shared.merge(state.pinned ?? [:])
             SavedWords.shared.merge(state.words ?? [:])
             ReadNextList.shared.merge(state.readNext ?? [:])
             if prepare == nil {

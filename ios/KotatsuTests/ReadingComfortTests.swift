@@ -35,6 +35,24 @@ final class StripPlaceTests: XCTestCase {
     }
 }
 
+@MainActor
+final class PinnedTitlesTests: XCTestCase {
+    func testPinnedTitlesComeFirst() {
+        let pins = PinnedTitles(filename: nil)
+        let entries = ["a", "b", "c", "d"].map {
+            FavouriteEntry(manga: Manga(id: $0, sourceID: "S", title: $0), categoryIDs: [], addedAt: Date(), knownChapterIDs: [], newChapterCount: 0)
+        }
+        func order() -> String { pins.onTop(entries).map(\.manga.id).joined() }
+        XCTAssertEqual(order(), "abcd")
+        pins.set(true, for: [entries[3].id, entries[1].id])
+        XCTAssertEqual(order(), "bdac", "Both parts keep the order they were sorted in")
+        pins.move(from: entries[1].id, to: entries[2].id)
+        XCTAssertEqual(order(), "cdab")
+        pins.merge([entries[3].id: MangaNote(text: "", updatedAt: Date(timeIntervalSinceNow: 60)), entries[0].id: MangaNote(text: "1", updatedAt: Date())])
+        XCTAssertEqual(order(), "acbd", "Unpinned on another device")
+    }
+}
+
 final class TabChoiceTests: XCTestCase {
     func testOrderAndHiddenTabs() {
         XCTAssertEqual(TabChoice().order, [.library, .history, .explore, .downloads, .settings])

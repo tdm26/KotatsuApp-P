@@ -61,10 +61,13 @@ final class ScreenshotTests: XCTestCase {
         defer { SourceRegistry.shared.replaceRepositories(ownSites) }
         let entry = try XCTUnwrap(sample.library.entry(for: manga.key))
 
+        let pinned = [sample.titles[2].key, sample.titles[4].key]
+        PinnedTitles.shared.set(true, for: pinned)
         try await draw("01-library", LibraryView(), sample)
         let layoutKey = "kotatsu.library.show-layout.v1"
         UserDefaults.standard.set(CoverSize.list.rawValue, forKey: layoutKey)
         try await draw("14-library-list", LibraryView(), sample)
+        PinnedTitles.shared.set(false, for: pinned)
         UserDefaults.standard.removeObject(forKey: layoutKey)
         let groupingKey = "kotatsu.library.show-grouping.v1"
         UserDefaults.standard.set(LibraryGrouping.reading.rawValue, forKey: groupingKey)

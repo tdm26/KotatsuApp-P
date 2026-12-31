@@ -41,6 +41,7 @@ struct LibraryView: View {
     @ObservedObject private var notes = NotesStore.shared
     @ObservedObject private var looks = PersonalLooks.shared
     @ObservedObject private var ratings = PersonalRatings.shared
+    @ObservedObject private var pins = PinnedTitles.shared
 
     private var sort: LibrarySort { sortsEach ? categorySorts.sort(for: selectedCategory) ?? sharedSort : sharedSort }
 
@@ -80,7 +81,7 @@ struct LibraryView: View {
                                      started: lastRead[entry.id] != nil || !read.isEmpty, lastRead: lastRead[entry.id], hasBookmarks: bookmarked.contains(entry.id))
             }
         }
-        return sort.apply(list, title: { looks.title(for: $0.id, original: $0.manga.title) }, stars: { ratings.stars(for: $0) }) { progressStore.progress(for: $0)?.updatedAt }
+        return pins.onTop(sort.apply(list, title: { looks.title(for: $0.id, original: $0.manga.title) }, stars: { ratings.stars(for: $0) }) { progressStore.progress(for: $0)?.updatedAt })
     }
 
     private func numbers(of entry: FavouriteEntry) -> LibrarySearch.Numbers {
@@ -362,6 +363,7 @@ struct LibraryView: View {
                             Label("Continue reading", systemImage: "book")
                         }
                     }
+                    PinButton(mangaKey: entry.id)
                     ReadNextButton(manga: entry.manga)
                     Button {
                         isSelecting = true
@@ -383,9 +385,9 @@ struct LibraryView: View {
         let unread = showUnread ? UnreadCounts.shared.count(entry, read: progressStore.readChapters[entry.id] ?? []) : nil
         if layout == .list {
             LibraryListRow(manga: looks.apply(entry.manga), siteName: registry.sourceName(entry.manga.sourceID),
-                           newChapters: entry.newChapterCount, unread: unread, progress: progress)
+                           newChapters: entry.newChapterCount, unread: unread, progress: progress, isPinned: pins.contains(entry.id))
         } else {
-            MangaGridCell(manga: entry.manga, badge: entry.newChapterCount, progress: progress?.fraction, unread: unread, showsName: showNames)
+            MangaGridCell(manga: entry.manga, badge: entry.newChapterCount, progress: progress?.fraction, unread: unread, showsName: showNames, isPinned: pins.contains(entry.id))
         }
     }
 
@@ -418,6 +420,12 @@ struct LibraryView: View {
                         library.clearNewChapters(mangaKeys: selection)
                         endSelection()
                     } label: { Label("Clear new-chapter badges", systemImage: "bell.slash") }
+                    let arePinned = !selection.isEmpty && selection.allSatisfy { pins.contains($0) }
+                    Button {
+                        pins.set(!arePinned, for: selection)
+                        endSelection()
+                    } label: { Label(arePinned ? "Unpin" : "Pin to the top", systemImage: arePinned ? "pin.slash" : "pin") }
+                    .disabled(selection.isEmpty)
                 } label: {
                     Label("Mark", systemImage: "checkmark.circle")
                 }

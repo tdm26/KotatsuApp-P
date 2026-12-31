@@ -60,6 +60,7 @@ struct MangaGridCell: View {
     /// Chapters left to read; nil hides the count.
     var unread: Int?
     var showsName = true
+    var isPinned = false
     @ObservedObject private var looks = PersonalLooks.shared
 
     var body: some View {
@@ -76,6 +77,16 @@ struct MangaGridCell: View {
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Capsule().fill(Color.accentColor))
+                            .foregroundStyle(.white)
+                            .padding(6)
+                    }
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if isPinned {
+                        Image(systemName: "pin.fill")
+                            .font(.caption2)
+                            .padding(4)
+                            .background(Circle().fill(Color.black.opacity(0.65)))
                             .foregroundStyle(.white)
                             .padding(6)
                     }
@@ -109,7 +120,7 @@ struct MangaGridCell: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Self.accessibilityText(title: manga.title, badge: badge, progress: progress, unread: unread))
+        .accessibilityLabel(Self.accessibilityText(title: manga.title, badge: badge, progress: progress, unread: unread) + (isPinned ? ", pinned" : ""))
     }
 
     /// What VoiceOver reads for a cover: title, new chapters and how far into the chapter you are.
@@ -152,6 +163,7 @@ struct LibraryListRow: View {
     let newChapters: Int
     let unread: Int?
     let progress: ReadingProgress?
+    var isPinned = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -165,6 +177,7 @@ struct LibraryListRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
+            if isPinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Pinned") }
             if newChapters > 0 {
                 Text("\(newChapters) new")
                     .font(.caption2.bold())
