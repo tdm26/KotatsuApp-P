@@ -81,7 +81,8 @@ struct LibraryView: View {
                                      started: lastRead[entry.id] != nil || !read.isEmpty, lastRead: lastRead[entry.id], hasBookmarks: bookmarked.contains(entry.id))
             }
         }
-        return pins.onTop(sort.apply(list, title: { looks.title(for: $0.id, original: $0.manga.title) }, stars: { ratings.stars(for: $0) }) { progressStore.progress(for: $0)?.updatedAt })
+        let sorted = sort.apply(list, title: { looks.title(for: $0.id, original: $0.manga.title) }, stars: { ratings.stars(for: $0) }) { progressStore.progress(for: $0)?.updatedAt }
+        return pins.onTop(sorted)
     }
 
     private func numbers(of entry: FavouriteEntry) -> LibrarySearch.Numbers {
@@ -420,12 +421,7 @@ struct LibraryView: View {
                         library.clearNewChapters(mangaKeys: selection)
                         endSelection()
                     } label: { Label("Clear new-chapter badges", systemImage: "bell.slash") }
-                    let arePinned = !selection.isEmpty && selection.allSatisfy { pins.contains($0) }
-                    Button {
-                        pins.set(!arePinned, for: selection)
-                        endSelection()
-                    } label: { Label(arePinned ? "Unpin" : "Pin to the top", systemImage: arePinned ? "pin.slash" : "pin") }
-                    .disabled(selection.isEmpty)
+                    PinSelectionButton(selection: selection, onDone: endSelection)
                 } label: {
                     Label("Mark", systemImage: "checkmark.circle")
                 }

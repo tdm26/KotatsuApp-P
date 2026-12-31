@@ -52,3 +52,34 @@ struct PinButton: View {
         }
     }
 }
+
+/// Pins every selected title, or unpins them when all of them are pinned.
+struct PinSelectionButton: View {
+    let selection: Set<String>
+    let onDone: () -> Void
+    @ObservedObject private var pins = PinnedTitles.shared
+
+    private var arePinned: Bool { !selection.isEmpty && selection.allSatisfy { pins.contains($0) } }
+
+    var body: some View {
+        Button {
+            pins.set(!arePinned, for: selection)
+            onDone()
+        } label: {
+            Label(arePinned ? "Unpin" : "Pin to the top", systemImage: arePinned ? "pin.slash" : "pin")
+        }
+        .disabled(selection.isEmpty)
+    }
+}
+
+/// On a pinned title's cover.
+struct PinMark: View {
+    var body: some View {
+        Image(systemName: "pin.fill")
+            .font(.caption2)
+            .foregroundStyle(.white)
+            .padding(4)
+            .background(Color.black.opacity(0.65), in: Circle())
+            .padding(6)
+    }
+}

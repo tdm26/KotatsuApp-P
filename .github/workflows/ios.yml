@@ -194,12 +194,21 @@ jobs:
           TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screens
         run: |
           status=0
+          # A process that eats all the memory takes the whole machine down, and its log with it. This ends it first and names it.
+          ( while sleep 10; do
+              ps -axo pid=,rss=,command= | awk '$2 > 7000000' | while read -r pid rss name; do
+                echo "error: $((rss / 1024)) MB used by ${name:0:400}"
+                kill -9 "$pid" || true
+              done
+            done ) &
+          watch=$!
           xcodebuild test \
             -project Kotatsu.xcodeproj -scheme Kotatsu \
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath build/tests \
             -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO > build-test.log 2>&1 || status=$?
+          kill "$watch" || true
           grep -aE "error:|LONG LIST|Test Case .* (passed|failed)|Executed|\*\* (BUILD|TEST)" build-test.log || true
           exit $status
 

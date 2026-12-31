@@ -82,14 +82,7 @@ struct MangaGridCell: View {
                     }
                 }
                 .overlay(alignment: .bottomLeading) {
-                    if isPinned {
-                        Image(systemName: "pin.fill")
-                            .font(.caption2)
-                            .padding(4)
-                            .background(Circle().fill(Color.black.opacity(0.65)))
-                            .foregroundStyle(.white)
-                            .padding(6)
-                    }
+                    if isPinned { PinMark() }
                 }
                 .overlay(alignment: .bottomTrailing) {
                     if let unread, unread > 0 {
@@ -120,12 +113,13 @@ struct MangaGridCell: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Self.accessibilityText(title: manga.title, badge: badge, progress: progress, unread: unread) + (isPinned ? ", pinned" : ""))
+        .accessibilityLabel(Self.accessibilityText(title: manga.title, badge: badge, progress: progress, unread: unread, isPinned: isPinned))
     }
 
     /// What VoiceOver reads for a cover: title, new chapters and how far into the chapter you are.
-    static func accessibilityText(title: String, badge: Int, progress: Double?, unread: Int? = nil) -> String {
+    static func accessibilityText(title: String, badge: Int, progress: Double?, unread: Int? = nil, isPinned: Bool = false) -> String {
         var parts = [title]
+        if isPinned { parts.append("pinned") }
         if badge > 0 { parts.append(badge == 1 ? "1 new chapter" : "\(badge) new chapters") }
         if let unread, unread > 0 { parts.append("\(unread) left to read") }
         if let progress, progress > 0 { parts.append("\(Int((min(progress, 1) * 100).rounded())) percent through the chapter") }
