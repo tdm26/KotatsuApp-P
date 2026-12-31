@@ -1,5 +1,6 @@
 - Fix: turning the phone could move you to another page of a webtoon. It now goes back to the spot where you were, also when the pages take a while to settle
 - Fix: with webtoons set narrower than the screen, turning or unfolding the phone moved the strip to the left edge, and could mark the chapter as read
+- Library: sort by newest chapter or by fewest chapters left, and show only titles you don't track yet (filter › Not tracked, or type tracked:no)
 - Library: pin titles to keep them at the top, whichever way it's sorted (touch and hold a cover › Pin to the top)
 - Choose the order of the tabs and turn off the ones you don't use (Settings › Appearance › Tabs)
 - Tracking: paste the link of a title's page on AniList, MyAnimeList, Kitsu or MangaUpdates into the search, for when its name finds the wrong one. "id:" and a number works too

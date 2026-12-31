@@ -19,6 +19,12 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(LibrarySort.title.apply(list).map(\.manga.title), ["alpha", "Beta", "Gamma"])
         XCTAssertEqual(LibrarySort.newChapters.apply(list).map(\.manga.title), ["Gamma", "Beta", "alpha"])
         XCTAssertEqual(LibrarySort.rating.apply(list, stars: { $0 == list[0].id ? 3 : 0 }).first?.id, list[0].id)
+        let left = [list[0].id: 7, list[1].id: 0, list[2].id: 2]
+        XCTAssertEqual(LibrarySort.fewestLeft.apply(list, left: { left[$0.id] }).map(\.id), [list[2].id, list[0].id, list[1].id])
+        var dated = list
+        dated[1].releaseDates = [Date(timeIntervalSince1970: 50)]
+        dated[2].releaseDates = [Date(timeIntervalSince1970: 90), Date(timeIntervalSince1970: 10)]
+        XCTAssertEqual(LibrarySort.newestChapter.apply(dated).map(\.id), [list[2].id, list[1].id, list[0].id])
         XCTAssertEqual(LibrarySort.source.apply(list).map(\.manga.title), ["Gamma", "Beta", "alpha"])
         let lastRead: (String) -> Date? = { key in key == list[0].id ? Date(timeIntervalSince1970: 100) : nil }
         XCTAssertEqual(LibrarySort.lastRead.apply(list, lastRead: lastRead).first?.manga.title, "Beta")

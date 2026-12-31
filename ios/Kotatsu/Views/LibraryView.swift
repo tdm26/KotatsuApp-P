@@ -65,7 +65,7 @@ struct LibraryView: View {
         let hidden = privacy.hidden(in: library.entries)
         var list = library.entries(in: selectedCategory).filter { !hidden.contains($0.id) }
         if !filter.isEmpty {
-            list = list.filter { $0.matches(filter, siteName: registry.sourceName($0.manga.sourceID), note: notes.text(for: $0.id) + "\n" + looks.name(for: $0.id), numbers: numbers(of: $0)) }
+            list = list.filter { $0.matches(filter, siteName: registry.sourceName($0.manga.sourceID), note: notes.text(for: $0.id) + "\n" + looks.name(for: $0.id), numbers: numbers(of: $0), trackers: Tracker.names(for: $0.id)) }
         }
         if let genre { list = list.filter { LibraryGenre.has(genre, $0) } }
         if downloadedOnly {
@@ -78,11 +78,21 @@ struct LibraryView: View {
             list = list.filter { entry in
                 let read = progressStore.readChapters[entry.id] ?? []
                 return show.includes(unread: UnreadCounts.shared.count(entry, read: read), newChapters: entry.newChapterCount,
-                                     started: lastRead[entry.id] != nil || !read.isEmpty, lastRead: lastRead[entry.id], hasBookmarks: bookmarked.contains(entry.id))
+                                     started: lastRead[entry.id] != nil || !read.isEmpty, lastRead: lastRead[entry.id], hasBookmarks: bookmarked.contains(entry.id), isTracked: show == .untracked && !Tracker.names(for: entry.id).isEmpty)
             }
         }
-        let sorted = sort.apply(list, title: { looks.title(for: $0.id, original: $0.manga.title) }, stars: { ratings.stars(for: $0) }) { progressStore.progress(for: $0)?.updatedAt }
+        let sorted = sort.apply(list, title: { looks.title(for: $0.id, original: $0.manga.title) }, stars: { ratings.stars(for: $0) }, left: { chaptersLeft($0) }) { progressStore.progress(for: $0)?.updatedAt }
         return pins.onTop(sorted)
+    }
+
+    /// "Not tracked" says nothing to someone who doesn't use a tracking service.
+    private var filters: [LibraryFilter] {
+        let usesTracking = show == .untracked || Tracker.all.contains { $0.isSignedIn }
+        return LibraryFilter.allCases.filter { usesTracking || $0 != .untracked }
+    }
+
+    private func chaptersLeft(_ entry: FavouriteEntry) -> Int? {
+        UnreadCounts.shared.count(entry, read: progressStore.readChapters[entry.id] ?? [])
     }
 
     private func numbers(of entry: FavouriteEntry) -> LibrarySearch.Numbers {
@@ -172,7 +182,7 @@ struct LibraryView: View {
                         }
                         if shown.isEmpty, !isFiltering, !filter.isEmpty {
                             ContentUnavailableView("No titles found", systemImage: "magnifyingglass",
-                                                   description: Text("You can also search with status:completed, unread:>10, chapters:<50, stars:5 or genre:drama,comedy. Put - in front to leave titles out."))
+                                                   description: Text("You can also search with status:completed, unread:>10, chapters:<50, stars:5, tracked:no or genre:drama,comedy. Put - in front to leave titles out."))
                         }
                         LazyVGrid(
                             columns: layout == .list ? [GridItem(.flexible())] : GridLayout.columns(for: typeSize, covers: layout),
@@ -475,7 +485,7 @@ struct LibraryView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker("Show", selection: $show) {
-                        ForEach(LibraryFilter.allCases) { Text($0.title).tag($0) }
+                        ForEach(filters) { Text($0.title).tag($0) }
                     }
                     Toggle("Downloaded only", isOn: $downloadedOnly)
                     if !genres.isEmpty || genre != nil {

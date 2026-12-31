@@ -242,6 +242,9 @@ final class Tracker: ObservableObject, Identifiable {
     static let mangaUpdates = Tracker(backend: MangaUpdatesBackend(), linksFile: "tracking-mangaupdates.json")
     static let all: [Tracker] = [anilist, mal, kitsu, mangaUpdates]
 
+    /// The services a title is linked to.
+    static func names(for mangaKey: String) -> [String] { all.filter { $0.links[mangaKey] != nil }.map { $0.name } }
+
     let backend: TrackerBackend
     nonisolated var id: String { backend.id }
     var name: String { backend.name }

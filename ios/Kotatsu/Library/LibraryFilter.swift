@@ -2,7 +2,7 @@ import Foundation
 
 /// Which titles the library shows, like Mihon's library filters.
 enum LibraryFilter: String, CaseIterable, Identifiable, Sendable {
-    case all, unread, newChapters, notStarted, caughtUp, leftOff, bookmarked
+    case all, unread, newChapters, notStarted, caughtUp, leftOff, bookmarked, untracked
 
     var id: String { rawValue }
     var title: String {
@@ -14,11 +14,12 @@ enum LibraryFilter: String, CaseIterable, Identifiable, Sendable {
         case .caughtUp: return "Caught up"
         case .leftOff: return "Not read for a month"
         case .bookmarked: return "With bookmarks"
+        case .untracked: return "Not tracked"
         }
     }
 
     /// `unread` is nil until the title's chapters have been loaded once.
-    func includes(unread: Int?, newChapters: Int, started: Bool, lastRead: Date? = nil, hasBookmarks: Bool = false, now: Date = Date()) -> Bool {
+    func includes(unread: Int?, newChapters: Int, started: Bool, lastRead: Date? = nil, hasBookmarks: Bool = false, isTracked: Bool = false, now: Date = Date()) -> Bool {
         switch self {
         case .all: return true
         case .unread: return unread.map { $0 > 0 } ?? true
@@ -26,6 +27,7 @@ enum LibraryFilter: String, CaseIterable, Identifiable, Sendable {
         case .notStarted: return !started
         case .caughtUp: return unread == 0
         case .bookmarked: return hasBookmarks
+        case .untracked: return !isTracked
         case .leftOff:
             // Started, with something left, and put down for a while.
             guard let lastRead, unread != 0 else { return false }
@@ -37,7 +39,7 @@ enum LibraryFilter: String, CaseIterable, Identifiable, Sendable {
 /// The parts of what's typed into the library search.
 enum LibrarySearch {
     enum Field: String {
-        case anything, genre, author, site, status, unread, chapters, stars
+        case anything, genre, author, site, status, unread, chapters, stars, tracked
 
         var isNumber: Bool { [.unread, .chapters, .stars].contains(self) }
     }
@@ -63,7 +65,7 @@ enum LibrarySearch {
     }
 
     private static let names: [String: Field] = ["genre": .genre, "tag": .genre, "author": .author, "artist": .author, "site": .site, "source": .site,
-                                                 "status": .status, "unread": .unread, "chapters": .chapters, "stars": .stars, "rating": .stars]
+                                                 "status": .status, "unread": .unread, "chapters": .chapters, "stars": .stars, "rating": .stars, "tracked": .tracked]
 
     static func terms(in query: String) -> [Term] {
         var words: [String] = []
@@ -101,7 +103,9 @@ extension FavouriteEntry {
     /// Library search: every word has to be somewhere in the title, authors, tags, site name or note.
     /// "-word" leaves titles with it out, "genre:", "author:", "site:" and "status:" look in one place, and "two words" stay together.
     /// There "drama,comedy" is either of them. "unread:>10", "chapters:<50" and "stars:5" compare numbers.
-    func matches(_ query: String, siteName: String, note: String, numbers: @autoclosure () -> LibrarySearch.Numbers = .init()) -> Bool {
+    /// "tracked:no", "tracked:yes" and "tracked:anilist" look at the tracking services a title is linked to.
+    func matches(_ query: String, siteName: String, note: String, numbers: @autoclosure () -> LibrarySearch.Numbers = .init(),
+                 trackers: @autoclosure () -> [String] = []) -> Bool {
         let everything = ([manga.title, siteName, note] + manga.authors + manga.tags).joined(separator: "\n")
         return LibrarySearch.terms(in: query).allSatisfy { term in
             if term.field.isNumber {
@@ -117,6 +121,9 @@ extension FavouriteEntry {
             case .genre: text = manga.tags.joined(separator: "\n")
             case .author: text = manga.authors.joined(separator: "\n")
             case .site: text = siteName
+            case .tracked:
+                let names = trackers()
+                text = (names + [names.isEmpty ? "no" : "yes"]).joined(separator: "\n")
             }
             let wanted = term.field == .anything ? [term.text] : term.text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
             return wanted.contains { text.localizedStandardContains($0) } != term.isExcluded

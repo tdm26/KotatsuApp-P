@@ -508,6 +508,18 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertNil(CategorySorts(rawValue: "nonsense"))
     }
 
+    func testTrackedTitlesInTheLibrarySearch() {
+        let entry = FavouriteEntry(manga: Manga(id: "a", sourceID: "S", title: "A"), categoryIDs: [], addedAt: Date(), knownChapterIDs: [], newChapterCount: 0)
+        func finds(_ query: String, _ trackers: [String]) -> Bool { entry.matches(query, siteName: "", note: "", trackers: trackers) }
+        XCTAssertTrue(finds("tracked:no", []))
+        XCTAssertFalse(finds("tracked:no", ["Kitsu"]))
+        XCTAssertTrue(finds("tracked:yes", ["Kitsu"]))
+        XCTAssertTrue(finds("tracked:anilist,kitsu", ["Kitsu"]))
+        XCTAssertTrue(finds("-tracked:anilist", ["Kitsu"]))
+        XCTAssertTrue(LibraryFilter.untracked.includes(unread: 1, newChapters: 0, started: true))
+        XCTAssertFalse(LibraryFilter.untracked.includes(unread: 1, newChapters: 0, started: true, isTracked: true))
+    }
+
     func testLibraryFilters() {
         XCTAssertTrue(LibraryFilter.unread.includes(unread: nil, newChapters: 0, started: false))
         XCTAssertFalse(LibraryFilter.unread.includes(unread: 0, newChapters: 0, started: true))

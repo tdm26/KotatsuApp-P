@@ -68,7 +68,7 @@ struct FavouriteEntry: Codable, Identifiable, Hashable, Sendable {
 
 /// How the library grid is ordered (Android's favourites sort orders).
 enum LibrarySort: String, CaseIterable, Identifiable, Sendable {
-    case recentlyAdded, oldestAdded, title, lastRead, newChapters, rating, source
+    case recentlyAdded, oldestAdded, title, lastRead, newChapters, newestChapter, fewestLeft, rating, source
 
     var id: String { rawValue }
     var title: String {
@@ -78,6 +78,8 @@ enum LibrarySort: String, CaseIterable, Identifiable, Sendable {
         case .title: return "Title (A to Z)"
         case .lastRead: return "Last read"
         case .newChapters: return "Most new chapters"
+        case .newestChapter: return "Newest chapter"
+        case .fewestLeft: return "Fewest chapters left"
         case .rating: return "My rating"
         case .source: return "Site"
         }
@@ -85,7 +87,7 @@ enum LibrarySort: String, CaseIterable, Identifiable, Sendable {
 
     /// Orders entries; `lastRead` gives the time a title was last opened in the reader.
     /// `title` is the name shown, when it isn't the site's.
-    func apply(_ entries: [FavouriteEntry], title: (FavouriteEntry) -> String = { $0.manga.title }, stars: (String) -> Int = { _ in 0 }, lastRead: (String) -> Date? = { _ in nil }) -> [FavouriteEntry] {
+    func apply(_ entries: [FavouriteEntry], title: (FavouriteEntry) -> String = { $0.manga.title }, stars: (String) -> Int = { _ in 0 }, left: (FavouriteEntry) -> Int? = { _ in nil }, lastRead: (String) -> Date? = { _ in nil }) -> [FavouriteEntry] {
         func byTitle(_ lhs: FavouriteEntry, _ rhs: FavouriteEntry) -> Bool {
             title(lhs).localizedStandardCompare(title(rhs)) == .orderedAscending
         }
@@ -100,6 +102,22 @@ enum LibrarySort: String, CaseIterable, Identifiable, Sendable {
             }
         case .newChapters:
             return entries.sorted { $0.newChapterCount == $1.newChapterCount ? byTitle($0, $1) : $0.newChapterCount > $1.newChapterCount }
+        case .newestChapter:
+            // Titles whose site gives no dates come last.
+            return entries.sorted {
+                let a = $0.releaseDates?.first ?? .distantPast, b = $1.releaseDates?.first ?? .distantPast
+                return a == b ? byTitle($0, $1) : a > b
+            }
+        case .fewestLeft:
+            // Nothing left to read, or not known yet: after the ones that can be finished.
+            var counts: [String: Int] = [:]
+            for entry in entries {
+                if let count = left(entry), count > 0 { counts[entry.id] = count }
+            }
+            return entries.sorted {
+                let a = counts[$0.id] ?? Int.max, b = counts[$1.id] ?? Int.max
+                return a == b ? byTitle($0, $1) : a < b
+            }
         case .rating:
             return entries.sorted {
                 let a = stars($0.id), b = stars($1.id)
