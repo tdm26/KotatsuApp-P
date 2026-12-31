@@ -66,6 +66,32 @@ struct TrackListEntry: Sendable {
     let status: TrackStatus
 }
 
+/// Finds the title that a pasted link or "id:123" stands for.
+enum TrackReference {
+    /// Nil for ordinary words to search for.
+    static func find(in text: String, website: String, name: String) throws -> String? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.lowercased().hasPrefix("id:") {
+            let number = text.dropFirst(3).trimmingCharacters(in: .whitespaces)
+            return !number.isEmpty && number.allSatisfy { $0.isASCII && $0.isNumber } ? number : nil
+        }
+        guard !text.contains(where: \.isWhitespace) else { return nil }
+        let isLink = text.lowercased().hasPrefix("https://") || text.lowercased().hasPrefix("http://")
+        guard let url = URL(string: isLink ? text : "https://" + text), let host = url.host()?.lowercased() else { return nil }
+        var site = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        if site == "kitsu.io" { site = "kitsu.app" }
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard site == website else {
+            if isLink { throw TrackerError.server(name, "this link goes to another website") }
+            return nil
+        }
+        guard parts.count >= 2, ["manga", "series"].contains(parts[0].lowercased()) else {
+            throw TrackerError.server(name, "this link isn't a manga's page")
+        }
+        return parts[1]
+    }
+}
+
 enum TrackerError: LocalizedError {
     case notSignedIn(String)
     case server(String, String)
@@ -109,6 +135,10 @@ protocol TrackerBackend: Sendable {
     func refresh(_ refreshToken: String, session: URLSession) async throws -> TrackTokens
     func userName(token: String, session: URLSession) async throws -> String
     func search(_ query: String, token: String, session: URLSession) async throws -> [TrackMedia]
+    /// The website's address without "www.", for links that are pasted into the search.
+    var website: String { get }
+    /// One title by its number, or by the name its link has.
+    func title(_ reference: String, token: String, session: URLSession) async throws -> TrackMedia?
     /// Creates or updates the list entry. `progress` or `status` nil means "leave as it is".
     func save(mediaID: Int, entryID: Int?, progress: Int?, status: TrackStatus?, token: String, session: URLSession) async throws -> TrackSavedEntry
     /// Where a title stands on the user's list, nil when it isn't there. Changes nothing.
@@ -128,6 +158,8 @@ protocol TrackerBackend: Sendable {
 }
 
 extension TrackerBackend {
+    var website: String { "" }
+    func title(_ reference: String, token: String, session: URLSession) async throws -> TrackMedia? { nil }
     var scores: [Double] { [] }
     func setScore(_ score: Double, mediaID: Int, entryID: Int?, token: String, session: URLSession) async throws {
         throw TrackerError.server(name, "scores can't be set from here")
@@ -339,7 +371,12 @@ final class Tracker: ObservableObject, Identifiable {
     // MARK: Search and link
 
     func search(_ query: String) async throws -> [TrackMedia] {
-        try await authorized { [backend, session] token in try await backend.search(query, token: token, session: session) }
+        guard let reference = try TrackReference.find(in: query, website: backend.website, name: name) else {
+            return try await authorized { [backend, session] token in try await backend.search(query, token: token, session: session) }
+        }
+        return try await authorized { [backend, session] token in
+            try await backend.title(reference, token: token, session: session).map { [$0] } ?? []
+        }
     }
 
     func list() async throws -> [TrackListEntry] {

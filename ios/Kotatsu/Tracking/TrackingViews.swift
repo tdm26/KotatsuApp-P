@@ -282,7 +282,7 @@ struct TrackingSheet: View {
                 }
             }
         }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search \(tracker.name)")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search \(tracker.name), or paste a link")
         .onSubmit(of: .search) { Task { await search() } }
         .task {
             if query.isEmpty { query = manga.title; await search() }
@@ -295,7 +295,7 @@ struct TrackingSheet: View {
         defer { isSearching = false }
         do {
             results = try await tracker.search(query)
-            if results.isEmpty { searchError = "No matches. Try another title." }
+            if results.isEmpty { searchError = "No matches. Try another title, or paste the link of its page on \(tracker.name)." }
         } catch {
             searchError = error.userMessage
         }

@@ -239,6 +239,23 @@ final class MALKitsuTests: XCTestCase {
         XCTAssertNil(MangaUpdatesBackend.trackStatus(list: 101), "A list people made themselves")
     }
 
+    func testPastedTrackerLinks() throws {
+        func find(_ text: String, _ website: String = "anilist.co") throws -> String? {
+            try TrackReference.find(in: text, website: website, name: "AniList")
+        }
+        XCTAssertEqual(try find(" https://anilist.co/manga/30002/Berserk/ "), "30002")
+        XCTAssertEqual(try find("anilist.co/manga/30002"), "30002")
+        XCTAssertEqual(try find("ID: 30002"), "30002")
+        XCTAssertEqual(try find("https://www.mangaupdates.com/series/7g9jtbq/one-piece?x=1", "mangaupdates.com"), "7g9jtbq")
+        XCTAssertEqual(try find("https://kitsu.io/manga/berserk", "kitsu.app"), "berserk")
+        for words in ["Berserk", "Dr. Stone", "id:zero", "", "Re:Zero", "20th", "Mr.Osomatsu"] { XCTAssertNil(try find(words), words) }
+        XCTAssertThrowsError(try find("https://myanimelist.net/manga/2"))
+        XCTAssertThrowsError(try find("https://anilist.co/anime/1"))
+        XCTAssertEqual(MangaUpdatesBackend.seriesID("55099564912"), 55_099_564_912)
+        XCTAssertEqual(MangaUpdatesBackend.seriesID("pb8uwds"), Int("pb8uwds", radix: 36))
+        XCTAssertNil(MangaUpdatesBackend.seriesID("one-piece"))
+    }
+
     func testListsFromTrackers() throws {
         func json(_ text: String) throws -> [String: Any] {
             try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])

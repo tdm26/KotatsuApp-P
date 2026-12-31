@@ -52,6 +52,19 @@ struct MangaUpdatesBackend: TrackerBackend {
         return (json["results"] as? [[String: Any]] ?? []).compactMap(Self.parseResult)
     }
 
+    let website = "mangaupdates.com"
+
+    func title(_ reference: String, token: String, session: URLSession) async throws -> TrackMedia? {
+        guard let id = Self.seriesID(reference) else { return nil }
+        return Self.parseResult(["record": try await call("GET", "/series/\(id)", token: token, session: session)])
+    }
+
+    /// Links have the number written with letters too, such as "7g9jtbq". The numbers themselves are ten or more digits long.
+    static func seriesID(_ reference: String) -> Int? {
+        if reference.count >= 10, let number = Int(reference) { return number }
+        return Int(reference, radix: 36)
+    }
+
     static func parseResult(_ json: [String: Any]) -> TrackMedia? {
         guard let record = json["record"] as? [String: Any], let id = record["series_id"] as? Int,
               let title = record["title"] as? String else { return nil }

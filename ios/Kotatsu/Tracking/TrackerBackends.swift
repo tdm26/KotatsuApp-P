@@ -55,6 +55,17 @@ struct AniListBackend: TrackerBackend {
         return media.compactMap(Self.parseMedia)
     }
 
+    let website = "anilist.co"
+
+    func title(_ reference: String, token: String, session: URLSession) async throws -> TrackMedia? {
+        guard let id = Int(reference) else { return nil }
+        let data = try await graphQL("""
+        query ($id: Int) { Page(page: 1, perPage: 1) { media(type: MANGA, id: $id) {
+          id chapters siteUrl format synonyms title { userPreferred native english romaji } coverImage { medium } } } }
+        """, variables: ["id": id], token: token, session: session)
+        return ((data["Page"] as? [String: Any])?["media"] as? [[String: Any]])?.first.flatMap(Self.parseMedia)
+    }
+
     static func parseMedia(_ json: [String: Any]) -> TrackMedia? {
         guard let id = json["id"] as? Int else { return nil }
         let title = json["title"] as? [String: Any]
@@ -211,6 +222,14 @@ struct MALBackend: TrackerBackend {
         return ((json["data"] as? [[String: Any]]) ?? []).compactMap { Self.parseNode($0["node"] as? [String: Any]) }
     }
 
+    let website = "myanimelist.net"
+
+    func title(_ reference: String, token: String, session: URLSession) async throws -> TrackMedia? {
+        guard let id = Int(reference) else { return nil }
+        let fields = URLQueryItem(name: "fields", value: "num_chapters,alternative_titles,media_type")
+        return Self.parseNode(try await get("/manga/\(id)", [fields], token: token, session: session))
+    }
+
     static func parseNode(_ node: [String: Any]?) -> TrackMedia? {
         guard let node, let id = node["id"] as? Int, let title = node["title"] as? String else { return nil }
         let picture = node["main_picture"] as? [String: Any]
@@ -362,6 +381,15 @@ struct KitsuBackend: TrackerBackend {
         let encoded = query.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? query
         let json = try await call("GET", "/api/edge/manga?page%5Blimit%5D=20&filter%5Btext%5D=\(encoded)", token: token, session: session)
         return ((json["data"] as? [[String: Any]]) ?? []).compactMap(Self.parseManga)
+    }
+
+    let website = "kitsu.app"
+
+    func title(_ reference: String, token: String, session: URLSession) async throws -> TrackMedia? {
+        let field = Int(reference) == nil ? "slug" : "id"
+        let encoded = reference.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? reference
+        let json = try await call("GET", "/api/edge/manga?filter%5B\(field)%5D=\(encoded)", token: token, session: session)
+        return (json["data"] as? [[String: Any]])?.first.flatMap(Self.parseManga)
     }
 
     static func parseManga(_ json: [String: Any]) -> TrackMedia? {
