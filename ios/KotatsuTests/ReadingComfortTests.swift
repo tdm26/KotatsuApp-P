@@ -23,16 +23,15 @@ final class ChapterNumberTests: XCTestCase {
 final class StripPlaceTests: XCTestCase {
     func testThePlaceBeforeTheTurnIsKnown() {
         let strip = WebtoonStripState()
-        let start = Date()
-        strip.setTop(1, .init(percent: 40, height: 600), now: start)
-        // Turned a minute later: the layout moves on by itself.
-        let turn = start.addingTimeInterval(60)
-        strip.setTop(2, .init(percent: 10, height: 1300), now: turn.addingTimeInterval(-0.02))
-        strip.setTop(3, .init(percent: 0, height: 1300), now: turn)
-        XCTAssertEqual(strip.place(at: turn.addingTimeInterval(-0.15)), .init(page: 1, percent: 40))
-        XCTAssertEqual(strip.place(at: turn)?.page, 3)
+        strip.setTop(0, .init(percent: 90, height: 600, width: 402))
+        strip.setTop(1, .init(percent: 40, height: 600, width: 402))
+        // Turned: the layout moves on by itself.
+        strip.setTop(2, .init(percent: 10, height: 1300, width: 874))
+        strip.setTop(3, .init(percent: 0, height: 1300, width: 874))
+        XCTAssertEqual(strip.place(atWidth: 402), .init(page: 1, percent: 40))
+        XCTAssertEqual(strip.place(atWidth: 874)?.page, 3)
         strip.reset()
-        XCTAssertNil(strip.place(at: turn))
+        XCTAssertNil(strip.place(atWidth: 402))
     }
 }
 

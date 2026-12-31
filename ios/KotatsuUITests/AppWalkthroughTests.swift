@@ -248,20 +248,23 @@ final class AppWalkthroughTests: XCTestCase {
             Thread.sleep(forTimeInterval: 1.5)
             let from = app.coordinate(withNormalizedOffset: way.down ? CGVector(dx: 0.5, dy: 0.7) : CGVector(dx: 0.9, dy: 0.5))
             let to = app.coordinate(withNormalizedOffset: way.down ? CGVector(dx: 0.5, dy: 0.25) : CGVector(dx: 0.1, dy: 0.5))
-            from.press(forDuration: 0.05, thenDragTo: to)
-            Thread.sleep(forTimeInterval: 2)
-            let page = counter.label
-            picture("55-\(way.name)-1")
-            XCUIDevice.shared.orientation = .landscapeLeft
-            Thread.sleep(forTimeInterval: 3)
-            picture("55-\(way.name)-2")
-            XCUIDevice.shared.orientation = .portrait
-            Thread.sleep(forTimeInterval: 3)
-            picture("55-\(way.name)-3")
-            // Goes on, to see all of them.
-            continueAfterFailure = true
-            XCTAssertEqual(counter.label, page, way.name)
-            continueAfterFailure = false
+            // At two places: a second try starts where the first one stopped, so one place could pass by luck.
+            for go in 1...2 {
+                from.press(forDuration: 0.05, thenDragTo: to)
+                Thread.sleep(forTimeInterval: 2)
+                let page = counter.label
+                if go == 1 { picture("55-\(way.name)-1") }
+                XCUIDevice.shared.orientation = .landscapeLeft
+                Thread.sleep(forTimeInterval: 3)
+                if go == 1 { picture("55-\(way.name)-2") }
+                XCUIDevice.shared.orientation = .portrait
+                Thread.sleep(forTimeInterval: 3)
+                if go == 1 { picture("55-\(way.name)-3") }
+                // Goes on, to see all of them.
+                continueAfterFailure = true
+                XCTAssertEqual(counter.label, page, "\(way.name), go \(go)")
+                continueAfterFailure = false
+            }
         }
     }
 

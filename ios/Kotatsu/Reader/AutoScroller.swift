@@ -192,6 +192,8 @@ final class WebtoonStripState {
     struct TopSlice: Equatable {
         let percent: Int
         let height: CGFloat
+        /// The page's width with the space beside it, which is the screen's.
+        var width: CGFloat = 0
     }
 
     private(set) var topPage: Int?
@@ -203,18 +205,17 @@ final class WebtoonStripState {
         let percent: Int
     }
 
-    private var past: [(at: Date, place: Place)] = []
+    /// The newest place at each width the strip was shown at.
+    private var places: [Int: Place] = [:]
 
-    func setTop(_ page: Int, _ slice: TopSlice, now: Date = Date()) {
+    func setTop(_ page: Int, _ slice: TopSlice) {
         topPage = page
         top = slice
-        past.append((now, Place(page: page, percent: slice.percent)))
-        // Only the last moments matter, and always the newest one before them.
-        while past.count > 1, past[1].at < now.addingTimeInterval(-1) { past.removeFirst() }
+        places[Int(slice.width.rounded())] = Place(page: page, percent: slice.percent)
     }
 
-    /// The place at a moment just past, such as before the phone was turned.
-    func place(at date: Date) -> Place? { past.last { $0.at <= date }?.place }
+    /// The last place while the strip had this width, such as before the phone was turned.
+    func place(atWidth width: CGFloat) -> Place? { places[Int(width.rounded())] }
 
     /// The place inside `page` worth remembering; nil at its top, or when another page is on top.
     func offset(in page: Int) -> Double? {
@@ -223,7 +224,7 @@ final class WebtoonStripState {
 
     func reset() {
         topPage = nil
-        past = []
+        places = [:]
         isEndVisible = false
         visible = []
         settled = []

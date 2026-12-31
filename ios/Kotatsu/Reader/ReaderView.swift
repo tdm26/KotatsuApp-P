@@ -176,8 +176,8 @@ struct ReaderView: View {
                 Color.clear
                     .onAppear { screenSize = proxy.size }
                     .onChange(of: proxy.size) { _, value in
-                        // The pages may have moved already, so where they were a moment ago.
-                        if !isResizing { placeBeforeResize = activeMode == .webtoon ? strip.place(at: Date().addingTimeInterval(-0.15)) : nil }
+                        // Turned again before the strip was at rest: the first place still counts.
+                        if !isResizing { placeBeforeResize = activeMode == .webtoon ? strip.place(atWidth: screenSize.width) : nil }
                         screenSize = value
                         resizedAt = Date()
                         settleAfterResize()
@@ -530,7 +530,7 @@ struct ReaderView: View {
                         .onGeometryChange(for: WebtoonStripState.TopSlice?.self) { proxy in
                             let frame = proxy.frame(in: .scrollView)
                             guard frame.minY <= 1, frame.maxY > 1, frame.height > 0 else { return nil }
-                            return WebtoonStripState.TopSlice(percent: Int(-frame.minY / frame.height * 100), height: frame.height)
+                            return WebtoonStripState.TopSlice(percent: Int(-frame.minY / frame.height * 100), height: frame.height, width: frame.width)
                         } action: { slice in
                             if let slice { strip.setTop(page.index, slice) }
                         }
@@ -607,7 +607,7 @@ struct ReaderView: View {
     private func settleAfterResize() {
         let turn = resizedAt
         Task {
-            try? await Task.sleep(for: .milliseconds(350))
+            try? await Task.sleep(for: .milliseconds(250))
             if resizedAt == turn, let place = placeBeforeResize, activeMode == .webtoon { await returnTo(place) }
             try? await Task.sleep(for: .milliseconds(900))
             if hasStrayed, !isResizing {
@@ -622,11 +622,22 @@ struct ReaderView: View {
 
     /// Pages get taller or shorter with the screen's width, and the strip then stops at another page.
     private func returnTo(_ place: WebtoonStripState.Place) async {
-        // The height of pages further off is a guess until they're shown, so it can take more than one go.
-        for _ in 0..<3 {
+        // The height of pages further off is a guess until they're shown, and the layout can take a while.
+        // So this goes on until the strip has stayed put for a moment.
+        var calm = 0
+        var mine = resizedAt
+        for _ in 0..<14 where calm < 4 {
+            // Turned once more, or a page was chosen in the meantime.
+            guard resizedAt == mine else { return }
             guard !viewModel.isLoading, let scrollView = autoScroller.scrollView, !scrollView.isDragging, !scrollView.isDecelerating else { return }
-            if strip.topPage == place.page, abs(strip.top.percent - place.percent) <= 1 { return }
-            resizedAt = Date()
+            mine = Date()
+            resizedAt = mine
+            if strip.topPage == place.page, abs(strip.top.percent - place.percent) <= 1 {
+                calm += 1
+                try? await Task.sleep(for: .milliseconds(200))
+                continue
+            }
+            calm = 0
             if strip.topPage != place.page {
                 webtoonPosition = nil
                 await Task.yield()
