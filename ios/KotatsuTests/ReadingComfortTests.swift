@@ -53,6 +53,46 @@ final class PinnedTitlesTests: XCTestCase {
     }
 }
 
+@MainActor
+final class StatsSyncTests: XCTestCase {
+    func testEachDeviceCountsForItself() {
+        let phone = ReadingStatsStore(store: nil), tablet = ReadingStatsStore(store: nil)
+        let manga = Manga(id: "m", sourceID: "S", title: "M")
+        let now = Date()
+        func read(_ store: ReadingStatsStore, _ pages: Int, on date: Date) {
+            for page in 0..<pages { store.recordPage(manga: manga, now: date.addingTimeInterval(Double(page) * 10)) }
+            store.endSession()
+        }
+        func sync() {
+            tablet.merge(phone.export(device: "P"), device: "T", clearedDay: .some(phone.clearedDay))
+            phone.merge(tablet.export(device: "T"), device: "P", clearedDay: .some(tablet.clearedDay))
+        }
+        let yesterday = now.addingTimeInterval(-86_400)
+        read(phone, 3, on: yesterday)
+        read(tablet, 5, on: yesterday)
+        for _ in 0..<3 { sync() }
+        XCTAssertEqual(phone.totals(since: nil), .init(seconds: 60, pages: 8, titles: 1))
+        XCTAssertEqual(tablet.totals(since: nil), phone.totals(since: nil))
+        read(tablet, 2, on: yesterday.addingTimeInterval(200))
+        sync()
+        XCTAssertEqual(phone.totals(since: nil).pages, 10)
+
+        // A new install gets everything back from a backup, also when it comes in twice.
+        let backup = phone.export(device: "P"), fresh = ReadingStatsStore(store: nil)
+        fresh.merge(backup, device: "N")
+        fresh.merge(backup, device: "N")
+        XCTAssertEqual(fresh.totals(since: nil), phone.totals(since: nil))
+
+        // Cleared on one device: it goes away on the other and doesn't come back.
+        phone.clear(now: now)
+        for _ in 0..<2 { sync() }
+        XCTAssertTrue(phone.records.isEmpty)
+        XCTAssertTrue(tablet.records.isEmpty)
+        phone.merge(backup, device: "P")
+        XCTAssertEqual(phone.totals(since: nil).pages, 10, "Restored by hand")
+    }
+}
+
 final class TabChoiceTests: XCTestCase {
     func testOrderAndHiddenTabs() {
         XCTAssertEqual(TabChoice().order, [.library, .history, .explore, .downloads, .settings])

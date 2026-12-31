@@ -244,6 +244,10 @@ struct IOSBackupState: Codable {
     var leftPlaces: [String: [String: LeftPlace]]? = nil
     /// Titles pinned to the top of the library; missing in older backups.
     var pinned: [String: MangaNote]? = nil
+    /// Reading time and pages; missing in older backups.
+    var stats: [ReadingStatRecord]? = nil
+    /// Only in sync files, see `ReadingStatsStore.clearedDay`.
+    var statsClearedDay: String? = nil
 }
 
 struct RestoreSummary: Equatable {

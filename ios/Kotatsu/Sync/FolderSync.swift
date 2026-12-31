@@ -40,7 +40,7 @@ final class FolderSync: ObservableObject {
     var settingsFileName: String { SettingsSync.filePrefix + deviceID + ".plist" }
     static let filePrefix = "Kotatsu sync - "
 
-    private var deviceID: String {
+    var deviceID: String {
         if let id = defaults.string(forKey: Keys.device) { return id }
         let id = String(UUID().uuidString.prefix(8))
         defaults.set(id, forKey: Keys.device)
@@ -226,7 +226,7 @@ struct FolderSyncSection: View {
             if let error = sync.lastError {
                 Text(error)
             } else {
-                Text("Pick the same folder in iCloud Drive (or another cloud drive in Files) on each iPhone or iPad. Your library, reading progress, bookmarks, sites and settings sync when the app opens and closes, and every few minutes while it's open. Works on Mac too. What you remove from your library, history or bookmarks goes away on your other devices too.")
+                Text("Pick the same folder in iCloud Drive (or another cloud drive in Files) on each iPhone or iPad. Your library, reading progress, bookmarks, statistics, sites and settings sync when the app opens and closes, and every few minutes while it's open. Works on Mac too. What you remove from your library, history or bookmarks goes away on your other devices too.")
             }
         }
         .fileImporter(isPresented: $showPicker, allowedContentTypes: [.folder]) { result in

@@ -10,6 +10,11 @@ struct ReadingStatRecord: Codable, Hashable, Sendable {
     let day: String
     var seconds: Double
     var pages: Int
+    /// The device it was read on, when that's another one. Each device counts for itself, so nothing is added up twice.
+    var device: String? = nil
+
+    /// The same title and day on the same device.
+    fileprivate var place: [String?] { [mangaKey, day, device] }
 }
 
 @MainActor
@@ -43,7 +48,7 @@ final class ReadingStatsStore: ObservableObject {
         }
         lastActivity = (manga.key, now)
         let day = Self.dayString(now)
-        if let index = records.lastIndex(where: { $0.day == day && $0.mangaKey == manga.key }) {
+        if let index = records.lastIndex(where: { $0.day == day && $0.mangaKey == manga.key && $0.device == nil }) {
             records[index].seconds += seconds
             records[index].pages += 1
             if !manga.tags.isEmpty { records[index].tags = manga.tags }
@@ -68,9 +73,63 @@ final class ReadingStatsStore: ObservableObject {
         objectWillChange.send()
     }
 
-    func clear() {
+    func clear(now: Date = Date()) {
         objectWillChange.send()
         records = []
+        clearedDay = Self.dayString(now)
+        save()
+    }
+
+    // MARK: Backups and sync
+
+    /// The day the statistics were last cleared. Other devices leave out what they have up to then.
+    private(set) var clearedDay: String? {
+        get { store == nil ? clearedInMemory : UserDefaults.standard.string(forKey: Self.clearedKey) }
+        set { if store == nil { clearedInMemory = newValue } else { UserDefaults.standard.set(newValue, forKey: Self.clearedKey) } }
+    }
+    private var clearedInMemory: String?
+    private static let clearedKey = "kotatsu.stats.cleared-day"
+
+    /// Every record with the device it's from. `device` is this one's id.
+    func export(device: String) -> [ReadingStatRecord] {
+        records.map { record in
+            var record = record
+            record.device = record.device ?? device
+            return record
+        }
+    }
+
+    /// Adds what another device or a backup has. The same record can come in any number of times.
+    /// `clearedDay` is only given by sync; a backup that is restored by hand brings back everything in it.
+    func merge(_ incoming: [ReadingStatRecord], device: String, clearedDay incomingCleared: String?? = .none) {
+        var merged = records
+        var isChanged = false
+        var incoming = incoming
+        if case let .some(theirs) = incomingCleared {
+            if let theirs, theirs > clearedDay ?? "" {
+                clearedDay = theirs
+                merged.removeAll { $0.day <= theirs }
+                isChanged = merged.count != records.count
+            }
+            if let clearedDay { incoming.removeAll { $0.day <= clearedDay } }
+        }
+        var places = Dictionary(merged.enumerated().map { ($0.element.place, $0.offset) }, uniquingKeysWith: { first, _ in first })
+        for var record in incoming {
+            if record.device == device { record.device = nil }
+            if let index = places[record.place] {
+                // Reading only ever adds to a day, so the bigger one is the newer one.
+                guard record.pages > merged[index].pages || record.seconds > merged[index].seconds else { continue }
+                merged[index].pages = max(record.pages, merged[index].pages)
+                merged[index].seconds = max(record.seconds, merged[index].seconds)
+            } else {
+                places[record.place] = merged.count
+                merged.append(record)
+            }
+            isChanged = true
+        }
+        guard isChanged else { return }
+        objectWillChange.send()
+        records = merged
         save()
     }
 
