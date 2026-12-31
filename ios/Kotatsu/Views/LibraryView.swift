@@ -65,7 +65,7 @@ struct LibraryView: View {
         let hidden = privacy.hidden(in: library.entries)
         var list = library.entries(in: selectedCategory).filter { !hidden.contains($0.id) }
         if !filter.isEmpty {
-            list = list.filter { $0.matches(filter, siteName: registry.sourceName($0.manga.sourceID), note: notes.text(for: $0.id) + "\n" + looks.name(for: $0.id), numbers: numbers(of: $0), trackers: Tracker.names(for: $0.id)) }
+            list = list.filter { matchesSearch($0) }
         }
         if let genre { list = list.filter { LibraryGenre.has(genre, $0) } }
         if downloadedOnly {
@@ -75,13 +75,20 @@ struct LibraryView: View {
         if show != .all {
             let lastRead = Dictionary(progressStore.entries.map { ($0.mangaKey, $0.updatedAt) }, uniquingKeysWith: max)
             let bookmarked = show == .bookmarked ? Set(BookmarksStore.shared.bookmarks.map(\.manga.key)) : []
-            list = list.filter { entry in
-                let read = progressStore.readChapters[entry.id] ?? []
-                return show.includes(unread: UnreadCounts.shared.count(entry, read: read), newChapters: entry.newChapterCount,
-                                     started: lastRead[entry.id] != nil || !read.isEmpty, lastRead: lastRead[entry.id], hasBookmarks: bookmarked.contains(entry.id), isTracked: show == .untracked && !Tracker.names(for: entry.id).isEmpty)
+            list = list.filter { (entry: FavouriteEntry) -> Bool in
+                let read: Set<String> = progressStore.readChapters[entry.id] ?? []
+                let opened: Date? = lastRead[entry.id]
+                let isTracked: Bool = show == .untracked && !Tracker.names(for: entry.id).isEmpty
+                let isStarted: Bool = opened != nil || !read.isEmpty
+                return show.includes(unread: chaptersLeft(entry), newChapters: entry.newChapterCount, started: isStarted, lastRead: opened,
+                                     hasBookmarks: bookmarked.contains(entry.id), isTracked: isTracked)
             }
         }
-        let sorted = sort.apply(list, title: { looks.title(for: $0.id, original: $0.manga.title) }, stars: { ratings.stars(for: $0) }, left: { chaptersLeft($0) }) { progressStore.progress(for: $0)?.updatedAt }
+        let title: (FavouriteEntry) -> String = { entry in looks.title(for: entry.id, original: entry.manga.title) }
+        let stars: (String) -> Int = { key in ratings.stars(for: key) }
+        let left: (FavouriteEntry) -> Int? = { entry in chaptersLeft(entry) }
+        let lastRead: (String) -> Date? = { key in progressStore.progress(for: key)?.updatedAt }
+        let sorted: [FavouriteEntry] = sort.apply(list, title: title, stars: stars, left: left, lastRead: lastRead)
         return pins.onTop(sorted)
     }
 
@@ -89,6 +96,12 @@ struct LibraryView: View {
     private var filters: [LibraryFilter] {
         let usesTracking = show == .untracked || Tracker.all.contains { $0.isSignedIn }
         return LibraryFilter.allCases.filter { usesTracking || $0 != .untracked }
+    }
+
+    private func matchesSearch(_ entry: FavouriteEntry) -> Bool {
+        let note: String = notes.text(for: entry.id) + "\n" + looks.name(for: entry.id)
+        let siteName: String = registry.sourceName(entry.manga.sourceID)
+        return entry.matches(filter, siteName: siteName, note: note, numbers: numbers(of: entry), trackers: Tracker.names(for: entry.id))
     }
 
     private func chaptersLeft(_ entry: FavouriteEntry) -> Int? {
