@@ -122,6 +122,7 @@ struct AppearanceSection: View {
             Picker("Open the app on", selection: $start) {
                 ForEach(StartScreen.allCases) { Text($0.title).tag($0) }
             }
+            NavigationLink("Tabs") { TabChoiceView() }
         }
     }
 }

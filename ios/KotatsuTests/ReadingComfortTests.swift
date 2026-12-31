@@ -35,6 +35,26 @@ final class StripPlaceTests: XCTestCase {
     }
 }
 
+final class TabChoiceTests: XCTestCase {
+    func testOrderAndHiddenTabs() {
+        XCTAssertEqual(TabChoice().order, [.library, .history, .explore, .downloads, .settings])
+        var choice = TabChoice(rawValue: "explore,-history,explore,comics,library")
+        XCTAssertEqual(choice.order, [.explore, .history, .library, .downloads, .settings], "Unknown ones are dropped, missing ones added")
+        XCTAssertEqual(choice.shown(with: .library), [.explore, .library, .downloads, .settings])
+        XCTAssertEqual(choice.shown(with: .history), [.explore, .history, .library, .downloads, .settings], "Opened by a shortcut")
+        XCTAssertEqual(TabChoice(rawValue: choice.rawValue), choice)
+        choice.setShown(false, .settings)
+        choice.setShown(false, .explore)
+        choice.setShown(false, .downloads)
+        XCTAssertFalse(choice.canHide(.library))
+        choice.setShown(false, .library)
+        XCTAssertEqual(choice.shown(with: .settings), [.library, .settings])
+        choice.setShown(true, .history)
+        XCTAssertEqual(choice.shown(with: .settings), [.history, .library, .settings])
+        XCTAssertEqual(TabChoice(rawValue: "-library,-history,-explore,-downloads,-settings").shown(with: .settings), [.library, .settings])
+    }
+}
+
 final class ChapterChoiceTests: XCTestCase {
     func testPickingAStretch() {
         let list = ["5", "4", "3", "2", "1"]

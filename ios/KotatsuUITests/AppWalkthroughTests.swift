@@ -268,6 +268,22 @@ final class AppWalkthroughTests: XCTestCase {
         }
     }
 
+    func testA2ChooseTabs() {
+        launch(["-kotatsu.theme.tabs", "explore,-history,library"])
+        let bar = app.tabBars
+        XCTAssertTrue(bar.buttons["Explore"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertFalse(bar.buttons["History"].exists)
+        XCTAssertLessThan(bar.buttons["Explore"].firstMatch.frame.minX, bar.buttons["Library"].firstMatch.frame.minX)
+        tab("Settings")
+        app.staticTexts["Appearance"].firstMatch.tap()
+        let tabs = app.buttons["Tabs"].firstMatch
+        for _ in 0..<3 where !tabs.waitForExistence(timeout: 5) || !tabs.isHittable { app.swipeUp() }
+        tabs.tap()
+        XCTAssertTrue(app.navigationBars["Tabs"].waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 1)
+        picture("56-tabs")
+    }
+
     func test9ChooseChapters() {
         launch()
         openSampleTitle()
