@@ -213,8 +213,10 @@ final class AppWalkthroughTests: XCTestCase {
     func test8TurnThePhone() {
         launch(["-kotatsu.reader.mode.v1", "webtoon", "-kotatsu.reader.adaptive-layout.v1", "<false/>", "-kotatsu.reader.webtoon-width.v1", "<real>0.6</real>"])
         openSample(chapter: 1)
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Page ' AND label ENDSWITH ' of 5'")).firstMatch.waitForExistence(timeout: 20))
+        let counter = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Page ' AND label ENDSWITH ' of 5'")).firstMatch
+        XCTAssertTrue(counter.waitForExistence(timeout: 20))
         Thread.sleep(forTimeInterval: 1.5)
+        let page = counter.label
         defer { XCUIDevice.shared.orientation = .portrait }
         XCUIDevice.shared.orientation = .landscapeLeft
         Thread.sleep(forTimeInterval: 3)
@@ -222,6 +224,7 @@ final class AppWalkthroughTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         Thread.sleep(forTimeInterval: 3)
         picture("52-turned-back")
+        XCTAssertEqual(counter.label, page, "Turning the phone is not reading on")
         XCTAssertTrue(app.buttons["Close reader"].firstMatch.waitForExistence(timeout: 20))
     }
 

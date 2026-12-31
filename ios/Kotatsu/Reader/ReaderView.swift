@@ -43,6 +43,8 @@ struct ReaderView: View {
     /// Pairs pages 1 and 2 instead of leaving the first alone, for chapters where the halves of a picture end up apart.
     @State private var pairsFromFirstPage = false
     @State private var screenSize: CGSize = .zero
+    /// When the phone was last turned or unfolded: the strip moves about for a moment, which isn't reading.
+    @State private var resizedAt = Date.distantPast
     @State private var strip = WebtoonStripState()
     @State private var stripZoom = StripZoom()
     @State private var pageScroller = PageScroller()
@@ -168,7 +170,11 @@ struct ReaderView: View {
             GeometryReader { proxy in
                 Color.clear
                     .onAppear { screenSize = proxy.size }
-                    .onChange(of: proxy.size) { _, value in screenSize = value }
+                    .onChange(of: proxy.size) { _, value in
+                        screenSize = value
+                        resizedAt = Date()
+                        settleAfterResize()
+                    }
             }
             .ignoresSafeArea()
         }
@@ -510,6 +516,9 @@ struct ReaderView: View {
                         recordEndIfReached()
                         if $0 { returnToPlaceInPage(page.index) }
                     })
+                        // On each page, not around all of them: the scroll position would count the space
+                        // as something to scroll past, and move the strip to the left edge.
+                        .padding(.horizontal, stripMargin)
                         .id(page.index)
                         .onGeometryChange(for: WebtoonStripState.TopSlice?.self) { proxy in
                             let frame = proxy.frame(in: .scrollView)
@@ -538,6 +547,7 @@ struct ReaderView: View {
                         .onDisappear { strip.setVisible(page.index, false) }
                 }
                 chapterEndFooter
+                    .padding(.horizontal, stripMargin)
                     .id(-1)
                     .onGeometryChange(for: Bool.self) { proxy in
                         let height = proxy.bounds(of: .scrollView)?.height ?? 0
@@ -549,7 +559,6 @@ struct ReaderView: View {
                     .onDisappear { strip.isEndVisible = false }
             }
             .scrollTargetLayout()
-            .padding(.horizontal, max(0, screenSize.width * (1 - settings.webtoonWidth) / 2))
             .background(ScrollViewLocator { scrollView in
                 autoScroller.canHold = settings.holdToScroll
                 autoScroller.scrollView = scrollView
@@ -561,7 +570,7 @@ struct ReaderView: View {
         }
         .scrollPosition(id: $webtoonPosition, anchor: .top)
         .onChange(of: webtoonPosition) { _, value in
-            if let value, value >= 0, !hasReachedEnd { viewModel.recordPage(value) }
+            if let value, value >= 0, !hasReachedEnd, !isResizing { viewModel.recordPage(value) }
         }
         .ignoresSafeArea(edges: .horizontal)
         .modifier(StripZoomed(zoom: stripZoom))
@@ -583,11 +592,30 @@ struct ReaderView: View {
         }
     }
 
+    private var stripMargin: CGFloat { max(0, screenSize.width * (1 - settings.webtoonWidth) / 2) }
+
+    private var isResizing: Bool { Date().timeIntervalSince(resizedAt) < 0.8 }
+
+    /// The page on top once the strip is at rest is the one being read.
+    private func settleAfterResize() {
+        Task {
+            try? await Task.sleep(for: .milliseconds(900))
+            guard activeMode == .webtoon, !isResizing, !hasReachedEnd, !viewModel.isLoading,
+                  let top = strip.topPage, top != viewModel.currentPage else { return }
+            viewModel.recordPage(top)
+        }
+    }
+
     private var hasReachedEnd: Bool { strip.hasReachedEnd(pageCount: viewModel.pages.count) }
 
     private func recordEndIfReached() {
-        let last = viewModel.pages.count - 1
-        if last >= 0, hasReachedEnd, viewModel.currentPage != last { viewModel.recordPage(last) }
+        guard hasReachedEnd else { return }
+        Task {
+            // Not when it's only passing by, such as while the phone is being turned.
+            try? await Task.sleep(for: .milliseconds(isResizing ? 900 : 250))
+            let last = viewModel.pages.count - 1
+            if last >= 0, hasReachedEnd, viewModel.currentPage != last { viewModel.recordPage(last) }
+        }
     }
 
     // MARK: Vertical paged
