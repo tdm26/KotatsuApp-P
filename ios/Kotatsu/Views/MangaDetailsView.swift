@@ -182,7 +182,15 @@ struct MangaDetailsView: View {
                         .font(.subheadline)
                     }
                 }
-                if viewModel.details != nil, let message = ChapterGaps.message(for: chapters) {
+                if let locked = viewModel.details?.locked, let message = ChapterGaps.lockedMessage(for: chapters, locked: locked) {
+                    Section {
+                        NavigationLink(value: Screen.alternatives(displayManga, chapters: chapters)) {
+                            Label("\(message) Sites often open them later. Look on other sites", systemImage: "lock")
+                                .font(.footnote)
+                        }
+                    }
+                }
+                if let details = viewModel.details, let message = ChapterGaps.message(for: chapters, locked: details.locked) {
                     Section {
                         NavigationLink(value: Screen.alternatives(displayManga, chapters: chapters)) {
                             Label("\(message) Look on other sites", systemImage: "exclamationmark.magnifyingglass")

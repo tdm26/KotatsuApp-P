@@ -59,18 +59,52 @@ enum ChapterGaps {
     }
 
     /// "Chapters 12–14 and 20 are missing on this site.", or nil when nothing is missing.
-    static func message(for chapters: [Chapter]) -> String? {
-        let gaps = missing(in: chapters)
+    static func message(for chapters: [Chapter], locked: [String] = []) -> String? {
+        let held = Set(lockedRanges(locked, besides: chapters).flatMap { Array($0) })
+        // Those have a line of their own.
+        let gaps = missing(in: chapters).filter { !$0.allSatisfy(held.contains) }
+        guard let list = listed(gaps) else { return nil }
+        return isSingle(gaps) ? "Chapter \(list) is missing on this site." : "Chapters \(list) are missing on this site."
+    }
+
+    /// "Chapters 41–44 are still locked on this site.", or nil when everything can be read.
+    static func lockedMessage(for chapters: [Chapter], locked: [String]) -> String? {
+        let ranges = lockedRanges(locked, besides: chapters)
+        guard let list = listed(ranges) else { return nil }
+        return isSingle(ranges) ? "Chapter \(list) is still locked on this site." : "Chapters \(list) are still locked on this site."
+    }
+
+    private static func number(_ text: String?) -> Int? {
+        guard let text, let value = Double(text), value >= 0, value < 10_000 else { return nil }
+        return Int(value)
+    }
+
+    private static func lockedRanges(_ locked: [String], besides chapters: [Chapter]) -> [ClosedRange<Int>] {
+        let free = Set(chapters.compactMap { number($0.chapterNumber) })
+        var ranges: [ClosedRange<Int>] = []
+        for value in Set(locked.compactMap { number($0) }).subtracting(free).sorted() {
+            if let last = ranges.last, last.upperBound + 1 == value {
+                ranges[ranges.count - 1] = last.lowerBound...value
+            } else {
+                ranges.append(value...value)
+            }
+        }
+        return ranges
+    }
+
+    private static func isSingle(_ gaps: [ClosedRange<Int>]) -> Bool { gaps.count == 1 && gaps[0].count == 1 }
+
+    /// "12–14 and 20"
+    private static func listed(_ gaps: [ClosedRange<Int>]) -> String? {
         guard !gaps.isEmpty else { return nil }
         let shown = gaps.prefix(3).map { $0.count == 1 ? "\($0.lowerBound)" : "\($0.lowerBound)–\($0.upperBound)" }
-        let isSingle = gaps.count == 1 && gaps[0].count == 1
         var list = shown.joined(separator: ", ")
         if gaps.count > 3 {
             list += " and others"
         } else if shown.count > 1 {
             list = shown.dropLast().joined(separator: ", ") + " and " + shown[shown.count - 1]
         }
-        return isSingle ? "Chapter \(list) is missing on this site." : "Chapters \(list) are missing on this site."
+        return list
     }
 }
 

@@ -89,7 +89,7 @@ struct EzManhwaRepository: MangaRepository, @unchecked Sendable {
         guard SiteClient.currentPolicy(policyOverride).allows(manga.contentRating) else {
             throw RepositoryError.unavailable("This manga is hidden by your content setting.")
         }
-        var newestFirst: [Chapter] = []
+        var newestFirst: [Chapter] = [], locked: [String] = []
         var page = 1
         while true {
             let json = try await api.json(
@@ -97,12 +97,18 @@ struct EzManhwaRepository: MangaRepository, @unchecked Sendable {
                 headers: client.referer
             )
             newestFirst += Self.parseChapters(json, slug: slug)
+            locked += Self.lockedNumbers(json)
             let total = ((json as? [String: Any])?["totalPages"] as? NSNumber)?.intValue ?? 1
             if page >= min(total, 100) { break }
             page += 1
         }
         var seen = Set<String>()
-        return MangaDetails(manga: manga, chapters: newestFirst.filter { seen.insert($0.id).inserted }.reversed())
+        return MangaDetails(manga: manga, chapters: newestFirst.filter { seen.insert($0.id).inserted }.reversed(), locked: locked)
+    }
+
+    static func lockedNumbers(_ json: Any) -> [String] {
+        let items = (json as? [String: Any])?["data"] as? [[String: Any]] ?? []
+        return items.filter { ($0["requiresPurchase"] as? Bool) == true }.compactMap { ($0["number"] as? NSNumber)?.stringValue }
     }
 
     /// Chapters that have to be bought are left out because they can't be read here.

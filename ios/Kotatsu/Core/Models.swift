@@ -138,6 +138,8 @@ struct MangaDetails: Hashable, Sendable {
     let manga: Manga
     /// Chapters in reading order (oldest first), same as Android's `MangaDetails.chapters`.
     let chapters: [Chapter]
+    /// Numbers of chapters the site lists but doesn't show for free (yet). They aren't in `chapters`.
+    var locked: [String] = []
 }
 
 struct Page: Identifiable, Hashable, Sendable {

@@ -14,6 +14,8 @@ actor DetailsCache {
     private struct Record: Codable {
         let manga: Manga
         let chapters: [Chapter]
+        /// Missing in files from before it was kept.
+        var locked: [String]?
     }
 
     private let directory: URL
@@ -33,12 +35,12 @@ actor DetailsCache {
               let record = try? JSONDecoder.kotatsu.decode(Record.self, from: data),
               policy.allows(record.manga.contentRating) else { return nil }
         let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()
-        return Saved(details: MangaDetails(manga: record.manga, chapters: record.chapters), date: date)
+        return Saved(details: MangaDetails(manga: record.manga, chapters: record.chapters, locked: record.locked ?? []), date: date)
     }
 
     func save(_ details: MangaDetails, key: String) {
         guard !details.chapters.isEmpty, details.manga.sourceID != LocalRepository.source.id,
-              let data = try? JSONEncoder.kotatsu.encode(Record(manga: details.manga, chapters: details.chapters)) else { return }
+              let data = try? JSONEncoder.kotatsu.encode(Record(manga: details.manga, chapters: details.chapters, locked: details.locked)) else { return }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try? data.write(to: file(key), options: .atomic)
         if !pruned {

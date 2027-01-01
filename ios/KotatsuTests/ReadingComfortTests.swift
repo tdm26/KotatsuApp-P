@@ -317,6 +317,10 @@ final class ReadingComfortTests: XCTestCase {
         let list = ["1", "2", "2.5", "5", "7"].map { chapter($0, $0) }
         XCTAssertEqual(ChapterGaps.missing(in: list), [3...4, 6...6])
         XCTAssertEqual(ChapterGaps.message(for: list), "Chapters 3–4 and 6 are missing on this site.")
+        // Locked ones aren't missing, and one that's free in another version isn't locked.
+        XCTAssertEqual(ChapterGaps.message(for: list, locked: ["6", "1"]), "Chapters 3–4 are missing on this site.")
+        XCTAssertEqual(ChapterGaps.lockedMessage(for: list, locked: ["41", "40", "6", "42.5", "1"]), "Chapters 6 and 40–42 are still locked on this site.")
+        XCTAssertNil(ChapterGaps.lockedMessage(for: list, locked: ["1"]))
         XCTAssertEqual(ChapterGaps.message(for: ["1", "2", "4"].map { chapter($0, $0) }), "Chapter 3 is missing on this site.")
         XCTAssertNil(ChapterGaps.message(for: ["1", "2", "3"].map { chapter($0, $0) }))
         XCTAssertNil(ChapterGaps.message(for: [chapter("a", nil), chapter("b", "9")]))

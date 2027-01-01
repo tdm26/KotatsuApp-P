@@ -35,6 +35,8 @@ final class MoreEnginesTests: XCTestCase {
         let chapters = try JSONSerialization.jsonObject(with: Data(#"{"post":{"chapters":[{"id":3,"slug":"chapter-3","number":3,"title":"","price":50,"isPermanentlyLocked":false,"createdAt":"2026-12-01T15:36:38.537Z","mangaPost":{"slug":"eleceed"}},{"id":2,"slug":"chapter-2","number":2,"title":"Rescue","price":0,"isPermanentlyLocked":false,"createdAt":"2026-11-01T15:36:38.537Z","mangaPost":{"slug":"eleceed"}},{"id":1,"slug":"chapter-1","number":1.0,"title":"","price":0,"isPermanentlyLocked":false,"createdAt":"2026-10-01T15:36:38Z","mangaPost":{"slug":"eleceed"}}]}}"#.utf8))
         let parsed = repo.parseChapters(chapters, slug: "eleceed")
         XCTAssertEqual(parsed.map(\.id), ["/series/eleceed/chapter-1", "/series/eleceed/chapter-2"])
+        XCTAssertEqual(IkenRepository.lockedNumbers(chapters), ["3"])
+        XCTAssertEqual(ChapterGaps.lockedMessage(for: parsed, locked: ["3"]), "Chapter 3 is still locked on this site.")
         XCTAssertEqual(parsed[0].chapterNumber, "1")
         XCTAssertEqual(parsed[0].title, "Chapter 1")
         XCTAssertEqual(parsed[1].title, "Rescue")

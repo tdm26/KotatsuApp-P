@@ -88,7 +88,7 @@ struct ReMangaRepository: MangaRepository, @unchecked Sendable {
         let item = JSONSite.object(try await api.json(api.url("/api/v2/titles/\(id)/"), headers: client.referer))
         guard let manga = parseManga(item) else { throw RepositoryError.decodingFailed }
         try JSONSite.allow(manga, policyOverride)
-        var chapters: [Chapter] = []
+        var chapters: [Chapter] = [], locked: [String] = []
         for branch in JSONSite.list(item["branches"]).compactMap({ JSONSite.text($0["id"]) }) {
             var newestFirst: [Chapter] = []
             for page in 1...20 {
@@ -97,17 +97,20 @@ struct ReMangaRepository: MangaRepository, @unchecked Sendable {
                 ]), headers: client.referer))
                 let items = JSONSite.list(json["results"])
                 newestFirst += Self.parseChapters(items)
+                locked += items.filter(Self.isLocked).compactMap { JSONSite.text($0["chapter"]) }
                 if items.count < 500 { break }
             }
             chapters += newestFirst.reversed()
         }
-        return MangaDetails(manga: manga, chapters: chapters)
+        return MangaDetails(manga: manga, chapters: chapters, locked: locked)
     }
+
+    private static func isLocked(_ item: [String: Any]) -> Bool { item["is_paid"] as? Bool == true && item["is_bought"] as? Bool != true }
 
     static func parseChapters(_ items: [[String: Any]]) -> [Chapter] {
         items.compactMap { item in
             guard let id = JSONSite.text(item["id"]) else { return nil }
-            if item["is_paid"] as? Bool == true, item["is_bought"] as? Bool != true { return nil }
+            if isLocked(item) { return nil }
             let number = JSONSite.text(item["chapter"])
             return Chapter(id: id, title: JSONSite.text(item["name"]) ?? "Глава \(number ?? "")", chapterNumber: number,
                            volumeNumber: JSONSite.text(item["tome"]), publishedAt: JSONSite.date(item["upload_date"]),

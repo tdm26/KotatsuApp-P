@@ -146,12 +146,12 @@ struct FilledRepository: MangaRepository {
         if let found { fills.remember(found, from: fill.manga, for: key) }
         let name = site(fill.manga.sourceID)?.source.name ?? fill.manga.sourceID
         return MangaDetails(manga: own.manga, chapters: ChapterFills.merge(own.chapters, with: found ?? fill.chapters,
-                                                                           sourceID: fill.manga.sourceID, siteName: name))
+                                                                           sourceID: fill.manga.sourceID, siteName: name), locked: own.locked)
     }
 
     private func ownDetails(id: String, key: String) async throws -> MangaDetails {
         let details = try await base.mangaDetails(id: id)
-        return MangaDetails(manga: details.manga, chapters: groups.visible(details.chapters, of: key))
+        return MangaDetails(manga: details.manga, chapters: groups.visible(details.chapters, of: key), locked: details.locked)
     }
 
     /// Nil when the other site doesn't answer; then its last list is used, so its chapters don't come and go.

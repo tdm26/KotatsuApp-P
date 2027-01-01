@@ -153,7 +153,16 @@ struct IkenRepository: MangaRepository, @unchecked Sendable {
         guard SiteClient.currentPolicy(policyOverride).allows(manga.contentRating) else {
             throw RepositoryError.unavailable("This manga is hidden by your content setting.")
         }
-        return MangaDetails(manga: manga, chapters: parseChapters(chapters, slug: slug))
+        return MangaDetails(manga: manga, chapters: parseChapters(chapters, slug: slug), locked: Self.lockedNumbers(chapters))
+    }
+
+    private static func isLocked(_ item: [String: Any]) -> Bool {
+        (item["isPermanentlyLocked"] as? Bool) == true || (item["price"] as? NSNumber)?.doubleValue ?? 0 > 0
+    }
+
+    static func lockedNumbers(_ json: Any) -> [String] {
+        let post = (json as? [String: Any])?["post"] as? [String: Any]
+        return (post?["chapters"] as? [[String: Any]] ?? []).filter(isLocked).compactMap { trimmedNumber($0["number"]) }
     }
 
     /// The API lists newest first; chapters that cost coins are left out because they can't be read.
@@ -162,8 +171,7 @@ struct IkenRepository: MangaRepository, @unchecked Sendable {
         let list = post?["chapters"] as? [[String: Any]] ?? []
         return list.compactMap { item -> Chapter? in
             guard let chapterSlug = item["slug"] as? String else { return nil }
-            if (item["isPermanentlyLocked"] as? Bool) == true { return nil }
-            if let price = item["price"] as? NSNumber, price.doubleValue > 0 { return nil }
+            if Self.isLocked(item) { return nil }
             let seriesSlug = (item["mangaPost"] as? [String: Any])?["slug"] as? String ?? slug
             let number = trimmedNumber(item["number"])
             let title = (item["title"] as? String) ?? ""
@@ -278,7 +286,12 @@ struct HeanCmsRepository: MangaRepository, @unchecked Sendable {
             webURL: client.absoluteURL("/series/\(slug)")
         )
         let chapters = try await api.json(api.url("/chapter/query", [("page", "1"), ("perPage", "9999"), ("series_id", number)]), headers: client.referer)
-        return MangaDetails(manga: manga, chapters: parseChapters(chapters))
+        return MangaDetails(manga: manga, chapters: parseChapters(chapters), locked: Self.lockedNumbers(chapters))
+    }
+
+    static func lockedNumbers(_ json: Any) -> [String] {
+        let data = (json as? [String: Any])?["data"] as? [[String: Any]] ?? []
+        return data.filter { ($0["price"] as? NSNumber)?.doubleValue ?? 0 > 0 }.compactMap { SiteClient.chapterNumber($0["chapter_name"] as? String ?? "") }
     }
 
     /// Newest first from the API. Paid chapters are left out because they can't be read for free.

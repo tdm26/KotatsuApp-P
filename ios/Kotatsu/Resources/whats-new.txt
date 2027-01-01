@@ -1,3 +1,4 @@
+- A title's page says which chapters are still locked on the site, for HiveToons, VortexScans, OmegaScans, ReManga, EzManga and a few more. Before, they just looked like they weren't out yet
 - Mihon and Tachiyomi backups now find titles from Weeb Central, Webtoons, HiveToons, VortexScans and OmegaScans
 - Links to titles on HiveToons, VortexScans and OmegaScans open in the app
 - Fix: titles from HiveToons, VortexScans, OmegaScans, ReManga, Webtoons and some smaller sites came out of an Android backup broken or without your place. Restore the backup again to fix them
