@@ -125,6 +125,36 @@ final class BackupTests: XCTestCase {
         XCTAssertTrue(waiting.places.isEmpty)
     }
 
+    func testSitesWithOtherAddressesOnAndroid() {
+        func id(_ source: String, _ url: String, _ number: Int64 = 1, _ page: String = "") -> String {
+            AndroidAddresses.mangaID(source: source, url: url, androidID: number, publicURL: page)
+        }
+        XCTAssertEqual(id("HIVECOMIC", "/series/hero", 42), "42|hero")
+        XCTAssertEqual(id("OMEGASCANS", "7", 1, "https://omegascans.org/series/hero"), "7|hero")
+        XCTAssertEqual(id("REMANGA", "/manga/hero"), "hero")
+        XCTAssertEqual(id("DANKE", "https://danke.moe/api/series/Hero"), "Hero")
+        XCTAssertEqual(id("FMTEAM", "/api/comics/hero"), "/comics/hero")
+        XCTAssertEqual(id("MANHUATOP", "/manga/hero/"), "/manga/hero/")
+        // And back.
+        for (source, mine) in [("HIVECOMIC", "42|hero"), ("OMEGASCANS", "7|hero"), ("REMANGA", "hero"), ("ASSORTEDSCANS", "hero"), ("DANKE", "Hero"),
+                               ("FMTEAM", "/comics/hero"), ("MANHUATOP", "/manga/hero/")] {
+            let page = URL(string: "https://danke.moe/series/hero")
+            let android = AndroidAddresses.android(source: source, mangaID: mine)
+            XCTAssertEqual(id(source, android.url, android.id, page?.absoluteString ?? ""), mine, source)
+        }
+    }
+
+    func testChapterCodesOfOtherAddresses() {
+        func has(_ source: String, _ chapter: String, _ code: Int64) -> Bool {
+            AndroidAddresses.chapterCodes(source: source, chapterID: chapter, host: "danke.moe").contains(code)
+        }
+        XCTAssertTrue(has("REMANGA", "55", AndroidUID.generate(source: "REMANGA", number: 55)))
+        XCTAssertTrue(has("WEBTOONS_EN", "/en/x/y/viewer?title_no=95&episode_no=3", AndroidUID.generate(source: "WEBTOONS_EN", url: "95-3")))
+        XCTAssertTrue(has("FMTEAM", "/read/hero/it/ch/1", AndroidUID.generate(source: "FMTEAM", url: "/api/read/hero/it/ch/1")))
+        XCTAssertTrue(has("DANKE", "Hero|12", AndroidUID.generate(source: "DANKE", url: "https://danke.moe/api/series/Hero/12")))
+        XCTAssertTrue(has("BAOZIMH", "/c/1", AndroidUID.generate(source: "BAOZIMH", url: "https://danke.moe/c/1")))
+    }
+
     func testChaptersReadFromAPercentage() {
         XCTAssertTrue(WaitingPlace.chaptersRead(percent: 0.55, of: 10) == (5, false))
         XCTAssertTrue(WaitingPlace.chaptersRead(percent: 1, of: 41) == (41, true))

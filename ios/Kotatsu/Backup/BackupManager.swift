@@ -104,7 +104,7 @@ final class BackupManager: ObservableObject {
             let manga = AndroidBackup.Manga(item.manga)
             return AndroidBackup.History(
                 mangaId: manga.id, createdAt: millis(item.updatedAt), updatedAt: millis(item.updatedAt),
-                chapterId: AndroidUID.generate(source: manga.source, url: item.chapterID),
+                chapterId: AndroidAddresses.chapterCodes(source: manga.source, chapterID: item.chapterID, host: item.manga.webURL?.host)[0],
                 page: item.pageIndex, scroll: 0, percent: -1, chapters: 0, manga: manga
             )
         }
@@ -115,7 +115,7 @@ final class BackupManager: ObservableObject {
             guard let first = items.first else { return nil }
             let manga = AndroidBackup.Manga(first.manga)
             let list = items.map { item -> AndroidBackup.Bookmark in
-                let chapterID = AndroidUID.generate(source: manga.source, url: item.chapter.id)
+                let chapterID = AndroidAddresses.chapterCodes(source: manga.source, chapterID: item.chapter.id, host: item.manga.webURL?.host)[0]
                 return AndroidBackup.Bookmark(
                     mangaId: manga.id, pageId: AndroidUID.generate(source: manga.source, url: "\(item.chapter.id)/\(item.pageIndex)"),
                     chapterId: chapterID, page: item.pageIndex, scroll: 0,
@@ -334,9 +334,9 @@ final class BackupManager: ObservableObject {
     }
 
     /// Finds the chapter whose Android id (a hash of source and chapter url) matches.
-    static func chapterIndex(in chapters: [Chapter], androidID: Int64, source: String) -> Int? {
+    static func chapterIndex(in chapters: [Chapter], androidID: Int64, source: String, host: String? = nil) -> Int? {
         chapters.firstIndex { chapter in
-            candidateURLs(for: chapter.id).contains { AndroidUID.generate(source: source, url: $0) == androidID }
+            AndroidAddresses.chapterCodes(source: source, chapterID: chapter.id, host: host).contains(androidID)
         }
     }
 

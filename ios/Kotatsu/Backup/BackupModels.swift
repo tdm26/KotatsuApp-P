@@ -12,6 +12,11 @@ enum AndroidUID {
         return hash
     }
 
+    /// Sites that number their titles and chapters are hashed by that number.
+    static func generate(source: String, number: Int64) -> Int64 {
+        31 &* generate(source: source, url: "") &+ number
+    }
+
     /// Android's `MangaParserSource` name for an iPhone source id. They are the same except MangaDex.
     static func androidSourceName(_ sourceID: String) -> String {
         sourceID == MangaDexRepository.source.id ? "MANGADEX" : sourceID
@@ -144,9 +149,10 @@ enum AndroidBackup {
 extension AndroidBackup.Manga {
     init(_ manga: Kotatsu.Manga) {
         let source = AndroidUID.androidSourceName(manga.sourceID)
-        id = AndroidUID.generate(source: source, url: manga.id)
+        let address = AndroidAddresses.android(source: source, mangaID: manga.id)
+        id = address.id
         title = manga.title
-        url = manga.id
+        url = address.url
         publicUrl = manga.webURL?.absoluteString ?? ""
         rating = -1
         nsfw = manga.contentRating == .erotica || manga.contentRating == .pornographic
@@ -176,7 +182,7 @@ extension AndroidBackup.Manga {
         }
         let authors = (author ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         return Kotatsu.Manga(
-            id: url,
+            id: AndroidAddresses.mangaID(source: source, url: url, androidID: id, publicURL: publicUrl),
             sourceID: AndroidUID.iosSourceID(source),
             title: title,
             coverURL: URL(string: coverUrl),

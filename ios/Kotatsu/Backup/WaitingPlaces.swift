@@ -56,7 +56,7 @@ struct WaitingPlace: Codable, Equatable, Sendable {
     func find(in chapters: [Chapter], of manga: Manga) -> Found {
         var found = Found()
         if let chapterCode {
-            if let index = BackupManager.chapterIndex(in: chapters, androidID: chapterCode, source: source) {
+            if let index = BackupManager.chapterIndex(in: chapters, androidID: chapterCode, source: source, host: manga.webURL?.host) {
                 // One page, already seen: "Continue" then goes to the chapter after a finished one.
                 found.progress = ReadingProgress(manga: manga, chapter: chapters[index], pageIndex: isChapterFinished ? 0 : page,
                                                  pageCount: isChapterFinished ? 1 : 0, updatedAt: updatedAt)
@@ -68,7 +68,7 @@ struct WaitingPlace: Codable, Equatable, Sendable {
             }
         }
         for mark in marks {
-            if let index = BackupManager.chapterIndex(in: chapters, androidID: mark.chapterCode, source: source) {
+            if let index = BackupManager.chapterIndex(in: chapters, androidID: mark.chapterCode, source: source, host: manga.webURL?.host) {
                 found.bookmarks.append(PageBookmark(manga: manga, chapter: chapters[index], pageIndex: mark.page, createdAt: mark.createdAt, imageURL: mark.imageURL))
             } else {
                 found.missedMarks += 1
