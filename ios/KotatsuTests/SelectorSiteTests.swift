@@ -60,6 +60,18 @@ final class SelectorSiteTests: XCTestCase {
     }
 }
 
+    func testFindsIssuesByTheirAddress() throws {
+        let site = SelectorRepository(site: try XCTUnwrap(SelectorRepository.sites.first { $0.id == "MYCOMICLIST" }))
+        let document = try SwiftSoup.parse("""
+        <a href="/the-scorched/issue-2">Read now</a><a href="/comic/other-1">Other 1</a>
+        <section><a href="https://comichubfree.com/the-scorched/issue-2">The Scorched #2</a><a href="/the-scorched/issue-1">The Scorched #1</a>
+        <a href="/the-scorched/issue-1">The Scorched #1</a><a href="/the-scorched/tpb">The Scorched TPB</a></section>
+        """)
+        let chapters = try site.chaptersByAddress(document, id: "/comic/the-scorched")
+        XCTAssertEqual(chapters.map(\.id), ["/the-scorched/tpb", "/the-scorched/issue-1", "/the-scorched/issue-2"])
+        XCTAssertEqual(chapters.last?.chapterNumber, "2")
+    }
+
 final class StartScreenTests: XCTestCase {
     func testEveryStartScreenIsATab() {
         XCTAssertNil(StartScreen.lastUsed.tab)

@@ -174,7 +174,10 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
             throw RepositoryError.unavailable("This manga is hidden by your content setting.")
         }
         if let read = site.readChapters { return MangaDetails(manga: manga, chapters: try await read(id, document, client)) }
-        guard let address = try site.chapterList?(id, document) else { return MangaDetails(manga: manga, chapters: try parseChapters(document)) }
+        guard let address = try site.chapterList?(id, document) else { 
+            let listed = try parseChapters(document)
+            return MangaDetails(manga: manga, chapters: listed.isEmpty ? try chaptersByAddress(document, id: id) : listed)
+        }
         let answer = try await client.text(client.url(address))
         return MangaDetails(manga: manga, chapters: try parseChapterFile(answer, id: id) ?? parseChapters(try SwiftSoup.parse(answer)))
     }
@@ -223,6 +226,20 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
                            publishedAt: WordPressDates.parse(date, pattern: site.datePattern, language: site.language))
         }
         return chapters.reversed()
+    }
+
+    /// For a page whose layout changed: links to addresses that start with the title's own name,
+    /// such as "/the-scorched/issue-3" for "/comic/the-scorched". Only numbered ones and whole books, which leaves out "Read now".
+    func chaptersByAddress(_ document: Document, id: String) throws -> [Chapter] {
+        guard let name = id.split(separator: "/").last, name.count > 1 else { return [] }
+        var seen = Set<String>()
+        return try document.select("a[href]").array().compactMap { link -> Chapter? in
+            let title = try link.text()
+            guard let path = client.relativePath(try link.attr("href")), path.hasPrefix("/\(name)/"),
+                  path.split(separator: "/").count == 2, title.contains(where: \.isNumber) || title.contains("TPB"),
+                  seen.insert(path).inserted else { return nil }
+            return Chapter(id: path, title: title, chapterNumber: Self.number(title))
+        }.reversed()
     }
 
     /// Comics count with "#12".
