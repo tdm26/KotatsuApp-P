@@ -260,6 +260,21 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertFalse(far(.left, 1600, 0, wide))
         XCTAssertTrue(far(.right, 1680, 0, wide))
         XCTAssertFalse(far(.right, 1600, 0, wide))
+        XCTAssertTrue(far(.bottom, 0, 4_280, long))
+        XCTAssertFalse(far(.bottom, 0, 4_240, long))
+        XCTAssertFalse(far(.bottom, 0, 30, CGSize(width: 400, height: 500)), "shorter than the screen")
+    }
+
+    func testPagesScrolledPastLetTheirPicturesGo() {
+        let keeper = PageKeeper(limit: 100)
+        var released: [Int] = []
+        for page in 0..<4 { keeper.left(page, bytes: 40) { released.append(page) } }
+        XCTAssertEqual(released, [0, 1], "the ones passed first")
+        keeper.returned(2)
+        keeper.left(4, bytes: 40) { released.append(4) }
+        XCTAssertEqual(released, [0, 1], "a page on the screen again keeps its picture")
+        keeper.left(5, bytes: 500) { released.append(5) }
+        XCTAssertEqual(released, [0, 1, 3, 4, 5])
     }
 
     func testDescriptionsAreReadable() {

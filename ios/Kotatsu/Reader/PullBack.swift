@@ -1,9 +1,9 @@
 import UIKit
 
-/// Notices when the first page is pulled past its edge and let go, to go back to the chapter before.
+/// Notices when the first or last page is pulled past its edge and let go, to go to the chapter before or after.
 @MainActor
 final class PullBack: NSObject {
-    enum Edge { case top, left, right }
+    enum Edge { case top, bottom, left, right }
 
     var onPull: () -> Void = {}
     private weak var scrollView: UIScrollView?
@@ -28,6 +28,7 @@ final class PullBack: NSObject {
         let past: CGFloat
         switch edge {
         case .top: past = -inset.top - offset.y
+        case .bottom: past = offset.y - max(content.height + inset.bottom - size.height, -inset.top)
         case .left: past = -inset.left - offset.x
         case .right: past = offset.x - max(content.width + inset.right - size.width, -inset.left)
         }

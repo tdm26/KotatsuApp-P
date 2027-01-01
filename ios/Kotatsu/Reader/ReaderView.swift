@@ -57,6 +57,8 @@ struct ReaderView: View {
     @State private var stripZoom = StripZoom()
     @State private var pageScroller = PageScroller()
     @State private var pullBack = PullBack()
+    @State private var pullOn = PullBack()
+    @State private var pageKeeper = PageKeeper()
     @State private var sharedPage: SharedPage?
     @State private var pageText: PageText?
     @State private var translationText: String?
@@ -204,6 +206,7 @@ struct ReaderView: View {
             let categories = LibraryStore.shared.categories.map(\.id).filter { entry?.categoryIDs.contains($0) == true }
             mode = settings.mode(for: manga.key, tags: tags, categories: categories)
             pullBack.onPull = { goToChapterBefore() }
+            pullOn.onPull = { if isAtChapterEnd { goToNextChapter() } }
             if PageTranslator.isAvailable, PageTranslator.remembers(manga.key) { translator.turnOn() }
             autoScroller.onReachedEnd = { [weak viewModel] in
                 guard let next = viewModel?.nextChapter else {
@@ -277,6 +280,7 @@ struct ReaderView: View {
             jumpedFrom = nil
             panels = [:]
             edges = [:]
+            pageKeeper.reset()
             panelPlace = PanelPlace(page: viewModel.currentPage)
         }
         .onChange(of: settings.keepScreenOn) { _, value in UIApplication.shared.isIdleTimerDisabled = value }
@@ -370,6 +374,23 @@ struct ReaderView: View {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         showToast(previous.displayTitle)
         open(previous, atEnd: true)
+    }
+
+    /// The "End of chapter" panel is being looked at.
+    private var isAtChapterEnd: Bool {
+        guard !viewModel.isLoading, !viewModel.pages.isEmpty else { return false }
+        return activeMode == .webtoon ? hasReachedEnd : viewModel.currentPage >= viewModel.pages.count
+    }
+
+    /// Going on past the end of the chapter opens the next one.
+    private func goToNextChapter() {
+        guard let next = viewModel.nextChapter else {
+            showToast("This is the last chapter")
+            return
+        }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        showToast(next.displayTitle)
+        open(next)
     }
 
     private func showToast(_ message: String) {
@@ -573,6 +594,7 @@ struct ReaderView: View {
                 autoScroller.canHold = settings.holdToScroll
                 autoScroller.scrollView = scrollView
                 pullBack.attach(to: scrollView, edge: .top)
+                pullOn.attach(to: scrollView, edge: .bottom)
                 stripZoom.onMove = { [weak autoScroller] in autoScroller?.wasMovedByKeys = true }
                 stripZoom.attach(to: scrollView)
                 autoScroller.canAdvance = { [strip] in !strip.isWaitingForPages }
@@ -688,7 +710,10 @@ struct ReaderView: View {
                     .id(viewModel.pages.count)
             }
             .scrollTargetLayout()
-            .background(ScrollViewLocator { pullBack.attach(to: $0, edge: .top) })
+            .background(ScrollViewLocator {
+                pullBack.attach(to: $0, edge: .top)
+                pullOn.attach(to: $0, edge: .bottom)
+            })
         }
         .scrollTargetBehavior(.paging)
         .scrollIndicators(.hidden)
@@ -823,16 +848,19 @@ struct ReaderView: View {
         }
     }
 
-    /// Finds the scroll view behind the sliding pages, from inside the first one.
+    /// Finds the scroll view behind the sliding pages, from inside the first one or the end: whichever is built first.
     private var pullBackLocator: some View {
-        ScrollViewLocator { pullBack.attach(to: $0, edge: activeMode == .rightToLeft ? .right : .left) }
+        ScrollViewLocator {
+            pullBack.attach(to: $0, edge: activeMode == .rightToLeft ? .right : .left)
+            pullOn.attach(to: $0, edge: activeMode == .rightToLeft ? .left : .right)
+        }
     }
 
     private var slidingSpreads: some View {
         let list = activeMode == .rightToLeft ? Array(spreads.reversed()) : spreads
         return TabView(selection: spreadSelection) {
             if activeMode == .rightToLeft {
-                chapterEndFooter.tag(viewModel.pages.count)
+                chapterEndFooter.background { pullBackLocator }.tag(viewModel.pages.count)
             }
             ForEach(list, id: \.self) { spread in
                 spreadPages(spread)
@@ -840,7 +868,7 @@ struct ReaderView: View {
                     .tag(spread[0])
             }
             if activeMode != .rightToLeft {
-                chapterEndFooter.tag(viewModel.pages.count)
+                chapterEndFooter.background { pullBackLocator }.tag(viewModel.pages.count)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
@@ -862,7 +890,7 @@ struct ReaderView: View {
         let ordered = activeMode == .rightToLeft ? Array(viewModel.pages.reversed()) : viewModel.pages
         return TabView(selection: pagedSelection) {
             if activeMode == .rightToLeft {
-                chapterEndFooter.tag(viewModel.pages.count)
+                chapterEndFooter.background { pullBackLocator }.tag(viewModel.pages.count)
             }
             ForEach(ordered) { page in
                 pageImage(page, maxWidth: Self.singleWidth, zoomable: true, canKeepZoom: true)
@@ -870,7 +898,7 @@ struct ReaderView: View {
                     .tag(page.index)
             }
             if activeMode != .rightToLeft {
-                chapterEndFooter.tag(viewModel.pages.count)
+                chapterEndFooter.background { pullBackLocator }.tag(viewModel.pages.count)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
@@ -883,6 +911,7 @@ struct ReaderView: View {
             page: page,
             maxWidth: maxWidth,
             zoomable: zoomable,
+            keeper: pageKeeper,
             translated: translator.pictures[page.url],
             isBookmarked: bookmarks.contains(mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: page.index),
             sharpness: settings.sharpness,
@@ -979,7 +1008,16 @@ struct ReaderView: View {
             }
             return
         }
+        if forward, isAtChapterEnd {
+            goToNextChapter()
+            return
+        }
         guard target <= viewModel.pages.count else { return }
+        if activeMode == .webtoon, target == viewModel.pages.count {
+            // The panel at the end of the strip.
+            withAnimation { webtoonPosition = -1 }
+            return
+        }
         panelPlace = .entering(target, forward: forward)
         withAnimation(turnAnimation) { goToPage(target) }
     }
@@ -1085,7 +1123,17 @@ struct ReaderView: View {
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, minHeight: 320)
         .padding()
+        .frame(maxHeight: activeMode == .webtoon ? nil : .infinity)
         .background(Color.black)
+        .contentShape(Rectangle())
+        // Beside the buttons it's a page like any other.
+        .onTapGesture(coordinateSpace: .global) { point in
+            if activeMode == .webtoon {
+                handleStripTap(point)
+            } else if screenSize.width > 0, screenSize.height > 0 {
+                handlePagedTap(CGPoint(x: point.x / screenSize.width, y: point.y / screenSize.height))
+            }
+        }
     }
 
     // MARK: Controls
@@ -1196,8 +1244,7 @@ struct ReaderView: View {
             withCurrentPage { sharedPage = SharedPage(image: $0) }
         case .savePicture:
             withCurrentPage { image in
-                UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
-                showToast("Saved to Photos")
+                Task { showToast(await PhotoSaver.save(image) ? "Saved to Photos" : "Couldn't save. Allow Kotatsu to add photos in the Settings app.") }
             }
         case .cover:
             withCurrentPage { image in
@@ -1702,6 +1749,8 @@ struct ReaderPageImage: View {
     let page: Page
     let maxWidth: CGFloat
     let zoomable: Bool
+    /// Decides when the picture of a page off the screen is let go.
+    var keeper: PageKeeper?
     /// The page with translated speech bubbles, shown instead of the original.
     var translated: UIImage?
     var isBookmarked = false
@@ -1729,6 +1778,8 @@ struct ReaderPageImage: View {
     var onSize: ((CGSize) -> Void)? = nil
 
     @State private var image: UIImage?
+    /// The size of a picture that was let go. Its place stays the same, or everything below would move.
+    @State private var releasedSize: CGSize?
     @State private var error: String?
     @State private var attempt = 0
     @State private var isZoomed = false
@@ -1762,6 +1813,14 @@ struct ReaderPageImage: View {
                 .padding()
                 .contentShape(Rectangle())
                 .onTapGesture(coordinateSpace: .global) { onTap(zoomable ? CGPoint(x: 0.5, y: 0.5) : $0) }
+            } else if let releasedSize, releasedSize.width > 0, releasedSize.height > 0 {
+                if zoomable {
+                    Color.clear
+                } else {
+                    Color.clear
+                        .aspectRatio(releasedSize, contentMode: .fit)
+                        .frame(maxWidth: .infinity)
+                }
             } else {
                 ProgressView("Page \(page.index + 1)")
                     .tint(.white)
@@ -1798,6 +1857,17 @@ struct ReaderPageImage: View {
         .fullScreenCover(isPresented: $isZoomed) {
             if let image { ZoomedPage(image: image) }
         }
+        .onAppear { keeper?.returned(page.index) }
+        .onDisappear {
+            // Looking at it closely covers the page too.
+            guard let keeper, let image, !isZoomed else { return }
+            // Without this view, which holds the keeper itself.
+            let size = image.size, picture = $image, released = $releasedSize
+            keeper.left(page.index, bytes: (image.cgImage?.bytesPerRow ?? 0) * (image.cgImage?.height ?? 0)) {
+                released.wrappedValue = size
+                picture.wrappedValue = nil
+            }
+        }
         .task(id: "\(page.url.absoluteString)#\(attempt)#\(sharpness)#\(cleans)#\(trim.rawValue)#\(onEdge != nil)#\(translated.map { ObjectIdentifier($0).hashValue } ?? 0)") {
             error = nil
             do {
@@ -1823,7 +1893,7 @@ struct ReaderPageImage: View {
             }.value
             if !Task.isCancelled { onPanels?(found) }
         }
-        .onChange(of: image != nil || error != nil, initial: true) { _, settled in
+        .onChange(of: image != nil || error != nil || releasedSize != nil, initial: true) { _, settled in
             onSettled?(settled)
             if let image { onSize?(image.size) }
         }

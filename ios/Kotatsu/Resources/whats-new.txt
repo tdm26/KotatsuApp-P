@@ -1,3 +1,6 @@
+- Go straight on to the next chapter: at the end of one, tap, swipe or press once more. Before, only the button did it, and the end of a webtoon ignored the volume buttons
+- Long webtoon chapters need far less memory, which could make iOS close the app in the middle of one
+- Fix: "Save to Photos" said it was saved even when the app wasn't allowed to
 - Covers on the screen load first. Before, every cover you scrolled past had to finish before them, so fast scrolling on a slow connection left you waiting
 - Fix: "Replace the other copy", when you add a title you already have from another site, lost your place, read chapters, note and tracking. They now move along
 - Fix: moving a title to a site where you had already read further put you back to the older place
