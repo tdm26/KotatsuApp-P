@@ -53,7 +53,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
     var settings: [String] {
         switch self {
         case .appearance: return ["Theme", "Dark mode", "Pure black (AMOLED)", "Colour", "Cover colours on title pages", "App icon", "Open the app on", "Tabs"]
-        case .reader: return ["Default mode", "Open webtoons as a long strip", "Tap sides to turn pages", "Keep screen on while reading", "Gaps between webtoon pages", "Background"]
+        case .reader: return ["Default mode", "Open webtoons as a long strip", "Panel by panel"]
         case .sites: return ["Sites", "Find and add sites", "Kids friendly", "Adult titles (18+)", "Hidden titles", "MangaDex chapter language", "Data saver (smaller images)", "Smaller pictures", "Private DNS"]
         case .updates: return ["New chapter alerts", "Notifications", "Check every", "Skip finished series when checking", "Check titles when a chapter is expected"]
         case .downloads: return ["Download new chapters", "Save ahead while reading", "Only on Wi-Fi", "Only while charging", "Delete chapters after reading", "Storage limit", "Clear image cache", "Clear cookies"]
@@ -64,9 +64,11 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    struct Match: Identifiable, Equatable {
+    struct Match: Identifiable, Hashable {
         let page: SettingsPage
         let name: String
+        /// Where it is on the Reader page.
+        var part: ReaderPart?
         var id: String { page.rawValue + name }
     }
 
@@ -75,9 +77,12 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
         let words = text.split(whereSeparator: \.isWhitespace)
         guard !words.isEmpty else { return [] }
         return allCases.flatMap { page in
-            page.settings.filter { name in
-                words.allSatisfy { (name + " " + page.title).localizedStandardContains($0) }
-            }.map { Match(page: page, name: $0) }
+            let all = page.settings.map { Match(page: page, name: $0) }
+                + (page == .reader ? ReaderPart.allCases.flatMap { part in part.settings.map { Match(page: page, name: $0, part: part) } } : [])
+            return all.filter { match in
+                let text = [match.name, page.title, match.part?.title ?? ""].joined(separator: " ")
+                return words.allSatisfy { text.localizedStandardContains($0) }
+            }
         }
     }
 }
@@ -120,10 +125,10 @@ struct SettingsView: View {
                         Text("No setting has that name.").foregroundStyle(.secondary)
                     }
                     ForEach(matches) { match in
-                        NavigationLink(value: match.page) {
+                        NavigationLink(value: match) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(match.name)
-                                Text(match.page.title).font(.footnote).foregroundStyle(.secondary)
+                                Text([match.page.title, match.part?.title].compactMap { $0 }.joined(separator: " › ")).font(.footnote).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -131,6 +136,9 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .navigationDestination(for: SettingsPage.self) { SettingsPageView(page: $0) }
+            .navigationDestination(for: SettingsPage.Match.self) { match in
+                if let part = match.part { ReaderPartPage(part: part) } else { SettingsPageView(page: match.page) }
+            }
             .searchable(text: $query, prompt: "Find a setting")
         }
     }
@@ -219,14 +227,16 @@ private struct ReaderDefaultsSection: View {
             if readerSettings.defaultMode.isPaged {
                 Toggle("Open webtoons as a long strip", isOn: $readerSettings.stripForWebtoons)
             }
-            Toggle("Tap sides to turn pages", isOn: $readerSettings.tapToTurn)
-            Toggle("Keep screen on while reading", isOn: $readerSettings.keepScreenOn)
-            Toggle("Gaps between webtoon pages", isOn: $readerSettings.webtoonGaps)
-            Picker("Background", selection: $readerSettings.background) {
-                ForEach(ReaderBackground.allCases) { Text($0.title).tag($0) }
+            Toggle("Panel by panel", isOn: $readerSettings.panelView)
+        } footer: {
+            Text("Panel by panel zooms in on one panel at a time, in the modes that turn pages from side to side.")
+        }
+        Section {
+            ForEach(ReaderPart.allCases) { part in
+                NavigationLink { ReaderPartPage(part: part) } label: { Label(part.title, systemImage: part.systemImage) }
             }
         } footer: {
-            Text("More reader settings, such as brightness, rotation and the sleep timer, are in the reader itself: tap the middle of a page, then the sliders button.")
+            Text("You can also change these while you read: tap the middle of a page, then the sliders button. Auto-scroll and the sleep timer are only there.")
         }
     }
 }

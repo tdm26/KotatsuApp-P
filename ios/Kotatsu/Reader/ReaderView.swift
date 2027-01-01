@@ -1527,190 +1527,65 @@ struct ReaderSettingsSheet: View {
     @Binding var sleepMinutes: Int
     @EnvironmentObject private var settings: ReaderSettingsStore
     @Environment(\.dismiss) private var dismiss
-    @AppStorage(PageSpeaker.speedKey) private var speechSpeed = 1.0
+    @State private var query = ""
 
     var body: some View {
         NavigationStack {
+            let words = query.split(whereSeparator: \.isWhitespace)
+            let parts = ReaderPart.allCases.filter { $0.matches(words) }
+            let showsOwn = ReaderPart.holds(words, in: ["Reading mode", "Panel by panel", "Auto-scroll speed", "Sleep timer"], title: "")
             Form {
-                Section("Reading mode") {
-                    Picker("Mode", selection: $mode) {
-                        ForEach(ReaderMode.allCases) { item in
-                            Label(item.title, systemImage: item.systemImage).tag(item)
+                if showsOwn {
+                    Section("Reading mode") {
+                        Picker("Mode", selection: $mode) {
+                            ForEach(ReaderMode.allCases) { item in
+                                Label(item.title, systemImage: item.systemImage).tag(item)
+                            }
                         }
+                        .pickerStyle(.inline)
+                        .labelsHidden()
                     }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                }
 
-                Section {
-                    Toggle("Panel by panel", isOn: $settings.panelView)
-                        .onChange(of: settings.panelView) { _, isOn in
-                            // It needs separate pages, so switching it on in a strip has to change the mode.
-                            if isOn, mode == .webtoon || mode == .vertical { mode = .rightToLeft }
-                        }
-                } footer: {
-                    Text("Zooms in on one panel at a time; tap to go to the next. For the left-to-right and right-to-left modes. Pages without clear gaps between the panels are shown whole.")
-                }
-
-                Section {
-                    Toggle("Auto-scroll", isOn: $autoScrollOn)
-                    VStack(alignment: .leading) {
-                        HStack {
-                            Text("Speed")
-                            Spacer()
-                            Text(speedLabel).foregroundStyle(.secondary).monospacedDigit()
-                        }
-                        HStack {
-                            Image(systemName: "tortoise")
-                            Slider(value: $settings.autoScrollSpeed, in: 0...1)
-                            Image(systemName: "hare")
-                        }
-                    }
-                    Picker("Sleep timer", selection: $sleepMinutes) {
-                        Text("Off").tag(0)
-                        ForEach([10, 20, 30, 45, 60], id: \.self) { Text("\($0) minutes").tag($0) }
-                    }
-                } header: {
-                    Text("Auto-scroll")
-                } footer: {
-                    Text("Webtoon mode scrolls smoothly; page modes turn the page on a timer. Touching the screen pauses it, and it moves on to the next chapter at the end. The sleep timer stops it and lets the screen lock.")
-                }
-
-                Section {
-                    LabeledContent("Speed: \(Int((speechSpeed * 100).rounded()))%") {
-                        Slider(value: $speechSpeed, in: PageSpeaker.speeds, step: 0.1)
-                            .accessibilityLabel("Reading speed")
-                    }
-                } header: {
-                    Text("Read aloud")
-                } footer: {
-                    Text("Start it from the page tools (⋯) in the reader. The phone reads the speech bubbles and turns the pages. With \"Translate in the bubbles\" on, you hear the translation. It works best with clearly lettered text.")
-                }
-
-                if PageTranslator.isAvailable {
                     Section {
-                        TranslationLanguagePicker()
-                    } header: {
-                        Text("Translate in the bubbles")
+                        Toggle("Panel by panel", isOn: $settings.panelView)
+                            .onChange(of: settings.panelView) { _, isOn in
+                                // It needs separate pages, so switching it on in a strip has to change the mode.
+                                if isOn, mode == .webtoon || mode == .vertical { mode = .rightToLeft }
+                            }
                     } footer: {
-                        Text("Turn it on from the page tools (⋯) in the reader; the app remembers it for each title. Pages are translated on your device, which may first ask to download a language. A new language counts the next time you turn it on.")
+                        Text("Zooms in on one panel at a time; tap to go to the next. For the left-to-right and right-to-left modes. Pages without clear gaps between the panels are shown whole.")
+                    }
+
+                    Section {
+                        Toggle("Auto-scroll", isOn: $autoScrollOn)
+                        VStack(alignment: .leading) {
+                            HStack {
+                                Text("Speed")
+                                Spacer()
+                                Text(speedLabel).foregroundStyle(.secondary).monospacedDigit()
+                            }
+                            HStack {
+                                Image(systemName: "tortoise")
+                                Slider(value: $settings.autoScrollSpeed, in: 0...1)
+                                Image(systemName: "hare")
+                            }
+                        }
+                        Picker("Sleep timer", selection: $sleepMinutes) {
+                            Text("Off").tag(0)
+                            ForEach([10, 20, 30, 45, 60], id: \.self) { Text("\($0) minutes").tag($0) }
+                        }
+                    } header: {
+                        Text("Auto-scroll")
+                    } footer: {
+                        Text("Webtoon mode scrolls smoothly; page modes turn the page on a timer. Touching the screen pauses it, and it moves on to the next chapter at the end. The sleep timer stops it and lets the screen lock.")
                     }
                 }
-
-                Section {
-                    LabeledContent("Brightness") {
-                        Slider(value: Binding(
-                            get: { 1 - settings.colorFilter.dimming },
-                            set: { settings.colorFilter.dimming = 1 - $0 }
-                        ), in: 0.2...1)
-                    }
-                    LabeledContent("Contrast") {
-                        Slider(value: $settings.colorFilter.contrast, in: 0.5...1.5)
-                    }
-                    LabeledContent("Sharpen") {
-                        Slider(value: $settings.sharpness, in: 0...1, step: 0.25)
-                    }
-                    Toggle("Grayscale", isOn: $settings.colorFilter.grayscale)
-                    Toggle("Invert colors", isOn: $settings.colorFilter.invert)
-                    if settings.colorFilter.isActive {
-                        Button("Reset color filter") { settings.colorFilter = ReaderColorFilter() }
-                    }
-                } header: {
-                    Text("Color filter")
-                }
-
-                EveningShadeSettings()
-
-                Section {
-                    Toggle("Fit layout to screen shape", isOn: $settings.adaptiveLayout)
-                    #if !targetEnvironment(macCatalyst)
-                    Picker("Rotation", selection: $settings.rotation) {
-                        ForEach(ReaderRotation.allCases) { Text($0.title).tag($0) }
-                    }
-                    #endif
-                } header: {
-                    Text("Screen shape")
-                } footer: {
-                    Text("When the screen is wide (landscape, an unfolded foldable, or a big split-screen window), manga opens like a book with two pages side by side. When it is tall like a normal iPhone, pages scroll down. Webtoons stay a long strip. It switches by itself when you rotate, unfold or resize.")
-                }
-
-                Section {
-                    Toggle("Skip duplicate chapters", isOn: $settings.skipDuplicates)
-                    Toggle("Load ahead only on Wi-Fi", isOn: $settings.loadAheadWifiOnly)
-                } header: {
-                    Text("Chapters")
-                } footer: {
-                    Text("When several groups translated the same chapter, you only read it once. The next chapter loads while you finish this one, so it opens faster.")
-                }
-
-                Section("Display") {
-                    Toggle("Show page numbers", isOn: $settings.showPageNumbers)
-                    if settings.showPageNumbers {
-                        Toggle("Show time and battery", isOn: $settings.showClock)
-                    }
-                    NavigationLink("Buttons in the top bar") { ReaderToolsEditor() }
-                    Toggle("Page slider at the side when pages go down", isOn: $settings.sidePageBar)
-                    Toggle("Keep screen on", isOn: $settings.keepScreenOn)
-                    Toggle("Tap to turn pages", isOn: $settings.tapToTurn)
-                    if settings.tapToTurn {
-                        NavigationLink("Tap zones") { TapZonesEditor() }
-                    }
-                    Toggle("Tap top or bottom to scroll webtoons", isOn: $settings.tapToScroll)
-                    Toggle("Hold top or bottom to keep scrolling", isOn: $settings.holdToScroll)
-                    Toggle("Gaps between webtoon pages", isOn: $settings.webtoonGaps)
-                    Toggle("Trim blank space between webtoon pages", isOn: $settings.trimWebtoonGaps)
-                    LabeledContent("Webtoon width: \(Int((settings.webtoonWidth * 100).rounded()))%") {
-                        Slider(value: $settings.webtoonWidth, in: 0.3...1, step: 0.05)
-                            .accessibilityLabel("Webtoon width")
-                    }
-                    Toggle("Crop page borders", isOn: $settings.cropBorders)
-                    Toggle("Whiten yellow or grey scans", isOn: $settings.cleansScans)
-                }
-
-                Section {
-                    Toggle("Volume buttons turn pages", isOn: $settings.volumeButtons)
-                    if settings.volumeButtons {
-                        Toggle("Volume up goes forward", isOn: $settings.volumeButtonsInverted)
-                    }
-                } header: {
-                    Text("Buttons")
-                } footer: {
-                    Text("Volume down goes to the next page unless you swap it. The volume stays the same while the reader is open.\n\nWith a keyboard: arrow keys and space move, N and P change chapter, B bookmarks, M shows the menu and Esc closes.\n\nWith a game controller: A and the shoulder buttons turn pages, the triggers change chapter, X bookmarks, Y shows the menu and B closes.\n\nWith an Apple Pencil that has them: a double-tap turns the page and a squeeze goes back.")
-                }
-
-                Section {
-                    Toggle("Left-handed controls", isOn: $settings.leftHanded)
-                } header: {
-                    Text("Accessibility")
-                } footer: {
-                    Text("Moves the reader's buttons to the left and swaps the left and right tap zones.")
-                }
-
-                Section {
-                    Toggle("Keep zoom on the next page", isOn: $settings.keepsZoom)
-                    Toggle("Fill the width when the screen is wide", isOn: $settings.fillsWidth)
-                    Toggle("Zoom in on wide pages", isOn: $settings.fillsWidePages)
-                    Toggle("Double-tap to zoom", isOn: $settings.doubleTapZoom)
-                    Picker("Turning pages", selection: $settings.pageTurn) {
-                        ForEach(PageTurnStyle.allCases) { Text($0.title).tag($0) }
-                    }
-                    Picker("Two pages side by side", selection: $settings.doublePages) {
-                        ForEach(DoublePageMode.allCases) { Text($0.title).tag($0) }
-                    }
-                    Picker("Space between two pages", selection: $settings.spreadGap) {
-                        Text("None").tag(0.0)
-                        Text("Small").tag(8.0)
-                        Text("Large").tag(24.0)
-                    }
-                    Picker("Background", selection: $settings.background) {
-                        ForEach(ReaderBackground.allCases) { Text($0.title).tag($0) }
-                    }
-                } header: {
-                    Text("Layout")
-                } footer: {
-                    Text("Curl works in the left-to-right and right-to-left modes. No animation is for taps, keys and volume buttons; swiping still slides the page. Filling the width is for an iPad or a phone held sideways: a tap goes down the page first, then to the next one. Two pages side by side then only show when that is set to Always.")
+                ForEach(parts) { ReaderPartSections(part: $0) }
+                if parts.isEmpty, !showsOwn {
+                    Text("No setting has that name.").foregroundStyle(.secondary)
                 }
             }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a setting")
             .navigationTitle("Reader settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

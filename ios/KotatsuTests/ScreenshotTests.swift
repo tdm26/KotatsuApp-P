@@ -114,6 +114,9 @@ final class ScreenshotTests: XCTestCase {
         try await draw("08-move", MoveTitlesView(entries: [entry]), sample)
         try await draw("09-settings", SettingsView(), sample)
         try await draw("15-settings-sites", NavigationStack { SettingsPageView(page: .sites) }, sample)
+        try await draw("58-settings-reader", NavigationStack { SettingsPageView(page: .reader) }, sample)
+        try await draw("58-settings-taps", NavigationStack { ReaderPartPage(part: .taps) }, sample)
+        try await draw("58-settings-layout", NavigationStack { ReaderPartPage(part: .layout) }, sample)
         try await draw("16-settings-downloads", NavigationStack { SettingsPageView(page: .downloads) }, sample)
         let goalKey = "kotatsu.stats.goal.v1"
         UserDefaults.standard.set(20, forKey: goalKey)

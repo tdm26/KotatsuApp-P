@@ -201,8 +201,14 @@ final class AppUpdatesTests: XCTestCase {
 
 final class SettingsSearchTests: XCTestCase {
     func testSettingsAreFoundByNameOnTheirPage() {
-        XCTAssertEqual(SettingsPage.search("wi-fi").map(\.page), [.downloads])
-        XCTAssertEqual(SettingsPage.search("Dark").map(\.page), [.appearance])
+        XCTAssertEqual(SettingsPage.search("wi-fi").map(\.page), [.reader, .downloads])
+        XCTAssertEqual(SettingsPage.search("crop").map(\.part), [.display])
+        XCTAssertEqual(SettingsPage.search("volume buttons turn").map(\.part), [.taps])
+        XCTAssertEqual(ReaderPart.allCases.filter { $0.matches(["webtoon", "gaps"]) }, [.webtoons])
+        XCTAssertEqual(ReaderPart.allCases.filter { $0.matches([]) }, ReaderPart.allCases)
+        let names = SettingsPage.reader.settings + ReaderPart.allCases.flatMap(\.settings)
+        XCTAssertEqual(names.count, Set(names).count)
+        XCTAssertEqual(SettingsPage.search("Dark").map(\.page), [.appearance, .reader])
         XCTAssertEqual(SettingsPage.search("restore tachi").map(\.page), [.sync])
         XCTAssertTrue(SettingsPage.search("  ").isEmpty)
         XCTAssertTrue(SettingsPage.search("zzz").isEmpty)
