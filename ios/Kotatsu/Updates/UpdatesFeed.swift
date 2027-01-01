@@ -285,6 +285,7 @@ struct UpdatesFeedView: View {
 
     private func row(_ item: FeedItem) -> some View {
         let read = isRead(item)
+        let started = progressStore.startedText(chapterID: item.chapter.id, mangaKey: item.manga.key)
         let shown = looks.apply(item.manga)
         return HStack(spacing: 12) {
             CoverImage(url: shown.coverURL)
@@ -294,10 +295,14 @@ struct UpdatesFeedView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(shown.title).font(.headline).lineLimit(1)
                 Text(item.chapter.displayTitle).font(.subheadline).foregroundStyle(read ? .secondary : .primary).lineLimit(1)
-                Text(registry.sourceName(item.manga.sourceID)).font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    if let started { Text(started).foregroundStyle(Color.accentColor) }
+                    Text(registry.sourceName(item.manga.sourceID)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .font(.caption)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(shown.title), \(item.chapter.displayTitle)\(read ? ", read" : ""), on \(registry.sourceName(item.manga.sourceID))")
+            .accessibilityLabel("\(shown.title), \(item.chapter.displayTitle)\(read ? ", read" : started.map { ", \($0)" } ?? ""), on \(registry.sourceName(item.manga.sourceID))")
             Spacer(minLength: 0)
             Button {
                 readerRoute = ReaderRoute(manga: item.manga, chapter: item.chapter, chapters: nil)

@@ -273,6 +273,13 @@ final class ReadingProgressStore: ObservableObject {
         isRead(chapterID: chapterID, mangaKey: mangaKey) ? nil : leftPlaces[mangaKey]?[chapterID]
     }
 
+    /// "Page 5/20" for a chapter that was started but not finished.
+    func startedText(chapterID: String, mangaKey: String) -> String? {
+        guard !isRead(chapterID: chapterID, mangaKey: mangaKey) else { return nil }
+        if let now = progress(for: mangaKey), now.chapterID == chapterID { return now.isChapterFinished ? nil : now.pageText }
+        return leftPlace(chapterID: chapterID, mangaKey: mangaKey).map { ReadingProgress.pageText($0.pageIndex, of: $0.pageCount) }
+    }
+
     /// Lets the screens that show history draw the pages turned since the last time.
     func announceQuietChanges() {
         guard hasQuietChanges else { return }

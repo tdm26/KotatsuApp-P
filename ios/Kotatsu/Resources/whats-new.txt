@@ -1,3 +1,5 @@
+- Updates: a new chapter you started but didn't finish shows the page you're on
+- Fix: ComicHubFree showed no issues, or only the newest 50. Long series now list all of them
 - All reader settings are now in Settings › Reader too, in groups. Before, most were only in the reader itself. "Find a setting" finds them, and the reader's own settings have a search field as well
 - Marked the wrong chapters as read? When you mark several at once, a bar now offers Undo. It also brings back the page you were on and the badge with new chapters
 - "Sum up the last chapters" now reads speech bubbles from left to right in comics and webtoons you read that way

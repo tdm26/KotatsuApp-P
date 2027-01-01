@@ -69,6 +69,9 @@ final class SelectorSiteTests: XCTestCase {
         let chapters = try site.chaptersByAddress(document, id: "/comic/the-scorched")
         XCTAssertEqual(chapters.map(\.id), ["/the-scorched/tpb", "/the-scorched/issue-1", "/the-scorched/issue-2"])
         XCTAssertEqual(chapters.last?.chapterNumber, "2")
+        let paged = try SwiftSoup.parse("<a href='/comic/the-scorched?page=2'>2</a><a href='?page=30'>30</a>")
+        XCTAssertTrue(try SelectorRepository.hasPage(2, paged))
+        XCTAssertFalse(try SelectorRepository.hasPage(3, paged))
     }
 }
 

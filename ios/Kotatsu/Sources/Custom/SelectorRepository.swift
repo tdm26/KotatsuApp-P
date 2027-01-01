@@ -176,7 +176,7 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
         if let read = site.readChapters { return MangaDetails(manga: manga, chapters: try await read(id, document, client)) }
         guard let address = try site.chapterList?(id, document) else { 
             let listed = try parseChapters(document)
-            return MangaDetails(manga: manga, chapters: listed.isEmpty ? try chaptersByAddress(document, id: id) : listed)
+            return MangaDetails(manga: manga, chapters: listed.isEmpty ? try await allChaptersByAddress(document, id: id) : listed)
         }
         let answer = try await client.text(client.url(address))
         return MangaDetails(manga: manga, chapters: try parseChapterFile(answer, id: id) ?? parseChapters(try SwiftSoup.parse(answer)))
@@ -226,6 +226,27 @@ struct SelectorRepository: MangaRepository, @unchecked Sendable {
                            publishedAt: WordPressDates.parse(date, pattern: site.datePattern, language: site.language))
         }
         return chapters.reversed()
+    }
+
+    /// Long lists go on at "?page=2". Newest first on the site, so later pages go in front.
+    func allChaptersByAddress(_ first: Document, id: String) async throws -> [Chapter] {
+        var chapters = try chaptersByAddress(first, id: id)
+        var document = first
+        for page in 2...60 where !chapters.isEmpty {
+            guard try Self.hasPage(page, document) else { break }
+            document = try await client.document(client.url(id, [("page", String(page))]))
+            let known = Set(chapters.map(\.id))
+            let more = try chaptersByAddress(document, id: id).filter { !known.contains($0.id) }
+            guard !more.isEmpty else { break }
+            chapters = more + chapters
+        }
+        return chapters
+    }
+
+    static func hasPage(_ page: Int, _ document: Document) throws -> Bool {
+        try document.select("a[href]").array().contains { link in
+            try link.attr("href").range(of: "[?&]page=\(page)(?![0-9])", options: .regularExpression) != nil
+        }
     }
 
     /// For a page whose layout changed: links to addresses that start with the title's own name,
