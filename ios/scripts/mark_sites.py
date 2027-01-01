@@ -17,6 +17,9 @@ TARGET = os.path.join(os.path.dirname(__file__), "..", "Kotatsu", "Resources", "
 # The address is gone or the server behind it is: name not found, 404/410, Cloudflare "origin down" codes.
 GONE = re.compile(r"HTTP (404|410|52[1-6]|530)\b|could not be found|could not be reached")
 
+# Too slow for the check, or the data center isn't welcome (Blogger answers it with HTTP 429).
+SAYS_NOTHING = re.compile(r"No answer within|could not be reached|blocked the request|HTTP 429")
+
 
 def is_down(result: str, message: str, home: str) -> bool:
     if "wp-manga" in home:
@@ -58,9 +61,11 @@ def main(results: str, day: str) -> None:
     # Sites that opened a chapter are listed as working. An answer that says nothing about the site keeps the old one.
     working = set(was_working)
     for site_id, (result, message, _) in checked.items():
+        if site_id.startswith("DNS-"):
+            continue  # The check of the private DNS option, not a site.
         if result == "ok":
             working.add(site_id)
-        elif result != "robot-check" and "No answer within" not in message and "could not be reached" not in message:
+        elif result != "robot-check" and not SAYS_NOTHING.search(message):
             working.discard(site_id)
     sites[0]["working"] = sorted(working)
     with open(TARGET, "w", encoding="utf-8") as fh:

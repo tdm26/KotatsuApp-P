@@ -1,6 +1,6 @@
 [
 {
-"listVersion": 2026122900,
+"listVersion": 2027010100,
 "working": [
 "ALLPORN_COMIC",
 "ANZMANGASHD",
@@ -72,6 +72,8 @@
 "MANGAFORFREE",
 "MANGAGEKO",
 "MANGAGG",
+"MANGAHERE",
+"MANGAKATANA",
 "MANGAKIMI",
 "MANGALC",
 "MANGALEK",
@@ -96,8 +98,8 @@
 "MENUDO_FANSUB",
 "MIHENTAI",
 "MUNDO_MANHWA",
-"MYCOMICLIST",
 "NIJITRANSLATIONS",
+"NINJASCAN",
 "NTRMANGA",
 "OMEGASCANS",
 "PANTHEONSCAN",
@@ -2808,8 +2810,7 @@
 "language": "pt",
 "name": "NinjaComics",
 "options": {
-"datePattern": "dd 'de' MMMMM 'de' yyyy",
-"down": "2026-12-24"
+"datePattern": "dd 'de' MMMMM 'de' yyyy"
 }
 },
 {
@@ -3382,7 +3383,8 @@
 "language": "tr",
 "name": "MangaWow",
 "options": {
-"datePattern": "d MMMM yyyy"
+"datePattern": "d MMMM yyyy",
+"down": "2027-01-01"
 }
 },
 {
