@@ -80,6 +80,7 @@ final class ScreenshotTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: SavedViews.key)
         try await draw("39-tracking", NavigationStack { SettingsPageView(page: .tracking) }, sample)
         try await draw("40-home-server", NavigationStack { HomeServerView() }, sample)
+        try await draw("56-server-address", ServerAddressView(server: HomeServer(name: "Komga", baseURL: URL(string: "http://192.168.1.5:25600")!), repository: nil), sample)
         try await draw("02-manga", NavigationStack { MangaDetailsView(manga: manga) }, sample)
         try await draw("03-updates", NavigationStack { UpdatesFeedView() }, sample)
         try await draw("04-upcoming", NavigationStack { UpcomingView() }, sample)

@@ -177,6 +177,48 @@ final class HomeServerTests: XCTestCase {
         XCTAssertEqual(store.readChapters[manga.key], ["2", "3"])
     }
 
+    /// A server that moved, or is reached another way from outside, keeps its titles and its key.
+    func testAServerWithTwoAddresses() async throws {
+        let suite = "HomeServerTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let servers = HomeServers(defaults: defaults, readKey: { _ in nil }, writeKey: { _, _ in })
+        servers.add(server, apiKey: "secret")
+        let page = URLRequest(url: try XCTUnwrap(URL(string: "http://192.168.1.5:25600/komga/api/books/1%202?x=1")))
+        func asked(_ request: URLRequest, isOut: Bool, silent: String = "-", now: Date = Date()) async throws -> [String] {
+            var tried: [String] = []
+            _ = try await servers.send(request, isOut: isOut, now: now) { request -> Int in
+                let address = request.url?.absoluteString ?? ""
+                tried.append(address)
+                if address.contains(silent) { throw URLError(.timedOut) }
+                return 1
+            }
+            return tried
+        }
+        let first = try await asked(page, isOut: true)
+        XCTAssertEqual(first, ["http://192.168.1.5:25600/komga/api/books/1%202?x=1"])
+
+        servers.setAddresses(server.id, main: URL(string: "http://192.168.1.9:25600")!, away: URL(string: "https://comics.example.com/k")!)
+        let home = "http://192.168.1.9:25600/api/books/1%202?x=1", away = "https://comics.example.com/k/api/books/1%202?x=1"
+        let atHome = try await asked(page, isOut: false), outside = try await asked(page, isOut: true)
+        XCTAssertEqual(atHome, [home])
+        XCTAssertEqual(outside, [away])
+        let now = Date()
+        let otherWifi = try await asked(page, isOut: false, silent: "192.168", now: now)
+        XCTAssertEqual(otherWifi, [home, away])
+        let next = try await asked(page, isOut: false, silent: "192.168", now: now.addingTimeInterval(60))
+        XCTAssertEqual(next, [away], "It doesn't wait for the home address each time")
+        let later = try await asked(page, isOut: false, now: now.addingTimeInterval(3600))
+        XCTAssertEqual(later, [home])
+        let stranger = try await asked(URLRequest(url: URL(string: "https://example.com/a")!), isOut: true)
+        XCTAssertEqual(stranger, ["https://example.com/a"])
+
+        XCTAssertEqual(servers.headers(for: URL(string: away)!)["X-API-Key"], "secret")
+        XCTAssertNil(servers.headers(for: URL(string: "https://comics.example.com/other")!)["X-API-Key"])
+        XCTAssertEqual(servers.all.map(\.id), [server.id])
+        XCTAssertEqual(HomeServers(defaults: defaults, readKey: { _ in nil }, writeKey: { _, _ in }).all.first?.away?.host, "comics.example.com")
+    }
+
     // MARK: OPDS catalogs
 
     private let kavitaKey = "0b1c2d3e-aaaa-bbbb-cccc-1234567890ab"

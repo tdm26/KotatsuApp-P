@@ -96,7 +96,7 @@ struct CatalogRepository: MangaRepository, ReadingServer, @unchecked Sendable {
     func place(_ href: String, on page: URL) -> String? {
         guard let url = URL(string: href.trimmingCharacters(in: .whitespacesAndNewlines), relativeTo: page)?.absoluteURL,
               let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
-        guard server.owns(url) else { return ["http", "https"].contains(parts.scheme ?? "") ? url.absoluteString : nil }
+        guard (HomeServers.shared.all.first { $0.id == server.id } ?? server).owns(url) else { return ["http", "https"].contains(parts.scheme ?? "") ? url.absoluteString : nil }
         return seal(parts.percentEncodedPath + (parts.percentEncodedQuery.map { "?" + $0 } ?? ""))
     }
 

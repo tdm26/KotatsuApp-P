@@ -1,3 +1,4 @@
+- Home servers: when your server gets another address, change it in the app and keep your titles and your place. You can also add a second address for when you're out, and the app picks the one that answers (Explore › Your own comics, then touch and hold the server)
 - Mac and iPad: the wheel of a mouse now turns pages that lie side by side. Before, it did nothing there. A zoomed page scrolls to its end first
 - Your own comic files open in the direction they say they're read in, when your reading mode turns pages from side to side
 - Chapters you save as comic files (CBZ or EPUB) now tell other apps to read them right to left, if that's how you read the title

@@ -16,21 +16,32 @@ struct HomeServerView: View {
     @State private var isChecking = false
     @State private var problem: String?
     @State private var connected: String?
+    @State private var changing: HomeServer?
 
     var body: some View {
-        let servers = registry.repositories.compactMap { ($0 as? KomgaRepository)?.server ?? ($0 as? CatalogRepository)?.server }
+        let known = Set(registry.repositories.map(\.source.id))
+        let servers = HomeServers.shared.all.filter { known.contains($0.id) }
         Form {
             if !servers.isEmpty {
-                Section("Connected") {
+                Section {
                     ForEach(servers) { server in
                         NavigationLink(value: Screen.source(server.id)) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(server.name)
-                                Text(server.baseURL.absoluteString).font(.caption).foregroundStyle(.secondary)
+                                Text((server.moved ?? server.baseURL).absoluteString).font(.caption).foregroundStyle(.secondary)
+                                if let away = server.away { Text(away.absoluteString).font(.caption).foregroundStyle(.secondary) }
                             }
                         }
-                        .swipeActions { Button("Remove", role: .destructive) { registry.removeServer(server.id) } }
+                        .swipeActions {
+                            Button("Remove", role: .destructive) { registry.removeServer(server.id) }
+                            Button("Address") { changing = server }.tint(.blue)
+                        }
+                        .contextMenu { Button { changing = server } label: { Label("Change address", systemImage: "network") } }
                     }
+                } header: {
+                    Text("Connected")
+                } footer: {
+                    Text("Touch and hold a server to change its address, or to add one for when you're out.")
                 }
             }
             Section {
@@ -79,6 +90,9 @@ struct HomeServerView: View {
                      ? "For servers with an OPDS catalog, such as Kavita, Ubooquity and Calibre. Copy the OPDS address from the server's settings; Kavita's already has your key in it. The key and password stay in this device's Keychain. Outside your home the address has to start with https."
                      : "Komga is a free program that shares the comics on your own computer. Make an API key in Komga's web page, in your account settings. The key stays in this device's Keychain. Outside your home the address has to start with https. Chapters you finish are marked as read on the server too, and it remembers your page, so you can go on on another device.")
             }
+        }
+        .sheet(item: $changing) { server in
+            ServerAddressView(server: server, repository: registry.repository(for: server.id))
         }
         .navigationTitle("Home server")
         .navigationBarTitleDisplayMode(.inline)

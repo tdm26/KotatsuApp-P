@@ -12,6 +12,10 @@ struct HomeServer: Codable, Equatable, Identifiable, Sendable {
     var catalog: String?
     /// Set when the Keychain also has headers of the reader's own for this server.
     var hasHeaders: Bool?
+    /// Where the server is now, when that changed. Saved titles and covers go on using `baseURL`.
+    var moved: URL?
+    /// Where the same server is found from outside the home.
+    var away: URL?
 
     var id: String {
         (catalog == nil ? Self.idPrefix : Self.catalogPrefix) + (baseURL.absoluteString + (catalog ?? "")).uppercased().map { $0.isLetter || $0.isNumber ? String($0) : "_" }.joined()
@@ -60,9 +64,28 @@ struct HomeServer: Codable, Equatable, Identifiable, Sendable {
     }
 
     /// Whether an address belongs to this server, so that its key may be sent there.
-    func owns(_ url: URL) -> Bool {
-        url.scheme?.lowercased() == baseURL.scheme && url.host?.lowercased() == baseURL.host && url.port == baseURL.port
-            && (url.path + "/").hasPrefix(baseURL.path + "/")
+    func owns(_ url: URL) -> Bool { address(of: url) != nil }
+
+    /// The one of the server's addresses that a link starts with.
+    private func address(of url: URL) -> URL? {
+        [baseURL, moved, away].compactMap { $0 }.first { base in
+            url.scheme?.lowercased() == base.scheme && url.host?.lowercased() == base.host && url.port == base.port
+                && (url.path + "/").hasPrefix(base.path + "/")
+        }
+    }
+
+    /// The same link at the addresses where the server may be now, the likely one first. Empty when it only has its first address.
+    func routes(for url: URL, awayFirst: Bool) -> [URL] {
+        guard moved != nil || away != nil, let start = address(of: url) else { return [] }
+        let home = moved ?? baseURL
+        let places = away.map { awayFirst ? [$0, home] : [home, $0] } ?? [home]
+        return places.compactMap { place in
+            guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: true), let old = URLComponents(url: start, resolvingAgainstBaseURL: true),
+                  let new = URLComponents(url: place, resolvingAgainstBaseURL: true) else { return nil }
+            (parts.scheme, parts.host, parts.port) = (new.scheme, new.host, new.port)
+            parts.percentEncodedPath = new.percentEncodedPath + parts.percentEncodedPath.dropFirst(old.percentEncodedPath.count)
+            return parts.url
+        }
     }
 }
 
@@ -113,6 +136,8 @@ final class HomeServers: @unchecked Sendable {
     private let writeKey: @Sendable (String?, String) -> Void
     private var saved: [HomeServer]
     private var keys: [String: String] = [:]
+    /// When a server last answered at its other address after the one at home didn't.
+    private var answeredAway: [String: Date] = [:]
 
     init(defaults: UserDefaults = .standard, readKey: @escaping @Sendable (String) -> String? = Keychain.get,
          writeKey: @escaping @Sendable (String?, String) -> Void = { Keychain.set($0, for: $1) }) {
@@ -123,6 +148,45 @@ final class HomeServers: @unchecked Sendable {
     }
 
     var all: [HomeServer] { lock.withLock { saved } }
+
+    func setAddresses(_ id: String, main: URL, away: URL?) {
+        lock.withLock {
+            guard let index = saved.firstIndex(where: { $0.id == id }) else { return }
+            // A catalog's path is in its links already.
+            func place(_ url: URL) -> URL {
+                guard saved[index].catalog != nil, var parts = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return url }
+                parts.path = ""
+                return parts.url ?? url
+            }
+            saved[index].moved = place(main) == saved[index].baseURL ? nil : place(main)
+            saved[index].away = away.map(place)
+            answeredAway[id] = nil
+            store()
+        }
+    }
+
+    /// Sends a request to where its server is now: at home first, or at its other address on mobile data. The other one
+    /// is tried when there's no answer. Requests to anything else go out as they are.
+    func send<T>(_ request: URLRequest, isOut: Bool = !NetworkStatus.shared.isOnUnmeteredNetwork, now: Date = Date(), _ load: (URLRequest) async throws -> T) async throws -> T {
+        guard let url = request.url, let server = all.first(where: { $0.owns(url) }) else { return try await load(request) }
+        // Asking at home again after a while, in case the phone is back there.
+        let wasAway = lock.withLock { answeredAway[server.id].map { now.timeIntervalSince($0) < 15 * 60 } ?? false }
+        let routes = server.routes(for: url, awayFirst: isOut || wasAway)
+        guard let first = routes.first else { return try await load(request) }
+        var attempt = request
+        attempt.url = first
+        guard routes.count > 1 else { return try await load(attempt) }
+        attempt.timeoutInterval = min(request.timeoutInterval, 15)
+        do {
+            return try await load(attempt)
+        } catch let error as URLError where SiteMoves.canMeanMoved(error.code) {
+            attempt.url = routes[1]
+            attempt.timeoutInterval = request.timeoutInterval
+            let answer = try await load(attempt)
+            lock.withLock { answeredAway[server.id] = isOut || wasAway ? nil : now }
+            return answer
+        }
+    }
 
     /// `headers` go with everything asked from the server, one to a line.
     func add(_ server: HomeServer, apiKey: String, headers: String = "") {

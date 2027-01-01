@@ -312,7 +312,7 @@ struct SourceHTTP: Sendable {
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         let copy: URL, response: URLResponse
         do {
-            (copy, response) = try await session.download(for: request, delegate: HomeServerRedirects.shared)
+            (copy, response) = try await HomeServers.shared.send(request) { try await session.download(for: $0, delegate: HomeServerRedirects.shared) }
         } catch is CancellationError {
             throw CancellationError()
         } catch let error as URLError where error.code == .cancelled {
@@ -329,7 +329,7 @@ struct SourceHTTP: Sendable {
     /// A site that no longer answers may have moved, see `SiteMoves`.
     private func answer(to request: URLRequest) async throws -> (Data, URLResponse) {
         do {
-            return try await session.data(for: SiteMoves.shared.applied(to: request), delegate: HomeServerRedirects.shared)
+            return try await HomeServers.shared.send(SiteMoves.shared.applied(to: request)) { try await session.data(for: $0, delegate: HomeServerRedirects.shared) }
         } catch let error as URLError where SiteMoves.canMeanMoved(error.code) {
             guard let host = request.url?.host, await SiteMoves.shared.look(for: host, session: session) else { throw error }
             return try await session.data(for: SiteMoves.shared.applied(to: request), delegate: HomeServerRedirects.shared)
