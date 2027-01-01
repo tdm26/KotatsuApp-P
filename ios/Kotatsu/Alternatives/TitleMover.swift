@@ -7,7 +7,7 @@ enum TitleMover {
     /// entry stays as it is. Tracking stays with the old one, so a chapter isn't reported twice.
     @discardableResult
     static func copy(_ manga: Manga, from oldChapters: [Chapter] = [], to target: MangaDetails, library: LibraryStore, progress: ReadingProgressStore,
-                     notes: NotesStore = .shared) -> Chapter? {
+                     notes: NotesStore = .shared, waiting: WaitingPlaces? = nil) -> Chapter? {
         if !library.isFavourite(target.manga) {
             library.add(target.manga, to: library.entry(for: manga.key)?.categoryIDs, chapters: target.chapters)
         }
@@ -17,6 +17,7 @@ enum TitleMover {
         guard progress.progress(for: target.manga.key) == nil else { return nil }
         copyMarks(from: manga, chapters: oldChapters, to: target, progress: progress)
         return copyPlace(from: manga, to: target, progress: progress)
+            ?? (waiting ?? WaitingPlaces.shared).places[manga.key]?.estimate(in: target, progress: progress)
     }
 
     /// The old site's chapters as they were seen last, to know which numbers were read.
@@ -28,7 +29,7 @@ enum TitleMover {
     /// reading place moved to, or nil when there was none or it couldn't be matched.
     @discardableResult
     static func move(_ manga: Manga, from oldChapters: [Chapter] = [], to target: MangaDetails, library: LibraryStore, progress: ReadingProgressStore,
-                     notes: NotesStore = .shared, looks: PersonalLooks = .shared) -> Chapter? {
+                     notes: NotesStore = .shared, looks: PersonalLooks = .shared, waiting: WaitingPlaces? = nil) -> Chapter? {
         library.replace(oldKey: manga.key, with: target.manga, chapters: target.chapters)
         // Last, so the place and read marks from before still move along.
         let wasPrivate = progress.privateTitles.contains(manga.key)
@@ -52,7 +53,11 @@ enum TitleMover {
         }
 
         copyMarks(from: manga, chapters: oldChapters, to: target, progress: progress)
-        guard let chapter = copyPlace(from: manga, to: target, progress: progress) else { return nil }
+        // From an Android backup, when the old site never answered here.
+        let waiting = waiting ?? WaitingPlaces.shared
+        let kept = waiting.places[manga.key]
+        waiting.remove([manga.key])
+        guard let chapter = copyPlace(from: manga, to: target, progress: progress) ?? kept?.estimate(in: target, progress: progress) else { return nil }
         // While incognito nothing was saved, so the old place has to stay.
         if progress.progress(for: target.manga.key) != nil { progress.remove(mangaKey: manga.key) }
         return chapter

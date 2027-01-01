@@ -185,8 +185,10 @@ final class BackupManager: ObservableObject {
         progress: ReadingProgressStore,
         bookmarks: BookmarksStore,
         registry: SourceRegistry,
+        waiting: WaitingPlaces? = nil,
         prepare: ((inout IOSBackupState) -> Void)? = nil
     ) async throws -> RestoreSummary {
+        let waiting = waiting ?? WaitingPlaces.shared
         if let state = Self.state(in: zip) {
             return merge(state, library: library, progress: progress, bookmarks: bookmarks, registry: registry, prepare: prepare)
         }
@@ -241,43 +243,49 @@ final class BackupManager: ObservableObject {
         // History and bookmarks store chapter ids as hashes, so each title's chapters are
         // fetched from its site and hashed the same way to find the chapter.
         var wanted: [String: Manga] = [:]
-        for item in history { let manga = item.manga.iosManga; wanted[manga.key] = manga }
-        for group in bookmarkGroups { let manga = group.manga.iosManga; wanted[manga.key] = manga }
+        var places: [String: WaitingPlace] = [:]
+        for item in history {
+            let manga = item.manga.iosManga
+            wanted[manga.key] = manga
+            places[manga.key, default: WaitingPlace(source: item.manga.source)].take(item)
+        }
+        for group in bookmarkGroups {
+            let manga = group.manga.iosManga
+            wanted[manga.key] = manga
+            for bookmark in group.bookmarks { places[manga.key, default: WaitingPlace(source: group.manga.source)].take(bookmark) }
+        }
         let chapters = await fetchChapters(for: Array(wanted.values), registry: registry)
 
         var progressItems: [ReadingProgress] = []
         var readChapters: [String: Set<String>] = [:]
-        for item in history {
-            let manga = item.manga.iosManga
-            guard let list = chapters[manga.key],
-                  let index = Self.chapterIndex(in: list, androidID: item.chapterId, source: item.manga.source) else {
-                summary.unmatched += 1
+        var pageBookmarks: [PageBookmark] = []
+        var later: [String: WaitingPlace] = [:]
+        for (key, place) in places {
+            guard let manga = wanted[key] else { continue }
+            // A site that has trouble sometimes answers with an empty list.
+            guard let list = chapters[key], !list.isEmpty else {
+                later[key] = place
                 continue
             }
-            let updated = Date(timeIntervalSince1970: Double(item.updatedAt) / 1000)
-            progressItems.append(ReadingProgress(manga: manga, chapter: list[index], pageIndex: max(0, item.page), pageCount: 0, updatedAt: updated))
-            // Android counts every chapter before the current one as read.
-            readChapters[manga.key] = Set(list[..<index].map(\.id))
-        }
-        summary.history = progress.mergeBackup(progress: progressItems, readChapters: readChapters)
-
-        var pageBookmarks: [PageBookmark] = []
-        for group in bookmarkGroups {
-            let manga = group.manga.iosManga
-            for bookmark in group.bookmarks {
-                guard let list = chapters[manga.key],
-                      let index = Self.chapterIndex(in: list, androidID: bookmark.chapterId, source: group.manga.source) else {
+            let found = place.find(in: list, of: manga)
+            if let item = found.progress { progressItems.append(item) }
+            if !found.read.isEmpty { readChapters[key] = found.read }
+            pageBookmarks += found.bookmarks
+            summary.unmatched += found.missedMarks
+            if found.isPlaceMissing {
+                let hadPlace = progress.progress(for: key) != nil
+                if place.estimate(in: MangaDetails(manga: manga, chapters: list), progress: progress) != nil {
+                    summary.estimated += 1
+                } else if !hadPlace {
                     summary.unmatched += 1
-                    continue
                 }
-                pageBookmarks.append(PageBookmark(
-                    manga: manga, chapter: list[index], pageIndex: max(0, bookmark.page),
-                    createdAt: Date(timeIntervalSince1970: Double(bookmark.createdAt) / 1000),
-                    imageURL: URL(string: bookmark.imageUrl)
-                ))
             }
         }
+        summary.history = progress.mergeBackup(progress: progressItems, readChapters: readChapters) + summary.estimated
         summary.bookmarks = bookmarks.mergeBackup(pageBookmarks)
+        waiting.remove(places.keys.filter { later[$0] == nil })
+        waiting.add(later)
+        summary.waiting = later.count
         return summary
     }
 

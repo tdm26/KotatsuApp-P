@@ -85,6 +85,54 @@ final class BackupTests: XCTestCase {
         XCTAssertFalse(progress.isRead(chapterID: "/manga/solo-leveling/chapter-2/", mangaKey: entry.id))
     }
 
+    func testAPlaceComesBackOnceTheSiteAnswers() async throws {
+        let (library, progress, bookmarks, _) = makeStores()
+        let noSites = SourceRegistry(repositories: [], defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let waiting = WaitingPlaces(filename: nil)
+        let zip = try ZipReader(data: Data(base64Encoded: BackupFixtures.androidBackup)!)
+        let summary = try await BackupManager.shared.restore(zip: zip, library: library, progress: progress, bookmarks: bookmarks, registry: noSites, waiting: waiting)
+        let key = "MANHUATOP:/manga/solo-leveling/"
+        XCTAssertEqual(summary.waiting, 1)
+        XCTAssertEqual(summary.unmatched, 0)
+        XCTAssertNil(progress.progress(for: key))
+
+        let details = try await BackupStubRepository().mangaDetails(id: "/manga/solo-leveling/")
+        waiting.settle(MangaDetails(manga: details.manga, chapters: []), key: key, progress: progress, bookmarks: bookmarks)
+        XCTAssertNotNil(waiting.places[key], "An empty list says nothing")
+        waiting.settle(details, key: key, progress: progress, bookmarks: bookmarks)
+        XCTAssertEqual(progress.progress(for: key)?.chapterID, "/manga/solo-leveling/chapter-2/")
+        XCTAssertEqual(progress.progress(for: key)?.pageIndex, 3)
+        XCTAssertTrue(progress.isRead(chapterID: "/manga/solo-leveling/chapter-1/", mangaKey: key))
+        XCTAssertTrue(waiting.places.isEmpty)
+    }
+
+    func testAWaitingPlaceMovesAlongToAnotherSite() {
+        let (library, progress, _, _) = makeStores()
+        let old = Manga(id: "/old", sourceID: "GONE", title: "Moon Ledger"), new = Manga(id: "/new", sourceID: "NEW", title: "Moon Ledger")
+        library.add(old)
+        var place = WaitingPlace(source: "GONE")
+        place.take(AndroidBackup.History(mangaId: 1, createdAt: 1, updatedAt: 1_700_000_000_000, chapterId: 7, page: 9, scroll: 0,
+                                         percent: 0.5, chapters: 4, manga: AndroidBackup.Manga(old)))
+        XCTAssertEqual(place.read, 2)
+        XCTAssertTrue(place.isChapterFinished)
+        let waiting = WaitingPlaces(filename: nil)
+        waiting.add([old.key: place])
+        let chapters = (1...6).map { Chapter(id: "n\($0)", title: "", chapterNumber: "\($0)") }
+        let moved = TitleMover.move(old, to: MangaDetails(manga: new, chapters: chapters), library: library, progress: progress,
+                                    notes: NotesStore(filename: nil), looks: PersonalLooks(inMemory: true), waiting: waiting)
+        XCTAssertEqual(moved?.id, "n2")
+        XCTAssertEqual(progress.readChapters[new.key], ["n1", "n2"])
+        XCTAssertTrue(waiting.places.isEmpty)
+    }
+
+    func testChaptersReadFromAPercentage() {
+        XCTAssertTrue(WaitingPlace.chaptersRead(percent: 0.55, of: 10) == (5, false))
+        XCTAssertTrue(WaitingPlace.chaptersRead(percent: 1, of: 41) == (41, true))
+        XCTAssertTrue(WaitingPlace.chaptersRead(percent: 0.02, of: 10) == (0, false))
+        XCTAssertTrue(WaitingPlace.chaptersRead(percent: -1, of: 10) == (0, false))
+        XCTAssertTrue(WaitingPlace.chaptersRead(percent: 0.5, of: nil) == (0, false))
+    }
+
     func testAutomaticBackupsKeepTheNewest() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

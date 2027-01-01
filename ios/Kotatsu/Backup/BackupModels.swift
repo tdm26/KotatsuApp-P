@@ -258,6 +258,10 @@ struct RestoreSummary: Equatable {
     var sources = 0
     /// History or bookmarks whose chapter could not be found on the site.
     var unmatched = 0
+    /// Titles whose site didn't answer or isn't in this app, see `WaitingPlaces`.
+    var waiting = 0
+    /// Titles whose place was worked out from how many chapters were read.
+    var estimated = 0
     var fromAndroid = false
 
     var message: String {
@@ -269,7 +273,13 @@ struct RestoreSummary: Equatable {
         if sources > 0 { parts.append("\(sources) sites turned on") }
         var text = parts.isEmpty ? "Nothing new was found in this backup." : "Restored " + parts.joined(separator: ", ") + "."
         if unmatched > 0 {
-            text += " \(counted(unmatched, "history or bookmark item")) could not be matched to a chapter, because the site changed or could not be reached."
+            text += " \(counted(unmatched, "history or bookmark item")) could not be matched to a chapter, because the site changed."
+        }
+        if estimated > 0 {
+            text += " For \(counted(estimated, "title")) the site changed its chapters, so your place was worked out from how much you had read. It can be a few chapters off."
+        }
+        if waiting > 0 {
+            text += " The site of \(counted(waiting, "title")) didn't answer or isn't in this app. Your place there is kept, and comes back when the title loads or when you move it to another site."
         }
         return text
     }

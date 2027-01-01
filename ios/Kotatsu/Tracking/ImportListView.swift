@@ -120,13 +120,13 @@ final class ImportListViewModel: ObservableObject {
 
 extension ReadingProgressStore {
     /// Marks every chapter up to a number as read and moves the place there, unless it's further on already.
-    func markRead(upTo read: Int, of manga: Manga, chapters: [Chapter]) {
+    func markRead(upTo read: Int, of manga: Manga, chapters: [Chapter], now: Date = Date()) {
         // "12 read" includes 12.5: an extra comes with its chapter.
         let done = chapters.filter { AlternativesViewModel.number(of: $0).map { $0 < Double(read) + 1 } ?? false }
         guard let last = done.max(by: { (AlternativesViewModel.number(of: $0) ?? 0) < (AlternativesViewModel.number(of: $1) ?? 0) }) else { return }
         setRead(true, chapterIDs: done.map(\.id), mangaKey: manga.key)
         if let place = progress(for: manga.key), let number = AlternativesViewModel.number(of: place.chapter), number >= Double(read) + 1 { return }
-        save(manga: manga, chapter: last, pageIndex: 0, pageCount: 1)
+        save(manga: manga, chapter: last, pageIndex: 0, pageCount: 1, now: now)
     }
 }
 

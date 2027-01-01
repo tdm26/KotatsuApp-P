@@ -399,6 +399,7 @@ final class MangaDetailsViewModel: ObservableObject {
                 details = fresh
                 savedCopyDate = nil
                 refreshCount += 1
+                WaitingPlaces.shared.settle(fresh, key: key)
                 if !ReadingProgressStore.shared.isPrivate(fresh.manga.key) { await cache.save(fresh, key: key) }
                 // What was read away from home goes there first, or the server's answer would be out of date.
                 if repository is KomgaRepository { await ServerMarks.shared.sendAll() }

@@ -122,7 +122,10 @@ struct HistoryView: View {
                 }
             }
             .confirmationDialog("Clear all reading history?", isPresented: $confirmClear, titleVisibility: .visible) {
-                Button("Clear history", role: .destructive) { progressStore.clearAll() }
+                Button("Clear history", role: .destructive) {
+                    progressStore.clearAll()
+                    WaitingPlaces.shared.clearHistory()
+                }
             }
             .readerPresenter($readerRoute)
             .task(id: router.pending) { continueReadingIfAsked() }

@@ -512,6 +512,7 @@ final class LibraryStore: ObservableObject {
                     throw RepositoryError.unavailable("The site lists no chapters for this title right now.")
                 }
                 await DetailsCache.shared.save(details, key: entry.id)
+                WaitingPlaces.shared.settle(details, key: entry.id)
                 let known = Set(entry.knownChapterIDs)
                 let isFirstCheck = entry.lastCheckedAt == nil && known.isEmpty
                 let count = quietly { applyUpdate(mangaKey: entry.id, chapters: details.chapters, info: details.manga, saveNow: false) }
