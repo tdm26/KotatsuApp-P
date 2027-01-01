@@ -241,14 +241,30 @@ enum TachiyomiBackup {
     }
 
     /// The app's site for a Tachiyomi source name, if there is one with the same name.
-    static func sourceID(forName name: String, among sources: [MangaSource]) -> String? {
+    static func sourceID(forName name: String, url: String = "", among sources: [MangaSource]) -> String? {
         let wanted = normalizedName(name)
         guard !wanted.isEmpty else { return nil }
+        if wanted == "webtoonscom" {
+            // One name for all languages there; the address starts with the language.
+            let language = url.split(separator: "/").first.map { $0.prefix(2).uppercased() } ?? "EN"
+            return sources.first { $0.id == "WEBTOONS_" + language }?.id
+        }
         return sources.first { normalizedName($0.name) == wanted }?.id
             ?? sources.first { normalizedName($0.id) == wanted }?.id
     }
 
     /// Ids to try for a Tachiyomi manga url on one of the app's sites.
+    static func candidateIDs(url: String, repository: MangaRepository) -> [String] {
+        let source = repository.source
+        // Sites whose titles don't go by their path know themselves what an address means.
+        let base = URL(string: "https://" + (source.domain ?? "localhost"))
+        if let link = URL(string: url.hasPrefix("/") || url.contains("://") ? url : "/" + url, relativeTo: base)?.absoluteURL,
+           let id = repository.titleIDs(for: link).first, !id.hasPrefix("/") {
+            return [id]
+        }
+        return candidateIDs(url: url, sourceID: source.id)
+    }
+
     static func candidateIDs(url: String, sourceID: String) -> [String] {
         if sourceID == MangaDexRepository.source.id {
             return [url.split(separator: "/").last.map(String.init) ?? url]
@@ -396,7 +412,7 @@ extension BackupManager {
         var jobs: [(item: TachiyomiBackup.MangaItem, sourceID: String, repository: MangaRepository)] = []
         for item in wanted {
             let sourceName = backup.sources[item.source] ?? String(item.source)
-            guard let sourceID = TachiyomiBackup.sourceID(forName: sourceName, among: sources),
+            guard let sourceID = TachiyomiBackup.sourceID(forName: sourceName, url: item.url, among: sources),
                   let repository = registry.repository(for: sourceID) else {
                 unmatchedSources.insert(sourceName)
                 leaveOut(item, site: sourceName)
@@ -411,7 +427,7 @@ extension BackupManager {
             var found: [Int: MangaDetails] = [:]
             await withTaskGroup(of: (Int, MangaDetails?).self) { group in
                 for (index, job) in batch.enumerated() {
-                    let ids = TachiyomiBackup.candidateIDs(url: job.item.url, sourceID: job.sourceID)
+                    let ids = TachiyomiBackup.candidateIDs(url: job.item.url, repository: job.repository)
                     let repository = job.repository
                     group.addTask {
                         for id in ids {

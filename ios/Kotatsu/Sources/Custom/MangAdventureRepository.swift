@@ -60,6 +60,12 @@ struct MangAdventureRepository: MangaRepository, @unchecked Sendable {
         }
     }
 
+    /// "/reader/hero/", with the chapter after it or not.
+    func titleIDs(for link: URL) -> [String] {
+        let parts = link.path.split(separator: "/").map(String.init)
+        return parts.count >= 2 && parts[0] == "reader" ? [parts[1]] : []
+    }
+
     func mangaDetails(id: String) async throws -> MangaDetails {
         let info = try await client.json(client.url("/api/v2/series/\(id)")) as? [String: Any] ?? [:]
         let manga = parseManga(info, id: id)

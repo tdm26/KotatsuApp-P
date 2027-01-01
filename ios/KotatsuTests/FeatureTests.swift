@@ -165,6 +165,18 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(links["mangaupdates"]?.status, .current)
     }
 
+    func testTitlesThatDontGoByTheirPath() {
+        func ids(_ url: String, _ site: MangaRepository) -> [String] { TachiyomiBackup.candidateIDs(url: url, repository: site) }
+        let hive = IkenRepository(site: IkenRepository.sites[0])
+        XCTAssertEqual(ids("hero-land#42", hive), ["42|hero-land"])
+        XCTAssertEqual(ids("/series/hero-land#7", HeanCmsRepository()), ["7|hero-land"])
+        XCTAssertEqual(ids("/series/01J76XY/Hero", WeebCentralRepository()), ["01J76XY"])
+        XCTAssertEqual(ids("/en/action/hero/list?title_no=95", WebtoonsRepository()), ["95"])
+        XCTAssertEqual(ids("/read/manga/Hero", GuyaRepository()), ["Hero"])
+        // A link only has the name.
+        XCTAssertEqual(hive.titleIDs(for: URL(string: "https://hivetoons.org/series/hero-land")!), ["/series/hero-land"])
+    }
+
     @MainActor
     func testEveryServiceOfABackupIsOneOfOurs() {
         let links = TachiyomiBackup.links([1, 2, 3, 7].map { TachiyomiBackup.TrackingItem(service: $0, mediaID: 5) })
@@ -222,6 +234,8 @@ final class FeatureTests: XCTestCase {
         XCTAssertNil(TachiyomiBackup.sourceID(forName: "Unknown Site", among: sources))
         XCTAssertEqual(TachiyomiBackup.candidateIDs(url: "/manga/1234-uuid", sourceID: MangaDexRepository.source.id), ["1234-uuid"])
         XCTAssertEqual(TachiyomiBackup.candidateIDs(url: "/series/x/", sourceID: "ASURASCANS"), ["/series/x/", "/series/x"])
+        XCTAssertEqual(TachiyomiBackup.sourceID(forName: "Webtoons.com", url: "/fr/action/x/list?title_no=5", among: [WebtoonsRepository().source,
+            MangaSource(id: "WEBTOONS_FR", name: "Webtoons French", language: "fr", coverage: "")]), "WEBTOONS_FR")
 
         let chapters = [Chapter(id: "/chapter/1/", title: "1", chapterNumber: "1"), Chapter(id: "/c/two", title: "2", chapterNumber: "2")]
         XCTAssertEqual(TachiyomiBackup.matchChapter(TachiyomiBackup.ChapterItem(url: "/chapter/1"), in: chapters)?.id, "/chapter/1/")
