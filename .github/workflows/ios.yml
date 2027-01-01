@@ -17,7 +17,7 @@ on:
         type: string
         default: ""
       only_walk:
-        description: "Only build the app and tap through this test in the simulator, e.g. test3ReadAComicAndContinueIt"
+        description: "Only build the app and tap through these tests in the simulator, separated by commas, e.g. test3ReadAComicAndContinueIt"
         type: string
         default: ""
       walk_times:
@@ -288,10 +288,12 @@ jobs:
           WALK_TIMES: ${{ inputs.walk_times }}
           TEST_RUNNER_ANIMATION_LOG: ${{ runner.temp }}/animations.txt
         run: |
+          only=()
+          for name in ${ONLY_WALK//,/ }; do only+=("-only-testing:KotatsuUITests/AppWalkthroughTests/$name"); done
           run() {
             xcodebuild "$1" -project Kotatsu.xcodeproj -scheme KotatsuUITests -destination "id=$UDID" \
               -derivedDataPath build/tests -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO \
-              ${ONLY_WALK:+"-only-testing:KotatsuUITests/AppWalkthroughTests/$ONLY_WALK"} "${@:2}"
+              ${only[@]+"${only[@]}"} "${@:2}"
           }
           status=0
           # The simulator sometimes stalls for most of a minute while iOS loads its own files, so a failed test gets a second try.

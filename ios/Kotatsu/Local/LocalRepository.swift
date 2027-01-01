@@ -97,6 +97,7 @@ struct LocalRepository: MangaRepository {
 
     static func delete(fileName: String) {
         defer { NotificationCenter.default.post(name: didChange, object: nil) }
+        ComicDirection.note(nil, for: makeManga(fileName: fileName).key)
         if LocalSeries.isSeries(fileName) {
             for chapter in LocalSeries.chapters(of: fileName, in: directory) {
                 try? FileManager.default.removeItem(at: cacheFolder(for: String(chapter.id.dropLast())))
@@ -164,6 +165,7 @@ struct LocalRepository: MangaRepository {
         if Self.isPDF(id) {
             guard let document = PDFDocument(url: url) else { throw RepositoryError.unavailable("This PDF could not be opened.") }
             var manga = Self.makeManga(fileName: id, withCover: true)
+            ComicDirection.note(ComicDirection.inPDF(document), for: manga.key)
             if let title = document.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String,
                !title.trimmingCharacters(in: .whitespaces).isEmpty {
                 manga = Manga(id: manga.id, sourceID: manga.sourceID, title: title, coverURL: manga.coverURL, contentRating: .safe,
@@ -174,6 +176,7 @@ struct LocalRepository: MangaRepository {
         let reader = try SystemArchive.reader(for: url, fileName: id)
         if EpubComic.isEpub(id) {
             let book = try EpubComic(reader), plain = Self.makeManga(fileName: id, withCover: true)
+            ComicDirection.note(book.isRightToLeft ? true : nil, for: plain.key)
             let manga = Manga(id: id, sourceID: plain.sourceID, title: book.title ?? plain.title, description: book.summary,
                               coverURL: plain.coverURL, contentRating: .safe, authors: book.authors)
             return MangaDetails(manga: manga, chapters: await Self.chapters(of: id, pageCount: book.images.count, entries: book.contents))
@@ -188,6 +191,7 @@ struct LocalRepository: MangaRepository {
         if let first = infos.min(by: { ($0.key.count, $0.key) < ($1.key.count, $1.key) }) {
             manga = Self.applyComicInfo(first.value, to: manga)
         }
+        ComicDirection.note(Self.comicInfoDirection(infos.values), for: manga.key)
         let folders = Self.chapterFolders(reader.entries.map(\.name))
         let chapters = folders.map { folder in
             // One at the top describes the whole file, so it only speaks for the only chapter.
@@ -218,6 +222,7 @@ struct LocalRepository: MangaRepository {
            let entry = reader.entries.first(where: { ($0.name as NSString).lastPathComponent.lowercased() == "comicinfo.xml" }),
            let xml = (try? reader.contents(of: entry)).flatMap({ String(data: $0, encoding: .utf8) }) {
             let info = applyComicInfo(xml, to: manga)
+            ComicDirection.note(comicInfoDirection([xml]), for: manga.key)
             manga = Manga(id: id, sourceID: manga.sourceID, title: manga.title, description: info.description, coverURL: manga.coverURL,
                           contentRating: .safe, tags: info.tags, authors: info.authors)
         }
@@ -382,6 +387,14 @@ struct LocalRepository: MangaRepository {
             .replacingOccurrences(of: "&amp;", with: "&")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : text
+    }
+
+    /// The first of the files that says which way it's read.
+    static func comicInfoDirection(_ files: some Sequence<String>) -> Bool? {
+        for file in files {
+            if let direction = ComicDirection.inComicInfo(comicInfoValue("Manga", in: file)) { return direction }
+        }
+        return nil
     }
 
     /// The day the chapter came out. A year alone says too little.

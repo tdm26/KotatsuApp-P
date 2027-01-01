@@ -22,6 +22,8 @@ enum ComicExport {
         let title: String
         let chapter: Chapter
         let pages: [URL]
+        /// Other apps then turn the pages the same way.
+        var isRightToLeft = false
     }
 
     /// "Moon Ledger - Chapter 012.5.cbz": sorts in reading order in any file list.
@@ -75,6 +77,7 @@ enum ComicExport {
         if !item.manga.tags.isEmpty { fields.append(("Genre", item.manga.tags.joined(separator: ", "))) }
         if let url = item.manga.webURL { fields.append(("Web", url.absoluteString)) }
         fields.append(("PageCount", String(item.pages.count)))
+        if item.isRightToLeft { fields.append(("Manga", "YesAndRightToLeft")) }
         let lines = fields.map { "  <\($0.0)>\(escape($0.1))</\($0.0)>" }.joined(separator: "\n")
         return "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ComicInfo>\n\(lines)\n</ComicInfo>\n"
     }
@@ -118,7 +121,7 @@ enum ComicExport {
             progress(place + 1)
         }
         if items.count > 1, let first = items.first {
-            let whole = Item(manga: first.manga, title: first.title, chapter: Chapter(id: "", title: "\(items.count) chapters"), pages: items.flatMap(\.pages))
+            let whole = Item(manga: first.manga, title: first.title, chapter: Chapter(id: "", title: "\(items.count) chapters"), pages: items.flatMap(\.pages), isRightToLeft: first.isRightToLeft)
             try zip.add(name: "ComicInfo.xml", data: Data(comicInfo(whole).utf8))
         }
         try zip.finish()
@@ -204,7 +207,7 @@ enum ComicExport {
         """)
         let authors = (items.first?.manga.authors ?? []).map { "<dc:creator>\(escape($0))</dc:creator>" }.joined()
         try add("OEBPS/book.opf", """
-        <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:\(UUID().uuidString)</dc:identifier><dc:title>\(title)</dc:title><dc:language>und</dc:language>\(authors)<meta property="dcterms:modified">\(Date().formatted(.iso8601))</meta><meta property="rendition:layout">pre-paginated</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>\(manifest)</manifest><spine>\(spine)</spine></package>
+        <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:\(UUID().uuidString)</dc:identifier><dc:title>\(title)</dc:title><dc:language>und</dc:language>\(authors)<meta property="dcterms:modified">\(Date().formatted(.iso8601))</meta><meta property="rendition:layout">pre-paginated</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>\(manifest)</manifest><spine\(items.first?.isRightToLeft == true ? " page-progression-direction=\"rtl\"" : "")>\(spine)</spine></package>
         """)
         try zip.finish()
     }
@@ -245,6 +248,9 @@ final class ComicExporter: ObservableObject {
         } catch let error as ZipError {
             cleanUp()
             problem = error.userMessage
+        } catch let error as CocoaError where error.code == .fileReadCorruptFile || error.code == .fileReadNoSuchFile {
+            cleanUp()
+            problem = "A page of these chapters is damaged or missing. Delete the chapter and download it again, or save it as CBZ, which keeps pages as they are."
         } catch {
             cleanUp()
             problem = "The files couldn't be made. There may not be enough free space on this device."
@@ -360,9 +366,12 @@ struct ComicExportView: View {
             } else {
                 Button {
                     let title = PersonalLooks.shared.title(for: manga.key, original: manga.title)
+                    let entry = LibraryStore.shared.entry(for: manga.key)
+                    let categories = LibraryStore.shared.categories.map(\.id).filter { entry?.categoryIDs.contains($0) == true }
+                    let isRightToLeft = ReaderSettingsStore.shared.mode(for: manga.key, tags: manga.tags, categories: categories) == .rightToLeft
                     let items = chosen.compactMap { item in
                         downloads.localPages(mangaKey: manga.key, chapterID: item.chapter.id).map {
-                            ComicExport.Item(manga: item.manga, title: title, chapter: item.chapter, pages: $0.map(\.url))
+                            ComicExport.Item(manga: item.manga, title: title, chapter: item.chapter, pages: $0.map(\.url), isRightToLeft: isRightToLeft)
                         }
                     }
                     guard !items.isEmpty else {

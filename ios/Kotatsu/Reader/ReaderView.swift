@@ -151,6 +151,14 @@ struct ReaderView: View {
             if !showSettings, !showChapters, !showElsewhere, !showPages, !showNoteEditor, sharedPage == nil, translationText == nil {
                 ReaderKeyboard { handleKey($0) }
                 GamepadReader(mode: activeMode) { handleKey($0) }
+                if activeMode == .leftToRight || activeMode == .rightToLeft {
+                    WheelTurns { forward in
+                        guard !viewModel.pages.isEmpty, !viewModel.isLoading else { return }
+                        turnPage(forward: forward)
+                    }
+                    .frame(width: 1, height: 1)
+                    .allowsHitTesting(false)
+                }
             }
 
             if !showControls && settings.showPageNumbers && !viewModel.pages.isEmpty && !viewModel.isLoading {

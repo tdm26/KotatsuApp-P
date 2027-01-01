@@ -12,6 +12,7 @@ struct EpubComic {
     let images: [ZipEntry]
     /// The book's table of contents, by the picture each entry starts at.
     let contents: [ComicContents.Entry]
+    let isRightToLeft: Bool
 
     static func isEpub(_ fileName: String) -> Bool { (fileName as NSString).pathExtension.lowercased() == fileExtension }
 
@@ -47,6 +48,7 @@ struct EpubComic {
             throw RepositoryError.unavailable("This EPUB is a text book. Only comics made of pictures can be opened.")
         }
         images = found
+        isRightToLeft = try package.getElementsByTag("spine").first()?.attr("page-progression-direction") == "rtl"
         contents = try contentsFile.map { try Self.contents(of: $0, starts: starts, in: reader) } ?? []
         title = try package.getElementsByTag("dc:title").first()?.text()
         authors = try package.getElementsByTag("dc:creator").array().map { try $0.text() }.filter { !$0.isEmpty }

@@ -305,6 +305,27 @@ struct SourceHTTP: Sendable {
         }
     }
 
+    /// Copies a big file to this device without holding it in memory.
+    func file(for url: URL, headers: [String: String], to target: URL) async throws {
+        var request = URLRequest(url: url)
+        request.setValue(Self.userAgent(for: url), forHTTPHeaderField: "User-Agent")
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        let copy: URL, response: URLResponse
+        do {
+            (copy, response) = try await session.download(for: request, delegate: HomeServerRedirects.shared)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        } catch {
+            throw RepositoryError.requestFailed("\(sourceName) could not be reached. Check your connection and try again.")
+        }
+        defer { try? FileManager.default.removeItem(at: copy) }
+        guard let http = response as? HTTPURLResponse else { throw RepositoryError.invalidResponse }
+        guard (200..<300).contains(http.statusCode) else { throw RepositoryError.requestFailed("\(sourceName) returned HTTP \(http.statusCode).") }
+        try FileManager.default.moveItem(at: copy, to: target)
+    }
+
     /// A site that no longer answers may have moved, see `SiteMoves`.
     private func answer(to request: URLRequest) async throws -> (Data, URLResponse) {
         do {

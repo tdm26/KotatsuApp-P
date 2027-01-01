@@ -19,6 +19,7 @@ struct LibraryView: View {
     @State private var isSelecting = false
     @State private var selection = Set<String>()
     @State private var bulkStatus: String?
+    @State private var bulkDone = 0
     @State private var bulkMessage: String?
     @State private var confirmRemove = false
     @AppStorage("kotatsu.library.filter.v1") private var show: LibraryFilter = .all
@@ -228,7 +229,7 @@ struct LibraryView: View {
             .toolbar { toolbarContent }
             .overlay {
                 if let bulkStatus {
-                    ProgressView(bulkStatus)
+                    ProgressView(selection.count > 1 ? "\(bulkStatus) \(min(bulkDone + 1, selection.count)) of \(selection.count)" : bulkStatus)
                         .padding()
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                 }
@@ -419,8 +420,11 @@ struct LibraryView: View {
     private var toolbarContent: some ToolbarContent {
         if isSelecting {
             ToolbarItem(placement: .topBarLeading) {
-                Button(selection.count == items.count && !items.isEmpty ? "Select none" : "Select all") {
-                    selection = selection.count == items.count ? [] : Set(items.map(\.id))
+                let shown = Set(items.map(\.id))
+                let isAll = !shown.isEmpty && shown.isSubset(of: selection)
+                // What was selected in another category stays.
+                Button(isAll ? "Select none" : "Select all") {
+                    if isAll { selection.subtract(shown) } else { selection.formUnion(shown) }
                 }
             }
             ToolbarItem(placement: .confirmationAction) {
@@ -606,6 +610,7 @@ struct LibraryView: View {
     private func runBulk(_ status: String, _ work: @escaping () async -> String) {
         guard !selection.isEmpty, bulkStatus == nil else { return }
         bulkStatus = status
+        bulkDone = 0
         Task {
             let message = await work()
             bulkStatus = nil
@@ -614,19 +619,35 @@ struct LibraryView: View {
         }
     }
 
-    /// Loads each selected title's chapter list from its site.
+    /// Loads each selected title's chapter list from its site: several sites at once, but one title at a time from each.
     private func chapterLists() async -> (lists: [(FavouriteEntry, [Chapter])], failures: Int) {
-        var lists: [(FavouriteEntry, [Chapter])] = []
-        var failures = 0
-        for entry in selectedEntries {
-            guard let repository = registry.filledRepository(for: entry.manga.sourceID),
-                  let details = try? await repository.mangaDetails(id: entry.manga.id) else {
-                failures += 1
-                continue
+        let chosen = selectedEntries
+        var sites = Array(Dictionary(grouping: chosen, by: \.manga.sourceID).values)
+        var found: [String: [Chapter]] = [:]
+        await withTaskGroup(of: [String: [Chapter]].self) { group in
+            func startNext() {
+                guard let titles = sites.popLast() else { return }
+                group.addTask { await chapterLists(ofOneSite: titles) }
             }
-            lists.append((entry, details.chapters))
+            for _ in 0..<6 { startNext() }
+            for await lists in group {
+                found.merge(lists) { $1 }
+                startNext()
+            }
         }
-        return (lists, failures)
+        let lists = chosen.compactMap { entry in found[entry.id].map { (entry, $0) } }
+        return (lists, chosen.count - lists.count)
+    }
+
+    private func chapterLists(ofOneSite titles: [FavouriteEntry]) async -> [String: [Chapter]] {
+        var found: [String: [Chapter]] = [:]
+        for entry in titles {
+            if let repository = registry.filledRepository(for: entry.manga.sourceID) {
+                found[entry.id] = (try? await repository.mangaDetails(id: entry.manga.id))?.chapters
+            }
+            bulkDone += 1
+        }
+        return found
     }
 
     private func markChapters(read: Bool) async -> String {
@@ -792,7 +813,7 @@ struct ManageCategoriesView: View {
                     }
                     .onMove(perform: move)
                 } footer: {
-                    Text("Swipe left to rename, delete or make private. Deleting a category keeps its manga in your library, and you can choose which category they go to.\n\nTitles in a private category are left out of your library, history, updates, downloads, widgets and notifications. To see them, choose Show private categories in the library's ⋯ menu. They hide again when you leave the app. They can still show in statistics and suggestions.")
+                    Text("Swipe left to rename, delete or make private. Deleting a category keeps its manga in your library, and you can choose which category they go to.\n\nTitles in a private category are left out of your library, history, updates, downloads, widgets and notifications. To see them, choose Show private categories in the library's ⋯ menu. They hide again when you leave the app.")
                 }
                 Section {
                     HStack {

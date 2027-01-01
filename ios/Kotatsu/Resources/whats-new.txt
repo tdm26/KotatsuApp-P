@@ -1,3 +1,9 @@
+- Mac and iPad: the wheel of a mouse now turns pages that lie side by side. Before, it did nothing there. A zoomed page scrolls to its end first
+- Your own comic files open in the direction they say they're read in, when your reading mode turns pages from side to side
+- Chapters you save as comic files (CBZ or EPUB) now tell other apps to read them right to left, if that's how you read the title
+- Library: marking or downloading several titles at once is faster, shows how far it is, and "Select all" keeps what you selected in another category
+- Home servers: getting a very big comic no longer fills up the memory, which could close the app
+- Saving chapters as files now says so when a page is damaged, instead of blaming full storage
 - Go straight on to the next chapter: at the end of one, tap, swipe or press once more. Before, only the button did it, and the end of a webtoon ignored the volume buttons
 - Long webtoon chapters need far less memory, which could make iOS close the app in the middle of one
 - Fix: "Save to Photos" said it was saved even when the app wasn't allowed to

@@ -100,12 +100,17 @@ struct CatalogRepository: MangaRepository, ReadingServer, @unchecked Sendable {
         return seal(parts.percentEncodedPath + (parts.percentEncodedQuery.map { "?" + $0 } ?? ""))
     }
 
-    private func load(_ place: String) async throws -> (data: Data, page: URL) {
+    private func opened(_ place: String) -> (page: URL, headers: [String: String]) {
         let address = client.url(place)
         let page = login?.open(address) ?? HomeServers.shared.opened(address)
         var headers = ["Accept": "application/atom+xml, application/xml;q=0.9, */*;q=0.8"]
         headers.merge(login.map { server.owns(page) ? extraHeaders.merging($0.headers) { $1 } : [:] } ?? HomeServers.shared.headers(for: page)) { $1 }
-        return (try await client.http.data(for: page, headers: headers), page)
+        return (page, headers)
+    }
+
+    private func load(_ place: String) async throws -> (data: Data, page: URL) {
+        let request = opened(place)
+        return (try await client.http.data(for: request.page, headers: request.headers), request.page)
     }
 
     func folder(_ place: String) async throws -> Folder {
@@ -238,16 +243,13 @@ struct CatalogRepository: MangaRepository, ReadingServer, @unchecked Sendable {
 
     /// Copies a whole comic to this device, for servers that don't hand out single pages.
     func download(title: String, address: URL, ending: String) async throws -> Manga {
-        let place = address.absoluteString
-        let data = try await load(place).data
+        let request = opened(address.absoluteString)
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        return try await Task.detached(priority: .userInitiated) {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            defer { try? FileManager.default.removeItem(at: folder) }
-            let name = title.components(separatedBy: CharacterSet(charactersIn: "/\\:")).joined(separator: "-")
-            let file = folder.appendingPathComponent(String((name.isEmpty ? "Comic" : name).prefix(80)) + "." + ending)
-            try data.write(to: file)
-            return try LocalRepository.importFile(at: file)
-        }.value
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let name = title.components(separatedBy: CharacterSet(charactersIn: "/\\:")).joined(separator: "-")
+        let file = folder.appendingPathComponent(String((name.isEmpty ? "Comic" : name).prefix(80)) + "." + ending)
+        try await client.http.file(for: request.page, headers: request.headers, to: file)
+        return try await Task.detached(priority: .userInitiated) { try LocalRepository.importFile(at: file) }.value
     }
 }

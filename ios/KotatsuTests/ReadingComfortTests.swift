@@ -781,6 +781,48 @@ final class ReadingComfortTests: XCTestCase {
         let day = try XCTUnwrap(LocalRepository.comicInfoDate(xml))
         XCTAssertTrue(Calendar(identifier: .gregorian).isDate(day, inSameDayAs: Date(timeIntervalSince1970: 1_700_000_000)))
         XCTAssertNil(LocalRepository.comicInfoDate("<ComicInfo><Year>2020</Year></ComicInfo>"))
+        XCTAssertNil(LocalRepository.comicInfoDirection([xml]))
+    }
+
+    /// A file made from a manga opens right to left again, here and in other apps.
+    @MainActor
+    func testComicFilesKeepTheirReadingDirection() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let page = folder.appendingPathComponent("p.png")
+        try UIGraphicsImageRenderer(size: CGSize(width: 30, height: 40)).pngData { $0.fill(CGRect(x: 0, y: 0, width: 30, height: 40)) }.write(to: page)
+        for isRightToLeft in [true, false] {
+            let item = ComicExport.Item(manga: Manga(id: "m", title: "Moon"), title: "Moon", chapter: Chapter(id: "1", title: "One"), pages: [page], isRightToLeft: isRightToLeft)
+            XCTAssertEqual(LocalRepository.comicInfoDirection([ComicExport.comicInfo(item)]), isRightToLeft ? true : nil)
+            XCTAssertEqual(try EpubComic(ZipReader(url: try ComicExport.write(item, as: .epub, to: folder))).isRightToLeft, isRightToLeft)
+        }
+        XCTAssertEqual(LocalRepository.comicInfoDirection(["<Manga>Yes</Manga>", "<Manga>No</Manga>"]), false)
+
+        let suite = "comic-direction-test"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = ReaderSettingsStore(defaults: defaults)
+        ComicDirection.note(true, for: "LOCAL|a.cbz", defaults: defaults)
+        XCTAssertEqual(settings.mode(for: "LOCAL|a.cbz"), .webtoon, "Only the direction of pages changes")
+        settings.defaultMode = .leftToRight
+        XCTAssertEqual(settings.mode(for: "LOCAL|a.cbz"), .rightToLeft)
+        XCTAssertEqual(settings.mode(for: "LOCAL|b.cbz"), .leftToRight)
+        settings.setMode(.vertical, for: "LOCAL|a.cbz")
+        XCTAssertEqual(settings.mode(for: "LOCAL|a.cbz"), .vertical, "What was picked for the title goes first")
+        ComicDirection.note(nil, for: "LOCAL|a.cbz", defaults: defaults)
+        XCTAssertNil(ComicDirection.isRightToLeft("LOCAL|a.cbz", defaults: defaults))
+    }
+
+    func testMouseWheelTurnsPages() {
+        XCTAssertEqual(WheelListener.direction(CGPoint(x: 0, y: -10), sinceLast: 1), true)
+        XCTAssertEqual(WheelListener.direction(CGPoint(x: 0, y: 10), sinceLast: 1), false)
+        XCTAssertNil(WheelListener.direction(CGPoint(x: 0, y: -10), sinceLast: 0.1), "One page for a quick turn of the wheel")
+        XCTAssertNil(WheelListener.direction(CGPoint(x: 12, y: -10), sinceLast: 1))
+        XCTAssertTrue(WheelListener.canScroll(forward: true, offset: 0, height: 100, content: 300))
+        XCTAssertFalse(WheelListener.canScroll(forward: true, offset: 200, height: 100, content: 300))
+        XCTAssertFalse(WheelListener.canScroll(forward: false, offset: 0, height: 100, content: 300))
+        XCTAssertFalse(WheelListener.canScroll(forward: true, offset: 0, height: 100, content: 100))
     }
 
     func testChaptersAsPDFAndEPUB() throws {

@@ -310,7 +310,12 @@ final class ReaderSettingsStore: ObservableObject {
     /// The mode chosen for this title or for its category, or the one that suits it.
     func mode(for mangaKey: String, tags: [String] = [], categories: [UUID] = []) -> ReaderMode {
         if let chosen = perManga[mangaKey] ?? categories.lazy.compactMap({ self.perCategory[$0.uuidString] }).first { return chosen }
-        return stripForWebtoons && defaultMode.isPaged && ReaderMode.isLongStrip(tags: tags) ? .webtoon : defaultMode
+        if stripForWebtoons, defaultMode.isPaged, ReaderMode.isLongStrip(tags: tags) { return .webtoon }
+        // A comic file can say which way its pages go.
+        if defaultMode == .leftToRight || defaultMode == .rightToLeft, let isRightToLeft = ComicDirection.isRightToLeft(mangaKey, defaults: defaults) {
+            return isRightToLeft ? .rightToLeft : .leftToRight
+        }
+        return defaultMode
     }
 
     /// Nil goes back to the usual mode.
