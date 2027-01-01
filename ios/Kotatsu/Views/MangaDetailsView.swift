@@ -655,10 +655,10 @@ struct MangaDetailsView: View {
                         if let date = chapter.publishedAt { Text(date, style: .date) }
                         if let group = chapter.scanlator { Text(group).lineLimit(1) }
                         if isCurrent, let savedProgress {
-                            Text("Page \(savedProgress.pageIndex + 1)/\(max(savedProgress.pageCount, 1))")
+                            Text(savedProgress.pageText)
                                 .foregroundStyle(Color.accentColor)
                         } else if !isRead, let left = progressStore.leftPlace(chapterID: chapter.id, mangaKey: manga.key) {
-                            Text("Page \(left.pageIndex + 1)/\(max(left.pageCount, 1))")
+                            Text(ReadingProgress.pageText(left.pageIndex, of: left.pageCount))
                         }
                     }
                     .font(.caption)

@@ -158,7 +158,7 @@ final class BackupManager: ObservableObject {
         status = "Reading Tachiyomi/Mihon backup…"
         defer { isWorking = false; status = nil }
         let data = try Data(contentsOf: url)
-        return try await restoreTachiyomi(data: data, library: library, progress: progress, registry: registry).message
+        return try await restoreTachiyomi(data: data, library: library, progress: progress, bookmarks: bookmarks, registry: registry).message
     }
 
     func restore(

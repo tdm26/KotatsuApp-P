@@ -25,6 +25,20 @@ enum TachiyomiBackup {
         var categories: [Int64] = []
         var favorite = true
         var history: [HistoryItem] = []
+        var tracking: [TrackingItem] = []
+        var notes = ""
+    }
+
+    /// A title's entry on a tracking service.
+    struct TrackingItem: Equatable {
+        var service = 0
+        var mediaID = 0
+        var url = ""
+        var title = ""
+        var lastRead: Float = 0
+        var total = 0
+        var status = 0
+        var isPrivate = false
     }
 
     struct ChapterItem: Equatable {
@@ -92,7 +106,9 @@ enum TachiyomiBackup {
                 var packed = ProtoReader(b)
                 while !packed.isAtEnd { item.categories.append(Int64(bitPattern: try packed.varint())) }
             case (100, .varint(let v)): item.favorite = v != 0
+            case (18, .bytes(let b)): item.tracking.append(try parseTracking(b))
             case (104, .bytes(let b)): item.history.append(try parseHistory(b))
+            case (110, .bytes(let b)): item.notes = string(b)
             default: break
             }
         }
@@ -153,6 +169,45 @@ enum TachiyomiBackup {
             }
         }
         return item
+    }
+
+    static func parseTracking(_ bytes: [UInt8]) throws -> TrackingItem {
+        var item = TrackingItem()
+        var reader = ProtoReader(bytes)
+        while let (field, value) = try reader.next() {
+            switch (field, value) {
+            case (1, .varint(let v)): item.service = Int(truncatingIfNeeded: v)
+            // Older backups have the number in field 3, newer ones in 100.
+            case (3, .varint(let v)), (100, .varint(let v)): if v != 0 { item.mediaID = Int(truncatingIfNeeded: v) }
+            case (4, .bytes(let b)): item.url = string(b)
+            case (5, .bytes(let b)): item.title = string(b)
+            case (6, .fixed32(let v)): item.lastRead = Float(bitPattern: v)
+            case (7, .varint(let v)): item.total = Int(truncatingIfNeeded: v)
+            case (9, .varint(let v)): item.status = Int(truncatingIfNeeded: v)
+            case (12, .varint(let v)): item.isPrivate = v != 0
+            default: break
+            }
+        }
+        return item
+    }
+
+    /// The entries on services this app knows too, by the service's id here. Each service has its own status numbers.
+    static func links(_ items: [TrackingItem]) -> [String: TrackLink] {
+        let services: [Int: (id: String, statuses: [Int: TrackStatus])] = [
+            1: ("mal", [1: .current, 2: .completed, 3: .paused, 4: .dropped, 6: .planning, 7: .repeating]),
+            2: ("anilist", [1: .current, 2: .completed, 3: .paused, 4: .dropped, 5: .planning, 6: .repeating]),
+            3: ("kitsu", [1: .current, 2: .completed, 3: .paused, 4: .dropped, 5: .planning]),
+            7: ("mangaupdates", [0: .current, 1: .planning, 2: .completed, 3: .dropped, 4: .paused])
+        ]
+        var found: [String: TrackLink] = [:]
+        for item in items where item.mediaID > 0 {
+            guard let service = services[item.service] else { continue }
+            let read = item.lastRead.isFinite ? min(max(Int(min(max(item.lastRead, 0), 1_000_000)), 0), 1_000_000) : 0
+            found[service.id] = TrackLink(mediaID: item.mediaID, entryID: nil, title: item.title, coverURL: nil, siteURL: URL(string: item.url),
+                                          status: service.statuses[item.status] ?? .current, progress: read,
+                                          totalChapters: item.total > 0 ? item.total : nil, isPrivate: item.isPrivate ? true : nil)
+        }
+        return found
     }
 
     private static func string(_ bytes: [UInt8]) -> String { String(decoding: bytes, as: UTF8.self) }
@@ -309,6 +364,7 @@ extension BackupManager {
         data: Data,
         library: LibraryStore,
         progress: ReadingProgressStore,
+        bookmarks: BookmarksStore,
         registry: SourceRegistry
     ) async throws -> TachiyomiRestoreSummary {
         let backup = try TachiyomiBackup.parse(data)
@@ -327,13 +383,23 @@ extension BackupManager {
         var unmatchedSources = Set<String>()
         var matched: [(TachiyomiBackup.MangaItem, Manga, [Chapter])] = []
         let wanted = backup.manga.filter { $0.favorite || !$0.history.isEmpty }
+        let categoryNames = Dictionary(backup.categories.map { ($0.order, $0.name) }, uniquingKeysWith: { first, _ in first })
+        var leftOut: [LeftOutTitle] = []
+        func leaveOut(_ item: TachiyomiBackup.MangaItem, site: String) {
+            summary.unmatchedTitles += 1
+            guard item.favorite, !item.title.isEmpty else { return }
+            let read = item.chapters.filter { $0.read && $0.chapterNumber.isFinite }.map(\.chapterNumber).max() ?? 0
+            leftOut.append(LeftOutTitle(id: "\(item.source) \(item.url)", title: item.title, site: site, coverURL: item.thumbnailURL.flatMap { URL(string: $0) },
+                                        read: Int(min(max(read, 0), 100_000)), categories: item.categories.compactMap { categoryNames[$0] },
+                                        note: item.notes, links: TachiyomiBackup.links(item.tracking)))
+        }
         var jobs: [(item: TachiyomiBackup.MangaItem, sourceID: String, repository: MangaRepository)] = []
         for item in wanted {
             let sourceName = backup.sources[item.source] ?? String(item.source)
             guard let sourceID = TachiyomiBackup.sourceID(forName: sourceName, among: sources),
                   let repository = registry.repository(for: sourceID) else {
                 unmatchedSources.insert(sourceName)
-                summary.unmatchedTitles += 1
+                leaveOut(item, site: sourceName)
                 continue
             }
             jobs.append((item, sourceID, repository))
@@ -358,7 +424,7 @@ extension BackupManager {
             }
             for (index, job) in batch.enumerated() {
                 guard let details = found[index] else {
-                    summary.unmatchedTitles += 1
+                    leaveOut(job.item, site: job.repository.source.name)
                     continue
                 }
                 var manga = details.manga
@@ -382,23 +448,33 @@ extension BackupManager {
         summary.favourites = merged.entries
         summary.categories = merged.categories
         _ = registry.enable(Array(summary.sourceIDs))
+        LeftOutTitles.shared.set(leftOut, library: library.entries)
+        summary.leftOut = LeftOutTitles.shared.titles.count
 
         // Read chapters and the last chapter opened.
         var progressItems: [ReadingProgress] = []
         var readChapters: [String: Set<String>] = [:]
+        var marked: [PageBookmark] = []
         for (item, manga, chapters) in matched {
             let finder = TachiyomiBackup.ChapterFinder(chapters)
             let read = Set(item.chapters.filter(\.read).compactMap { finder.match($0)?.id })
             if !read.isEmpty { readChapters[manga.key, default: []].formUnion(read) }
+            // Whole chapters are bookmarked there, and pages here.
+            marked += item.chapters.filter(\.bookmark).compactMap { finder.match($0) }
+                .map { PageBookmark(manga: manga, chapter: $0, pageIndex: 0, createdAt: Date(), imageURL: nil) }
+            TachiyomiBackup.addExtras(note: item.notes, links: TachiyomiBackup.links(item.tracking), to: manga.key)
             guard let last = item.history.max(by: { $0.lastRead < $1.lastRead }) else { continue }
             let chapterItem = item.chapters.first { $0.url == last.url } ?? TachiyomiBackup.ChapterItem(url: last.url)
             if let chapter = finder.match(chapterItem) {
                 progressItems.append(ReadingProgress(
-                    manga: manga, chapter: chapter, pageIndex: Int(max(0, chapterItem.lastPageRead)), pageCount: 0,
+                    manga: manga, chapter: chapter, pageIndex: chapterItem.read ? 0 : Int(min(max(0, chapterItem.lastPageRead), 100_000)),
+                    // One page, already seen: "Continue" then goes to the chapter after a finished one.
+                    pageCount: chapterItem.read ? 1 : 0,
                     updatedAt: Date(timeIntervalSince1970: Double(last.lastRead) / 1000)
                 ))
             }
         }
+        summary.bookmarks = marked.isEmpty ? 0 : bookmarks.mergeBackup(marked)
         summary.history = progress.mergeBackup(progress: progressItems, readChapters: readChapters)
         return summary
     }
@@ -408,7 +484,10 @@ struct TachiyomiRestoreSummary: Equatable {
     var favourites = 0
     var categories = 0
     var history = 0
+    var bookmarks = 0
     var unmatchedTitles = 0
+    /// Those that can be looked for on other sites.
+    var leftOut = 0
     var unmatchedSources: [String] = []
     var sourceIDs = Set<String>()
 
@@ -417,11 +496,13 @@ struct TachiyomiRestoreSummary: Equatable {
         if favourites > 0 { parts.append("\(favourites) in library") }
         if categories > 0 { parts.append("\(categories) categories") }
         if history > 0 { parts.append("\(history) reading positions") }
+        if bookmarks > 0 { parts.append(counted(bookmarks, "bookmark")) }
         var text = parts.isEmpty ? "Nothing new was added from the Tachiyomi/Mihon backup." : "Restored from Tachiyomi/Mihon: " + parts.joined(separator: ", ") + "."
         if unmatchedTitles > 0 {
             text += " Left out \(counted(unmatchedTitles, "title")) whose site isn't in this app or couldn't be reached"
             if !unmatchedSources.isEmpty { text += " (" + unmatchedSources.prefix(8).joined(separator: ", ") + (unmatchedSources.count > 8 ? ", …" : "") + ")" }
-            text += ". You can find them on other sites with Find alternatives."
+            text += "."
+            if leftOut > 0 { text += " To look for them on your sites, tap \u{201C}Titles left out of your backup\u{201D}." }
         }
         return text
     }

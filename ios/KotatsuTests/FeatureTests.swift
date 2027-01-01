@@ -144,6 +144,59 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(manga.history.first?.lastRead, 1_700_000_000_000)
     }
 
+    func testNotesAndTrackingComeAlong() throws {
+        // Step by step: long sums of these take the compiler too long.
+        var aniList = field(1, 2) + field(3, 30002) + field(5, "Some Title")
+        aniList += float(6, 12.5)
+        aniList += field(7, 40) + field(9, 3) + field(12, 1)
+        let updates = field(1, 7) + field(100, 55_099_564_912)
+        let unknown = field(1, 4) + field(3, 9)
+        var bytes = field(3, "Some Title") + field(110, "Lent to Kim")
+        for entry in [aniList, updates, unknown] { bytes += field(18, entry) }
+        let item = try TachiyomiBackup.parseManga(bytes)
+        XCTAssertEqual(item.notes, "Lent to Kim")
+        let links = TachiyomiBackup.links(item.tracking)
+        XCTAssertEqual(links.keys.sorted(), ["anilist", "mangaupdates"])
+        XCTAssertEqual(links["anilist"]?.mediaID, 30002)
+        XCTAssertEqual(links["anilist"]?.progress, 12)
+        XCTAssertEqual(links["anilist"]?.status, .paused)
+        XCTAssertEqual(links["anilist"]?.isPrivate, true)
+        XCTAssertEqual(links["mangaupdates"]?.mediaID, 55_099_564_912)
+        XCTAssertEqual(links["mangaupdates"]?.status, .current)
+    }
+
+    @MainActor
+    func testEveryServiceOfABackupIsOneOfOurs() {
+        let links = TachiyomiBackup.links([1, 2, 3, 7].map { TachiyomiBackup.TrackingItem(service: $0, mediaID: 5) })
+        XCTAssertEqual(links.keys.sorted(), Tracker.all.map(\.id).sorted())
+    }
+
+    @MainActor
+    func testTitlesLeftOutOfABackupCanBeAddedFromAnotherSite() throws {
+        let suite = "left-out-test"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let progress = ReadingProgressStore(defaults: defaults)
+        let library = LibraryStore(filename: nil)
+        let list = LeftOutTitles(filename: nil)
+        let moon = LeftOutTitle(id: "1 /moon", title: "Moon Ledger", site: "Old Site", read: 2, categories: ["Shelf"])
+        list.set([moon, moon, LeftOutTitle(id: "1 /sun", title: "Sun", site: "Old Site")], library: [])
+        XCTAssertEqual(list.titles.map(\.title), ["Moon Ledger", "Sun"])
+        let manga = Manga(id: "m", sourceID: "S", title: "Moon Ledger")
+        let chapters = (1...3).map { Chapter(id: "\($0)", title: "", chapterNumber: "\($0)") }
+        LeftOutTitles.add(moon, as: MangaDetails(manga: manga, chapters: chapters), library: library, progress: progress)
+        let shelf = try XCTUnwrap(library.categories.first { $0.title == "Shelf" })
+        XCTAssertEqual(library.entry(for: manga.key)?.categoryIDs, [shelf.id])
+        XCTAssertEqual(progress.readChapters[manga.key], ["1", "2"])
+        list.set(list.titles, library: library.entries)
+        XCTAssertEqual(list.titles.map(\.title), ["Sun"])
+    }
+
+    func testAPlaceWithoutAPageCount() {
+        XCTAssertEqual(ReadingProgress.pageText(5, of: 0), "Page 6")
+        XCTAssertEqual(ReadingProgress.pageText(5, of: 20), "Page 6/20")
+    }
+
     func testGunzipsStoredBlock() throws {
         let body = Array("hello tachiyomi".utf8)
         let n = UInt16(body.count)

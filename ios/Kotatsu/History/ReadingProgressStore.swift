@@ -27,9 +27,14 @@ struct ReadingProgress: Codable, Hashable, Identifiable, Sendable {
         }
     }
 
+    var pageText: String { Self.pageText(pageIndex, of: pageCount) }
+
+    static func pageText(_ index: Int, of count: Int) -> String { count > 0 ? "Page \(index + 1)/\(count)" : "Page \(index + 1)" }
+
     /// 0...1 progress through the current chapter.
     var fraction: Double {
-        pageCount <= 1 ? 1 : Double(pageIndex + 1) / Double(pageCount)
+        // Places from other apps come without a page count.
+        pageCount < 1 ? 0 : pageCount == 1 ? 1 : Double(pageIndex + 1) / Double(pageCount)
     }
 
     /// Read to the last page. Positions restored from Android have no page count, so they never count.

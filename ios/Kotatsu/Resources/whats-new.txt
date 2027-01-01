@@ -1,3 +1,5 @@
+- Coming from Mihon or Tachiyomi: titles whose site isn't in this app now go on a list after you restore a backup, so the app can look for them on your sites and add them with what you've read (Settings › Sync and backup)
+- Mihon and Tachiyomi backups also bring your notes, bookmarked chapters and links to AniList, MyAnimeList, Kitsu and MangaUpdates. "Continue" then goes to the chapter after the last one you finished
 - Home servers: when your server gets another address, change it in the app and keep your titles and your place. You can also add a second address for when you're out, and the app picks the one that answers (Explore › Your own comics, then touch and hold the server)
 - Mac and iPad: the wheel of a mouse now turns pages that lie side by side. Before, it did nothing there. A zoomed page scrolls to its end first
 - Your own comic files open in the direction they say they're read in, when your reading mode turns pages from side to side

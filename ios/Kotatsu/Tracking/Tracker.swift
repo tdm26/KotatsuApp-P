@@ -395,6 +395,13 @@ final class Tracker: ObservableObject, Identifiable {
         persist()
     }
 
+    /// A link from another app's backup. One that was made here stays.
+    func takeOver(_ link: TrackLink, for mangaKey: String) {
+        guard links[mangaKey] == nil else { return }
+        links[mangaKey] = link
+        persist()
+    }
+
     private func save(mediaID: Int, entryID: Int?, progress: Int?, status: TrackStatus?) async throws -> TrackSavedEntry {
         try await authorized { [backend, session] token in
             try await backend.save(mediaID: mediaID, entryID: entryID, progress: progress, status: status, token: token, session: session)

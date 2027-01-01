@@ -193,7 +193,7 @@ private struct HistoryRow: View {
 
     /// One text, so large letters go on in the next line. The day is in the section header.
     private var caption: Text {
-        let parts = ["Page \(progress.pageIndex + 1)/\(max(progress.pageCount, 1))", progress.updatedAt.formatted(date: .omitted, time: .shortened), sourceName]
+        let parts = [progress.pageText, progress.updatedAt.formatted(date: .omitted, time: .shortened), sourceName]
         let text = Text(verbatim: parts.joined(separator: " · "))
         guard let unread, unread > 0 else { return text }
         return text + Text(verbatim: " · ") + Text("\(unread) unread").foregroundStyle(Color.accentColor)

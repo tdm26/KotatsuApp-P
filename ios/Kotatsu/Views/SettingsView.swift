@@ -332,6 +332,7 @@ struct BackupSection: View {
     @EnvironmentObject private var bookmarks: BookmarksStore
     @EnvironmentObject private var registry: SourceRegistry
     @StateObject private var manager = BackupManager.shared
+    @ObservedObject private var leftOut = LeftOutTitles.shared
     @State private var exportDocument: BackupDocument?
     @State private var showExporter = false
     @State private var showImporter = false
@@ -351,6 +352,9 @@ struct BackupSection: View {
             .disabled(manager.isWorking)
             Button("Restore from backup") { showImporter = true }
                 .disabled(manager.isWorking)
+            if !leftOut.titles.isEmpty {
+                NavigationLink { LeftOutTitlesView() } label: { LabeledContent("Titles left out of your backup", value: "\(leftOut.titles.count)") }
+            }
             NavigationLink("Automatic backups") { AutoBackupsView() }
             LibraryListButton()
             if manager.isWorking {
@@ -362,7 +366,7 @@ struct BackupSection: View {
         } header: {
             Text("Backup and restore")
         } footer: {
-            Text("Backups use the Android app's format, so you can restore a backup from Kotatsu on Android here, and restore an iPhone backup on Android. You can also restore a Tachiyomi or Mihon backup (.tachibk): titles from sites this app has come across with their categories and read chapters. Restoring adds to what you already have.")
+            Text("Backups use the Android app's format, so you can restore a backup from Kotatsu on Android here, and restore an iPhone backup on Android. You can also restore a Tachiyomi or Mihon backup (.tachibk): titles from sites this app has come across with their categories, read chapters, bookmarks, notes and tracking, and the others go on a list so you can look for them on your sites. Restoring adds to what you already have.")
         }
         .fileExporter(isPresented: $showExporter, document: exportDocument, contentType: .zip, defaultFilename: BackupManager.fileName()) { result in
             if case let .failure(error) = result { resultMessage = error.userMessage }
