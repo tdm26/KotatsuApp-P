@@ -50,6 +50,7 @@ struct TripView: View {
     @EnvironmentObject private var registry: SourceRegistry
     @EnvironmentObject private var stats: ReadingStatsStore
     @EnvironmentObject private var settings: ReaderSettingsStore
+    @ObservedObject private var privacy = PrivateCategories.shared
     @Environment(\.dismiss) private var dismiss
     @AppStorage("kotatsu.downloads.trip-hours") private var hours = 3
     @State private var picked: Set<String>?
@@ -60,8 +61,9 @@ struct TripView: View {
     /// Titles with something left to read, the ones read last first.
     private var candidates: [FavouriteEntry] {
         let places = Dictionary(progress.entries.map { ($0.mangaKey, $0.updatedAt) }) { max($0, $1) }
+        let hidden = privacy.hidden(in: library.entries)
         return library.entries
-            .filter { $0.manga.sourceID != LocalRepository.source.id && ($0.unreadCount(read: progress.readChapters[$0.id] ?? []) ?? 1) > 0 }
+            .filter { !hidden.contains($0.id) && $0.manga.sourceID != LocalRepository.source.id && ($0.unreadCount(read: progress.readChapters[$0.id] ?? []) ?? 1) > 0 }
             .sorted { (places[$0.id] ?? .distantPast, $0.addedAt) > (places[$1.id] ?? .distantPast, $1.addedAt) }
     }
 

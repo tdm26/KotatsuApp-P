@@ -75,4 +75,42 @@ final class NotificationRouteTests: XCTestCase {
         }
         XCTAssertEqual(count, 12)
     }
+
+    func testPicturesNobodyWaitsForStop() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [SilentPictures.self]
+        let loader = ImageLoader(configuration: configuration)
+        func wait(until isDone: () -> Bool) async throws {
+            for _ in 0..<100 where !isDone() { try await Task.sleep(for: .milliseconds(50)) }
+        }
+        let passed = URL(string: "https://pictures.test/passed.jpg")!, kept = URL(string: "https://pictures.test/kept.jpg")!
+        let cell = Task { try await loader.image(for: passed, maxWidth: 600, givesUp: true) }
+        let reader = Task { try await loader.image(for: kept, maxWidth: 600) }
+        try await wait { SilentPictures.started.isSuperset(of: [passed, kept]) }
+        let second = Task { try await loader.image(for: kept, maxWidth: 600, givesUp: true) }
+        try await Task.sleep(for: .milliseconds(100))
+        cell.cancel()
+        second.cancel()
+        try await wait { SilentPictures.stopped.contains(passed) }
+        XCTAssertTrue(SilentPictures.stopped.contains(passed))
+        XCTAssertFalse(SilentPictures.stopped.contains(kept), "the reader still waits for it")
+        do {
+            _ = try await cell.value
+            XCTFail("there is no such picture")
+        } catch {}
+        reader.cancel()
+    }
+}
+
+/// Never answers, and notes which pictures were asked for and given up on.
+private final class SilentPictures: URLProtocol {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var log: (started: Set<URL>, stopped: Set<URL>) = ([], [])
+    static var started: Set<URL> { lock.withLock { log.started } }
+    static var stopped: Set<URL> { lock.withLock { log.stopped } }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() { if let url = request.url { Self.lock.withLock { _ = Self.log.started.insert(url) } } }
+    override func stopLoading() { if let url = request.url { Self.lock.withLock { _ = Self.log.stopped.insert(url) } } }
 }

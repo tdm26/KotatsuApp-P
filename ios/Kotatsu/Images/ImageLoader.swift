@@ -14,10 +14,18 @@ actor ImageLoader {
     private var decoderQueue: [(key: String, turn: CheckedContinuation<Void, Never>)] = []
     /// Pictures someone is looking at an empty place for, and how many wait for each.
     private var wanted: [String: Int] = [:]
-    private var running: [String: Task<UIImage, Error>] = [:]
+    private var running: [String: Loading] = [:]
 
-    init() {
-        let configuration = URLSessionConfiguration.default
+    private struct Loading {
+        let id = UUID()
+        let task: Task<UIImage, Error>
+        /// How many wait for it, and whether one of them wants it in any case.
+        var waiting = 1
+        var isKept: Bool
+    }
+
+    /// `configuration` is only given by tests.
+    init(configuration: URLSessionConfiguration = .default) {
         configuration.urlCache = URLCache(memoryCapacity: 32 * 1024 * 1024, diskCapacity: 512 * 1024 * 1024)
         configuration.requestCachePolicy = .returnCacheDataElseLoad
         configuration.httpMaximumConnectionsPerHost = 4
@@ -46,7 +54,14 @@ actor ImageLoader {
             if let cached = session.configuration.urlCache?.cachedResponse(for: request)?.data, DownloadManager.isPicture(cached) { return cached }
             return try await answer(to: request, from: passingSession)
         }
-        let data = try await answer(to: request)
+        let data: Data
+        do {
+            data = try await answer(to: request)
+        } catch RepositoryError.gone(_) where session.configuration.urlCache?.cachedResponse(for: request) != nil {
+            // "Not found" is kept like a picture, so one that was added later would never show.
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            return try await answer(to: request)
+        }
         if DownloadManager.isPicture(data) { return data }
         // Sites sometimes send an error page as if it were the picture. It would come from the cache every time from now on.
         request.cachePolicy = .reloadIgnoringLocalCacheData
@@ -64,12 +79,19 @@ actor ImageLoader {
 
     /// `maxWidth` is in pixels; very wide images are scaled down to save memory.
     /// `isAhead`: for later, so pictures on the screen go first.
-    func image(for url: URL, headers: [String: String] = [:], maxWidth: CGFloat = 2400, isAhead: Bool = false) async throws -> UIImage {
+    /// `givesUp`: stops loading when the caller is cancelled and nobody else waits. Otherwise covers that were
+    /// scrolled past stand in line before the ones on the screen.
+    func image(for url: URL, headers: [String: String] = [:], maxWidth: CGFloat = 2400, isAhead: Bool = false, givesUp: Bool = false) async throws -> UIImage {
         let key = "\(url.absoluteString)#\(Int(maxWidth))" as NSString
         if let cached = memory.object(forKey: key) { return cached }
         if !isAhead { wanted[key as String, default: 0] += 1 }
         defer { if !isAhead { stopWanting(key as String) } }
-        if let task = running[key as String] { return try await task.value }
+        if var loading = running[key as String] {
+            loading.waiting += 1
+            loading.isKept = loading.isKept || !givesUp
+            running[key as String] = loading
+            return try await value(of: loading, key: key as String)
+        }
 
         let task = Task<UIImage, Error> {
             let data = try await self.data(for: url, headers: headers)
@@ -82,12 +104,32 @@ actor ImageLoader {
             }
             return image
         }
-        running[key as String] = task
-        defer { running[key as String] = nil }
-        let image = try await task.value
+        let loading = Loading(task: task, isKept: !givesUp)
+        running[key as String] = loading
+        defer { if running[key as String]?.id == loading.id { running[key as String] = nil } }
+        let image = try await value(of: loading, key: key as String)
         let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
         memory.setObject(image, forKey: key, cost: cost)
         return image
+    }
+
+    private func value(of loading: Loading, key: String) async throws -> UIImage {
+        try await withTaskCancellationHandler {
+            try await loading.task.value
+        } onCancel: {
+            Task { await self.leave(loading.id, key: key) }
+        }
+    }
+
+    /// Someone who waited is gone.
+    private func leave(_ id: UUID, key: String) {
+        guard var loading = running[key], loading.id == id else { return }
+        loading.waiting -= 1
+        running[key] = loading
+        guard loading.waiting <= 0, !loading.isKept else { return }
+        // Whoever asks from now on starts anew.
+        running[key] = nil
+        loading.task.cancel()
     }
 
     /// At most three pages are decoded at once, because each can take over a hundred megabytes.
@@ -181,11 +223,18 @@ struct RemoteImage: View {
             }
         }
         .task(id: url) {
-            guard let url else { return }
+            guard let url else {
+                image = nil
+                return
+            }
             failed = false
             do {
-                image = try await ImageLoader.shared.image(for: url, headers: headers, maxWidth: 600)
+                image = try await ImageLoader.shared.image(for: url, headers: headers, maxWidth: 600, givesUp: true)
             } catch {
+                // Scrolled past: it's asked for again when it's back.
+                if Task.isCancelled { return }
+                // Not the picture of the address before.
+                image = nil
                 failed = true
             }
         }

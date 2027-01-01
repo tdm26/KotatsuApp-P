@@ -70,13 +70,15 @@ enum TitleMover {
     private static func copyPlace(from manga: Manga, to target: MangaDetails, progress: ReadingProgressStore) -> Chapter? {
         guard let saved = progress.progress(for: manga.key),
               let chapter = AlternativesViewModel.matchingChapter(for: saved.chapter, in: target.chapters) else { return nil }
+        // Someone who already went on reading there stays where they are.
+        let own = progress.progress(for: target.manga.key).flatMap { $0.updatedAt > saved.updatedAt ? $0 : nil }
         // Pages differ between sites, so only "read to the end" carries over, not the page.
-        progress.save(manga: target.manga, chapter: chapter, pageIndex: 0, pageCount: saved.isChapterFinished ? 1 : 0, now: saved.updatedAt)
+        if own == nil { progress.save(manga: target.manga, chapter: chapter, pageIndex: 0, pageCount: saved.isChapterFinished ? 1 : 0, now: saved.updatedAt) }
         // Chapters numbered below the current one count as read, as on the old site.
         if let current = AlternativesViewModel.number(of: chapter) {
             let read = target.chapters.filter { (AlternativesViewModel.number(of: $0) ?? .infinity) < current }.map(\.id)
             progress.setRead(true, chapterIDs: read, mangaKey: target.manga.key)
         }
-        return chapter
+        return own.flatMap { own in target.chapters.first { $0.id == own.chapterID } } ?? chapter
     }
 }

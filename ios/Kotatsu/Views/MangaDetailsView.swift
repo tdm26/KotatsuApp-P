@@ -326,13 +326,18 @@ struct MangaDetailsView: View {
             }
             if let duplicateOf {
                 Button("Replace the other copy") {
-                    library.replace(oldKey: duplicateOf.id, with: displayManga, chapters: chapters)
+                    let old = duplicateOf.manga
+                    let target = MangaDetails(manga: displayManga, chapters: chapters)
                     self.duplicateOf = nil
+                    Task {
+                        let before = await TitleMover.savedChapters(of: old)
+                        TitleMover.move(old, from: before, to: target, library: library, progress: progressStore)
+                    }
                 }
             }
             Button("Cancel", role: .cancel) { duplicateOf = nil }
         } message: {
-            Text(duplicateOf.map { "You already follow \"\($0.manga.title)\" on \(registry.sourceName($0.manga.sourceID)). Replacing moves it to this site and keeps its categories." } ?? "")
+            Text(duplicateOf.map { "You already follow \"\($0.manga.title)\" on \(registry.sourceName($0.manga.sourceID)). Replacing moves it to this site, with its categories, your place and what you read." } ?? "")
         }
         .alert("Bookmark note", isPresented: Binding(get: { editingNote != nil }, set: { if !$0 { editingNote = nil } })) {
             TextField("Note", text: $noteText, axis: .vertical)

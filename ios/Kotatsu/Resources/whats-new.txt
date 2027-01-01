@@ -1,3 +1,8 @@
+- Covers on the screen load first. Before, every cover you scrolled past had to finish before them, so fast scrolling on a slow connection left you waiting
+- Fix: "Replace the other copy", when you add a title you already have from another site, lost your place, read chapters, note and tracking. They now move along
+- Fix: moving a title to a site where you had already read further put you back to the older place
+- Fix: a picture that was missing once stayed missing, even after the site added it
+- Fix: "Pack for a trip" named titles in private categories
 - Komga: chapters you read or mark while your server can't be reached are marked there the next time it can. Before, those marks were lost
 - Fix: titles in private categories were still named in Statistics, Year in review, recommendations and the list of titles that couldn't be checked
 - Fix: when your AniList sign-in had ended, the app only said "Invalid token". It now asks you to sign in again

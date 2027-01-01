@@ -1085,6 +1085,21 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(progress.readChapters[new.key], ["n1", "n3"])
     }
 
+    func testMovingKeepsANewerPlaceOnTheOtherSite() {
+        let library = LibraryStore(filename: nil), progress = ReadingProgressStore(defaults: defaults(), key: "p")
+        let old = Manga(id: "m", sourceID: "OLD", title: "T"), new = Manga(id: "n", sourceID: "NEW", title: "T")
+        library.add(old, chapters: [chapter("o1", "1"), chapter("o2", "2")])
+        let now = Date()
+        progress.save(manga: old, chapter: chapter("o2", "2"), pageIndex: 1, pageCount: 5, now: now.addingTimeInterval(-3_600))
+        progress.save(manga: new, chapter: chapter("n3", "3"), pageIndex: 2, pageCount: 9, now: now)
+        let target = MangaDetails(manga: new, chapters: [chapter("n1", "1"), chapter("n2", "2"), chapter("n3", "3")])
+        let place = TitleMover.move(old, to: target, library: library, progress: progress, notes: NotesStore(filename: nil), looks: PersonalLooks(inMemory: true))
+        XCTAssertEqual(place?.id, "n3")
+        XCTAssertEqual(progress.progress(for: new.key)?.pageIndex, 2)
+        XCTAssertNil(progress.progress(for: old.key))
+        XCTAssertTrue(progress.isRead(chapterID: "n1", mangaKey: new.key))
+    }
+
     func testCopyingToAnotherSiteKeepsTheOldEntry() {
         let library = LibraryStore(filename: nil), notes = NotesStore(filename: nil)
         let progress = ReadingProgressStore(defaults: defaults(), key: "p")
