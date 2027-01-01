@@ -15,6 +15,9 @@ actor ImageLoader {
     /// Pictures someone is looking at an empty place for, and how many wait for each.
     private var wanted: [String: Int] = [:]
     private var running: [String: Loading] = [:]
+    private var refusingHosts = RefusingHosts()
+    /// Whether pictures come through the service that makes them smaller.
+    private let makesSmaller: @Sendable () -> Bool
 
     private struct Loading {
         let id = UUID()
@@ -25,7 +28,8 @@ actor ImageLoader {
     }
 
     /// `configuration` is only given by tests.
-    init(configuration: URLSessionConfiguration = .default) {
+    init(configuration: URLSessionConfiguration = .default, makesSmaller: @escaping @Sendable () -> Bool = { SmallerPictures.isOn }) {
+        self.makesSmaller = makesSmaller
         configuration.urlCache = URLCache(memoryCapacity: 32 * 1024 * 1024, diskCapacity: 512 * 1024 * 1024)
         configuration.requestCachePolicy = .returnCacheDataElseLoad
         configuration.httpMaximumConnectionsPerHost = 4
@@ -54,6 +58,7 @@ actor ImageLoader {
             if let cached = session.configuration.urlCache?.cachedResponse(for: request)?.data, DownloadManager.isPicture(cached) { return cached }
             return try await answer(to: request, from: passingSession)
         }
+        if let smaller = try await smallerPicture(for: request, url: url) { return smaller }
         let data: Data
         do {
             data = try await answer(to: request)
@@ -66,6 +71,23 @@ actor ImageLoader {
         // Sites sometimes send an error page as if it were the picture. It would come from the cache every time from now on.
         request.cachePolicy = .reloadIgnoringLocalCacheData
         return try await answer(to: request)
+    }
+
+    /// Nil when it's off, when the whole picture is here already, or when the service doesn't have it.
+    private func smallerPicture(for request: URLRequest, url: URL) async throws -> Data? {
+        guard makesSmaller(), let address = request.url.flatMap(SmallerPictures.address), !refusingHosts.refuses(url.host),
+              HomeServers.shared.headers(for: url).isEmpty, HomeServers.shared.opened(url) == url,
+              session.configuration.urlCache?.cachedResponse(for: request) == nil else { return nil }
+        // Without the site's own headers: they're none of the service's business.
+        var wanted = URLRequest(url: address)
+        wanted.setValue(SourceHTTP.userAgent, forHTTPHeaderField: "User-Agent")
+        wanted.timeoutInterval = 20
+        let data = try? await answer(to: wanted)
+        try Task.checkCancellation()
+        let isPicture = data.map(DownloadManager.isPicture) ?? false
+        // Without a connection nothing can be said about the site.
+        if isPicture || !NetworkStatus.shared.isOffline { refusingHosts.record(url.host, worked: isPicture) }
+        return isPicture ? data : nil
     }
 
     private func answer(to request: URLRequest, from other: URLSession? = nil) async throws -> Data {

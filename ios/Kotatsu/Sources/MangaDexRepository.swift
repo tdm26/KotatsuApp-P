@@ -39,7 +39,7 @@ struct MangaDexRepository: MangaRepository, @unchecked Sendable {
     }
 
     private var dataSaver: Bool {
-        settingsDefaults.bool(forKey: Self.dataSaverKey)
+        settingsDefaults.bool(forKey: Self.dataSaverKey) || SmallerPictures.isOn
     }
 
     func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {

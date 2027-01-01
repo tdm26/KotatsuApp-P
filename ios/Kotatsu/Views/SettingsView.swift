@@ -54,7 +54,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .appearance: return ["Theme", "Dark mode", "Pure black (AMOLED)", "Colour", "Cover colours on title pages", "App icon", "Open the app on", "Tabs"]
         case .reader: return ["Default mode", "Open webtoons as a long strip", "Tap sides to turn pages", "Keep screen on while reading", "Gaps between webtoon pages", "Background"]
-        case .sites: return ["Sites", "Find and add sites", "Kids friendly", "Adult titles (18+)", "Hidden titles", "MangaDex chapter language", "Data saver (smaller images)", "Private DNS"]
+        case .sites: return ["Sites", "Find and add sites", "Kids friendly", "Adult titles (18+)", "Hidden titles", "MangaDex chapter language", "Data saver (smaller images)", "Smaller pictures", "Private DNS"]
         case .updates: return ["New chapter alerts", "Notifications", "Check every", "Skip finished series when checking", "Check titles when a chapter is expected"]
         case .downloads: return ["Download new chapters", "Save ahead while reading", "Only on Wi-Fi", "Only while charging", "Delete chapters after reading", "Storage limit", "Clear image cache", "Clear cookies"]
         case .privacy: return ["Incognito mode", "App lock", "Face ID and passcode", "Lock after", "Show my library in iPhone search"]
@@ -237,6 +237,7 @@ private struct SitesAndContentSections: View {
     @AppStorage(MangaDexRepository.languageKey) private var mangaDexLanguage = "en"
     @AppStorage(MangaDexRepository.dataSaverKey) private var mangaDexDataSaver = false
     @AppStorage(PrivateDNS.key) private var privateDNS = PrivateDNS.off
+    @AppStorage(SmallerPictures.key) private var smallerPictures = SmallerPictures.off
 
     private let languages: [(String, String)] = [
         ("en", "English"), ("es", "Spanish"), ("es-la", "Spanish (Latin America)"), ("pt-br", "Portuguese (Brazil)"),
@@ -276,6 +277,15 @@ private struct SitesAndContentSections: View {
                 ForEach(languages, id: \.0) { Text($0.1).tag($0.0) }
             }
             Toggle("Data saver (smaller images)", isOn: $mangaDexDataSaver)
+        }
+        Section {
+            Picker("Smaller pictures", selection: $smallerPictures) {
+                ForEach(SmallerPictures.allCases) { Text($0.title).tag($0) }
+            }
+        } header: {
+            Text("Save mobile data")
+        } footer: {
+            Text("Covers and pages come through wsrv.nl, a free service that makes them smaller. Fine lines can look a little softer. The service sees your internet address and which pictures you load, also in incognito, and says it deletes its logs after 7 days. Pictures it can't get come straight from the site. MangaDex uses its own data saver instead. Downloads keep their full quality, and home servers are never sent there.")
         }
         Section {
             Picker("Private DNS", selection: $privateDNS) {

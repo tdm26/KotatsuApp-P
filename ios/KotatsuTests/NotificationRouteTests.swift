@@ -102,6 +102,61 @@ final class NotificationRouteTests: XCTestCase {
     }
 }
 
+@MainActor
+final class SmallerPicturesTests: XCTestCase {
+    func testOnlyPublicPicturesGoThroughTheService() throws {
+        let address = try XCTUnwrap(SmallerPictures.address(for: XCTUnwrap(URL(string: "https://cdn.site.test/a b.jpg?x=1&y=2".replacingOccurrences(of: " ", with: "%20")))))
+        XCTAssertEqual(address.host, "wsrv.nl")
+        let items = URLComponents(url: address, resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(items?.first { $0.name == "url" }?.value, "https://cdn.site.test/a%20b.jpg?x=1&y=2")
+        for text in ["file:///a.jpg", "http://192.168.1.4:25600/a.jpg", "http://nas/a.jpg", "https://comics.local/a.jpg", "https://uploads.mangadex.org/a.jpg",
+                     "https://me:secret@site.test/a.jpg", "http://[fe80::1]/a.jpg"] {
+            XCTAssertNil(try SmallerPictures.address(for: XCTUnwrap(URL(string: text))), text)
+        }
+    }
+
+    func testASiteThatRefusesIsLeftAlone() {
+        var hosts = RefusingHosts()
+        hosts.record("a.test", worked: false)
+        XCTAssertFalse(hosts.refuses("a.test"))
+        hosts.record("a.test", worked: false)
+        XCTAssertTrue(hosts.refuses("a.test"))
+        XCTAssertFalse(hosts.refuses("b.test"))
+    }
+
+    func testThePictureComesFromTheSiteWhenTheServiceHasNone() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [PicturesWithoutService.self]
+        let loader = ImageLoader(configuration: configuration, makesSmaller: { true })
+        let data = try await loader.data(for: XCTUnwrap(URL(string: "https://pictures.test/page.png")))
+        XCTAssertTrue(DownloadManager.isPicture(data))
+        XCTAssertEqual(PicturesWithoutService.asked, ["wsrv.nl", "pictures.test"])
+    }
+}
+
+/// The service answers "not found", the site has the picture.
+private final class PicturesWithoutService: URLProtocol {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var hosts: [String] = []
+    static var asked: [String] { lock.withLock { hosts } }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url, let host = url.host else { return }
+        Self.lock.withLock { Self.hosts.append(host) }
+        let isService = host == SmallerPictures.host
+        let response = HTTPURLResponse(url: url, statusCode: isService ? 404 : 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        let picture = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")!
+        client?.urlProtocol(self, didLoad: isService ? Data("{}".utf8) : picture)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
 /// Never answers, and notes which pictures were asked for and given up on.
 private final class SilentPictures: URLProtocol {
     private static let lock = NSLock()
