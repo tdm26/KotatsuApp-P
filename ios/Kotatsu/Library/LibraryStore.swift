@@ -344,6 +344,20 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    func newChapterCounts(of mangaKeys: Set<String>) -> [String: Int] {
+        entries.reduce(into: [:]) { if mangaKeys.contains($1.id) { $0[$1.id] = $1.newChapterCount } }
+    }
+
+    func setNewChapterCounts(_ counts: [String: Int]) {
+        var changed = entries
+        for index in changed.indices {
+            if let count = counts[changed[index].id] { changed[index].newChapterCount = count }
+        }
+        guard changed != entries else { return }
+        entries = changed
+        save()
+    }
+
     func setCategories(_ ids: Set<UUID>, for mangaKey: String) {
         guard let index = entries.firstIndex(where: { $0.id == mangaKey }) else { return }
         if ids.isEmpty {

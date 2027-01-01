@@ -555,7 +555,11 @@ final class DownloadManager: ObservableObject {
         do {
             return try await fetchPage(page)
         } catch {
-            if case RepositoryError.verificationRequired = error { throw error }
+            switch error {
+            // Asking again right away gets the same answer.
+            case RepositoryError.verificationRequired, RepositoryError.gone: throw error
+            default: break
+            }
             try await Task.sleep(nanoseconds: 1_500_000_000)
             return try await fetchPage(page)
         }

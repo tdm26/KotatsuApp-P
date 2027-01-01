@@ -426,6 +426,33 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(history.entries.map(\.mangaKey), places.map(\.mangaKey))
     }
 
+    @MainActor
+    func testMarkedChaptersCanBeTurnedBack() {
+        let library = LibraryStore(filename: nil)
+        let manga = Manga(id: "a", sourceID: "S", title: "a")
+        let chapters = (1...4).map { Chapter(id: "\($0)", title: "Chapter \($0)") }
+        library.add(manga)
+        library.setNewChapterCounts([manga.key: 2])
+        let progress = ReadingProgressStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        progress.save(manga: manga, chapter: chapters[1], pageIndex: 3, pageCount: 9)
+        progress.save(manga: manga, chapter: chapters[2], pageIndex: 1, pageCount: 9)
+        progress.setRead(true, chapterIDs: ["1"], mangaKey: manga.key)
+        let center = UndoCenter()
+        center.mark(true, [manga.key: ["4"]], in: progress, library: library)
+        XCTAssertNil(center.current)
+        XCTAssertTrue(progress.isRead(chapterID: "4", mangaKey: manga.key))
+        progress.setRead(false, chapterIDs: ["4"], mangaKey: manga.key)
+
+        center.mark(true, [manga.key: chapters.map(\.id)], in: progress, library: library) { library.markSeen(mangaKey: manga.key, chapters: chapters) }
+        XCTAssertEqual(center.current?.message, "Marked 3 chapters as read")
+        XCTAssertEqual(progress.readChapters[manga.key]?.count, 4)
+        XCTAssertEqual(library.entries.first?.newChapterCount, 0)
+        center.undo()
+        XCTAssertEqual(progress.readChapters[manga.key], ["1"])
+        XCTAssertEqual(progress.leftPlace(chapterID: "2", mangaKey: manga.key)?.pageIndex, 3)
+        XCTAssertEqual(library.entries.first?.newChapterCount, 2)
+    }
+
     func testRulesForOneTitle() {
         let rules = TitleRules(filename: nil)
         rules["a"].download = .always

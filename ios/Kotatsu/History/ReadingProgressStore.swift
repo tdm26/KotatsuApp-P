@@ -263,6 +263,11 @@ final class ReadingProgressStore: ObservableObject {
         leftPlaces[mangaKey] = places.isEmpty ? nil : places
     }
 
+    /// After chapters were marked by mistake.
+    func putBack(left: [String: [String: LeftPlace]]) {
+        leftPlaces.merge(left) { $1 }
+    }
+
     /// The page a chapter was left at, unless it's where the title's place is now.
     func leftPlace(chapterID: String, mangaKey: String) -> LeftPlace? {
         isRead(chapterID: chapterID, mangaKey: mangaKey) ? nil : leftPlaces[mangaKey]?[chapterID]

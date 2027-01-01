@@ -607,7 +607,7 @@ struct LibraryView: View {
         selection = []
     }
 
-    private func runBulk(_ status: String, _ work: @escaping () async -> String) {
+    private func runBulk(_ status: String, _ work: @escaping () async -> String?) {
         guard !selection.isEmpty, bulkStatus == nil else { return }
         bulkStatus = status
         bulkDone = 0
@@ -650,15 +650,18 @@ struct LibraryView: View {
         return found
     }
 
-    private func markChapters(read: Bool) async -> String {
+    /// The bar with "Undo" tells how it went, unless no site answered.
+    private func markChapters(read: Bool) async -> String? {
         let result = await chapterLists()
-        for (entry, chapters) in result.lists {
-            progressStore.setRead(read, chapterIDs: chapters.map(\.id), mangaKey: entry.id)
-            if read { library.markSeen(mangaKey: entry.id, chapters: chapters) }
-        }
         var message = "Marked \(counted(result.lists.count, "title")) as \(read ? "read" : "unread")."
         if result.failures > 0 { message += " \(result.failures) could not be reached." }
-        return message
+        guard !result.lists.isEmpty else { return message }
+        let chapters = Dictionary(result.lists.map { ($0.0.id, $0.1.map(\.id)) }) { first, _ in first }
+        UndoCenter.shared.mark(read, chapters, in: progressStore, library: library, message: message) {
+            guard read else { return }
+            for (entry, chapters) in result.lists { library.markSeen(mangaKey: entry.id, chapters: chapters) }
+        }
+        return nil
     }
 
     private func downloadUnread() async -> String {

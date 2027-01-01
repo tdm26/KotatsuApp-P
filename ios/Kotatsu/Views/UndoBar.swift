@@ -57,6 +57,29 @@ extension UndoCenter {
     }
 }
 
+extension UndoCenter {
+    /// Marks chapters, by title, with a way back. A single one gets no offer: the same button turns it around.
+    func mark(_ read: Bool, _ chapterIDs: [String: [String]], in progress: ReadingProgressStore, library: LibraryStore = .shared,
+              message: String? = nil, alongside: () -> Void = {}) {
+        var changed: [String: [String]] = [:]
+        for (key, ids) in chapterIDs {
+            let ids = Set(ids).filter { progress.isRead(chapterID: $0, mangaKey: key) != read }
+            if !ids.isEmpty { changed[key] = Array(ids) }
+        }
+        let left = progress.leftPlaces.filter { chapterIDs[$0.key] != nil }
+        let badges = library.newChapterCounts(of: Set(chapterIDs.keys))
+        for (key, ids) in chapterIDs { progress.setRead(read, chapterIDs: ids, mangaKey: key) }
+        alongside()
+        let count = changed.values.reduce(0) { $0 + $1.count }
+        guard count > 1 || message != nil else { return }
+        offer(message ?? "Marked \(counted(count, "chapter")) as \(read ? "read" : "unread")") {
+            for (key, ids) in changed { progress.setRead(!read, chapterIDs: ids, mangaKey: key) }
+            progress.putBack(left: left)
+            library.setNewChapterCounts(badges)
+        }
+    }
+}
+
 struct UndoBarModifier: ViewModifier {
     @ObservedObject private var center = UndoCenter.shared
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver

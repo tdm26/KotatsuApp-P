@@ -241,7 +241,7 @@ struct UpdatesFeedView: View {
     private func markButton(_ items: [FeedItem]) -> some View {
         let read = items.allSatisfy(isRead)
         return Button {
-            progressStore.setRead(!read, chapterIDs: items.map(\.chapter.id), mangaKey: items[0].manga.key)
+            UndoCenter.shared.mark(!read, [items[0].manga.key: items.map(\.chapter.id)], in: progressStore)
         } label: {
             Label(read ? "Mark unread" : "Mark read", systemImage: read ? "circle" : "checkmark.circle")
         }
@@ -280,9 +280,7 @@ struct UpdatesFeedView: View {
 
     /// Marks what's listed now, so one site's updates can be cleared on its own.
     private func markAllRead() {
-        for (key, items) in Dictionary(grouping: visible, by: \.manga.key) {
-            progressStore.setRead(true, chapterIDs: items.map(\.chapter.id), mangaKey: key)
-        }
+        UndoCenter.shared.mark(true, Dictionary(grouping: visible, by: \.manga.key).mapValues { $0.map(\.chapter.id) }, in: progressStore)
     }
 
     private func row(_ item: FeedItem) -> some View {

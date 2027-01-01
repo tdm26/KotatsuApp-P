@@ -63,11 +63,11 @@ struct ChapterChoiceBar: View {
             }
             HStack(alignment: .top) {
                 action("Mark read", "eye", isOff: unread.isEmpty) {
-                    progressStore.setRead(true, chapterIDs: unread.map(\.id), mangaKey: manga.key)
+                    UndoCenter.shared.mark(true, [manga.key: unread.map(\.id)], in: progressStore)
                     done()
                 }
                 action("Mark unread", "eye.slash", isOff: unread.count == chapters.count) {
-                    progressStore.setRead(false, chapterIDs: chapters.map(\.id), mangaKey: manga.key)
+                    UndoCenter.shared.mark(false, [manga.key: chapters.map(\.id)], in: progressStore)
                     done()
                 }
                 if manga.sourceID != LocalRepository.source.id {

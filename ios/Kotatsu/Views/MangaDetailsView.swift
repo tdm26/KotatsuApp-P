@@ -616,7 +616,7 @@ struct MangaDetailsView: View {
             .accessibilityHint(isFolded ? "Shows its chapters" : "Hides its chapters")
             Menu {
                 Button(unread.isEmpty ? "Mark as unread" : "Mark as read", systemImage: "eye") {
-                    progressStore.setRead(!unread.isEmpty, chapterIDs: group.chapters.map(\.id), mangaKey: manga.key)
+                    UndoCenter.shared.mark(!unread.isEmpty, [manga.key: group.chapters.map(\.id)], in: progressStore)
                 }
                 if !missing.isEmpty, manga.sourceID != LocalRepository.source.id {
                     // Oldest first, whichever way the list is sorted.
@@ -716,7 +716,7 @@ struct MangaDetailsView: View {
             }
             if let index = chapters.firstIndex(of: chapter) {
                 Button {
-                    progressStore.setRead(true, chapterIDs: chapters[...index].map(\.id), mangaKey: manga.key)
+                    UndoCenter.shared.mark(true, [manga.key: chapters[...index].map(\.id)], in: progressStore)
                 } label: {
                     Label("Mark previous as read", systemImage: "checkmark.rectangle.stack")
                 }
@@ -850,7 +850,7 @@ struct MangaDetailsView: View {
                         Label("Tracking", systemImage: "chart.line.uptrend.xyaxis")
                     }
                     Button {
-                        progressStore.setRead(true, chapterIDs: chapters.map(\.id), mangaKey: manga.key)
+                        UndoCenter.shared.mark(true, [manga.key: chapters.map(\.id)], in: progressStore)
                     } label: {
                         Label("Mark all as read", systemImage: "checkmark.circle")
                     }

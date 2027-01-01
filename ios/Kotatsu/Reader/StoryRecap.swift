@@ -94,6 +94,8 @@ private enum PhoneModel {
 /// The button for a recap, then the recap.
 struct StoryRecapView: View {
     let title: String
+    /// The order of the speech bubbles.
+    var rightToLeft = true
     /// The pages read last, oldest first.
     let pages: () async throws -> [Page]
     var write: StoryRecap.Writer = StoryRecap.write
@@ -141,7 +143,7 @@ struct StoryRecapView: View {
                     stage = .reading(index, lastRead.count)
                     // One page that doesn't load leaves the rest worth telling.
                     guard let image = try? await ImageLoader.shared.image(for: page.url, headers: page.headers) else { continue }
-                    bubbles += (try? await PageTextRecognizer.bubbles(in: image, rightToLeft: true))?.map(\.text) ?? []
+                    bubbles += (try? await PageTextRecognizer.bubbles(in: image, rightToLeft: rightToLeft))?.map(\.text) ?? []
                 }
                 try Task.checkCancellation()
                 stage = .writing

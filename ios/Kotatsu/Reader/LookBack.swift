@@ -50,6 +50,7 @@ struct LookBackView: View {
 
     @EnvironmentObject private var registry: SourceRegistry
     @EnvironmentObject private var downloads: DownloadManager
+    @EnvironmentObject private var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
     @State private var parts: [LookBack.Part]?
     @State private var errorMessage: String?
@@ -73,7 +74,7 @@ struct LookBackView: View {
                                 .padding()
                         }
                         if !parts.isEmpty, StoryRecap.isAvailable {
-                            StoryRecapView(title: manga.title) { try await lastPages(StoryRecap.pageCount).flatMap(\.pages) }.padding(.horizontal)
+                            StoryRecapView(title: manga.title, rightToLeft: isRightToLeft) { try await lastPages(StoryRecap.pageCount).flatMap(\.pages) }.padding(.horizontal)
                         }
                         ForEach(parts) { part in
                             Text(part.chapter.displayTitle).font(.headline).padding(.horizontal)
@@ -101,6 +102,13 @@ struct LookBackView: View {
             }
             .task { if parts == nil { await load() } }
         }
+    }
+
+    private var isRightToLeft: Bool {
+        let own = library.entry(for: manga.key)?.categoryIDs ?? []
+        // In two categories, the first one in the library's order counts.
+        let categories = library.categories.map(\.id).filter(own.contains)
+        return ReaderSettingsStore.shared.mode(for: manga.key, tags: manga.tags, categories: categories) == .rightToLeft
     }
 
     private func load() async {
