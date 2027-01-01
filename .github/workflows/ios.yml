@@ -271,7 +271,7 @@ jobs:
             # GitHub sometimes keeps the file but loses its answer, and then the upload counts as failed. --clobber makes a second try safe.
             for try in 1 2 3; do gh release upload ios-latest Kotatsu.ipa altstore.json --clobber && break; [ $try -lt 3 ]; sleep 15; done
             # A full (not pre-) release, so it shows in the repo's Releases box and as "Latest".
-            gh release edit ios-latest --notes "$NOTES" --prerelease=false --latest
+            for try in 1 2 3; do gh release edit ios-latest --notes "$NOTES" --prerelease=false --latest && break; [ $try -lt 3 ]; sleep 20; done
           else
             gh release create ios-latest Kotatsu.ipa altstore.json --latest --title "iPhone app (latest)" --notes "$NOTES" --target "$GITHUB_SHA"
           fi
