@@ -31,12 +31,12 @@ struct MainView: View {
                 if url.scheme == "kotatsu", url.host == "history" { tab = .history; return }
                 if let route = AppRoute(url: url) { router.pending = route; return }
                 guard url.isFileURL else { return }
-                importMessage = LocalImport.handle(.success([url]))
                 tab = .explore
+                Task { await importFiles([url]) }
             }
             .modifier(ComicDrop { files in
-                importMessage = LocalImport.handle(.success(files))
                 tab = .explore
+                await importFiles(files)
             })
             // A library title found with the iPhone's search.
             .onContinueUserActivity(CSSearchableItemActionType) { activity in
@@ -82,6 +82,12 @@ struct MainView: View {
                     .environmentObject(readerSettings)
                     .modifier(AppearanceModifier())
             }
+    }
+
+    /// Away from the screen, because a big file takes a while to check and copy.
+    private func importFiles(_ files: [URL]) async {
+        importMessage = await Task.detached(priority: .userInitiated) { LocalImport.handle(.success(files)) }.value
+        NotificationCenter.default.post(name: LocalRepository.didChange, object: nil)
     }
 
     private var crashPromptBinding: Binding<Bool> {

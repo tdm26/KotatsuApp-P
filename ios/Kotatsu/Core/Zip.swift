@@ -137,8 +137,7 @@ struct ZipReader {
             let localOffset = Int(data.uint32(at: offset + 42))
             guard offset + 46 + nameLength <= data.count else { throw ZipError.corrupt("file name") }
             let nameData = data.subdata(in: (offset + 46)..<(offset + 46 + nameLength))
-            let utf8 = flags & 0x0800 != 0
-            let name = (utf8 ? String(data: nameData, encoding: .utf8) : String(data: nameData, encoding: .utf8) ?? String(data: nameData, encoding: .isoLatin1)) ?? ""
+            let name = String(data: nameData, encoding: .utf8) ?? String(data: nameData, encoding: .isoLatin1) ?? ""
             if flags & 0x1 != 0 { throw ZipError.unsupported("encryption") }
             entries.append(ZipEntry(name: name, method: method, compressedSize: compressed, uncompressedSize: uncompressed, localHeaderOffset: localOffset))
             offset += 46 + nameLength + extraLength + commentLength
@@ -149,6 +148,8 @@ struct ZipReader {
     /// Raw DEFLATE (Apple's COMPRESSION_ZLIB is raw deflate without a zlib header).
     static func inflate(_ input: Data, expectedSize: Int) throws -> Data {
         if expectedSize == 0 { return Data() }
+        // Deflate makes things at most 1,032 times smaller. A damaged file can claim any size.
+        guard !input.isEmpty, expectedSize <= input.count * 1_040 + 1_024 else { throw ZipError.corrupt("deflate data") }
         var output = Data(count: expectedSize)
         let written = output.withUnsafeMutableBytes { (destination: UnsafeMutableRawBufferPointer) -> Int in
             input.withUnsafeBytes { (source: UnsafeRawBufferPointer) -> Int in

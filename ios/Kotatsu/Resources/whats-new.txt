@@ -1,3 +1,9 @@
+- Fix: the app lock only asked when Kotatsu was started, not when you came back to it. It now locks again each time, after the delay you chose (Settings › Privacy)
+- Fix: while locked, or in the app switcher, an open chapter stayed in view. The lock now covers everything
+- Fix: when a search on a site failed, the titles of the search before stayed on screen as if they were the answer
+- Fix: replacing a comic in the Files app with another of the same name still showed the old pages and cover
+- Opening or dropping a big comic file no longer freezes the app while it's added, and your own comics show it right away
+- Recommendations stay when AniList doesn't answer, and the app says so instead of "no suggestions"
 - Fix: turning the phone could move you to another page of a webtoon. It now goes back to the spot where you were, also when the pages take a while to settle
 - Fix: with webtoons set narrower than the screen, turning or unfolding the phone moved the strip to the left edge, and could mark the chapter as read
 - Fix: tapping "next chapter" twice quickly could show one chapter's pages under the other's name

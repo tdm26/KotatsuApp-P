@@ -69,7 +69,10 @@ enum RecommendationEngine {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["query": query, "variables": ["search": seed]])
         let (data, response) = try await session.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { return [] }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        // AniList says "not found" when it doesn't know the title.
+        if status == 404 { return [] }
+        guard status == 200 else { throw RepositoryError.requestFailed("AniList returned HTTP \(status)") }
         return parse(try JSONSerialization.jsonObject(with: data), seed: seed,
                          allowsAdult: ContentFilterMode.current(.standard).policy.allows(.pornographic))
     }
@@ -98,17 +101,23 @@ final class RecommendationsViewModel: ObservableObject {
         }
         isLoading = true
         message = nil
+        defer { isLoading = false }
         var lists: [[Recommendation]] = []
-        await withTaskGroup(of: [Recommendation].self) { group in
+        await withTaskGroup(of: [Recommendation]?.self) { group in
             for seed in seeds {
-                group.addTask { (try? await RecommendationEngine.fetch(for: seed)) ?? [] }
+                group.addTask { try? await RecommendationEngine.fetch(for: seed) }
             }
-            for await list in group { lists.append(list) }
+            for await list in group { if let list { lists.append(list) } }
+        }
+        if Task.isCancelled { return }
+        // Without an answer, what was there before stays.
+        guard !lists.isEmpty else {
+            if items.isEmpty { message = "AniList didn't answer. Check your connection, then pull down to try again." }
+            return
         }
         let owned = Set(library.entries.map { LibraryStore.titleKey($0.manga.title) } + progress.entries.map { LibraryStore.titleKey($0.mangaTitle) })
         items = RecommendationEngine.merge(lists, excluding: owned)
         if items.isEmpty { message = "No suggestions were found right now. Pull down to try again." }
-        isLoading = false
     }
 }
 

@@ -51,6 +51,7 @@ struct OwnComicsView: View {
             Task {
                 importMessage = await Task.detached(priority: .userInitiated) { LocalImport.handle(result) }.value
                 isImporting = false
+                NotificationCenter.default.post(name: LocalRepository.didChange, object: nil)
             }
         }
         .alert("Import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {

@@ -46,6 +46,41 @@ final class AppLockTests: XCTestCase {
         lock.willEnterForeground(now: now.addingTimeInterval(100))
         XCTAssertFalse(lock.isLocked, "the lock is off, so nothing locks")
     }
+
+    /// iOS goes from background to inactive to active, never straight to active.
+    func testLocksAgainAfterTheAppWasLeft() {
+        let now = Date()
+        let lock = AppLock(defaults: UserDefaults(suiteName: "lock-\(UUID().uuidString)")!)
+        lock.isEnabled = true
+        lock.graceSeconds = 30
+        lock.sceneChanged(to: .inactive, now: now)
+        lock.sceneChanged(to: .background, now: now)
+        lock.sceneChanged(to: .inactive, now: now.addingTimeInterval(10))
+        lock.sceneChanged(to: .active, now: now.addingTimeInterval(10))
+        XCTAssertFalse(lock.isLocked, "back within the time that was chosen")
+        lock.sceneChanged(to: .inactive, now: now.addingTimeInterval(100))
+        lock.sceneChanged(to: .active, now: now.addingTimeInterval(200))
+        XCTAssertFalse(lock.isLocked, "only a glance at the notifications")
+        lock.sceneChanged(to: .background, now: now.addingTimeInterval(300))
+        lock.sceneChanged(to: .inactive, now: now.addingTimeInterval(340))
+        XCTAssertTrue(lock.isLocked, "locked before anything can be seen")
+        XCTAssertTrue(AppLock.shouldLock(backgroundedAt: now, now: now.addingTimeInterval(-5), graceSeconds: 30), "the clock was set back")
+    }
+
+    func testTheLockCoversEverythingElse() throws {
+        let lock = AppLock(defaults: UserDefaults(suiteName: "lock-\(UUID().uuidString)")!)
+        lock.isEnabled = true
+        let cover = LockCover()
+        cover.show(true, lock: lock)
+        cover.show(true, lock: lock)
+        let window = try XCTUnwrap(cover.windows.first)
+        XCTAssertEqual(cover.windows.count, UIApplication.shared.connectedScenes.count)
+        XCTAssertFalse(window.isHidden)
+        XCTAssertGreaterThan(window.windowLevel, .alert)
+        cover.show(false, lock: lock)
+        XCTAssertTrue(window.isHidden)
+        XCTAssertTrue(cover.windows.isEmpty)
+    }
 }
 
 @MainActor

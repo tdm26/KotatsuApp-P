@@ -69,6 +69,33 @@ final class SystemArchiveTests: XCTestCase {
         XCTAssertNotNil(UIImage(contentsOfFile: pages[1].url.path))
     }
 
+    func testAReplacedFileShowsItsOwnPages() async throws {
+        func comic(_ width: Int) throws -> Data {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let size = CGSize(width: width, height: 10)
+            var zip = ZipWriter()
+            zip.add(name: "1.png", data: UIGraphicsImageRenderer(size: size, format: format).pngData { $0.fill(CGRect(origin: .zero, size: size)) })
+            return zip.finish()
+        }
+        let name = "Replaced \(UUID().uuidString).cbz"
+        let url = LocalRepository.directory.appendingPathComponent(name)
+        defer { LocalRepository.delete(fileName: name) }
+        for (width, day) in [(20, 1.0), (30, 2.0)] {
+            try comic(width).write(to: url)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: day * 86_400)], ofItemAtPath: url.path)
+            let details = try await LocalRepository().mangaDetails(id: name)
+            let pages = try await LocalRepository().chapterPages(chapterID: details.chapters[0].id)
+            XCTAssertEqual(UIImage(contentsOfFile: try XCTUnwrap(pages.first).url.path)?.size.width, CGFloat(width))
+            XCTAssertEqual(UIImage(contentsOfFile: try XCTUnwrap(details.manga.coverURL).path)?.size.width, CGFloat(width))
+        }
+    }
+
+    func testDamagedZipsDoNotCrash() {
+        XCTAssertThrowsError(try ZipReader.inflate(Data(), expectedSize: 10))
+        XCTAssertThrowsError(try ZipReader.inflate(Data([1, 2, 3]), expectedSize: 4_000_000_000))
+    }
+
     func testDamagedArchivesGiveAMessage() throws {
         let url = root.appendingPathComponent("bad.cbr")
         try Data("Rar!\u{1A}\u{07}nonsense".utf8).write(to: url)

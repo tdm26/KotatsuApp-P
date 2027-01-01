@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 /// Comics dragged onto the app from Finder on a Mac, or from Files next to it on an iPad.
 struct ComicDrop: ViewModifier {
-    let onFiles: ([URL]) -> Void
+    let onFiles: @MainActor ([URL]) async -> Void
     @State private var isTargeted = false
 
     func body(content: Content) -> some View {
@@ -16,7 +16,8 @@ struct ComicDrop: ViewModifier {
                     for provider in providers {
                         if let file = await Self.copy(provider, to: folder) { files.append(file) }
                     }
-                    onFiles(files)
+                    // The copies are needed until they are in the app.
+                    await onFiles(files)
                 }
                 return true
             }

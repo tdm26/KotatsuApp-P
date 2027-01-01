@@ -606,7 +606,7 @@ struct SourceBrowseView: View {
         .task {
             if !viewModel.hasLoaded { await viewModel.reload() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: LocalRepository.didDelete)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: LocalRepository.didChange)) { _ in
             guard viewModel.repository.source.id == LocalRepository.source.id else { return }
             Task { await viewModel.reload() }
         }

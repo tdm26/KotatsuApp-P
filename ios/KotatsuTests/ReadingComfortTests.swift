@@ -678,6 +678,19 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(left.first?.chapters.map(\.id), ["c2", "c3"])
     }
 
+    func testAFailedSearchDoesNotShowTheOneBefore() async {
+        let viewModel = SearchViewModel(repository: FussySite())
+        await viewModel.reload()
+        XCTAssertEqual(viewModel.results.map(\.title), ["Popular"])
+        viewModel.updateQuery("fails")
+        await viewModel.search()
+        XCTAssertTrue(viewModel.results.isEmpty)
+        XCTAssertNotNil(viewModel.errorMessage)
+        await viewModel.browse()
+        XCTAssertEqual(viewModel.results.map(\.title), ["Popular"])
+        XCTAssertNil(viewModel.errorMessage)
+    }
+
     func testNewOnSitesListsEachSiteOnce() async {
         let title = Manga(id: "x", sourceID: "one", title: "X")
         let one = ComfortRepository(id: "one", titles: [title, title])
@@ -1513,6 +1526,17 @@ private struct RenamedRepository: MangaRepository {
         guard chapters.contains(where: { $0.id == chapterID }) else { throw RepositoryError.invalidResponse }
         return (0..<3).map { Page(index: $0, url: URL(string: "https://a.test/\($0)")!) }
     }
+}
+
+/// Lists its titles, but can't search for "fails".
+private struct FussySite: MangaRepository {
+    let source = MangaSource(id: "s", name: "S", coverage: "Tests")
+    func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
+        if query == "fails" { throw RepositoryError.requestFailed("No answer") }
+        return [Manga(id: "p", sourceID: "s", title: "Popular")]
+    }
+    func mangaDetails(id: String) async throws -> MangaDetails { throw RepositoryError.invalidResponse }
+    func chapterPages(chapterID: String) async throws -> [Page] { [] }
 }
 
 private struct SlowChapterRepository: MangaRepository {

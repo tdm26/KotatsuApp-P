@@ -1,5 +1,6 @@
 import LocalAuthentication
 import SwiftUI
+import UIKit
 
 /// Android's "Protect application" setting: asks for Face ID, Touch ID or the iPhone passcode
 /// when the app is opened, and hides the screen in the app switcher.
@@ -25,6 +26,8 @@ final class AppLock: ObservableObject {
     @Published private(set) var lastError: String?
 
     private var backgroundedAt: Date?
+    /// Asks by itself once each time it locks. Asking again after every "Cancel" would never end.
+    private var shouldAsk = true
 
     static let graceOptions = [0, 30, 60, 300]
 
@@ -52,23 +55,41 @@ final class AppLock: ObservableObject {
         LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
     }
 
+    /// Follows the app as it's left and opened again. iOS goes through "inactive" both ways.
+    func sceneChanged(to phase: ScenePhase, now: Date = Date()) {
+        if phase == .background {
+            didEnterBackground(now: now)
+        } else if backgroundedAt != nil {
+            willEnterForeground(now: now)
+        }
+    }
+
+    /// Shows the question without a tap, the first time after it locked.
+    func askOnce() async {
+        guard isLocked, shouldAsk, !isAuthenticating else { return }
+        shouldAsk = false
+        await unlock()
+    }
+
     func didEnterBackground(now: Date = Date()) {
         backgroundedAt = now
+        shouldAsk = true
         PrivateCategories.shared.close()
     }
 
     /// Locks again if the app was away longer than the grace time.
     func willEnterForeground(now: Date = Date()) {
+        defer { backgroundedAt = nil }
         guard isEnabled else { isLocked = false; return }
         if Self.shouldLock(backgroundedAt: backgroundedAt, now: now, graceSeconds: graceSeconds) {
             isLocked = true
         }
-        backgroundedAt = nil
     }
 
     static func shouldLock(backgroundedAt: Date?, now: Date, graceSeconds: Int) -> Bool {
         guard let backgroundedAt else { return false }
-        return now.timeIntervalSince(backgroundedAt) >= TimeInterval(graceSeconds)
+        // A clock that was set back doesn't keep the app open.
+        return now < backgroundedAt || now.timeIntervalSince(backgroundedAt) >= TimeInterval(graceSeconds)
     }
 
     func unlock() async {
@@ -121,20 +142,48 @@ struct AppLockModifier: ViewModifier {
                 }
             }
             .animation(.easeInOut(duration: 0.2), value: lock.isLocked)
-            .onChange(of: scenePhase) { old, phase in
-                switch phase {
-                case .background:
-                    lock.didEnterBackground()
-                case .active:
-                    if old == .background { lock.willEnterForeground() }
-                    if lock.isLocked { Task { await lock.unlock() } }
-                default:
-                    break
-                }
+            .onChange(of: scenePhase) { _, phase in
+                lock.sceneChanged(to: phase)
+                cover(in: phase)
+                if phase == .active { Task { await lock.askOnce() } }
             }
-            .task {
-                if lock.isLocked { await lock.unlock() }
-            }
+            .onChange(of: lock.isLocked) { _, _ in cover(in: scenePhase) }
+            .onChange(of: lock.isEnabled) { _, _ in cover(in: scenePhase) }
+            .onAppear { cover(in: scenePhase) }
+            .task { if scenePhase == .active { await lock.askOnce() } }
+    }
+
+    private func cover(in phase: ScenePhase) {
+        LockCover.shared.show(lock.isEnabled && (lock.isLocked || phase != .active), lock: lock)
+    }
+}
+
+/// The lock screen in a window of its own. The reader and sheets lie on top of the app's main view,
+/// so a cover inside that view leaves them open to see and use.
+@MainActor
+final class LockCover {
+    static let shared = LockCover()
+    private(set) var windows: [UIWindow] = []
+
+    func show(_ isShown: Bool, lock: AppLock) {
+        guard isShown else {
+            windows.forEach { $0.isHidden = true }
+            windows = []
+            return
+        }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        for scene in scenes where !windows.contains(where: { $0.windowScene === scene }) {
+            let window = UIWindow(windowScene: scene)
+            window.windowLevel = .alert + 1
+            window.rootViewController = UIHostingController(rootView: LockScreen(lock: lock).modifier(AppearanceModifier()))
+            window.accessibilityViewIsModal = true
+            window.isHidden = false
+            windows.append(window)
+        }
+        // The keyboard would stay above it, and keep typing into the app.
+        if lock.isLocked {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
     }
 }
 

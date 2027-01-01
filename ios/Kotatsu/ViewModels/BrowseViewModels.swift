@@ -22,6 +22,13 @@ final class SearchViewModel: ObservableObject {
     private var page = 0
     /// Goes up with every reload, so a slow answer to an older choice doesn't replace a newer one.
     private var reloadCount = 0
+    /// What the titles on screen are the answer to.
+    private struct Listing: Equatable {
+        let query: String
+        let order: MangaSortOrder
+        let filter: MangaFilter
+    }
+    private var shown: Listing?
 
     init(repository: MangaRepository, saved: SavedSearch? = nil) {
         self.repository = repository
@@ -55,17 +62,22 @@ final class SearchViewModel: ObservableObject {
         verificationURL = nil
         page = 0
         loadMoreFailed = false
+        isLoadingMore = false
         reloadCount += 1
         let ticket = reloadCount
+        let wanted = Listing(query: query.trimmingCharacters(in: .whitespacesAndNewlines), order: order, filter: filter)
         do {
-            let items = try await repository.listManga(query: query.trimmingCharacters(in: .whitespacesAndNewlines), order: order, page: 0, filter: filter)
+            let items = try await repository.listManga(query: wanted.query, order: wanted.order, page: 0, filter: wanted.filter)
             guard ticket == reloadCount else { return }
+            shown = wanted
             results = Self.unique(items)
             canLoadMore = !items.isEmpty
             hasLoaded = true
         } catch is CancellationError {
         } catch {
             guard ticket == reloadCount else { return }
+            // The titles of an earlier search would look like the answer to this one.
+            if shown != wanted { results = [] }
             errorMessage = error.userMessage
             verificationURL = error.verificationURL
         }
@@ -76,7 +88,7 @@ final class SearchViewModel: ObservableObject {
         guard canLoadMore, !isLoading, !isLoadingMore else { return }
         isLoadingMore = true
         let ticket = reloadCount
-        defer { isLoadingMore = false }
+        defer { if ticket == reloadCount { isLoadingMore = false } }
         do {
             let next = try await repository.listManga(query: query.trimmingCharacters(in: .whitespacesAndNewlines), order: order, page: page + 1, filter: filter)
             guard ticket == reloadCount else { return }

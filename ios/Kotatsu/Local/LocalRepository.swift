@@ -92,11 +92,11 @@ struct LocalRepository: MangaRepository {
         return makeManga(fileName: target.lastPathComponent)
     }
 
-    /// Sent after a comic was deleted here, so lists that show it load again.
-    static let didDelete = Notification.Name("kotatsu.local.deleted")
+    /// Sent after a comic was added or deleted, so lists that show it load again.
+    static let didChange = Notification.Name("kotatsu.local.changed")
 
     static func delete(fileName: String) {
-        defer { NotificationCenter.default.post(name: didDelete, object: nil) }
+        defer { NotificationCenter.default.post(name: didChange, object: nil) }
         if LocalSeries.isSeries(fileName) {
             for chapter in LocalSeries.chapters(of: fileName, in: directory) {
                 try? FileManager.default.removeItem(at: cacheFolder(for: String(chapter.id.dropLast())))
@@ -111,6 +111,24 @@ struct LocalRepository: MangaRepository {
         var name = AppPaths.safeName(fileName)
         if fileName.contains("/") { name = String(name.prefix(80)) + String(format: "-%08x", CRC32.checksum(Data(fileName.utf8))) }
         return cacheDirectory.appendingPathComponent(name, isDirectory: true)
+    }
+
+    private static let freshening = NSLock()
+
+    /// Throws away the unpacked pages and the cover when another file was put there under the same name,
+    /// for example in the Files app. They would be the old comic's.
+    static func forgetReplaced(_ fileName: String) {
+        guard let facts = try? directory.appendingPathComponent(fileName).resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]) else { return }
+        let stamp = Data("\(facts.fileSize ?? 0)-\(Int(facts.contentModificationDate?.timeIntervalSince1970 ?? 0))".utf8)
+        let folder = cacheFolder(for: fileName)
+        let note = folder.appendingPathComponent("file.stamp")
+        freshening.withLock {
+            let known = try? Data(contentsOf: note)
+            guard known != stamp else { return }
+            if known != nil { try? FileManager.default.removeItem(at: folder) }
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? stamp.write(to: note, options: .atomic)
+        }
     }
 
     // MARK: Repository
@@ -142,6 +160,7 @@ struct LocalRepository: MangaRepository {
             throw RepositoryError.unavailable("This file was removed from the phone.")
         }
         if LocalSeries.isSeries(id) { return Self.seriesDetails(id: id) }
+        Self.forgetReplaced(id)
         if Self.isPDF(id) {
             guard let document = PDFDocument(url: url) else { throw RepositoryError.unavailable("This PDF could not be opened.") }
             var manga = Self.makeManga(fileName: id, withCover: true)
@@ -213,6 +232,7 @@ struct LocalRepository: MangaRepository {
             return LocalSeries.pictures(in: Self.directory.appendingPathComponent(fileName, isDirectory: true)).enumerated()
                 .map { Page(index: $0.offset, url: $0.element) }
         }
+        Self.forgetReplaced(fileName)
         if Self.isPDF(fileName) {
             return try await Task.detached(priority: .userInitiated) { try Self.pdfPages(fileName: fileName, part: folder) }.value
         }
@@ -291,6 +311,7 @@ struct LocalRepository: MangaRepository {
             if let picture = LocalSeries.coverPicture(of: series) { return picture }
             return LocalSeries.chapterNames(in: series).first { !$0.isEmpty && !LocalSeries.isSeries($0) }.flatMap { coverURL(for: fileName + $0) }
         }
+        forgetReplaced(fileName)
         let folder = cacheFolder(for: fileName)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         if let existing = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
