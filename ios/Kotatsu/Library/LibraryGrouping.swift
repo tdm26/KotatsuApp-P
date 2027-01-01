@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Splits the library into headed groups, without having to make categories for it.
 enum LibraryGrouping: String, CaseIterable, Identifiable, Sendable {
-    case none, site, reading, series
+    case none, site, reading, series, author
 
     var id: String { rawValue }
     var title: String {
@@ -11,6 +11,7 @@ enum LibraryGrouping: String, CaseIterable, Identifiable, Sendable {
         case .site: return "Site"
         case .reading: return "What you've read"
         case .series: return "Ongoing or finished"
+        case .author: return "Author"
         }
     }
 
@@ -47,6 +48,18 @@ enum LibraryGrouping: String, CaseIterable, Identifiable, Sendable {
         case .site:
             return grouped { siteName($0.manga.sourceID) }
                 .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        case .author:
+            // The same person can be written "ODA Eiichiro" on one site and "Oda Eiichiro" on another.
+            var names: [String: String] = [:]
+            let groups = grouped { entry in
+                let name = entry.manga.authors.first?.trimmingCharacters(in: .whitespaces) ?? ""
+                guard !name.isEmpty else { return "" }
+                let key = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+                if names[key] == nil { names[key] = name }
+                return names[key] ?? name
+            }
+            return groups.filter { !$0.title.isEmpty }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+                + groups.filter(\.title.isEmpty).map { Group(title: "Author not known", entries: $0.entries) }
         case .reading:
             return ordered(grouped { entry in
                 if !started(entry) { return "Not started" }

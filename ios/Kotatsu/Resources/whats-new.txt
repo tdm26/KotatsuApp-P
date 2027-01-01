@@ -1,3 +1,4 @@
+- Library: group your titles by author (⋯ › Group by › Author)
 - Updates: a new chapter you started but didn't finish shows the page you're on
 - Fix: ComicHubFree showed no issues, or only the newest 50. Long series now list all of them
 - All reader settings are now in Settings › Reader too, in groups. Before, most were only in the reader itself. "Find a setting" finds them, and the reader's own settings have a search field as well

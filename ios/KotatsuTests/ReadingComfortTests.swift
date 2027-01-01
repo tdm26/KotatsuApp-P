@@ -456,6 +456,17 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(library.entries.first?.newChapterCount, 2)
     }
 
+    @MainActor
+    func testLibraryGroupedByAuthor() {
+        let library = LibraryStore(filename: nil)
+        for (id, author) in [("a", "ODA Eiichiro"), ("b", ""), ("c", "Oda Eiichiro"), ("d", "Abe Yaro")] {
+            library.add(Manga(id: id, sourceID: "S", title: id, authors: author.isEmpty ? [] : [author]))
+        }
+        let groups = LibraryGrouping.author.groups(library.entries.sorted { $0.id < $1.id }, siteName: { $0 }, unread: { _ in nil }, started: { _ in false })
+        XCTAssertEqual(groups.map(\.title), ["Abe Yaro", "ODA Eiichiro", "Author not known"])
+        XCTAssertEqual(groups.map { $0.entries.map(\.manga.id) }, [["d"], ["a", "c"], ["b"]])
+    }
+
     func testRulesForOneTitle() {
         let rules = TitleRules(filename: nil)
         rules["a"].download = .always
