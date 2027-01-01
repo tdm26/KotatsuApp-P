@@ -151,7 +151,13 @@ struct AniListBackend: TrackerBackend {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["query": query, "variables": variables])
-        let json = try await TrackerHTTP.send(request, session: session, name: name) as? [String: Any] ?? [:]
+        let json: [String: Any]
+        do {
+            json = try await TrackerHTTP.send(request, session: session, name: name) as? [String: Any] ?? [:]
+        } catch let TrackerError.refused(_, 400, message) where message.localizedCaseInsensitiveContains("invalid token") {
+            // How AniList says that a sign-in ended; others answer 401.
+            throw TrackerUnauthorized()
+        }
         if let errors = json["errors"] as? [[String: Any]], let first = errors.first {
             if (first["status"] as? Int) == 401 { throw TrackerUnauthorized() }
             throw TrackerError.server(name, first["message"] as? String ?? "request failed")

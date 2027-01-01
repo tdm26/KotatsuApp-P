@@ -31,6 +31,7 @@ enum StatsPeriod: String, CaseIterable, Identifiable {
 struct StatsView: View {
     @EnvironmentObject private var stats: ReadingStatsStore
     @EnvironmentObject private var library: LibraryStore
+    @ObservedObject private var privacy = PrivateCategories.shared
     @State private var confirmClear = false
     @AppStorage(ReadingReminder.goalKey) private var goal = 0
     @AppStorage("kotatsu.stats.period.v1") private var period = StatsPeriod.week
@@ -111,7 +112,7 @@ struct StatsView: View {
                     LabeledContent("Time", value: ReadingStatsStore.durationText(totals.seconds))
                     LabeledContent("Pages", value: totals.pages.formatted())
                     LabeledContent("Titles", value: totals.titles.formatted())
-                    ForEach(stats.topTitles(since: start)) { item in
+                    ForEach(stats.topTitles(since: start, hiding: privacy.hidden(in: library.entries))) { item in
                         LabeledContent(PersonalLooks.shared.title(for: item.mangaKey, original: item.title), value: ReadingStatsStore.durationText(item.seconds))
                             .font(.subheadline)
                     }

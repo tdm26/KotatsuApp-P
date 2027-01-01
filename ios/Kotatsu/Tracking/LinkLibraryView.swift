@@ -30,7 +30,8 @@ final class LinkLibraryViewModel: ObservableObject {
     func load(library: LibraryStore, progress: ReadingProgressStore) async {
         guard items.isEmpty else { return }
         var list: [Item] = []
-        for entry in library.entries where tracker.links[entry.id] == nil && entry.manga.sourceID != LocalRepository.source.id {
+        let hidden = PrivateCategories.shared.hidden(in: library.entries)
+        for entry in library.entries where !hidden.contains(entry.id) && tracker.links[entry.id] == nil && entry.manga.sourceID != LocalRepository.source.id {
             let read = await Self.highestRead(entry.id, progress: progress)
             list.append(Item(manga: entry.manga, read: read))
         }

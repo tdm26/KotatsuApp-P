@@ -15,6 +15,32 @@ final class HomeServerTests: XCTestCase {
         XCTAssertFalse(HomeServer.isAtHome("comics.example.com"))
     }
 
+    @MainActor
+    func testReadMarksWaitForTheServer() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "marks-\(UUID().uuidString)"))
+        var isAway = true
+        var sent: [String] = []
+        let send: ServerMarks.Send = { title, chapter, read in
+            if title.hasPrefix("KOMGA_A"), isAway { throw RepositoryError.requestFailed("Home could not be reached.") }
+            if chapter == "gone" { throw RepositoryError.requestFailed("Home returned HTTP 404.") }
+            sent.append("\(title) \(chapter) \(read)")
+        }
+        let marks = ServerMarks(defaults: defaults, send: send)
+        marks.add(mangaKey: "KOMGA_A:s1", chapterIDs: ["b1", "b2", "gone"], read: true)
+        marks.add(mangaKey: "KOMGA_B:s2", chapterIDs: ["b9"], read: true)
+        await marks.sendAll()
+        XCTAssertEqual(sent, ["KOMGA_B:s2 b9 true"], "one server that is away doesn't hold up the other")
+        marks.add(mangaKey: "KOMGA_A:s1", chapterIDs: ["b2"], read: false)
+
+        isAway = false
+        let later = ServerMarks(defaults: defaults, send: send)
+        XCTAssertTrue(later.isWaiting(mangaKey: "KOMGA_A:s1", chapterID: "b1"))
+        await later.sendAll()
+        XCTAssertEqual(sent.dropFirst(), ["KOMGA_A:s1 b1 true", "KOMGA_A:s1 b2 false"])
+        XCTAssertTrue(later.waiting.isEmpty, "a book that is gone isn't tried for ever")
+        XCTAssertTrue(ServerMarks(defaults: defaults, send: send).waiting.isEmpty)
+    }
+
     func testTheKeyOnlyGoesToItsServer() throws {
         let suite = "HomeServerTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

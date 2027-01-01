@@ -77,6 +77,7 @@ struct KotatsuApp: App {
                             await alerts.checkIfDue(library: library, registry: registry)
                         }
                         Task { await Tracker.sendPendingEverywhere() }
+                        Task { await ServerMarks.shared.sendAll() }
                     default:
                         break
                     }

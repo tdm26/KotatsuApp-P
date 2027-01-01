@@ -134,6 +134,7 @@ struct YearReviewCard: View {
 struct YearReviewView: View {
     @EnvironmentObject private var stats: ReadingStatsStore
     @EnvironmentObject private var registry: SourceRegistry
+    @EnvironmentObject private var library: LibraryStore
     @State private var year: Int?
     @State private var showsTitles = true
     @State private var shared: SharedPage?
@@ -141,7 +142,9 @@ struct YearReviewView: View {
     var body: some View {
         let years = YearReview.years(in: stats.records)
         let shown = year ?? years.first ?? Calendar.current.component(.year, from: Date())
-        let review = YearReview.make(year: shown, records: named, isAdult: isAdult)
+        // Made to be shared, so private titles stay out of it also while they're open.
+        let kept = PrivateCategories.shared.titles(in: library.entries)
+        let review = YearReview.make(year: shown, records: named) { kept.contains($0.mangaKey) || isAdult($0) }
         List {
             Section {
                 YearReviewCard(review: review, showsTitles: showsTitles)
@@ -160,7 +163,7 @@ struct YearReviewView: View {
                     Label("Share as a picture", systemImage: "square.and.arrow.up")
                 }
             } footer: {
-                Text("Titles for adults are counted, but never named here.")
+                Text("Titles for adults and titles in private categories are counted, but never named here.")
             }
             Section("Minutes per month") {
                 Chart(Array(review.months.enumerated()), id: \.offset) { month, minutes in

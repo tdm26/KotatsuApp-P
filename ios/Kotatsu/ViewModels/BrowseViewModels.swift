@@ -400,11 +400,14 @@ final class MangaDetailsViewModel: ObservableObject {
                 savedCopyDate = nil
                 refreshCount += 1
                 if !ReadingProgressStore.shared.isPrivate(fresh.manga.key) { await cache.save(fresh, key: key) }
+                // What was read away from home goes there first, or the server's answer would be out of date.
+                if repository is KomgaRepository { await ServerMarks.shared.sendAll() }
                 if let server = repository as? ReadingServer, var reading = try? await server.reading(seriesID: mangaID) {
                     if repository is CatalogRepository {
                         // Kavita counts every page that is fetched as read, so for downloaded chapters its marks say nothing.
                         reading.finished.removeAll { DownloadManager.shared.isDownloaded(mangaKey: key, chapterID: $0) }
                     }
+                    reading.finished.removeAll { ServerMarks.shared.isWaiting(mangaKey: key, chapterID: $0) }
                     ReadingProgressStore.shared.takeOver(reading, manga: fresh.manga, chapters: fresh.chapters)
                 }
             }

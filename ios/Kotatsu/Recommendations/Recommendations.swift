@@ -94,7 +94,9 @@ final class RecommendationsViewModel: ObservableObject {
 
     func load(progress: ReadingProgressStore, library: LibraryStore) async {
         guard !isLoading else { return }
-        let seeds = Self.seeds(progress: progress.entries, library: library.entries)
+        // The suggestions name the titles they come from.
+        let hidden = PrivateCategories.shared.hidden(in: library.entries)
+        let seeds = Self.seeds(progress: progress.entries.filter { !hidden.contains($0.mangaKey) }, library: library.entries.filter { !hidden.contains($0.id) })
         guard !seeds.isEmpty else {
             message = "Read something or add titles to your library, and suggestions will show up here."
             return

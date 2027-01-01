@@ -1,3 +1,6 @@
+- Komga: chapters you read or mark while your server can't be reached are marked there the next time it can. Before, those marks were lost
+- Fix: titles in private categories were still named in Statistics, Year in review, recommendations and the list of titles that couldn't be checked
+- Fix: when your AniList sign-in had ended, the app only said "Invalid token". It now asks you to sign in again
 - Fix: the app lock only asked when Kotatsu was started, not when you came back to it. It now locks again each time, after the delay you chose (Settings › Privacy)
 - Fix: while locked, or in the app switcher, an open chapter stayed in view. The lock now covers everything
 - Fix: when a search on a site failed, the titles of the search before stayed on screen as if they were the answer

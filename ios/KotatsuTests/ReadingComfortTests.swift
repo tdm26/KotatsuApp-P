@@ -965,6 +965,7 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(stats.topTitles(since: StatsPeriod.week.start(now: now)).map(\.title), ["New"])
         XCTAssertEqual(stats.topTitles(since: StatsPeriod.month.start(now: now)).map(\.title), ["Old", "New"])
         XCTAssertEqual(stats.topTitles().count, 2)
+        XCTAssertEqual(stats.topTitles(hiding: [stats.topTitles()[0].mangaKey]).count, 1, "titles in private categories stay out")
         XCTAssertNil(StatsPeriod.all.start())
         XCTAssertEqual(stats.daysReachingGoal(minutes: 5, days: 7, now: now), 0)
         XCTAssertGreaterThanOrEqual(stats.daysReachingGoal(minutes: 5, days: 30, now: now), 1)

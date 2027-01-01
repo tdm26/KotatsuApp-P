@@ -149,15 +149,17 @@ struct KomgaRepository: MangaRepository, ReadingServer, @unchecked Sendable {
     /// Passes read marks on to the server they belong to, so that its other apps know too.
     @MainActor
     static func sendMarks(mangaKey: String, chapterIDs: [String], read: Bool) {
-        guard HomeServer.isServer(mangaKey), let end = mangaKey.lastIndex(of: ":"),
-              let site = SourceRegistry.shared.repository(for: String(mangaKey[..<end])) as? KomgaRepository else { return }
-        Task {
-            do {
-                for id in chapterIDs { _ = try await site.client.http.data(for: site.markRequest(bookID: id, read: read)) }
-            } catch {
-                AppLog.record("Read marks didn't reach \(site.server.name): \(error.userMessage)")
-            }
+        guard SourceRegistry.shared.repository(for: ServerMarks.server(of: mangaKey)) is KomgaRepository else { return }
+        ServerMarks.shared.add(mangaKey: mangaKey, chapterIDs: chapterIDs, read: read)
+        Task { await ServerMarks.shared.sendAll() }
+    }
+
+    @MainActor
+    static func sendMark(mangaKey: String, chapterID: String, read: Bool) async throws {
+        guard let site = SourceRegistry.shared.repository(for: ServerMarks.server(of: mangaKey)) as? KomgaRepository else {
+            throw RepositoryError.unavailable("This server was removed from the app.")
         }
+        _ = try await site.client.http.data(for: site.markRequest(bookID: chapterID, read: read))
     }
 
     static func parseBooks(_ items: [[String: Any]]) -> [Chapter] {

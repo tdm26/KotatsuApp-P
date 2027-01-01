@@ -192,10 +192,10 @@ final class ReadingStatsStore: ObservableObject {
         var id: String { mangaKey }
     }
 
-    func topTitles(since: Date? = nil, limit: Int = 10) -> [TitleTotal] {
+    func topTitles(since: Date? = nil, limit: Int = 10, hiding hidden: Set<String> = []) -> [TitleTotal] {
         let from = since.map { Self.dayString($0) } ?? ""
         var map: [String: TitleTotal] = [:]
-        for record in records where record.day >= from {
+        for record in records where record.day >= from && !hidden.contains(record.mangaKey) {
             let old = map[record.mangaKey]
             map[record.mangaKey] = TitleTotal(
                 mangaKey: record.mangaKey, title: record.mangaTitle,

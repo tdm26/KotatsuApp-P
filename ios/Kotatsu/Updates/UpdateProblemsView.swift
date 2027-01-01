@@ -12,6 +12,8 @@ struct UpdateProblemsView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var registry: SourceRegistry
 
+    @ObservedObject private var privacy = PrivateCategories.shared
+
     /// One section per site, the site with the most trouble first.
     static func bySite(_ problems: [UpdateProblem]) -> [(sourceID: String, problems: [UpdateProblem])] {
         Dictionary(grouping: problems, by: \.manga.sourceID)
@@ -20,8 +22,9 @@ struct UpdateProblemsView: View {
     }
 
     var body: some View {
+        let hidden = privacy.hidden(in: library.entries)
         List {
-            ForEach(Self.bySite(library.updateProblems), id: \.sourceID) { group in
+            ForEach(Self.bySite(library.updateProblems.filter { !hidden.contains($0.id) }), id: \.sourceID) { group in
                 Section(registry.sourceName(group.sourceID)) {
                     ForEach(group.problems) { problem in
                         NavigationLink(value: Screen.manga(problem.manga)) {
