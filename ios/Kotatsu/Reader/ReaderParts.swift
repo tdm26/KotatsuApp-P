@@ -21,7 +21,7 @@ enum ReaderPart: String, CaseIterable, Identifiable, Hashable {
 
     var systemImage: String {
         switch self {
-        case .display: return "textformat.123"
+        case .display: return "iphone"
         case .taps: return "hand.tap"
         case .webtoons: return "scroll"
         case .layout: return "book.pages"
