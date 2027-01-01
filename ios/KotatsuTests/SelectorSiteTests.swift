@@ -58,7 +58,6 @@ final class SelectorSiteTests: XCTestCase {
         XCTAssertEqual(SelectorRepository.number("Batman 2016 #12"), "12")
         XCTAssertEqual(SelectorRepository.number("Chapter 7"), "7")
     }
-}
 
     func testFindsIssuesByTheirAddress() throws {
         let site = SelectorRepository(site: try XCTUnwrap(SelectorRepository.sites.first { $0.id == "MYCOMICLIST" }))
@@ -71,6 +70,7 @@ final class SelectorSiteTests: XCTestCase {
         XCTAssertEqual(chapters.map(\.id), ["/the-scorched/tpb", "/the-scorched/issue-1", "/the-scorched/issue-2"])
         XCTAssertEqual(chapters.last?.chapterNumber, "2")
     }
+}
 
 final class StartScreenTests: XCTestCase {
     func testEveryStartScreenIsATab() {
