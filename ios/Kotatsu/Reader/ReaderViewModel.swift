@@ -75,7 +75,14 @@ final class ReaderViewModel: ObservableObject {
     /// The page the server knows about, as far as the app can tell.
     private var sentPage = 0
 
-    func load() async {
+    /// Goes up with every chapter that's opened. Tapping "next" twice opens one while the other is still loading.
+    private var loadCount = 0
+
+    /// False when another chapter was opened in the meantime: its pages must not end up under this one's name.
+    @discardableResult
+    func load() async -> Bool {
+        loadCount += 1
+        let turn = loadCount
         isLoading = true
         errorMessage = nil
         pages = []
@@ -85,17 +92,21 @@ final class ReaderViewModel: ObservableObject {
         hasRestoredPosition = false
         let continues = shouldResume
         await moveOnIfFinished()
+        guard turn == loadCount else { return false }
         do {
             if let local = downloads?.localPages(mangaKey: manga.key, chapterID: chapter.id) {
                 pages = local
                 isOffline = true
             } else if let repository {
+                var found: [Page]
                 do {
-                    pages = try await pageLists.pages(manga, chapterID: chapter.id, from: repository)
+                    found = try await pageLists.pages(manga, chapterID: chapter.id, from: repository)
                 } catch {
-                    guard await findRenamedChapter() else { throw error }
-                    pages = try await repository.chapterPages(chapterID: chapter.id)
+                    guard turn == loadCount, await findRenamedChapter(turn) else { throw error }
+                    found = try await repository.chapterPages(chapterID: chapter.id)
                 }
+                guard turn == loadCount else { return false }
+                pages = found
                 isOffline = false
             } else {
                 throw RepositoryError.unavailable("This chapter is not downloaded and its source is not available on iPhone.")
@@ -122,16 +133,18 @@ final class ReaderViewModel: ObservableObject {
                 currentPage = restoredPageIndex
             }
         } catch {
+            guard turn == loadCount else { return false }
             errorMessage = error.userMessage
             verificationURL = error.verificationURL
             needsSignIn = error.needsSignIn
         }
         isLoading = false
+        return true
     }
 
     /// A chapter opened from History has the id the site used back then. A rebuilt site has another one for it.
-    private func findRenamedChapter() async -> Bool {
-        guard chapters.count <= 1, let repository, let details = try? await repository.mangaDetails(id: manga.id),
+    private func findRenamedChapter(_ turn: Int) async -> Bool {
+        guard chapters.count <= 1, let repository, let details = try? await repository.mangaDetails(id: manga.id), turn == loadCount,
               !details.chapters.contains(where: { $0.id == chapter.id }) else { return false }
         let old = ReadingProgress(manga: manga, chapter: chapter, pageIndex: 0, pageCount: 0, updatedAt: .distantPast)
         guard let found = old.place(in: details.chapters) else { return false }
@@ -228,14 +241,18 @@ final class ReaderViewModel: ObservableObject {
         server.sendPlace(bookID: chapter.id, page: currentPage)
     }
 
-    func open(_ chapter: Chapter, atEnd: Bool = false) async {
+    /// False when another chapter was opened before this one had loaded.
+    @discardableResult
+    func open(_ chapter: Chapter, atEnd: Bool = false) async -> Bool {
         sendPlace()
         isLookingBack = atEnd
-        if atEnd { pendingStartPage = .max }
+        // Also forgets where a chapter that never got to load was going to start.
+        pendingStartPage = atEnd ? .max : nil
         self.chapter = chapter
         cleanUpFinishedChapters()
-        await load()
+        guard await load() else { return false }
         finishRestoringPosition()
+        return true
     }
 
     func finishRestoringPosition() {

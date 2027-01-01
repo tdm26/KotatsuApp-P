@@ -8,7 +8,7 @@ enum Onboarding {
     static func skipForExistingUsers(defaults: UserDefaults = .standard) {
         guard defaults.object(forKey: doneKey) == nil else { return }
         let used = defaults.object(forKey: "kotatsu.sources.enabled.v1") != nil
-            || defaults.object(forKey: "kotatsu.reading-progress.v1") != nil
+            || !ReadingProgressStore.shared.entries.isEmpty
             || !LibraryStore.shared.entries.isEmpty
         if used { defaults.set(true, forKey: doneKey) }
     }

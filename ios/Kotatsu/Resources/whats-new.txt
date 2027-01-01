@@ -1,5 +1,8 @@
 - Fix: turning the phone could move you to another page of a webtoon. It now goes back to the spot where you were, also when the pages take a while to settle
 - Fix: with webtoons set narrower than the screen, turning or unfolding the phone moved the strip to the left edge, and could mark the chapter as read
+- Fix: tapping "next chapter" twice quickly could show one chapter's pages under the other's name
+- Fix: moving a title to another site lost chapters that were only marked as read, for example after importing a backup
+- Turning pages saves less, which should spare the battery when you have a long history
 - Fix: with sync turned on, the app could stop responding for a moment every few minutes, or for longer when iCloud was slow. Syncing and the daily backup now happen in the background, and a sync with nothing new no longer writes anything
 - Fix: chapters the app downloads by itself went on over mobile data when you left Wi-Fi halfway, even with "Only on Wi-Fi" on. They now wait. To get one anyway, touch and hold it in Downloads
 - Fix: opening the app without a connection used up the check for new chapters, so the next one came hours later

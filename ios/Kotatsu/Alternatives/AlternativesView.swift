@@ -180,14 +180,15 @@ final class AlternativesViewModel: ObservableObject {
         } catch {
             return error.userMessage
         }
+        let old = await TitleMover.savedChapters(of: manga)
         if keepingOld {
             let added = "Added from \(registry.sourceName(target.sourceID)). The old one stays in your library."
-            let place = TitleMover.copy(manga, to: details, library: library, progress: progress)
+            let place = TitleMover.copy(manga, from: old, to: details, library: library, progress: progress)
             return place.map { "\(added) Your place there is \($0.displayTitle)." } ?? added
         }
         let hadPlace = progress.progress(for: manga.key) != nil
         var moved = "Moved to \(registry.sourceName(target.sourceID))."
-        if let chapter = TitleMover.move(manga, to: details, library: library, progress: progress) {
+        if let chapter = TitleMover.move(manga, from: old, to: details, library: library, progress: progress) {
             moved += " Your place is kept at \(chapter.displayTitle)."
         } else if hadPlace {
             moved += " Your reading place could not be matched to a chapter there."

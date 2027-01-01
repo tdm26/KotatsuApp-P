@@ -451,6 +451,58 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertTrue(reopened.isRead(chapterID: "1", mangaKey: manga.key))
     }
 
+    func testHistoryMovesFromTheSettingsToFiles() throws {
+        let suite = UUID().uuidString, defaults = UserDefaults(suiteName: suite)!
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let manga = Manga(id: "m", sourceID: "S", title: "M"), one = Chapter(id: "1", title: ""), two = Chapter(id: "2", title: "")
+        let before = ReadingProgressStore(defaults: defaults, key: "p")
+        before.save(manga: manga, chapter: one, pageIndex: 3, pageCount: 9)
+        before.save(manga: manga, chapter: two, pageIndex: 4, pageCount: 5)
+        before.setRead(false, chapterIDs: ["2"], mangaKey: manga.key)
+
+        for _ in 0..<2 {
+            let store = ReadingProgressStore(defaults: defaults, key: "p", folder: folder)
+            XCTAssertEqual(store.entries, before.entries)
+            XCTAssertEqual(store.readChapters, before.readChapters)
+            XCTAssertEqual(store.leftPlaces, before.leftPlaces)
+            XCTAssertEqual(store.unreadMarks, before.unreadMarks)
+            XCTAssertNil(defaults.data(forKey: "p"))
+            XCTAssertNil(defaults.data(forKey: "p.read"))
+        }
+        let store = ReadingProgressStore(defaults: defaults, key: "p", folder: folder)
+        store.save(manga: manga, chapter: two, pageIndex: 4, pageCount: 5)
+        XCTAssertTrue(ReadingProgressStore(defaults: defaults, key: "p", folder: folder).isRead(chapterID: "2", mangaKey: manga.key))
+
+        // A damaged file is kept for later instead of being lost at the next page turn.
+        let file = folder.appendingPathComponent("p.json")
+        try Data("[{".utf8).write(to: file)
+        XCTAssertTrue(ReadingProgressStore(defaults: defaults, key: "p", folder: folder).entries.isEmpty)
+        XCTAssertEqual(try Data(contentsOf: file.appendingPathExtension("damaged")), Data("[{".utf8))
+        XCTAssertFalse(AppPaths.isLocked(folder))
+    }
+
+    func testTheLastChosenChapterWins() async {
+        let manga = Manga(id: "m", sourceID: "s", title: "M"), list = ["a", "slow", "b"].map { Chapter(id: $0, title: "") }
+        let store = ReadingProgressStore(defaults: UserDefaults(suiteName: UUID().uuidString)!, key: "p")
+        let reader = ReaderViewModel(manga: manga, chapter: list[0], chapters: list, repository: SlowChapterRepository(), progressStore: store, downloads: nil)
+        await reader.load()
+        reader.finishRestoringPosition()
+        let first = Task { await reader.open(list[1]) }
+        await Task.yield()
+        let isShown = await reader.open(list[2]), wasShown = await first.value
+        XCTAssertTrue(isShown)
+        XCTAssertFalse(wasShown)
+        XCTAssertEqual(reader.chapter.id, "b")
+        XCTAssertEqual(reader.pages.first?.url.lastPathComponent, "b.jpg")
+        XCTAssertFalse(reader.isLoading)
+        XCTAssertEqual(store.progress(for: manga.key)?.chapterID, "b")
+    }
+
     func testLookingUpTitlesFollowsChanges() {
         let library = LibraryStore(filename: nil)
         let a = Manga(id: "a", sourceID: "S", title: "A"), b = Manga(id: "b", sourceID: "S", title: "B")
@@ -1007,6 +1059,18 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(notes.text(for: old.key), "")
     }
 
+    func testMovingKeepsReadMarksWithoutAPlace() {
+        let library = LibraryStore(filename: nil), progress = ReadingProgressStore(defaults: defaults(), key: "p")
+        let old = Manga(id: "m", sourceID: "OLD", title: "T"), new = Manga(id: "n", sourceID: "NEW", title: "T")
+        let chapters = [chapter("o1", "1"), chapter("o2", "2"), chapter("o3", "3")]
+        library.add(old, chapters: chapters)
+        progress.setRead(true, chapterIDs: ["o1", "o3"], mangaKey: old.key)
+        let target = MangaDetails(manga: new, chapters: [chapter("n1", "1"), chapter("n2", "2"), chapter("n3", "3")])
+        XCTAssertNil(TitleMover.move(old, from: chapters, to: target, library: library, progress: progress,
+                                     notes: NotesStore(filename: nil), looks: PersonalLooks(inMemory: true)))
+        XCTAssertEqual(progress.readChapters[new.key], ["n1", "n3"])
+    }
+
     func testCopyingToAnotherSiteKeepsTheOldEntry() {
         let library = LibraryStore(filename: nil), notes = NotesStore(filename: nil)
         let progress = ReadingProgressStore(defaults: defaults(), key: "p")
@@ -1448,5 +1512,15 @@ private struct RenamedRepository: MangaRepository {
     func chapterPages(chapterID: String) async throws -> [Page] {
         guard chapters.contains(where: { $0.id == chapterID }) else { throw RepositoryError.invalidResponse }
         return (0..<3).map { Page(index: $0, url: URL(string: "https://a.test/\($0)")!) }
+    }
+}
+
+private struct SlowChapterRepository: MangaRepository {
+    let source = MangaSource(id: "s", name: "S", coverage: "Tests")
+    func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] { [] }
+    func mangaDetails(id: String) async throws -> MangaDetails { throw RepositoryError.invalidResponse }
+    func chapterPages(chapterID: String) async throws -> [Page] {
+        if chapterID == "slow" { try await Task.sleep(nanoseconds: 400_000_000) }
+        return (0..<3).map { Page(index: $0, url: URL(string: "https://example.test/\($0)/\(chapterID).jpg")!) }
     }
 }

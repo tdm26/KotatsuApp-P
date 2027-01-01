@@ -339,7 +339,7 @@ struct ReaderView: View {
     }
 
     private func start() async {
-        await viewModel.load()
+        guard await viewModel.load() else { return }
         webtoonPosition = viewModel.restoredPageIndex
         verticalPosition = viewModel.restoredPageIndex
         sliderValue = Double(viewModel.restoredPageIndex)
@@ -349,7 +349,7 @@ struct ReaderView: View {
     private func open(_ chapter: Chapter, atEnd: Bool = false) {
         Task {
             strip.reset()
-            await viewModel.open(chapter, atEnd: atEnd)
+            guard await viewModel.open(chapter, atEnd: atEnd) else { return }
             let page = viewModel.restoredPageIndex
             webtoonPosition = page
             verticalPosition = page

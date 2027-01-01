@@ -109,12 +109,15 @@ final class MoveTitlesViewModel: ObservableObject {
     }
 
     /// Moves every title with a chosen copy and takes it off the list. Returns a message for the user.
-    func moveChosen(library: LibraryStore, progress: ReadingProgressStore) -> String {
+    func moveChosen(library: LibraryStore, progress: ReadingProgressStore) async -> String {
+        var chapters: [String: [Chapter]] = [:]
+        for item in items where item.chosen != nil { chapters[item.entry.id] = await TitleMover.savedChapters(of: item.entry.manga) }
+        // From here on at once, so nothing can be chosen halfway.
         var moved = 0, lostPlace = 0
         for item in items {
             guard let target = item.chosen else { continue }
             let hadPlace = progress.progress(for: item.entry.id) != nil
-            let place = TitleMover.move(item.entry.manga, to: target.details, library: library, progress: progress)
+            let place = TitleMover.move(item.entry.manga, from: chapters[item.entry.id] ?? [], to: target.details, library: library, progress: progress)
             if hadPlace && place == nil { lostPlace += 1 }
             moved += 1
         }
@@ -165,7 +168,7 @@ struct MoveTitlesView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Move \(viewModel.movable)") {
-                        message = viewModel.moveChosen(library: library, progress: progressStore)
+                        Task { message = await viewModel.moveChosen(library: library, progress: progressStore) }
                     }
                     .disabled(viewModel.isSearching || viewModel.movable == 0)
                 }

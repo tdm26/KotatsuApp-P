@@ -101,7 +101,7 @@ extension LeftPlace {
 /// Reading history: the latest position per manga plus which chapters were finished.
 @MainActor
 final class ReadingProgressStore: ObservableObject {
-    static let shared = ReadingProgressStore(savers: (BackgroundSaver(label: "history"), BackgroundSaver(label: "read-marks")))
+    static let shared = ReadingProgressStore(folder: AppPaths.dataDirectory, savers: (BackgroundSaver(label: "history"), BackgroundSaver(label: "read-marks")))
 
     private(set) var entries: [ReadingProgress] {
         willSet {
@@ -144,32 +144,37 @@ final class ReadingProgressStore: ObservableObject {
 
     private let defaults: UserDefaults
     private let key: String
+    /// Where history is kept. Older builds had it among the settings, which iOS loads and writes as a whole:
+    /// with a long history every page turn wrote all of it again.
+    private let folder: URL?
     private let savers: (places: BackgroundSaver, marks: BackgroundSaver)?
     /// Where each title is in `entries`. Made when it's needed; lists ask for every title they show.
     private var places: [String: Int]?
 
-    /// Without `savers` everything is written at once (tests).
-    init(defaults: UserDefaults = .standard, key: String = "kotatsu.reading-progress.v1", savers: (places: BackgroundSaver, marks: BackgroundSaver)? = nil) {
+    /// Without `savers` everything is written at once, and without a `folder` among the settings (tests).
+    init(defaults: UserDefaults = .standard, key: String = "kotatsu.reading-progress.v1", folder: URL? = nil, savers: (places: BackgroundSaver, marks: BackgroundSaver)? = nil) {
         self.savers = savers
         self.defaults = defaults
         self.key = key
-        if let data = defaults.data(forKey: key),
-           let decoded = try? JSONDecoder().decode([ReadingProgress].self, from: data) {
-            entries = decoded.sorted { $0.updatedAt > $1.updatedAt }
-        } else {
-            entries = []
+        self.folder = folder
+        if let folder {
+            for name in [key, key + ".read", key + ".unread-marks", key + ".left"] { ReadingProgressStore.moveToFile(name, in: folder, defaults: defaults) }
         }
-        if let data = defaults.data(forKey: key + ".read"),
-           let decoded = try? JSONDecoder().decode([String: Set<String>].self, from: data) {
-            readChapters = decoded
-        } else {
-            readChapters = [:]
+        func load<Value: Decodable>(_ type: Value.Type, _ name: String) -> Value? {
+            guard let folder else { return defaults.data(forKey: name).flatMap { try? JSONDecoder().decode(type, from: $0) } }
+            let file = ReadingProgressStore.file(name, in: folder)
+            guard let data = try? Data(contentsOf: file) else { return nil }
+            let value = try? JSONDecoder().decode(type, from: data)
+            if value == nil { AppPaths.keepDamaged(file) }
+            return value
         }
+        entries = (load([ReadingProgress].self, key) ?? []).sorted { $0.updatedAt > $1.updatedAt }
+        readChapters = load([String: Set<String>].self, key + ".read") ?? [:]
         // Every device has synced after half a year.
         let oldest = Date().addingTimeInterval(-180 * 86_400)
-        unreadMarks = (defaults.data(forKey: key + ".unread-marks").flatMap { try? JSONDecoder().decode([String: [String: Date]].self, from: $0) } ?? [:])
+        unreadMarks = (load([String: [String: Date]].self, key + ".unread-marks") ?? [:])
             .mapValues { $0.filter { $0.value > oldest } }.filter { !$0.value.isEmpty }
-        leftPlaces = defaults.data(forKey: key + ".left").flatMap { try? JSONDecoder().decode([String: [String: LeftPlace]].self, from: $0) } ?? [:]
+        leftPlaces = load([String: [String: LeftPlace]].self, key + ".left") ?? [:]
         incognito = defaults.bool(forKey: key + ".incognito")
         privateTitles = Set(defaults.stringArray(forKey: key + ".private") ?? [])
         privateSites = Set(defaults.stringArray(forKey: key + ".private-sites") ?? [])
@@ -417,14 +422,26 @@ final class ReadingProgressStore: ObservableObject {
     }
 
     private func persistUnread() {
-        defaults.set(try? JSONEncoder().encode(unreadMarks), forKey: key + ".unread-marks")
+        write(unreadMarks, key: key + ".unread-marks", saver: nil)
+    }
+
+    private static func file(_ name: String, in folder: URL) -> URL { folder.appendingPathComponent(name + ".json") }
+
+    /// The copy among the settings is only taken away once the file can be read back.
+    private static func moveToFile(_ name: String, in folder: URL, defaults: UserDefaults) {
+        guard let data = defaults.data(forKey: name) else { return }
+        let file = Self.file(name, in: folder)
+        if !FileManager.default.fileExists(atPath: file.path) {
+            guard (try? data.write(to: file, options: .atomic)) != nil, (try? Data(contentsOf: file)) == data else { return }
+        }
+        defaults.removeObject(forKey: name)
     }
 
     private func write<Value: Encodable>(_ value: Value, key: String, saver: BackgroundSaver?) {
-        let defaults = defaults
+        let defaults = defaults, file = folder.map { Self.file(key, in: $0) }
         let work = {
             guard let data = try? JSONEncoder().encode(value) else { return }
-            defaults.set(data, forKey: key)
+            if let file { try? data.write(to: file, options: .atomic) } else { defaults.set(data, forKey: key) }
         }
         if let saver { saver.save(work) } else { work() }
     }

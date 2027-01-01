@@ -90,6 +90,8 @@ struct KotatsuApp: App {
         .commands { AppCommands() }
         .backgroundTask(.appRefresh(ChapterAlerts.taskIdentifier)) {
             await ChapterAlerts.shared.schedule()
+            // The library looks empty then. If the app stayed around like that, it would save the empty library after the unlock.
+            if AppPaths.isLocked() { exit(0) }
             await ChapterAlerts.shared.runCheck(library: LibraryStore.shared, registry: SourceRegistry.shared)
             await WidgetBridge.update(progress: .shared, library: .shared)
             BackgroundSaver.flushAll()

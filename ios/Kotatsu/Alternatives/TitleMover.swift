@@ -6,7 +6,7 @@ enum TitleMover {
     /// Follows `target` as well: the same categories, note, reading position and read chapters, while the old site's
     /// entry stays as it is. Tracking stays with the old one, so a chapter isn't reported twice.
     @discardableResult
-    static func copy(_ manga: Manga, to target: MangaDetails, library: LibraryStore, progress: ReadingProgressStore,
+    static func copy(_ manga: Manga, from oldChapters: [Chapter] = [], to target: MangaDetails, library: LibraryStore, progress: ReadingProgressStore,
                      notes: NotesStore = .shared) -> Chapter? {
         if !library.isFavourite(target.manga) {
             library.add(target.manga, to: library.entry(for: manga.key)?.categoryIDs, chapters: target.chapters)
@@ -15,13 +15,19 @@ enum TitleMover {
         if !note.isEmpty, notes.text(for: target.manga.key).isEmpty { notes.set(note, for: target.manga.key) }
         // A place already kept on that site is worth more than a copied one.
         guard progress.progress(for: target.manga.key) == nil else { return nil }
+        copyMarks(from: manga, chapters: oldChapters, to: target, progress: progress)
         return copyPlace(from: manga, to: target, progress: progress)
+    }
+
+    /// The old site's chapters as they were seen last, to know which numbers were read.
+    static func savedChapters(of manga: Manga) async -> [Chapter] {
+        await DetailsCache.shared.load(key: manga.key)?.details.chapters ?? []
     }
 
     /// Moves the library entry, note, tracking links, reading position and read chapters. Returns the chapter the
     /// reading place moved to, or nil when there was none or it couldn't be matched.
     @discardableResult
-    static func move(_ manga: Manga, to target: MangaDetails, library: LibraryStore, progress: ReadingProgressStore,
+    static func move(_ manga: Manga, from oldChapters: [Chapter] = [], to target: MangaDetails, library: LibraryStore, progress: ReadingProgressStore,
                      notes: NotesStore = .shared, looks: PersonalLooks = .shared) -> Chapter? {
         library.replace(oldKey: manga.key, with: target.manga, chapters: target.chapters)
         // Last, so the place and read marks from before still move along.
@@ -45,10 +51,19 @@ enum TitleMover {
             notes.set("", for: manga.key)
         }
 
+        copyMarks(from: manga, chapters: oldChapters, to: target, progress: progress)
         guard let chapter = copyPlace(from: manga, to: target, progress: progress) else { return nil }
         // While incognito nothing was saved, so the old place has to stay.
         if progress.progress(for: target.manga.key) != nil { progress.remove(mangaKey: manga.key) }
         return chapter
+    }
+
+    /// Chapters marked as read by hand, or by an import, often have no place to go by.
+    private static func copyMarks(from manga: Manga, chapters: [Chapter], to target: MangaDetails, progress: ReadingProgressStore) {
+        let marked = progress.readChapters[manga.key] ?? []
+        let numbers = Set(chapters.filter { marked.contains($0.id) }.compactMap { AlternativesViewModel.number(of: $0) })
+        let read = target.chapters.filter { AlternativesViewModel.number(of: $0).map(numbers.contains) ?? false }.map(\.id)
+        if !read.isEmpty { progress.setRead(true, chapterIDs: read, mangaKey: target.manga.key) }
     }
 
     /// The chapter it matched, or nil when there was no place or no such chapter.
