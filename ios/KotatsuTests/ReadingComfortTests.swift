@@ -1235,6 +1235,21 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(notes.text(for: old.key), "")
     }
 
+    func testMovingKeepsHowATitleIsRead() {
+        let store = defaults(), settings = ReaderSettingsStore(defaults: store)
+        settings.setMode(.webtoon, for: "OLD:m")
+        settings.moveMode(from: "OLD:m", to: "NEW:n")
+        XCTAssertNil(settings.perManga["OLD:m"])
+        XCTAssertEqual(ReaderSettingsStore(defaults: store).perManga["NEW:n"], .webtoon)
+        settings.setMode(.vertical, for: "OLD:m")
+        settings.moveMode(from: "OLD:m", to: "NEW:n")
+        XCTAssertEqual(settings.perManga["NEW:n"], .webtoon, "What was chosen there stays")
+        PageTranslator.remember(true, for: "OLD:m", in: store)
+        PageTranslator.move(from: "OLD:m", to: "NEW:n", in: store)
+        XCTAssertTrue(PageTranslator.remembers("NEW:n", in: store))
+        XCTAssertFalse(PageTranslator.remembers("OLD:m", in: store))
+    }
+
     func testMovingKeepsReadMarksWithoutAPlace() {
         let library = LibraryStore(filename: nil), progress = ReadingProgressStore(defaults: defaults(), key: "p")
         let old = Manga(id: "m", sourceID: "OLD", title: "T"), new = Manga(id: "n", sourceID: "NEW", title: "T")

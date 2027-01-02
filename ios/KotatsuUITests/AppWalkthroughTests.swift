@@ -137,6 +137,8 @@ final class AppWalkthroughTests: XCTestCase {
         // What is typed while the keyboard still loads can get lost.
         Thread.sleep(forTimeInterval: 3)
         if name.value as? String == "Sample Story" { name.typeText("Renamed Tale") }
+        // On a slow machine the letters still come in one by one.
+        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == 'Renamed Tale'"), object: name)], timeout: 20)
         picture("46-name-and-cover")
         XCTAssertEqual(name.value as? String, "Renamed Tale")
         app.buttons["Save"].tap()

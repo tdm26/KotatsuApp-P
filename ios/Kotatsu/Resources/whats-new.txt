@@ -1,3 +1,5 @@
+- Moving a title to another site keeps the reading mode you chose for it, and whether its pages open translated
+- Your own comics: an issue of a series is named with its number, such as "Saga 12". Before, every issue that carries details about itself was just called "Saga"
 - Reader: pages that couldn't load after you left a chapter open for a while now do. Many sites change the addresses of their pages, and the app asks for the new ones
 - Reader: pages and chapters that failed without a connection load by themselves once it's back, and a page from a busy server is tried again after a short wait
 - Sync: a new device now takes over the settings of your other devices. Before, its fresh settings could replace theirs

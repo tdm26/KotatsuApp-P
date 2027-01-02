@@ -45,6 +45,8 @@ enum TitleMover {
         PinnedTitles.shared.move(from: manga.key, to: target.manga.key)
         ChapterFills.shared.move(from: manga.key, to: target.manga.key)
         ChapterListing.move(from: manga.key, to: target.manga.key)
+        ReaderSettingsStore.shared.moveMode(from: manga.key, to: target.manga.key)
+        PageTranslator.move(from: manga.key, to: target.manga.key)
         for tracker in Tracker.all { tracker.move(from: manga.key, to: target.manga.key) }
 
         let note = notes.text(for: manga.key)

@@ -333,6 +333,12 @@ final class ReaderSettingsStore: ObservableObject {
         perManga[mangaKey] = mode
         defaults.set(perManga.mapValues(\.rawValue), forKey: Keys.perManga)
     }
+
+    /// A title that moves to another site is still read the same way.
+    func moveMode(from oldKey: String, to newKey: String) {
+        guard oldKey != newKey, let mode = perManga.removeValue(forKey: oldKey) else { return }
+        setMode(perManga[newKey] ?? mode, for: newKey)
+    }
 }
 
 /// Brightness, contrast, grayscale and invert applied on top of the pages.

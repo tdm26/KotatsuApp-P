@@ -189,7 +189,7 @@ struct LocalRepository: MangaRepository {
             infos[String(entry.name.dropLast("comicinfo.xml".count))] = xml
         }
         if let first = infos.min(by: { ($0.key.count, $0.key) < ($1.key.count, $1.key) }) {
-            manga = Self.applyComicInfo(first.value, to: manga)
+            manga = Self.applyComicInfo(first.value, to: manga, isOneIssue: infos.count == 1)
         }
         ComicDirection.note(Self.comicInfoDirection(infos.values), for: manga.key)
         let folders = Self.chapterFolders(reader.entries.map(\.name))
@@ -406,9 +406,11 @@ struct LocalRepository: MangaRepository {
     }
 
     /// Reads title, summary, writer and genres from a ComicInfo.xml.
-    static func applyComicInfo(_ xml: String, to manga: Manga) -> Manga {
+    /// `isOneIssue`: the number belongs to the name then, or every issue of a series would be called the same.
+    static func applyComicInfo(_ xml: String, to manga: Manga, isOneIssue: Bool = false) -> Manga {
         func value(_ tag: String) -> String? { comicInfoValue(tag, in: xml) }
-        let title = value("Series") ?? value("Title") ?? manga.title
+        let number = isOneIssue ? value("Number").map { " " + $0 } ?? "" : ""
+        let title = value("Series").map { $0 + number } ?? value("Title") ?? manga.title
         let list = { (text: String?) in (text ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
         return Manga(
             id: manga.id, sourceID: manga.sourceID, title: title,

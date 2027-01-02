@@ -197,6 +197,9 @@ final class LocalArchiveTests: XCTestCase {
         XCTAssertEqual(manga.authors, ["A", "B"])
         XCTAssertEqual(manga.tags, ["Comedy", "Kids"])
         XCTAssertEqual(manga.id, "tj.cbz")
+        let issue = "<ComicInfo><Series>Saga</Series><Number>12</Number></ComicInfo>", file = LocalRepository.makeManga(fileName: "s.cbz")
+        XCTAssertEqual(LocalRepository.applyComicInfo(issue, to: file, isOneIssue: true).title, "Saga 12")
+        XCTAssertEqual(LocalRepository.applyComicInfo(issue, to: file).title, "Saga")
     }
 }
 

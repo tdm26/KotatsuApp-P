@@ -51,6 +51,12 @@ final class PageTranslator: ObservableObject {
         defaults.set(titles, forKey: titlesKey)
     }
 
+    static func move(from oldKey: String, to newKey: String, in defaults: UserDefaults = .standard) {
+        guard oldKey != newKey, remembers(oldKey, in: defaults) else { return }
+        remember(false, for: oldKey, in: defaults)
+        remember(true, for: newKey, in: defaults)
+    }
+
     private struct Job {
         let texts: [String]
         let answer: CheckedContinuation<[String]?, Never>
