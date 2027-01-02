@@ -1,3 +1,4 @@
+- Fix: stopping "Check my sites", or starting it without a connection, marked sites that work as not working
 - Fix: the app could say it "closed unexpectedly" when nothing had gone wrong: after checking for new chapters in the background, after an update, or after the phone was restarted
 - Reader: turn off "Show a page between chapters" and the last page leads right into the next chapter (Settings › Reader › Chapters)
 - Chapter lists remember their order and filter for each title. Tap the order above the list to use yours for all titles

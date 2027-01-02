@@ -68,6 +68,8 @@ final class SourceHealthChecker: ObservableObject {
     @Published private(set) var isChecking = false
     @Published private(set) var done = 0
     @Published private(set) var total = 0
+    /// Not one site answered, so it was the connection and nothing counts.
+    @Published private(set) var wasOffline = false
 
     private let store: JSONFileStore<[String: SiteHealthResult]>?
     private var runningTask: Task<Void, Never>?
@@ -131,6 +133,9 @@ final class SourceHealthChecker: ObservableObject {
         let list = repositories.filter { $0.source.id != LocalRepository.source.id }
         guard !isChecking, !list.isEmpty else { return }
         isChecking = true
+        wasOffline = false
+        let before = results
+        var answered = false
         done = 0
         total = list.count
         var pending = list[...]
@@ -140,13 +145,19 @@ final class SourceHealthChecker: ObservableObject {
                 group.addTask { await Self.probe(next) }
             }
             while let result = await group.next() {
-                results[result.sourceID] = result
-                done += 1
+                // Stopping cuts short the sites that are being checked. That says nothing about them.
                 if Task.isCancelled { continue }
+                results[result.sourceID] = result
+                if result.status != .broken { answered = true }
+                done += 1
                 if let next = pending.popFirst() {
                     group.addTask { await Self.probe(next) }
                 }
             }
+        }
+        if !answered, done >= 3 {
+            results = before
+            wasOffline = true
         }
         store?.save(results)
         isChecking = false
@@ -204,6 +215,11 @@ struct SourceHealthView: View {
                         checker.start(registry.enabled)
                     } label: {
                         Label("Check my \(registry.enabled.count) sites", systemImage: "stethoscope")
+                    }
+                    if checker.wasOffline {
+                        Label("None of your sites answered. Check your internet connection and try again.", systemImage: "wifi.exclamationmark")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
                 }
             } footer: {

@@ -54,6 +54,45 @@ final class NewFeaturesTests: XCTestCase {
         XCTAssertEqual(SourceHealthChecker.classify(seconds: 1, itemCount: 0, error: check).0, .needsVerification)
     }
 
+    private struct AnsweringSite: MangaRepository {
+        let source: MangaSource
+        /// Nil for a site that takes forever.
+        var answers: Bool?
+
+        func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
+            guard let answers else {
+                try await Task.sleep(nanoseconds: 20_000_000_000)
+                return []
+            }
+            guard answers else { throw RepositoryError.decodingFailed }
+            return [Manga(id: "1", sourceID: source.id, title: "One")]
+        }
+        func mangaDetails(id: String) async throws -> MangaDetails { throw RepositoryError.decodingFailed }
+        func chapterPages(chapterID: String) async throws -> [Page] { [] }
+    }
+
+    @MainActor
+    func testStoppingASiteCheckOrBeingOfflineMarksNoSite() async throws {
+        func sites(_ answers: [Bool?]) -> [MangaRepository] {
+            answers.enumerated().map { AnsweringSite(source: MangaSource(id: "S\($0.offset)", name: "", coverage: ""), answers: $0.element) }
+        }
+        let checker = SourceHealthChecker(filename: nil)
+        await checker.check(sites([true, false, false]))
+        XCTAssertEqual(checker.results.mapValues(\.status), ["S0": .working, "S1": .broken, "S2": .broken])
+
+        await checker.check(sites([false, false, false]))
+        XCTAssertTrue(checker.wasOffline)
+        XCTAssertEqual(checker.results["S0"]?.status, .working)
+
+        let slow = sites([nil, nil])
+        let check = Task { await checker.check(slow) }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        check.cancel()
+        await check.value
+        XCTAssertEqual(checker.results["S0"]?.status, .working)
+        XCTAssertFalse(checker.isChecking)
+    }
+
     // MARK: Global search
 
     func testTitleNormalizing() {
