@@ -94,6 +94,9 @@ final class AutoScroller: ObservableObject {
     /// Keys move the scroll view directly, so the reader has to follow the page on screen itself.
     var wasMovedByKeys = false
 
+    /// The last touch came while the strip was still gliding. A tap then only stops it.
+    fileprivate(set) var touchStoppedStrip = false
+
     /// How far a tap scrolls a webtoon: `height` is where it was, from 0 (top) to 1. Nil in the middle, which shows the controls.
     nonisolated static func tapScroll(at height: Double) -> Double? {
         if height < 0.3 { return -0.8 }
@@ -249,6 +252,12 @@ private final class HoldSensor: NSObject, UIGestureRecognizerDelegate {
     private func height(of recognizer: UIGestureRecognizer) -> Double {
         guard let window = recognizer.view?.window else { return 0.5 }
         return recognizer.location(in: window).y / max(window.bounds.height, 1)
+    }
+
+    /// Asked when a finger comes down, before the strip has come to rest under it.
+    func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        owner?.touchStoppedStrip = (recognizer.view as? UIScrollView)?.isDecelerating == true
+        return true
     }
 
     func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {

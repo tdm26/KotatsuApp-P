@@ -16,7 +16,7 @@ struct MangaDetailsView: View {
     @State private var showCategories = false
     @State private var showGroups = false
     @ObservedObject private var groups = HiddenGroups.shared
-    @State private var newestFirst = true
+    @State private var listing: ChapterListing
     @ObservedObject private var notes = NotesStore.shared
     @EnvironmentObject private var readerSettings: ReaderSettingsStore
     @State private var showNote = false
@@ -31,7 +31,6 @@ struct MangaDetailsView: View {
     @State private var foundPage: ReaderRoute?
     @ObservedObject private var looks = PersonalLooks.shared
     @ObservedObject private var fills = ChapterFills.shared
-    @State private var chapterFilter = ChapterFilter.all
     @State private var chapterQuery = ""
     /// Volumes whose chapters are folded away.
     @State private var folded = Set<String>()
@@ -40,6 +39,7 @@ struct MangaDetailsView: View {
 
     init(manga: Manga) {
         self.manga = manga
+        _listing = State(initialValue: .saved(for: manga.key))
         _viewModel = StateObject(wrappedValue: MangaDetailsViewModel(
             mangaID: manga.id,
             repository: SourceRegistry.shared.filledRepository(for: manga.sourceID)
@@ -57,7 +57,8 @@ struct MangaDetailsView: View {
     /// The chapters to list, after the filter and search.
     private func visibleChapters() -> [Chapter] {
         var list = chapters
-        switch chapterFilter {
+        // Without the filter on screen, nothing would say why chapters are missing.
+        switch chapters.count > 10 ? listing.filter : .all {
         case .all: break
         case .unread: list = list.filter { !progressStore.isRead(chapterID: $0.id, mangaKey: manga.key) }
         case .downloaded: list = list.filter { downloads.isDownloaded(mangaKey: manga.key, chapterID: $0.id) }
@@ -66,7 +67,7 @@ struct MangaDetailsView: View {
             list = list.filter { marked.contains($0.id) }
         }
         if !chapterQuery.isEmpty { list = list.filter { ChapterFilter.matches($0, query: chapterQuery) } }
-        return newestFirst ? list.reversed() : list
+        return listing.newestFirst ? list.reversed() : list
     }
 
     private var displayManga: Manga { viewModel.details?.manga ?? manga }
@@ -240,7 +241,7 @@ struct MangaDetailsView: View {
                         Spacer()
                         if let current = savedProgress?.chapterID, chapters.count > 10, chapters.contains(where: { $0.id == current }) {
                             Button {
-                                chapterFilter = .all
+                                listing.filter = .all
                                 chapterQuery = ""
                                 folded = []
                                 Task {
@@ -252,10 +253,14 @@ struct MangaDetailsView: View {
                                 Label("My chapter", systemImage: "scope").font(.caption)
                             }
                         }
-                        Button {
-                            newestFirst.toggle()
+                        Menu {
+                            Picker("Order", selection: $listing.newestFirst) {
+                                Text("Newest first").tag(true)
+                                Text("Oldest first").tag(false)
+                            }
+                            Button("Use this order for all titles") { ChapterListing.useForAll(newestFirst: listing.newestFirst) }
                         } label: {
-                            Label(newestFirst ? "Newest first" : "Oldest first", systemImage: "arrow.up.arrow.down")
+                            Label(listing.newestFirst ? "Newest first" : "Oldest first", systemImage: "arrow.up.arrow.down")
                                 .font(.caption)
                         }
                     }
@@ -274,6 +279,7 @@ struct MangaDetailsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .refreshable { await viewModel.load() }
+        .onChange(of: listing) { _, new in new.save(for: manga.key) }
         .task {
             if viewModel.details == nil { await viewModel.load() }
         }
@@ -362,7 +368,7 @@ struct MangaDetailsView: View {
     /// Search and filter, shown for titles with more than a few chapters.
     @ViewBuilder
     private var chapterTools: some View {
-        Picker("Chapters", selection: $chapterFilter) {
+        Picker("Chapters", selection: $listing.filter) {
             ForEach(ChapterFilter.allCases) { Text($0.title).tag($0) }
         }
         .pickerStyle(.segmented)
@@ -622,7 +628,7 @@ struct MangaDetailsView: View {
                 if !missing.isEmpty, manga.sourceID != LocalRepository.source.id {
                     // Oldest first, whichever way the list is sorted.
                     Button("Download", systemImage: "arrow.down.circle") {
-                        downloads.enqueue(manga: displayManga, chapters: newestFirst ? missing.reversed() : missing)
+                        downloads.enqueue(manga: displayManga, chapters: listing.newestFirst ? missing.reversed() : missing)
                     }
                 }
             } label: {

@@ -180,6 +180,15 @@ struct ZoomableImageView: UIViewRepresentable {
         override func layoutSubviews() {
             super.layoutSubviews()
             picture.frame = side.frame(image: picture.image?.size ?? .zero, in: bounds.size)
+            picture.layer.minificationFilter = Self.filter(image: picture.image, in: picture.bounds.size, displayScale: traitCollection.displayScale)
+        }
+
+        /// The dots that make up grey in printed manga turn into a grid or waves when a page is shown much smaller than it is.
+        /// Averaging first prevents that, but softens lines a little, so a page near its own size goes without.
+        static func filter(image: UIImage?, in view: CGSize, displayScale: CGFloat) -> CALayerContentsFilter {
+            guard let image, view.width > 0, view.height > 0 else { return .linear }
+            let shrinks = max(image.size.width / view.width, image.size.height / view.height) * image.scale / max(displayScale, 1)
+            return shrinks > 1.3 ? .trilinear : .linear
         }
     }
 

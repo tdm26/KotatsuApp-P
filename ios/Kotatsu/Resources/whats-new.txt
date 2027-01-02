@@ -1,3 +1,6 @@
+- Chapter lists remember their order and filter for each title. Tap the order above the list to use yours for all titles
+- Webtoons: a tap that stops the strip while it's still gliding only stops it. Before, it could also jump a screen or show the controls
+- Fewer waves and grids in the dotted grey of manga pages when a page is much bigger than your screen, for example with two pages side by side
 - Add titles from a list: paste the names of what you read, or choose a text file or spreadsheet, and the app looks for them on your sites. Put "ch. 41" after a name to mark what you've read (Settings › Sync and backup › Add titles from a list)
 - Edit details: besides the name and cover, you can now change a title's author and genres, for when a site has them wrong or not at all. The library searches, filters and groups by yours (title page › ⋯ › Edit details)
 - Library: group your titles by author (⋯ › Group by › Author)

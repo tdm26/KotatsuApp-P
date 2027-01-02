@@ -204,6 +204,24 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(list.titles.map(\.title), ["Sun"])
     }
 
+    func testEachTitleKeepsHowItsChaptersAreListed() throws {
+        let suite = "chapter-listing-test"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func saved(_ key: String) -> ChapterListing { ChapterListing.saved(for: key, defaults: defaults) }
+        XCTAssertEqual(saved("a"), ChapterListing())
+        ChapterListing(newestFirst: false, filter: .unread).save(for: "a", defaults: defaults)
+        XCTAssertEqual(saved("a"), ChapterListing(newestFirst: false, filter: .unread))
+        XCTAssertTrue(saved("b").newestFirst)
+        ChapterListing.useForAll(newestFirst: false, defaults: defaults)
+        XCTAssertEqual(saved("a").filter, .unread)
+        XCTAssertFalse(saved("b").newestFirst)
+        ChapterListing(newestFirst: true).save(for: "b", defaults: defaults)
+        ChapterListing.move(from: "b", to: "c", defaults: defaults)
+        XCTAssertTrue(saved("c").newestFirst)
+        XCTAssertFalse(saved("b").newestFirst)
+    }
+
     func testReadsAPastedList() {
         let list = PastedTitles.parse("""
         1. Moon Ledger - ch. 41

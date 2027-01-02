@@ -1040,6 +1040,7 @@ struct ReaderView: View {
 
     /// `point` is on the screen, since a webtoon page can be much taller than it.
     private func handleStripTap(_ point: CGPoint) {
+        guard !autoScroller.touchStoppedStrip else { return }
         guard settings.tapToScroll, !autoScroller.isRunning, screenSize.height > 0,
               let part = AutoScroller.tapScroll(at: point.y / screenSize.height) else {
             showControls.toggle()
