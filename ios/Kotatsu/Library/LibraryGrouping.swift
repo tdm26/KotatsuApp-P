@@ -22,7 +22,7 @@ enum LibraryGrouping: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Keeps the order of `entries` inside each group. `unread` is nil until a title's chapters are known.
-    func groups(_ entries: [FavouriteEntry], siteName: (String) -> String,
+    func groups(_ entries: [FavouriteEntry], authors: (FavouriteEntry) -> [String] = { $0.manga.authors }, siteName: (String) -> String,
                 unread: (FavouriteEntry) -> Int?, started: (FavouriteEntry) -> Bool) -> [Group] {
         func grouped(_ title: (FavouriteEntry) -> String) -> [Group] {
             var groups: [Group] = []
@@ -52,7 +52,7 @@ enum LibraryGrouping: String, CaseIterable, Identifiable, Sendable {
             // The same person can be written "ODA Eiichiro" on one site and "Oda Eiichiro" on another.
             var names: [String: String] = [:]
             let groups = grouped { entry in
-                let name = entry.manga.authors.first?.trimmingCharacters(in: .whitespaces) ?? ""
+                let name = authors(entry).first?.trimmingCharacters(in: .whitespaces) ?? ""
                 guard !name.isEmpty else { return "" }
                 let key = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
                 if names[key] == nil { names[key] = name }

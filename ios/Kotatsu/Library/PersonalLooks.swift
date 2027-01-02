@@ -1,7 +1,7 @@
 import PhotosUI
 import SwiftUI
 
-/// Your own names and covers for titles. Only what's shown changes: searching other sites, moving and
+/// Your own names, covers, authors and genres for titles. Only what's shown changes: searching other sites, moving and
 /// tracking keep using the site's name.
 @MainActor
 final class PersonalLooks: ObservableObject {
@@ -32,12 +32,50 @@ final class PersonalLooks: ObservableObject {
         return name.isEmpty ? original : name
     }
 
+    /// What a site can have wrong or leave out.
+    enum Detail: String, CaseIterable {
+        case authors, genres
+        /// Kept among the names, so older versions of the app pass them on in sync and backups too.
+        func key(_ mangaKey: String) -> String { rawValue + "\n" + mangaKey }
+    }
+
+    /// Empty when the site's are used.
+    func details(_ detail: Detail, for mangaKey: String) -> [String] { Self.list(nameStore.text(for: detail.key(mangaKey))) }
+
+    func setDetails(_ list: [String], _ detail: Detail, for mangaKey: String, now: Date = Date()) {
+        setName(list.joined(separator: ", "), for: detail.key(mangaKey), now: now)
+    }
+
+    /// "Drama, comedy,, Drama" is two things.
+    nonisolated static func list(_ text: String) -> [String] {
+        var seen = Set<String>()
+        return text.split(whereSeparator: { ",\n、，".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+    }
+
+    /// With your authors and genres, but the site's name and cover.
+    func described(_ manga: Manga) -> Manga {
+        let authors = details(.authors, for: manga.key), genres = details(.genres, for: manga.key)
+        guard !authors.isEmpty || !genres.isEmpty else { return manga }
+        var shown = manga
+        if !authors.isEmpty { shown.authors = authors }
+        if !genres.isEmpty { shown.tags = genres }
+        return shown
+    }
+
+    func described(_ entry: FavouriteEntry) -> FavouriteEntry {
+        var shown = entry
+        shown.manga = described(entry.manga)
+        return shown
+    }
+
     func coverURL(for mangaKey: String) -> URL? {
         covers[mangaKey].map { folder.appendingPathComponent($0) }
     }
 
     /// The title as it's shown: with your name and cover, if it has them.
-    func apply(_ manga: Manga) -> Manga {
+    func apply(_ original: Manga) -> Manga {
+        let manga = described(original)
         let name = name(for: manga.key), cover = coverURL(for: manga.key)
         guard !name.isEmpty || cover != nil else { return manga }
         return Manga(
@@ -88,6 +126,12 @@ final class PersonalLooks: ObservableObject {
             setName(name, for: newKey)
             setName("", for: oldKey)
         }
+        for detail in Detail.allCases where details(detail, for: newKey).isEmpty {
+            let own = details(detail, for: oldKey)
+            guard !own.isEmpty else { continue }
+            setDetails(own, detail, for: newKey)
+            setDetails([], detail, for: oldKey)
+        }
         if let cover = covers[oldKey], covers[newKey] == nil {
             covers[newKey] = cover
             covers[oldKey] = nil
@@ -116,6 +160,8 @@ final class PersonalLooks: ObservableObject {
 struct EditLooksSheet: View {
     let manga: Manga
     @State private var name: String
+    @State private var authors: String
+    @State private var genres: String
     @State private var picked: PhotosPickerItem?
     @State private var newCover: UIImage?
     @State private var usesOriginalCover = false
@@ -125,7 +171,10 @@ struct EditLooksSheet: View {
 
     init(manga: Manga) {
         self.manga = manga
+        let shown = PersonalLooks.shared.described(manga)
         _name = State(initialValue: PersonalLooks.shared.name(for: manga.key))
+        _authors = State(initialValue: shown.authors.joined(separator: ", "))
+        _genres = State(initialValue: shown.tags.joined(separator: ", "))
     }
 
     private var hasOwnCover: Bool { newCover != nil || (looks.covers[manga.key] != nil && !usesOriginalCover) }
@@ -173,8 +222,16 @@ struct EditLooksSheet: View {
                 } footer: {
                     Text("To use a page, open it in the reader and pick Use as cover in its page tools. Names are included in backups and sync. Covers stay on this device.")
                 }
+                Section {
+                    LabeledContent("Author") { TextField("Not known", text: $authors, axis: .vertical).accessibilityLabel("Author") }
+                    LabeledContent("Genres") { TextField("None", text: $genres, axis: .vertical).accessibilityLabel("Genres") }
+                } header: {
+                    Text("Author and genres")
+                } footer: {
+                    Text("Put commas between several. The library searches, filters and groups by these. Empty a field to use the site's again.")
+                }
             }
-            .navigationTitle("Name and cover")
+            .navigationTitle("Edit details")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -208,6 +265,11 @@ struct EditLooksSheet: View {
         // The site's own name typed in again isn't a name of your own.
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         looks.setName(trimmed == manga.title ? "" : trimmed, for: manga.key)
+        for (detail, text, original) in [(PersonalLooks.Detail.authors, authors, manga.authors), (PersonalLooks.Detail.genres, genres, manga.tags)] {
+            let own = PersonalLooks.list(text)
+            // The same as on the site, so later changes there still show.
+            looks.setDetails(own == PersonalLooks.list(original.joined(separator: ",")) ? [] : own, detail, for: manga.key)
+        }
         if let newCover {
             guard looks.setCover(newCover, for: manga.key) else {
                 problem = "The cover couldn't be saved."

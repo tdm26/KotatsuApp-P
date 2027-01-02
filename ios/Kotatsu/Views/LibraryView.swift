@@ -59,7 +59,7 @@ struct LibraryView: View {
     /// Kept, because going through every title's genres each time the library draws would be slow.
     private func findGenres() {
         let hidden = privacy.hidden(in: library.entries)
-        genres = LibraryGenre.common(in: library.entries(in: selectedCategory).filter { !hidden.contains($0.id) })
+        genres = LibraryGenre.common(in: library.entries(in: selectedCategory).filter { !hidden.contains($0.id) }.map { looks.described($0) })
     }
 
     private var items: [FavouriteEntry] {
@@ -68,7 +68,7 @@ struct LibraryView: View {
         if !filter.isEmpty {
             list = list.filter { matchesSearch($0) }
         }
-        if let genre { list = list.filter { LibraryGenre.has(genre, $0) } }
+        if let genre { list = list.filter { LibraryGenre.has(genre, looks.described($0)) } }
         if downloadedOnly {
             let saved = Set(downloads.library.map(\.id))
             list = list.filter { saved.contains($0.id) }
@@ -102,7 +102,7 @@ struct LibraryView: View {
     private func matchesSearch(_ entry: FavouriteEntry) -> Bool {
         let note: String = notes.text(for: entry.id) + "\n" + looks.name(for: entry.id)
         let siteName: String = registry.sourceName(entry.manga.sourceID)
-        return entry.matches(filter, siteName: siteName, note: note, numbers: numbers(of: entry), trackers: Tracker.names(for: entry.id))
+        return looks.described(entry).matches(filter, siteName: siteName, note: note, numbers: numbers(of: entry), trackers: Tracker.names(for: entry.id))
     }
 
     private func chaptersLeft(_ entry: FavouriteEntry) -> Int? {
@@ -338,6 +338,7 @@ struct LibraryView: View {
         let opened = Set(progressStore.entries.map(\.mangaKey))
         let groups = grouping.groups(
             shown,
+            authors: { looks.described($0.manga).authors },
             siteName: { registry.sourceName($0) },
             unread: { UnreadCounts.shared.count($0, read: read[$0.id] ?? []) },
             started: { opened.contains($0.id) || !(read[$0.id] ?? []).isEmpty }

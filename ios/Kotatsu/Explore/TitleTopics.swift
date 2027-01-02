@@ -90,7 +90,7 @@ private struct LibraryMatchesView: View {
 
     var body: some View {
         let hidden = PrivateCategories.shared.hidden(in: library.entries)
-        let found = library.entries(in: nil).filter { !hidden.contains($0.id) && $0.matches(query, siteName: registry.sourceName($0.manga.sourceID), note: "") }
+        let found = library.entries(in: nil).filter { !hidden.contains($0.id) && looks.described($0).matches(query, siteName: registry.sourceName($0.manga.sourceID), note: "") }
         List(found) { LibraryCopyRow(entry: $0, title: looks.title(for: $0.id, original: $0.manga.title)) }
             .overlay {
                 if found.isEmpty { StateMessage(title: "Nothing in your library", message: "None of your titles match.", systemImage: "heart") }

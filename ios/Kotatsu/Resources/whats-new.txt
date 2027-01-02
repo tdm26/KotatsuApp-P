@@ -1,3 +1,4 @@
+- Edit details: besides the name and cover, you can now change a title's author and genres, for when a site has them wrong or not at all. The library searches, filters and groups by yours (title page › ⋯ › Edit details)
 - Library: group your titles by author (⋯ › Group by › Author)
 - Updates: a new chapter you started but didn't finish shows the page you're on
 - Fix: ComicHubFree showed no issues, or only the newest 50. Long series now list all of them

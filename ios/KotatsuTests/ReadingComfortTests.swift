@@ -1145,6 +1145,25 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertNil(looks.coverURL(for: "T:n"))
     }
 
+    func testOwnAuthorsAndGenres() {
+        let looks = PersonalLooks(inMemory: true)
+        let manga = Manga(id: "m", sourceID: "S", title: "Name", tags: ["Action"])
+        XCTAssertEqual(PersonalLooks.list(" Drama, comedy,,drama "), ["Drama", "comedy"])
+        looks.setDetails(["Oda"], .authors, for: manga.key)
+        looks.setDetails(["Drama", "Comedy"], .genres, for: manga.key)
+        XCTAssertEqual(looks.apply(manga).authors, ["Oda"])
+        XCTAssertEqual(looks.described(manga).tags, ["Drama", "Comedy"])
+        XCTAssertEqual(looks.apply(manga).title, "Name")
+        XCTAssertEqual(looks.name(for: manga.key), "")
+
+        let other = PersonalLooks(inMemory: true)
+        other.mergeNames(looks.names)
+        XCTAssertEqual(other.described(manga).authors, ["Oda"], "Backups and sync carry them")
+        looks.move(from: manga.key, to: "T:n")
+        XCTAssertEqual(looks.details(.genres, for: "T:n"), ["Drama", "Comedy"])
+        XCTAssertEqual(looks.described(manga), manga)
+    }
+
     func testCoverFromALongPageIsItsTop() {
         XCTAssertEqual(PersonalLooks.coverRect(for: CGSize(width: 800, height: 9000)), CGRect(x: 0, y: 0, width: 800, height: 1120))
         XCTAssertEqual(PersonalLooks.coverRect(for: CGSize(width: 800, height: 1200)).height, 1200)

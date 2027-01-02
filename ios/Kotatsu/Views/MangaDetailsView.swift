@@ -434,7 +434,8 @@ struct MangaDetailsView: View {
     // MARK: Header
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let described = looks.described(displayManga)
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 16) {
                 CoverImage(url: looks.coverURL(for: manga.key) ?? displayManga.coverURL, cornerRadius: 8)
                     .frame(width: 112, height: 158)
@@ -444,7 +445,7 @@ struct MangaDetailsView: View {
                     if !looks.name(for: manga.key).isEmpty {
                         Text(displayManga.title).font(.caption).foregroundStyle(.secondary)
                     }
-                    if !displayManga.authors.isEmpty {
+                    if !described.authors.isEmpty {
                         authorMenu
                     }
                     // Not a Label: in a list those get a wide column for the icon.
@@ -471,10 +472,10 @@ struct MangaDetailsView: View {
             if !displayManga.description.isEmpty {
                 DescriptionText(text: displayManga.description, opensTitles: true)
             }
-            if !displayManga.tags.isEmpty {
+            if !described.tags.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
-                        ForEach(displayManga.tags, id: \.self) { tag in
+                        ForEach(described.tags, id: \.self) { tag in
                             Menu {
                                 if manga.sourceID != LocalRepository.source.id {
                                     Button("More on \(registry.sourceName(manga.sourceID))", systemImage: "globe") { openScreen(.topic(.genre(tag), sourceID: manga.sourceID)) }
@@ -498,7 +499,7 @@ struct MangaDetailsView: View {
 
     /// The names, with a way to more of their titles.
     private var authorMenu: some View {
-        let authors = displayManga.authors.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        let authors = looks.described(displayManga).authors.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         return Menu {
             ForEach(authors, id: \.self) { author in
                 Section(author) {
@@ -842,7 +843,7 @@ struct MangaDetailsView: View {
                     Button {
                         showLooks = true
                     } label: {
-                        Label("Change name or cover", systemImage: "pencil")
+                        Label("Edit details", systemImage: "pencil")
                     }
                     Button {
                         showTracking = true

@@ -116,11 +116,11 @@ final class AppWalkthroughTests: XCTestCase {
         XCTAssertTrue(added.waitForExistence(timeout: 20), "The heart adds it right away")
 
         app.buttons["More"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Change name or cover"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Edit details"].waitForExistence(timeout: 10))
         // A tap while the menu is still opening is lost on a slow build machine.
         Thread.sleep(forTimeInterval: 1.5)
-        app.buttons["Change name or cover"].tap()
-        XCTAssertTrue(app.navigationBars["Name and cover"].waitForExistence(timeout: 60))
+        app.buttons["Edit details"].tap()
+        XCTAssertTrue(app.navigationBars["Edit details"].waitForExistence(timeout: 60))
         let name = app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.textViews.firstMatch
         // A tap while the sheet is still moving up is lost too, and the first keyboard of a simulator takes long to load.
         Thread.sleep(forTimeInterval: 2)
