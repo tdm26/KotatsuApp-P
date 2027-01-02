@@ -23,11 +23,20 @@
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>org.koitharu.kotatsu.ios.check-updates</string>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).downloads</string>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).updates</string>
 	</array>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Kotatsu saves pages you choose to your photo library.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Kotatsu connects to the comic server you add.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Kotatsu uses Face ID to unlock the app when the app lock is on.</string>
 	<key>CFBundleDocumentTypes</key>
@@ -42,12 +51,67 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>org.koitharu.kotatsu.cbz</string>
+				<string>org.koitharu.kotatsu.cbt</string>
+				<string>org.koitharu.kotatsu.cbr</string>
+				<string>org.koitharu.kotatsu.cb7</string>
 				<string>public.zip-archive</string>
+				<string>org.idpf.epub-container</string>
 			</array>
 		</dict>
 	</array>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.koitharu.kotatsu.cbr</string>
+			<key>UTTypeDescription</key>
+			<string>Comic book archive (RAR)</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>cbr</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.koitharu.kotatsu.cb7</string>
+			<key>UTTypeDescription</key>
+			<string>Comic book archive (7z)</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>cb7</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.koitharu.kotatsu.cbt</string>
+			<key>UTTypeDescription</key>
+			<string>Comic book archive (TAR)</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>cbt</string>
+				</array>
+			</dict>
+		</dict>
 		<dict>
 			<key>UTTypeIdentifier</key>
 			<string>org.koitharu.kotatsu.cbz</string>

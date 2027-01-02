@@ -51,6 +51,34 @@ final class WordPressParserTests: XCTestCase {
         XCTAssertEqual(urls.map(\.absoluteString), ["https://cdn.example.test/1.jpg", "https://cdn.example.test/2.jpg"])
     }
 
+    func testSitesWithTheirOwnThemeAreRead() throws {
+        let base = "https://madara.example.test"
+        let parser = AnyThemeParser(repository: madara)
+        let list = try SwiftSoup.parse("""
+        <a href="/manga/">All</a>
+        <article><a href="\(base)/manga/hero/"><img src="/wp-content/uploads/hero.webp" alt="Cover"></a><a href="\(base)/manga/hero/" title="Hero Returns">x</a>
+        <a href="\(base)/manga/hero/capitulo-9/">Capítulo 9</a></article>
+        <article><a href="/manga/second/"><img src="/wp-content/uploads/second.webp"><h3>Second Life</h3></a></article>
+        """, base)
+        let manga = try parser.titles(list)
+        XCTAssertEqual(manga.map(\.id), ["/manga/hero/", "/manga/second/"])
+        XCTAssertEqual(manga.last?.title, "Second Life")
+        XCTAssertEqual(try parser.titles(list, query: "second").map(\.id), ["/manga/second/"])
+
+        let chapters = try parser.chapters(SwiftSoup.parse("""
+        <a href="\(base)/manga/hero/capitulo-10-fim/">Capítulo 10 <span>hoje</span></a><a href="\(base)/manga/hero/capitulo-9-5/">9.5</a>
+        <a href="\(base)/manga/hero/">Hero</a><a href="\(base)/manga/other/capitulo-1/">Other</a>
+        """, base), path: "/manga/hero/")
+        XCTAssertEqual(chapters.map(\.id), ["/manga/hero/capitulo-9-5/", "/manga/hero/capitulo-10-fim/"])
+        XCTAssertEqual(chapters.map(\.chapterNumber), ["9.5", "10"])
+
+        let pages = try madara.madaraPageURLs(SwiftSoup.parse("""
+        <img src="/wp-content/uploads/2020/a.webp"><img src="/wp-content/uploads/2020/b.webp"><img src="/wp-content/uploads/2020/c.webp">
+        <img src="/wp-content/uploads/WP-manga/data/m/c/00.webp"><img src="/wp-content/uploads/WP-manga/data/m/c/01.webp">
+        """, base))
+        XCTAssertEqual(pages.map(\.lastPathComponent), ["00.webp", "01.webp"])
+    }
+
     func testMadaraChapterProtectorDecrypts() throws {
         // Made with OpenSSL 3: openssl enc -aes-256-cbc -md md5 -S 0102030405060708 -pass pass:nonce123 (no Salted__ header with -S)
         let script = """
@@ -89,12 +117,88 @@ final class WordPressParserTests: XCTestCase {
         """
         let urls = try reader.mangaReaderPageURLs(SwiftSoup.parse(page, "https://reader.example.test"))
         XCTAssertEqual(urls.map(\.lastPathComponent), ["a.jpg", "b.jpg"])
+
+        // MangaTv leaves a comma after the last picture and leaves out "https:".
+        let loose = """
+        <script>ts_reader.run({"sources":[{"source":"1","images":["//cdn.example.test/a.jpg","//cdn.example.test/b.jpg", ] }]});</script>
+        """
+        let looseURLs = try reader.mangaReaderPageURLs(SwiftSoup.parse(loose, "https://reader.example.test"))
+        XCTAssertEqual(looseURLs.map(\.absoluteString), ["https://cdn.example.test/a.jpg", "https://cdn.example.test/b.jpg"])
+    }
+
+    func testMadaraGenres() throws {
+        let menu = try SwiftSoup.parse(#"<header><ul class="second-menu"><li><a href="https://madara.example.test/manga-genre/%d9%85%d8%ba/">مغ</a></li></ul></header>"#)
+        XCTAssertEqual(try madara.madaraTags(menu).map(\.key), ["مغ"])
+        let form = try SwiftSoup.parse(#"""
+        <div class="checkbox-group"><div class="checkbox"><input id="b" value="drama" name="genre[]" type="checkbox"/><label for="b"> Drama (12) </label></div>
+        <div class="checkbox"><input id="a" value="sci-fi" name="genre[]" type="checkbox"/><label for="a">sci-fi 4,348</label></div></div>
+        """#)
+        XCTAssertEqual(try madara.madaraSearchTags(form), [FilterTag(key: "drama", title: "Drama"), FilterTag(key: "sci-fi", title: "Sci-Fi")])
+    }
+
+    func testFiltersLeaveOutGenresAndPickAType() {
+        var filter = MangaFilter()
+        let options = FilterOptions(allowsExcluding: true)
+        filter.cycle("7", in: options)
+        XCTAssertEqual(filter.tags, ["7"])
+        filter.cycle("7", in: options)
+        XCTAssertEqual(filter.excluded, ["7"])
+        XCTAssertTrue(filter.tags.isEmpty)
+        filter.kind = .manhwa
+
+        let site = WordPressRepository(site: WordPressSite(id: "R", name: "R", language: "en", domain: "reader.example.test", engine: .mangareader))
+        let url = site.mangaReaderListURL(query: "hero", order: .popular, page: 0, filter: filter).absoluteString.removingPercentEncoding ?? ""
+        XCTAssertTrue(url.contains("/manga/?") && url.contains("title=hero") && url.contains("genre[]=-7") && url.contains("type=manhwa"), url)
+        XCTAssertEqual(MangaDexRepository.filterItems(filter).map { $0.0 + "=" + $0.1 }, ["excludedTags[]=7", "originalLanguage[]=ko"])
+
+        let search = SavedSearch(name: "S", sourceID: "R", query: "", order: .popular, filter: filter)
+        XCTAssertEqual(search.filter, filter)
+        filter.cycle("7", in: options)
+        filter.kind = nil
+        XCTAssertTrue(filter.isEmpty)
     }
 
     func testRelativeDates() {
         let now = Date(timeIntervalSince1970: 1_000_000)
         XCTAssertEqual(WordPressDates.parse("3 days ago", pattern: nil, language: "en", now: now), now.addingTimeInterval(-3 * 86_400))
         XCTAssertNotNil(WordPressDates.parse("March 5, 2024", pattern: "MMMM d, yyyy", language: "en"))
+    }
+
+    func testRelativeDatesInOtherLanguages() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let calendar = Calendar(identifier: .gregorian)
+        let samples: [(String, Calendar.Component, Int)] = [
+            ("2 minggu yang lalu", .weekOfYear, 2), ("5 menit lalu", .minute, 5), ("3 saniye önce", .second, 3), ("1 Ay önce", .month, 1),
+            ("há 4 dias", .day, 4), ("2 mês atrás", .month, 2), ("hace una semana", .weekOfYear, 1), ("il y a 3 ans", .year, 3),
+            ("an hour ago", .hour, 1), ("منذ 3 أيام", .day, 3), ("منذ يومين", .day, 2), ("٥ ساعات ago", .hour, 5), ("3 วันที่แล้ว", .day, 3),
+            ("4 giờ trước", .hour, 4), ("6 дней назад", .day, 6), ("2 недели назад", .weekOfYear, 2), ("3日前", .day, 3), ("2시간 전", .hour, 2),
+            ("vor 2 Tagen", .day, 2), ("hier", .day, 1), ("kemarin", .day, 1), ("Bugün", .day, 0)
+        ]
+        for (text, unit, count) in samples {
+            XCTAssertEqual(WordPressDates.parse(text, pattern: nil, language: "en", now: now), calendar.date(byAdding: unit, value: -count, to: now), text)
+        }
+        XCTAssertNil(WordPressDates.parse("New", pattern: nil, language: "en", now: now))
+    }
+
+    func testStatusInOtherLanguages() {
+        for word in ["Completed", "Completo", "Tamamlandı", " Tamat ", "مكتمل", "จบแล้ว", "Terminé", "END"] {
+            XCTAssertTrue(Manga(id: "m", title: "M", status: word).isFinished, word)
+        }
+        XCTAssertEqual(Manga(id: "m", title: "M", status: "Devam Ediyor").statusTitle, "Ongoing")
+        XCTAssertEqual(Manga(id: "m", title: "M", status: "Season 2 soon").statusTitle, "Season 2 soon")
+        XCTAssertFalse(Manga(id: "m", title: "M").isFinished)
+    }
+
+    func testWrittenDatesInOtherLanguages() {
+        let calendar = Calendar(identifier: .gregorian)
+        let samples: [(String, String?, String)] = [
+            ("5 agosto 2024", "MMMM d, yyyy", "es"), ("Agustus 5, 2024", nil, "id"), ("August 5, 2024", "dd/MM/yyyy", "tr"), ("5 Ağustos 2024", nil, "tr"),
+            ("5 de agosto de 2024", nil, "pt"), ("2024-08-05", nil, "ar"), ("สิงหาคม 5, 2024", nil, "th"), ("สิงหาคม 5, 2567", nil, "th"), ("05/08/2024", "dd/MM/yyyy", "pt")
+        ]
+        for (text, pattern, language) in samples {
+            let parts = WordPressDates.parse(text, pattern: pattern, language: language).map { calendar.dateComponents([.year, .month, .day], from: $0) }
+            XCTAssertEqual([parts?.year, parts?.month, parts?.day], [2024, 8, 5], text)
+        }
     }
 
     func testGeneratedCatalogHasUniqueIDs() {

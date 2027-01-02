@@ -23,6 +23,20 @@ enum AppPaths {
         return url
     }
 
+    /// A file that can't be understood would be written over by the next change. A copy is kept next to it.
+    static func keepDamaged(_ file: URL) {
+        let copy = file.appendingPathExtension("damaged")
+        try? FileManager.default.removeItem(at: copy)
+        try? FileManager.default.copyItem(at: file, to: copy)
+    }
+
+    /// After a restart, nothing can be read until the device is unlocked once. iOS may still wake the app for a check.
+    static func isLocked(_ folder: URL = dataDirectory) -> Bool {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        guard let file = files.first(where: { $0.pathExtension == "json" }) else { return false }
+        return (try? FileHandle(forReadingFrom: file)) == nil
+    }
+
     /// Turns a source id into something safe to use as a folder name.
     static func safeName(_ raw: String) -> String {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
@@ -42,7 +56,9 @@ struct JSONFileStore<Value: Codable> {
 
     func load() -> Value? {
         guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder.kotatsu.decode(Value.self, from: data)
+        let value = try? JSONDecoder.kotatsu.decode(Value.self, from: data)
+        if value == nil { AppPaths.keepDamaged(url) }
+        return value
     }
 
     func save(_ value: Value) {

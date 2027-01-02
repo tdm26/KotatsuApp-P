@@ -7,8 +7,9 @@ struct ExploreView: View {
     @StateObject private var globalSearch = GlobalSearchViewModel()
     @State private var query = ""
     @State private var submittedQuery = ""
-    @State private var showImporter = false
-    @State private var importMessage: String?
+    @State private var renamingSearch: SavedSearch?
+    @AppStorage(PinnedSites.key) private var pinned = PinnedSites(rawValue: "")
+    @State private var path: [Screen] = []
     /// Language shown in Explore and used by the search across sources ("all" for every language).
     @AppStorage("kotatsu.explore.language.v1") private var language = "all"
     /// Also search sites that are turned off, to find the title on sites you haven't added yet.
@@ -16,6 +17,8 @@ struct ExploreView: View {
     @AppStorage("kotatsu.explore.search-all-sites.v2") private var searchAllSites = true
     @ObservedObject private var health = SourceHealthChecker.shared
     @ObservedObject private var router = AppRouter.shared
+    @ObservedObject private var recent = RecentSearches.shared
+    @ObservedObject private var progressStore = ReadingProgressStore.shared
 
     /// Enabled sources in the chosen language (multilingual sites always count).
     private var sourcesInLanguage: [MangaRepository] {
@@ -29,10 +32,12 @@ struct ExploreView: View {
     private var searchSources: [MangaRepository] {
         guard searchAllSites else { return sourcesInLanguage }
         let hideAdult = contentSettings.mode == .safe
-        return registry.repositories.filter { repository in
+        return registry.workingFirst(registry.repositories).filter { repository in
             let source = repository.source
             if source.id == LocalRepository.source.id { return false }
             if hideAdult && source.isAdultOnly { return false }
+            // Sites known to be closed only slow the search down.
+            if source.isDown && !registry.isEnabled(source.id) { return false }
             return language == "all" || source.language == language || source.language == "multi"
         }
     }
@@ -41,13 +46,31 @@ struct ExploreView: View {
         globalSearch.start(submittedQuery, in: searchSources)
     }
 
-    /// "Search" from Shortcuts or Siri.
-    private func searchIfAsked() {
-        guard case let .search(text)? = router.pending else { return }
-        router.pending = nil
+    private func search(for text: String) {
+        if let link = TitleLink.url(in: text) {
+            query = ""
+            path.append(.link(link))
+            return
+        }
         query = text
         submittedQuery = text
+        if !ReadingProgressStore.shared.incognito { recent.add(text) }
         runSearch()
+    }
+
+    /// "Search" from Shortcuts or Siri.
+    private func searchIfAsked() {
+        switch router.pending {
+        case let .search(text)?:
+            router.pending = nil
+            // The results are on the first page, and this can come from a title further in.
+            path = []
+            search(for: text)
+        case let .link(url)?:
+            router.pending = nil
+            path = [.link(url)]
+        default: break
+        }
     }
 
     private var enabledLanguages: [String] {
@@ -62,71 +85,48 @@ struct ExploreView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        ScreenStack(path: $path) {
             List {
                 if !submittedQuery.isEmpty {
                     globalResults
                 } else {
+                    recentSearches
+                    SavedSearchesSection(renaming: $renamingSearch)
                     Section {
+                        NavigationLink(value: Screen.newOnSites(sourcesInLanguage.map(\.source.id))) {
+                            Label("New on your sites", systemImage: "clock.arrow.circlepath")
+                        }
+                        NavigationLink(value: Screen.recommended) {
+                            Label("Recommended for you", systemImage: "sparkles")
+                        }
+                        NavigationLink(value: Screen.ownComics) {
+                            Label("Your own comics", systemImage: "folder")
+                        }
+                    }
+                    Section {
+                        ForEach(pinned.sorted(sourcesInLanguage) { $0.source.id }, id: \.source.id) { siteRow($0) }
+                        if sourcesInLanguage.isEmpty {
+                            Text(language == "all" ? "No sites are turned on yet." : "No sites in \(Self.languageName(language)) are turned on.")
+                                .foregroundStyle(.secondary)
+                        }
                         NavigationLink {
                             SourcesSettingsView()
                         } label: {
                             Label("Find and add sites (\(registry.repositories.count))", systemImage: "plus.magnifyingglass")
                         }
-                    }
-                    Section {
-                        NavigationLink {
-                            RecommendationsView()
-                        } label: {
-                            Label("Recommended for you", systemImage: "sparkles")
-                        }
-                    }
-                    Section {
-                        NavigationLink(value: SourceRoute(sourceID: LocalRepository.source.id)) {
-                            Label("On this iPhone", systemImage: "iphone")
-                        }
-                        Button {
-                            showImporter = true
-                        } label: {
-                            Label("Open a CBZ, ZIP or PDF file", systemImage: "doc.badge.plus")
-                        }
-                    } footer: {
-                        Text("Comic archives you open here, or put in the Kotatsu › Local folder in the Files app.")
-                    }
-                    Section {
-                        languagePicker
+                    } header: {
+                        Text(language == "all" ? "Your sites" : "Your sites in \(Self.languageName(language))")
                     } footer: {
                         Text(language == "all"
-                             ? "Showing sites in every language. Pick one to only see and search sites in that language."
-                             : "Only sites in \(Self.languageName(language)) (plus multilingual sites) are shown and searched.")
-                    }
-                    Section {
-                        if sourcesInLanguage.isEmpty {
-                            Text("No sites in \(Self.languageName(language)) are turned on. Turn some on with Find and add sites.")
-                                .foregroundStyle(.secondary)
-                        }
-                        ForEach(sourcesInLanguage, id: \.source.id) { repository in
-                            NavigationLink(value: SourceRoute(sourceID: repository.source.id)) {
-                                HStack {
-                                    SourceLabel(source: repository.source)
-                                    Spacer()
-                                    HealthDot(result: health.result(for: repository.source.id))
-                                }
-                            }
-                        }
-                    } header: {
-                        Text("Sources")
-                    } footer: {
-                        Text("Search sites by name, language or type with Find and add sites.")
+                             ? "Touch and hold a site to pin it to the top."
+                             : "Sites in other languages are hidden, except multilingual ones. Change this with the globe at the top.")
                     }
                 }
             }
             .navigationTitle("Explore")
-            .searchable(text: $query, prompt: "Search all your sites, e.g. a title")
-            .onSubmit(of: .search) {
-                submittedQuery = query
-                runSearch()
-            }
+            .modifier(RenameSavedSearch(search: $renamingSearch))
+            .searchable(text: $query, prompt: "Search all your sites, or paste a link")
+            .onSubmit(of: .search) { search(for: query) }
             .onChange(of: language) { _, _ in
                 guard !submittedQuery.isEmpty else { return }
                 runSearch()
@@ -136,6 +136,8 @@ struct ExploreView: View {
                 runSearch()
             }
             .task(id: router.pending) { searchIfAsked() }
+            // The task waits while another page is on top.
+            .onChange(of: router.pending) { _, _ in searchIfAsked() }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -159,19 +161,64 @@ struct ExploreView: View {
                 guard !submittedQuery.isEmpty else { return }
                 runSearch()
             }
-            .navigationDestination(for: SourceRoute.self) { route in
-                if let repository = registry.repository(for: route.sourceID) {
-                    SourceBrowseView(repository: repository)
+        }
+    }
+
+    private func siteRow(_ repository: MangaRepository) -> some View {
+        let id = repository.source.id
+        return NavigationLink(value: Screen.source(id)) {
+            HStack {
+                SourceLabel(source: repository.source)
+                Spacer()
+                if pinned.contains(id) {
+                    Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Pinned")
                 }
+                if progressStore.privateSites.contains(id) {
+                    Image(systemName: "eyeglasses").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Reading privately")
+                }
+                HealthDot(result: health.result(for: id))
             }
-            .navigationDestination(for: Manga.self) { MangaDetailsView(manga: $0) }
-            .fileImporter(isPresented: $showImporter, allowedContentTypes: LocalRepository.importTypes, allowsMultipleSelection: true) { result in
-                importMessage = LocalImport.handle(result)
+        }
+        .contextMenu {
+            Toggle(isOn: Binding(
+                get: { progressStore.privateSites.contains(id) },
+                set: { progressStore.setPrivate($0, sourceID: id) }
+            )) {
+                Label("Read this site privately", systemImage: "eyeglasses")
             }
-            .alert("Import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(importMessage ?? "")
+            Button { withAnimation { pinned.toggle(id) } } label: {
+                Label(pinned.contains(id) ? "Unpin" : "Pin to the top", systemImage: pinned.contains(id) ? "pin.slash" : "pin")
+            }
+            Button { withAnimation { registry.setEnabled(false, sourceID: id) } } label: {
+                Label("Turn off", systemImage: "eye.slash")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var recentSearches: some View {
+        if !recent.items.isEmpty {
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(recent.items, id: \.self) { text in
+                            Button(text) { search(for: text) }
+                                .buttonStyle(.bordered)
+                                .buttonBorderShape(.capsule)
+                                .lineLimit(1)
+                                .contextMenu {
+                                    Button("Remove", systemImage: "trash", role: .destructive) { recent.remove(text) }
+                                }
+                        }
+                    }
+                }
+            } header: {
+                HStack {
+                    Text("Recent searches")
+                    Spacer()
+                    Button("Clear") { recent.clear() }
+                        .font(.caption)
+                }
             }
         }
     }
@@ -197,9 +244,7 @@ struct ExploreView: View {
         if !globalSearch.matches.isEmpty {
             Section {
                 ForEach(globalSearch.matches) { match in
-                    NavigationLink {
-                        TitleSourcesView(match: match)
-                    } label: {
+                    NavigationLink(value: Screen.titleSources(match)) {
                         TitleMatchRow(match: match)
                     }
                 }
@@ -215,8 +260,8 @@ struct ExploreView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(result.items, id: \.key) { manga in
-                            NavigationLink(value: manga) {
-                                MangaGridCell(manga: manga)
+                            NavigationLink(value: Screen.manga(manga)) {
+                                BrowseCell(manga: manga)
                                     .frame(width: 104)
                             }
                             .buttonStyle(.plain)
@@ -231,14 +276,14 @@ struct ExploreView: View {
         if !globalSearch.sitesWithNothing.isEmpty || !globalSearch.sitesWithErrors.isEmpty {
             Section {
                 if !globalSearch.sitesWithNothing.isEmpty {
-                    DisclosureGroup("Not found on \(globalSearch.sitesWithNothing.count) site(s)") {
+                    DisclosureGroup("Not found on \(counted(globalSearch.sitesWithNothing.count, "site"))") {
                         ForEach(globalSearch.sitesWithNothing) { result in
                             Text(result.source.name).foregroundStyle(.secondary)
                         }
                     }
                 }
                 if !globalSearch.sitesWithErrors.isEmpty {
-                    DisclosureGroup("Couldn't search \(globalSearch.sitesWithErrors.count) site(s)") {
+                    DisclosureGroup("Couldn't search \(counted(globalSearch.sitesWithErrors.count, "site"))") {
                         ForEach(globalSearch.sitesWithErrors) { result in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(result.source.name)
@@ -267,7 +312,7 @@ struct ExploreView: View {
                             .buttonStyle(.borderless)
                     }
                     ProgressView(value: Double(globalSearch.searched), total: Double(max(globalSearch.total, 1)))
-                    Text(found == 0 ? "Results show up here as each site answers." : "Found on \(found) site(s) so far")
+                    Text(found == 0 ? "Results show up here as each site answers." : "Found on \(counted(found, "site")) so far")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -306,7 +351,7 @@ private struct SiteResultsHeader: View {
                 Text(result.source.name)
                 Text(isOn
                      ? (result.items.count == 1 ? "1 result" : "\(result.items.count) results")
-                     : "\(result.items.count) result(s) · not turned on yet")
+                     : "\(counted(result.items.count, "result")) · not turned on yet")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -356,7 +401,7 @@ private struct TitleMatchRow: View {
 }
 
 /// Every site a title was found on, to pick where to read it.
-private struct TitleSourcesView: View {
+struct TitleSourcesView: View {
     let match: GlobalSearchViewModel.TitleMatch
     @ObservedObject private var health = SourceHealthChecker.shared
 
@@ -364,7 +409,7 @@ private struct TitleSourcesView: View {
         List {
             Section {
                 ForEach(match.hits) { hit in
-                    NavigationLink(value: hit.manga) {
+                    NavigationLink(value: Screen.manga(hit.manga)) {
                         HitRow(hit: hit, health: health.result(for: hit.source.id))
                     }
                 }
@@ -405,10 +450,6 @@ private struct HitRow: View {
     }
 }
 
-struct SourceRoute: Hashable {
-    let sourceID: String
-}
-
 struct SourceLabel: View {
     let source: MangaSource
 
@@ -433,11 +474,30 @@ struct SourceBrowseView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var contentSettings: ContentSettingsStore
     @StateObject private var viewModel: SearchViewModel
-    @State private var searchText = ""
+    @State private var searchText: String
     @State private var showFilters = false
+    @EnvironmentObject private var library: LibraryStore
+    @ObservedObject private var hidden = HiddenTitles.shared
 
-    init(repository: MangaRepository) {
-        _viewModel = StateObject(wrappedValue: SearchViewModel(repository: repository))
+    /// Without what the reader hid. A search on the site shows everything it finds, and so do comics on the phone.
+    private var shown: [Manga] {
+        guard viewModel.query.isEmpty, viewModel.repository.source.id != LocalRepository.source.id else { return viewModel.results }
+        return hidden.visible(viewModel.results, owned: Set(library.entries.map(\.id)))
+    }
+
+    init(repository: MangaRepository, saved: SavedSearch? = nil) {
+        _viewModel = StateObject(wrappedValue: SearchViewModel(repository: repository, saved: saved))
+        _searchText = State(initialValue: saved?.query ?? "")
+    }
+
+    private func open(_ search: SavedSearch) {
+        let before = (viewModel.order, viewModel.filter)
+        viewModel.fill(from: search)
+        searchText = search.query
+        // A new order or filter reloads by itself.
+        if before == (viewModel.order, viewModel.filter) {
+            Task { await viewModel.reload() }
+        }
     }
 
     var body: some View {
@@ -458,19 +518,36 @@ struct SourceBrowseView: View {
             } else if viewModel.hasLoaded && viewModel.results.isEmpty {
                 StateMessage(title: "No manga found", message: "Try a different title, or check your content setting.", systemImage: "magnifyingglass")
             } else {
+                let shown = self.shown
+                let last = shown.last?.key
                 ScrollView {
                     LazyVGrid(columns: GridLayout.columns(for: typeSize), spacing: 16) {
-                        ForEach(viewModel.results, id: \.key) { manga in
-                            NavigationLink(value: manga) {
-                                MangaGridCell(manga: manga)
+                        ForEach(shown, id: \.key) { manga in
+                            NavigationLink(value: Screen.manga(manga)) {
+                                BrowseCell(manga: manga)
                             }
                             .buttonStyle(.plain)
-                            .task { await viewModel.loadMoreIfNeeded(current: manga) }
+                            // Runs again when a new page brought only hidden titles.
+                            .task(id: manga.key == last ? viewModel.results.count : 0) {
+                                if manga.key == last { await viewModel.loadMore() }
+                            }
                         }
                     }
                     .padding(.horizontal)
+                    if shown.isEmpty {
+                        StateMessage(title: "Everything here is hidden", message: "You chose to hide these titles in Settings › Sites and content › Hidden titles.",
+                                     systemImage: "eye.slash", actionTitle: viewModel.canLoadMore ? "Load more" : nil) {
+                            await viewModel.loadMore()
+                        }
+                    }
                     if viewModel.isLoadingMore {
                         ProgressView().padding()
+                    } else if viewModel.loadMoreFailed {
+                        VStack(spacing: 8) {
+                            Text("The next titles didn't load.").foregroundStyle(.secondary)
+                            Button("Try again") { Task { await viewModel.retryLoadMore() } }.buttonStyle(.bordered)
+                        }
+                        .padding()
                     }
                 }
                 .refreshable { await viewModel.reload() }
@@ -492,6 +569,9 @@ struct SourceBrowseView: View {
             Task { await viewModel.reload() }
         }
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                SavedSearchMenu(viewModel: viewModel, onOpen: open)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showFilters = true
@@ -525,6 +605,10 @@ struct SourceBrowseView: View {
         }
         .task {
             if !viewModel.hasLoaded { await viewModel.reload() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: LocalRepository.didChange)) { _ in
+            guard viewModel.repository.source.id == LocalRepository.source.id else { return }
+            Task { await viewModel.reload() }
         }
     }
 }
@@ -584,39 +668,44 @@ struct FilterSheet: View {
                     .pickerStyle(.menu)
                 }
             }
+            if !options.kinds.isEmpty {
+                Section("Type") {
+                    Picker("Type", selection: $draft.kind) {
+                        Text("Any").tag(MangaKind?.none)
+                        ForEach(options.kinds) { Text($0.title).tag(MangaKind?.some($0)) }
+                    }
+                    .pickerStyle(.menu)
+                }
+            }
             if !options.tags.isEmpty {
                 Section {
                     ForEach(options.tags.filter { tagSearch.isEmpty || $0.title.localizedCaseInsensitiveContains(tagSearch) }) { tag in
                         Button {
-                            toggle(tag, multiple: options.allowsMultipleTags)
+                            draft.cycle(tag.key, in: options)
                         } label: {
                             HStack {
                                 Text(tag.title).foregroundStyle(.primary)
                                 Spacer()
                                 if draft.tags.contains(tag.key) {
                                     Image(systemName: "checkmark").foregroundStyle(.tint)
+                                } else if draft.excluded.contains(tag.key) {
+                                    Image(systemName: "minus.circle.fill").foregroundStyle(.red)
                                 }
                             }
                         }
+                        .accessibilityValue(draft.tags.contains(tag.key) ? "Included" : draft.excluded.contains(tag.key) ? "Left out" : "")
                     }
                 } header: {
                     Text(options.allowsMultipleTags ? "Genres" : "Genre (pick one)")
                 } footer: {
-                    if !draft.tags.isEmpty {
+                    if options.allowsExcluding {
+                        Text("Tap once for titles with a genre, twice for titles without it.")
+                    } else if !draft.tags.isEmpty {
                         Text("\(draft.tags.count) selected")
                     }
                 }
             }
         }
         .searchable(text: $tagSearch, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a genre")
-    }
-
-    private func toggle(_ tag: FilterTag, multiple: Bool) {
-        if draft.tags.contains(tag.key) {
-            draft.tags.remove(tag.key)
-        } else {
-            if !multiple { draft.tags.removeAll() }
-            draft.tags.insert(tag.key)
-        }
     }
 }

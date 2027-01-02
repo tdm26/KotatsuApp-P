@@ -2,17 +2,21 @@ import Compression
 import Foundation
 
 /// Minimal ZIP support for backups and CBZ files: reads stored and deflated entries,
-/// writes stored (uncompressed) entries. ZIP64 is not supported.
+/// writes stored (uncompressed) entries. ZIP64 is not supported. Also reads TAR (CBT) files, as if all of it were stored.
 enum ZipError: LocalizedError {
     case notAZip
     case unsupported(String)
+    case packed
     case corrupt(String)
+    case tooBig
 
     var errorDescription: String? {
         switch self {
         case .notAZip: return "This file is not a ZIP archive."
         case .unsupported(let what): return "This archive uses \(what), which isn't supported."
+        case .packed: return "This RAR or 7z archive couldn't be opened. It may be damaged, need a password or be packed in a way the app can't read. Turning it into a CBZ helps, for example with Calibre on a computer."
         case .corrupt(let what): return "The archive is damaged (\(what))."
+        case .tooBig: return "This is too much for one file. Pick fewer chapters."
         }
     }
 }
@@ -29,10 +33,13 @@ struct ZipEntry: Sendable {
 struct ZipReader {
     let data: Data
     let entries: [ZipEntry]
+    private let isTar: Bool
 
     init(data: Data) throws {
         self.data = data
-        entries = try Self.readCentralDirectory(data)
+        isTar = Self.text(data, at: 257, length: 5) == "ustar"
+        if data.starts(with: Array("Rar!".utf8)) { throw ZipError.packed }
+        entries = try isTar ? Self.readTar(data) : Self.readCentralDirectory(data)
     }
 
     init(url: URL) throws {
@@ -45,6 +52,10 @@ struct ZipReader {
 
     func contents(of entry: ZipEntry) throws -> Data {
         let base = entry.localHeaderOffset
+        if isTar {
+            guard base + entry.compressedSize <= data.count else { throw ZipError.corrupt("entry size") }
+            return data.subdata(in: (data.startIndex + base)..<(data.startIndex + base + entry.compressedSize))
+        }
         guard base + 30 <= data.count, data.uint32(at: base) == 0x04034b50 else { throw ZipError.corrupt("local header") }
         let nameLength = Int(data.uint16(at: base + 26))
         let extraLength = Int(data.uint16(at: base + 28))
@@ -59,6 +70,44 @@ struct ZipReader {
         default:
             throw ZipError.unsupported("compression method \(entry.method)")
         }
+    }
+
+    /// The text of a fixed-size field, up to its first zero byte.
+    private static func text(_ data: Data, at offset: Int, length: Int) -> String {
+        guard offset + length <= data.count else { return "" }
+        let field = data[(data.startIndex + offset)..<(data.startIndex + offset + length)].prefix { $0 != 0 }
+        return String(data: field, encoding: .utf8) ?? String(data: field, encoding: .isoLatin1) ?? ""
+    }
+
+    /// Files are 512-byte headers, each followed by the file filled up to 512 bytes.
+    private static func readTar(_ data: Data) throws -> [ZipEntry] {
+        var entries: [ZipEntry] = []
+        var offset = 0
+        /// A name too long for its header comes in a block of its own before it.
+        var longName: String?
+        while offset + 512 <= data.count, data[data.startIndex + offset] != 0 {
+            guard let size = Int(text(data, at: offset + 124, length: 12).trimmingCharacters(in: .whitespaces), radix: 8),
+                  size >= 0, size <= data.count - offset - 512 else { throw ZipError.corrupt("file size") }
+            let body = offset + 512
+            switch data[data.startIndex + offset + 156] {
+            case UInt8(ascii: "L"):
+                longName = text(data, at: body, length: size)
+            case UInt8(ascii: "x"):
+                // Lines of "27 path=folder/picture.jpg".
+                longName = text(data, at: body, length: size).split(separator: "\n")
+                    .compactMap { line in line.range(of: " path=").map { String(line[$0.upperBound...]) } }.first ?? longName
+            case 0, UInt8(ascii: "0"):
+                let folder = text(data, at: offset + 257, length: 6) == "ustar" ? text(data, at: offset + 345, length: 155) : ""
+                let name = longName ?? (folder.isEmpty ? "" : folder + "/") + text(data, at: offset, length: 100)
+                entries.append(ZipEntry(name: name.hasPrefix("./") ? String(name.dropFirst(2)) : name, method: 0,
+                                        compressedSize: size, uncompressedSize: size, localHeaderOffset: body))
+                longName = nil
+            default:
+                longName = nil
+            }
+            offset = body + (size + 511) / 512 * 512
+        }
+        return entries
     }
 
     private static func readCentralDirectory(_ data: Data) throws -> [ZipEntry] {
@@ -88,8 +137,7 @@ struct ZipReader {
             let localOffset = Int(data.uint32(at: offset + 42))
             guard offset + 46 + nameLength <= data.count else { throw ZipError.corrupt("file name") }
             let nameData = data.subdata(in: (offset + 46)..<(offset + 46 + nameLength))
-            let utf8 = flags & 0x0800 != 0
-            let name = (utf8 ? String(data: nameData, encoding: .utf8) : String(data: nameData, encoding: .utf8) ?? String(data: nameData, encoding: .isoLatin1)) ?? ""
+            let name = String(data: nameData, encoding: .utf8) ?? String(data: nameData, encoding: .isoLatin1) ?? ""
             if flags & 0x1 != 0 { throw ZipError.unsupported("encryption") }
             entries.append(ZipEntry(name: name, method: method, compressedSize: compressed, uncompressedSize: uncompressed, localHeaderOffset: localOffset))
             offset += 46 + nameLength + extraLength + commentLength
@@ -100,6 +148,8 @@ struct ZipReader {
     /// Raw DEFLATE (Apple's COMPRESSION_ZLIB is raw deflate without a zlib header).
     static func inflate(_ input: Data, expectedSize: Int) throws -> Data {
         if expectedSize == 0 { return Data() }
+        // Deflate makes things at most 1,032 times smaller. A damaged file can claim any size.
+        guard !input.isEmpty, expectedSize <= input.count * 1_040 + 1_024 else { throw ZipError.corrupt("deflate data") }
         var output = Data(count: expectedSize)
         let written = output.withUnsafeMutableBytes { (destination: UnsafeMutableRawBufferPointer) -> Int in
             input.withUnsafeBytes { (source: UnsafeRawBufferPointer) -> Int in
@@ -118,14 +168,54 @@ struct ZipReader {
 /// Writes a ZIP with stored entries, readable by Android's ZipInputStream.
 struct ZipWriter {
     private var body = Data()
-    private var central = Data()
-    private var count: UInt16 = 0
+    private var directory = ZipDirectory()
 
     mutating func add(name: String, data: Data, date: Date = Date()) {
+        body.append(directory.add(name: name, data: data, date: date))
+        body.append(data)
+    }
+
+    func finish() -> Data { body + directory.end() }
+}
+
+/// The same, straight to a file, for more pictures than fit in memory.
+final class ZipFileWriter {
+    private let handle: FileHandle
+    private var directory = ZipDirectory()
+
+    init(url: URL) throws {
+        try Data().write(to: url)
+        handle = try FileHandle(forWritingTo: url)
+    }
+
+    func add(name: String, data: Data) throws {
+        guard directory.hasRoom(for: data) else { throw ZipError.tooBig }
+        try handle.write(contentsOf: directory.add(name: name, data: data, date: Date()))
+        try handle.write(contentsOf: data)
+    }
+
+    func finish() throws {
+        try handle.write(contentsOf: directory.end())
+        try handle.close()
+    }
+}
+
+/// Keeps track of what is in a ZIP while it's written.
+private struct ZipDirectory {
+    private var central = Data()
+    private var count = 0
+    private var offset = 0
+
+    /// Plain ZIP files end at 4 GB and 65,535 entries.
+    func hasRoom(for data: Data) -> Bool {
+        count < Int(UInt16.max) && offset + data.count + central.count + 100_000 < Int(UInt32.max)
+    }
+
+    /// Notes an entry and returns the header that goes before its data.
+    mutating func add(name: String, data: Data, date: Date) -> Data {
         let nameData = Data(name.utf8)
         let crc = CRC32.checksum(data)
         let (dosTime, dosDate) = Self.dosDateTime(date)
-        let offset = UInt32(body.count)
 
         var local = Data()
         local.append(le32: 0x04034b50)
@@ -140,8 +230,6 @@ struct ZipWriter {
         local.append(le16: UInt16(nameData.count))
         local.append(le16: 0)
         local.append(nameData)
-        body.append(local)
-        body.append(data)
 
         central.append(le32: 0x02014b50)
         central.append(le16: 20)          // version made by
@@ -159,22 +247,23 @@ struct ZipWriter {
         central.append(le16: 0)           // disk
         central.append(le16: 0)           // internal attributes
         central.append(le32: 0)           // external attributes
-        central.append(le32: offset)
+        central.append(le32: UInt32(offset))
         central.append(nameData)
         count += 1
+        offset += local.count + data.count
+        return local
     }
 
-    func finish() -> Data {
-        var out = body
-        let centralOffset = UInt32(out.count)
-        out.append(central)
+    /// Everything after the last entry.
+    func end() -> Data {
+        var out = central
         out.append(le32: 0x06054b50)
         out.append(le16: 0)
         out.append(le16: 0)
-        out.append(le16: count)
-        out.append(le16: count)
+        out.append(le16: UInt16(count))
+        out.append(le16: UInt16(count))
         out.append(le32: UInt32(central.count))
-        out.append(le32: centralOffset)
+        out.append(le32: UInt32(offset))
         out.append(le16: 0)
         return out
     }

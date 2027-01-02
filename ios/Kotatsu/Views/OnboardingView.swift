@@ -8,7 +8,7 @@ enum Onboarding {
     static func skipForExistingUsers(defaults: UserDefaults = .standard) {
         guard defaults.object(forKey: doneKey) == nil else { return }
         let used = defaults.object(forKey: "kotatsu.sources.enabled.v1") != nil
-            || defaults.object(forKey: "kotatsu.reading-progress.v1") != nil
+            || !ReadingProgressStore.shared.entries.isEmpty
             || !LibraryStore.shared.entries.isEmpty
         if used { defaults.set(true, forKey: doneKey) }
     }
@@ -107,7 +107,7 @@ private struct PickSitesPage: View {
             repository.source.family == "Custom" && repository.source.language == "en"
                 && !repository.source.isAdultOnly && repository.source.id != LocalRepository.source.id
         }
-        return Array(list.prefix(10))
+        return Array(registry.workingFirst(list).prefix(10))
     }
 
     var body: some View {
@@ -168,7 +168,7 @@ private struct SyncPage: View {
             } else {
                 Button("Choose a sync folder") { showPicker = true }
                     .buttonStyle(.bordered)
-                Text("Optional. You can do this later in Settings › Sync between devices.")
+                Text("Optional. You can do this later in Settings › Sync and backup.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

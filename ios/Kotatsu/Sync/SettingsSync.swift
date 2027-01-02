@@ -9,7 +9,7 @@ enum SettingsSync {
     /// app lock, download limits, notification timing) stay out.
     static let syncedPrefixes = [
         "kotatsu.reader.", "kotatsu.theme.", "kotatsu.explore.", "kotatsu.sources.",
-        "kotatsu.library.sort", "kotatsu.feed.", "kotatsu.content-filter", "kotatsu.mangadex."
+        "kotatsu.library.sort", "kotatsu.library.show-", "kotatsu.library.saved-views", "kotatsu.feed.", "kotatsu.content-filter", "kotatsu.mangadex."
     ]
 
     private static let hashKey = "kotatsu.sync.settings-hash"
@@ -40,6 +40,10 @@ enum SettingsSync {
         }
         return out
     }
+
+    /// True until this device's settings were synced once. What's set on a new device are mostly the app's own defaults,
+    /// which must not replace the settings of the others.
+    static func isJoining(_ defaults: UserDefaults) -> Bool { defaults.data(forKey: hashKey) == nil }
 
     /// When this device's settings last changed. Updated whenever the snapshot differs from the last one seen.
     static func localChangeDate(_ defaults: UserDefaults, now: Date = Date()) -> Date {

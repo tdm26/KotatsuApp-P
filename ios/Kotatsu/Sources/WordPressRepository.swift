@@ -65,6 +65,9 @@ struct WordPressSite: Codable, Sendable {
         options = try c.decodeIfPresent([String: String].self, forKey: .options) ?? [:]
     }
 
+    /// The day a check of every site found this one closed or changed ("2026-12-24"), see ios/scripts/mark_sites.py.
+    var down: String? { options["down"] }
+
     private func flag(_ key: String) -> Bool { options[key] == "true" }
 
     var datePattern: String? { options["datePattern"] }
@@ -116,7 +119,8 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             coverage: UserSites.isUserSite(site.id) ? "Added by you (\(site.engine.label) engine)" : "\(site.engine.label) site (ported from Android)",
             isAdultOnly: site.isAdult,
             domain: site.domain,
-            family: site.engine.label
+            family: site.engine.label,
+            isDown: site.down != nil
         )
     }
 
@@ -148,18 +152,83 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         case .madtheme: return try await madthemeList(query: trimmed, order: order, page: page, filter: filter)
         default: break
         }
-        let html: String
-        switch site.engine {
-        case .madara:
-            // Filters go through the theme's search page, which every Madara site has.
-            html = site.withoutAjax || !filter.isEmpty
-                ? try await getHTML(madaraSearchURL(query: trimmed, order: order, page: page, filter: filter))
-                : try await postHTML(url(path: "/wp-admin/admin-ajax.php"), form: madaraAjaxForm(query: trimmed, order: order, page: page))
-        default:
-            html = try await getHTML(mangaReaderListURL(query: trimmed, order: order, page: page, filter: filter))
+        if site.engine == .madara { return try await madaraList(query: trimmed, order: order, page: page, filter: filter) }
+        var found: [Manga] = [], check: Error?
+        do {
+            let html = try await getHTML(mangaReaderListURL(query: trimmed, order: order, page: page, filter: filter))
+            found = try parseMangaReaderList(SwiftSoup.parse(html, baseURL.absoluteString))
+        } catch let error as RepositoryError {
+            guard case .verificationRequired = error, page == 0, !trimmed.isEmpty, filter.isEmpty else { throw error }
+            check = error
         }
-        let document = try SwiftSoup.parse(html, baseURL.absoluteString)
-        return try site.engine == .madara ? parseMadaraList(document) : parseMangaReaderList(document)
+        guard found.isEmpty, page == 0, !trimmed.isEmpty, filter.isEmpty else { return found }
+        // Some sites replaced or broke the search page, or ask for a robot check only there.
+        // Their list of titles can look for a name as well.
+        guard let list = try? await getHTML(mangaReaderListURL(query: trimmed, order: order, page: 0, filter: filter, usesList: true)) else {
+            if let check { throw check }
+            return found
+        }
+        let words = trimmed.lowercased().split(separator: " ")
+        // A list that ignores the name would show every title.
+        let named = try parseMangaReaderList(SwiftSoup.parse(list, baseURL.absoluteString)).filter { manga in
+            words.contains { manga.title.lowercased().contains($0) }
+        }
+        if named.isEmpty, let check { throw check }
+        return named
+    }
+
+    /// Most Madara sites answer the theme's "load more" request. Some have switched it off (HTTP 400 or an
+    /// empty answer); those, and every filtered list, go through the search page, which they all have.
+    private func madaraList(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
+        var loadMoreAnswered = false
+        if !site.withoutAjax && filter.isEmpty {
+            do {
+                let html = try await postHTML(url(path: "/wp-admin/admin-ajax.php"), form: madaraAjaxForm(query: query, order: order, page: page))
+                let found = try parseMadaraList(SwiftSoup.parse(html, baseURL.absoluteString))
+                if !found.isEmpty || page > 0 { return found }
+                loadMoreAnswered = true
+            } catch {
+                if error is CancellationError || error.verificationURL != nil { throw error }
+            }
+        }
+        do {
+            let html = try await getHTML(madaraSearchURL(query: query, order: order, page: page, filter: filter))
+            let document = try SwiftSoup.parse(html, baseURL.absoluteString)
+            let found = try parseMadaraList(document)
+            if !found.isEmpty || (page > 0 && (filter.isEmpty || !query.isEmpty)) { return found }
+            if !query.isEmpty { return try AnyThemeParser(repository: self).titles(document, query: query) }
+            guard filter.isEmpty else { return try await madaraGenrePage(order: order, page: page, filter: filter) }
+        } catch {
+            if error is CancellationError { throw error }
+            // Nothing found, or past the last page.
+            if loadMoreAnswered && !query.isEmpty { return [] }
+            if error.userMessage.contains("HTTP 404") {
+                if query.isEmpty, !filter.isEmpty { return try await madaraGenrePage(order: order, page: page, filter: filter) }
+                if page > 0 { return [] }
+            }
+            guard page == 0, query.isEmpty, filter.isEmpty, error.verificationURL == nil else { throw error }
+        }
+        // A theme of the site's own: read its list of titles instead.
+        var list = site.listUrl ?? "manga/"
+        if !list.hasPrefix("/") { list = "/" + list }
+        let document = try SwiftSoup.parse(try await getHTML(url(path: list)), baseURL.absoluteString)
+        let found = try parseMadaraList(document)
+        return found.isEmpty ? try AnyThemeParser(repository: self).titles(document) : found
+    }
+
+    /// A few sites only search for words. A single genre still has a page of its own there.
+    private func madaraGenrePage(order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
+        guard filter.tags.count == 1, filter.status == nil, let genre = filter.tags.first else { return [] }
+        let path = "/" + (site.tagPrefix ?? "manga-genre/") + genre + (page > 0 ? "/page/\(page + 1)/" : "/")
+        let sort = [MangaSortOrder.popular: "views", .updated: "latest", .newest: "new-manga", .alphabetical: "alphabet"][order] ?? "views"
+        do {
+            let html = try await getHTML(url(path: path, query: [("m_orderby", sort)]))
+            return try parseMadaraList(SwiftSoup.parse(html, baseURL.absoluteString))
+        } catch {
+            // No such page, or past the last one.
+            if error.userMessage.contains("HTTP 404") { return [] }
+            throw error
+        }
     }
 
     private func madaraSearchURL(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter = MangaFilter()) -> URL {
@@ -218,8 +287,9 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         return form
     }
 
-    private func mangaReaderListURL(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter = MangaFilter()) -> URL {
-        if !query.isEmpty {
+    func mangaReaderListURL(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter = MangaFilter(), usesList: Bool = false) -> URL {
+        // The search page knows no filters. The list does, and can look for a name too.
+        if !query.isEmpty, filter.isEmpty, !usesList {
             return url(path: "/page/\(page + 1)/", query: [("s", query)])
         }
         let orderValue: String
@@ -233,7 +303,9 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         if !list.hasPrefix("/") { list = "/" + list }
         if !list.hasSuffix("/") { list += "/" }
         var items: [(String, String)] = [("order", orderValue), ("page", String(page + 1))]
-        items += filter.tags.sorted().map { ("genre[]", $0) }
+        if !query.isEmpty { items.append(("title", query)) }
+        items += filter.tags.sorted().map { ("genre[]", $0) } + filter.excluded.sorted().map { ("genre[]", "-" + $0) }
+        if let kind = filter.kind { items.append(("type", kind.rawValue)) }
         switch filter.status {
         case .ongoing: items.append(("status", "ongoing"))
         case .completed: items.append(("status", "completed"))
@@ -251,18 +323,35 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             var list = site.listUrl ?? "manga/"
             if !list.hasPrefix("/") { list = "/" + list }
             let document = try SwiftSoup.parse(try await getHTML(url(path: list)), baseURL.absoluteString)
-            return FilterOptions(tags: try madaraTags(document), statuses: MangaStatusFilter.allCases)
+            var tags = try madaraTags(document)
+            // Without genres in the menu there's still the search page, with a box to tick for each.
+            if tags.isEmpty, let html = try? await getHTML(madaraSearchURL(query: "", order: .popular, page: 0)) {
+                tags = try madaraSearchTags(SwiftSoup.parse(html, baseURL.absoluteString))
+            }
+            return FilterOptions(tags: tags, statuses: MangaStatusFilter.allCases)
         case .mangareader:
             var list = site.listUrl ?? "/manga"
             if !list.hasPrefix("/") { list = "/" + list }
             if !list.hasSuffix("/") { list += "/" }
             let document = try SwiftSoup.parse(try await getHTML(url(path: list)), baseURL.absoluteString)
-            return FilterOptions(tags: try mangaReaderTags(document), statuses: [.ongoing, .completed, .hiatus])
+            let tags = try mangaReaderTags(document)
+            return FilterOptions(tags: tags, statuses: [.ongoing, .completed, .hiatus], kinds: MangaKind.allCases, allowsExcluding: await canExclude(tags))
         case .madtheme:
             return try await madthemeFilterOptions()
         case .zeistmanga, .onemanga, .keyoapp:
             return FilterOptions()
         }
+    }
+
+    /// Only some versions of the theme can leave a genre out. Those have no title that is both with and without one.
+    /// The ones that go by a genre's name instead of its number never can, but find nothing for such a question either.
+    private func canExclude(_ tags: [FilterTag]) async -> Bool {
+        let common = ["action", "romance", "drama", "comedy", "fantasy", "adventure"]
+        guard let tag = common.lazy.compactMap({ name in tags.first { $0.title.lowercased() == name && Int($0.key) != nil } }).first else { return false }
+        let filter = MangaFilter(tags: [tag.key], excluded: [tag.key])
+        guard let html = try? await getHTML(mangaReaderListURL(query: "", order: .popular, page: 0, filter: filter)),
+              let document = try? SwiftSoup.parse(html, baseURL.absoluteString), let found = try? parseMangaReaderList(document) else { return false }
+        return found.isEmpty
     }
 
     /// Genre links in the header menu or the genres widget, keyed by their slug.
@@ -274,11 +363,29 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             guard var href = try? link.attr("href") else { return nil }
             while href.hasSuffix("/") { href.removeLast() }
             guard let range = href.range(of: prefix, options: .backwards) else { return nil }
-            let key = String(href[range.upperBound...])
+            // Arabic or Thai genres are percent-encoded in a link, and would be encoded again in the search.
+            let slug = String(href[range.upperBound...])
+            let key = slug.removingPercentEncoding ?? slug
             guard !key.isEmpty, !key.contains("/"), seen.insert(key).inserted else { return nil }
             let own = link.ownText().trimmingCharacters(in: .whitespacesAndNewlines)
             let title = own.isEmpty ? ((try? link.select(".menu-image-title").first()?.text()) ?? key) : own
             return FilterTag(key: key, title: title.capitalized)
+        }.sorted { $0.title < $1.title }
+    }
+
+    /// The boxes on the search page's advanced form.
+    func madaraSearchTags(_ document: Document) throws -> [FilterTag] {
+        var seen = Set<String>()
+        return try document.select("input[name^=genre]").array().compactMap { input -> FilterTag? in
+            let value = try input.attr("value")
+            let key = value.removingPercentEncoding ?? value
+            guard !key.isEmpty, seen.insert(key).inserted else { return nil }
+            let id = try input.attr("id")
+            let label = try (id.isEmpty ? nil : document.select("label").array().first { try $0.attr("for") == id }) ?? input.parent()
+            // Some add how many titles there are: "3D 4,348" or "Drama (12)".
+            let title = try (label?.text() ?? "").replacingOccurrences(of: #"\s+(\([\d.,]+\)|\d{1,3}(,\d{3})+)\s*$"#, with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return FilterTag(key: key, title: (title.isEmpty ? key : title).capitalized)
         }.sorted { $0.title < $1.title }
     }
 
@@ -371,13 +478,13 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
 
     func parseMadaraDetails(_ document: Document, path: String) throws -> Manga {
         let title = try document.select("h1").first()?.text() ?? document.select("meta[property=og:title]").attr("content")
-        let description = try document.select(site.selectDesc ?? "div.description-summary div.summary__content, div.summary_content div.post-content_item > h5 + div, div.summary_content div.manga-excerpt, div.post-content div.manga-summary, div.post-content div.desc, div.c-page__content div.summary__content").first()?.text() ?? ""
+        let description = DescriptionFormat.paragraphs(try document.select(site.selectDesc ?? "div.description-summary div.summary__content, div.summary_content div.post-content_item > h5 + div, div.summary_content div.manga-excerpt, div.post-content div.manga-summary, div.post-content div.desc, div.c-page__content div.summary__content").first()) ?? ""
         let tags = try document.select(site.selectGenre ?? "div.genres-content a").array().compactMap { try? $0.text() }
         let authors = try document.select("div.author-content a, div.artist-content a").array().compactMap { try? $0.text() }
         var status: String?
         for item in try document.select("div.post-content_item").array() {
             let heading = (try? item.select(".summary-heading").text()) ?? ""
-            if heading.localizedCaseInsensitiveContains("status") || heading.contains("Statut") || heading.contains("Estado") {
+            if SiteStatus.isLabel(heading) {
                 status = try? item.select("div.summary-content").last()?.text()
             }
         }
@@ -402,23 +509,35 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         let inline = try parseMadaraChapters(document)
         let hasAsyncHolder = try !document.select(site.selectTestAsync ?? "div.listing-chapters_wrap").array().isEmpty
         if hasAsyncHolder && !inline.isEmpty { return inline }
-        do {
-            let html: String
-            if site.postReq {
-                let mangaID = try document.select("div#manga-chapters-holder").attr("data-id")
-                let prefix = site.postDataReq ?? "action=manga_get_chapters&manga="
-                html = try await postHTML(url(path: "/wp-admin/admin-ajax.php"), rawBody: prefix + mangaID)
-            } else {
-                var mangaPath = path
-                while mangaPath.hasSuffix("/") { mangaPath.removeLast() }
-                html = try await postHTML(url(path: mangaPath + "/ajax/chapters/"), form: [])
+        // The theme has two ways to ask for chapters; sites switch between them with updates, so try both.
+        var failure: Error?
+        for byID in [site.postReq, !site.postReq] {
+            do {
+                let html: String
+                if byID {
+                    let mangaID = try document.select("div#manga-chapters-holder").attr("data-id")
+                    if mangaID.isEmpty && !site.postReq { continue }
+                    let prefix = site.postDataReq ?? "action=manga_get_chapters&manga="
+                    html = try await postHTML(url(path: "/wp-admin/admin-ajax.php"), rawBody: prefix + mangaID)
+                } else {
+                    var mangaPath = path
+                    while mangaPath.hasSuffix("/") { mangaPath.removeLast() }
+                    html = try await postHTML(url(path: mangaPath + "/ajax/chapters/"), form: [])
+                }
+                let answer = try SwiftSoup.parse(html, baseURL.absoluteString)
+                let ajax = try parseMadaraChapters(answer)
+                if !ajax.isEmpty { return ajax }
+                let links = try AnyThemeParser(repository: self).chapters(answer, path: path)
+                if !links.isEmpty { return links }
+            } catch {
+                if error is CancellationError { throw error }
+                failure = failure ?? error
             }
-            let ajax = try parseMadaraChapters(SwiftSoup.parse(html, baseURL.absoluteString))
-            return ajax.isEmpty ? inline : ajax
-        } catch {
             if !inline.isEmpty { return inline }
-            throw error
         }
+        let links = try AnyThemeParser(repository: self).chapters(document, path: path)
+        if links.isEmpty, let failure { throw failure }
+        return links
     }
 
     func parseMadaraChapters(_ document: Document) throws -> [Chapter] {
@@ -434,7 +553,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             return Chapter(
                 id: path.contains("?") ? path : path + style,
                 title: title,
-                chapterNumber: ManhuaTopRepository.chapterNumber(title),
+                chapterNumber: SiteClient.chapterNumber(title),
                 publishedAt: WordPressDates.parse(dateText, pattern: site.datePattern, language: site.language)
             )
         }
@@ -447,7 +566,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         for selector in titleCandidates {
             if let text = try document.select(selector).first()?.text(), !text.isEmpty { title = text; break }
         }
-        let description = try document.select(site.detailsDescriptionSelector ?? "div.entry-content").first()?.text() ?? ""
+        let description = DescriptionFormat.paragraphs(try document.select(site.detailsDescriptionSelector ?? "div.entry-content").first()) ?? ""
         let tags = try document.select(".seriestugenre > a, .wd-full .mgen > a, .mgen a").array().compactMap { try? $0.text() }
         let nsfw = try document.select(".restrictcontainer, .info-right .alr, .postbody .alr").first() != nil
         var status: String?
@@ -455,7 +574,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         for item in try document.select(".tsinfo .imptdt, .infotable tr").array() {
             let text = (try? item.text()) ?? ""
             let value: String? = (try? item.select("i, a, td:last-child").last()?.text()) ?? nil
-            if text.localizedCaseInsensitiveContains("status") || text.contains("Statut") || text.contains("Estado") || text.contains("Durum") {
+            if SiteStatus.isLabel(text) {
                 status = value
             } else if text.localizedCaseInsensitiveContains("author") || text.contains("Auteur") || text.contains("Autor") {
                 author = value
@@ -488,7 +607,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             return Chapter(
                 id: path,
                 title: title,
-                chapterNumber: ManhuaTopRepository.chapterNumber(title),
+                chapterNumber: SiteClient.chapterNumber(title),
                 publishedAt: WordPressDates.parse(date, pattern: site.datePattern, language: site.language)
             )
         }
@@ -503,7 +622,12 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         let document = try SwiftSoup.parse(html, pageURL.absoluteString)
         let urls: [URL]
         switch site.engine {
-        case .madara: urls = try madaraPageURLs(document)
+        case .madara:
+            if try document.select(".content-blocked, .login-required").first() != nil,
+               try document.select("#chapter-protector-data").first() == nil {
+                throw RepositoryError.signInRequired(message: "\(site.name) only shows this chapter to members.", url: pageURL)
+            }
+            urls = try madaraPageURLs(document)
         case .mangareader: urls = try mangaReaderPageURLs(document)
         case .zeistmanga: urls = try zeistPageURLs(document)
         case .onemanga: urls = try oneMangaPageURLs(document)
@@ -511,7 +635,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         case .madtheme: urls = try madthemePageURLs(document)
         }
         guard !urls.isEmpty else {
-            throw RepositoryError.unavailable("No images were found. This chapter may need a sign-in on the website.")
+            throw RepositoryError.signInRequired(message: "No pictures were found. \(site.name) may only show this chapter to members.", url: pageURL)
         }
         return urls.enumerated().map { Page(index: $0.offset, url: $0.element, headers: imageHeaders) }
     }
@@ -520,12 +644,9 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         if let protector = try document.select("#chapter-protector-data").first() {
             return try Self.decryptProtectedChapter(protector)
         }
-        if try document.select(".content-blocked, .login-required").first() != nil {
-            throw RepositoryError.unavailable("This chapter needs a sign-in on the website.")
-        }
         var root = try document.select(site.selectBodyPage ?? "div.main-col-inner div.reading-content").first()
         if root == nil { root = try document.select("div.reading-content").first() }
-        guard let root else { return [] }
+        guard let root else { return try AnyThemeParser(repository: self).pages(document) }
         let images = try root.select((site.selectPage ?? "div.page-break") + " img").array()
         let fallback = try images.isEmpty ? root.select("img").array() : images
         return uniqueURLs(fallback.compactMap(Self.imageURL))
@@ -548,7 +669,7 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
             }
         }
         if let script, let images = Self.tsReaderImages(script), !images.isEmpty {
-            return uniqueURLs(images.compactMap { URL(string: $0) })
+            return uniqueURLs(images.compactMap { URL(string: $0.hasPrefix("//") ? "https:" + $0 : $0) })
         }
         let images = try document.select(site.selectPage ?? "div#readerarea img").array()
         return uniqueURLs(images.compactMap(Self.imageURL))
@@ -556,7 +677,9 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
 
     static func tsReaderImages(_ script: String) -> [String]? {
         guard let open = script.firstIndex(of: "("), let close = script.lastIndex(of: ")"), open < close else { return nil }
+        // Some sites leave a comma after the last picture, which isn't allowed in JSON.
         let json = String(script[script.index(after: open)..<close])
+            .replacingOccurrences(of: #",\s*([\]}])"#, with: "$1", options: .regularExpression)
         guard let data = json.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let sources = object["sources"] as? [[String: Any]],
@@ -637,6 +760,11 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         return nil
     }
 
+    /// These themes end every address in a slash.
+    func titleIDs(for link: URL) -> [String] {
+        TitleLink.paths(of: link, endingInSlash: [.madara, .mangareader].contains(site.engine) ? true : nil)
+    }
+
     func relativePath(_ href: String?) -> String? {
         guard let href, !href.isEmpty, !href.hasPrefix("#"), !href.hasPrefix("javascript") else { return nil }
         guard let url = URL(string: href, relativeTo: baseURL) else { return nil }
@@ -691,40 +819,6 @@ struct WordPressRepository: MangaRepository, @unchecked Sendable {
         request.setValue(baseURL.absoluteString, forHTTPHeaderField: "Origin")
         let data = try await http.data(for: request)
         return String(decoding: data, as: UTF8.self)
-    }
-}
-
-/// Chapter dates on WordPress sites: either relative ("2 days ago") or in the site's pattern.
-enum WordPressDates {
-    static func parse(_ raw: String?, pattern: String?, language: String, now: Date = Date()) -> Date? {
-        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
-        let lower = raw.lowercased()
-        if let relative = relativeDate(lower, now: now) { return relative }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: language == "multi" ? "en_US_POSIX" : language)
-        formatter.dateFormat = pattern ?? "MMMM d, yyyy"
-        if let date = formatter.date(from: raw) { return date }
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        return formatter.date(from: raw)
-    }
-
-    static func relativeDate(_ text: String, now: Date) -> Date? {
-        let calendar = Calendar(identifier: .gregorian)
-        if text.contains("today") || text.contains("just now") { return now }
-        if text.contains("yesterday") { return calendar.date(byAdding: .day, value: -1, to: now) }
-        guard text.contains("ago") || text.contains("hace") || text.contains("atrás") || text.contains("lalu") || text.contains("il y a") || text.contains("önce") else { return nil }
-        let number = Int(text.components(separatedBy: CharacterSet.decimalDigits.inverted).first { !$0.isEmpty } ?? "") ?? 1
-        let units: [(String, Calendar.Component)] = [
-            ("sec", .second), ("min", .minute), ("hour", .hour), ("hora", .hour), ("jam", .hour), ("heure", .hour), ("saat", .hour),
-            ("day", .day), ("día", .day), ("dia", .day), ("hari", .day), ("jour", .day), ("gün", .day),
-            ("week", .weekOfYear), ("semana", .weekOfYear), ("minggu", .weekOfYear), ("semaine", .weekOfYear), ("hafta", .weekOfYear),
-            ("month", .month), ("mes", .month), ("bulan", .month), ("mois", .month), ("ay", .month),
-            ("year", .year), ("año", .year), ("ano", .year), ("tahun", .year), ("an", .year), ("yıl", .year)
-        ]
-        for (word, component) in units where text.contains(word) {
-            return calendar.date(byAdding: component, value: -number, to: now)
-        }
-        return nil
     }
 }
 

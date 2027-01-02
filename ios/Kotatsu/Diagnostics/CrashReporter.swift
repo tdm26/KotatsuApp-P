@@ -54,7 +54,7 @@ final class CrashReporter: NSObject, ObservableObject {
     /// Set on launch when the last session ended in a crash; the app offers to send it.
     @Published var showCrashPrompt = false
 
-    private let runningKey = "kotatsu.crash.running"
+    private let openKey = "kotatsu.crash.open.v2"
     private var started = false
 
     nonisolated static var directory: URL {
@@ -70,12 +70,14 @@ final class CrashReporter: NSObject, ObservableObject {
             CrashReporter.saveException(exception)
         }
         MXMetricManager.shared.add(self)
-        if UserDefaults.standard.bool(forKey: runningKey) {
+        // The system or an older version may have started the app in the background, so only `markRunning` says it's open.
+        let left = UserDefaults.standard.dictionary(forKey: openKey)
+        markRunning(false)
+        if Self.endedUnexpectedly(left, build: Self.versionLine(), bootedAt: Self.bootedAt) {
             let note = "The app closed unexpectedly while it was open (it may have crashed or run out of memory).\n\n" + CrashReporter.deviceInfo()
             CrashReporter.write(note, kind: "unexpected-exit")
             showCrashPrompt = true
         }
-        markRunning(true)
         reload()
         if !reports.isEmpty, hasUnseenReport() { showCrashPrompt = true }
         AppLog.record("App started, \(CrashReporter.versionLine())")
@@ -83,7 +85,21 @@ final class CrashReporter: NSObject, ObservableObject {
 
     /// True while the app is open; cleared when it goes to the background or quits normally.
     func markRunning(_ running: Bool) {
-        UserDefaults.standard.set(running, forKey: runningKey)
+        UserDefaults.standard.set(running ? ["build": Self.versionLine(), "booted": Self.bootedAt] as [String: Any] : nil, forKey: openKey)
+    }
+
+    /// The app was still open when it ended, and neither an update nor a restart of the device explains that.
+    nonisolated static func endedUnexpectedly(_ left: [String: Any]?, build: String, bootedAt: Double) -> Bool {
+        guard let left, left["build"] as? String == build, let booted = left["booted"] as? Double else { return false }
+        // Setting the clock moves this time a little.
+        return abs(booted - bootedAt) < 120
+    }
+
+    /// When the device was started, in seconds since 1970.
+    nonisolated static var bootedAt: Double {
+        var time = timeval()
+        var size = MemoryLayout<timeval>.stride
+        return sysctlbyname("kern.boottime", &time, &size, nil, 0) == 0 ? Double(time.tv_sec) : 0
     }
 
     func reload() {
@@ -100,12 +116,15 @@ final class CrashReporter: NSObject, ObservableObject {
 
     private let seenKey = "kotatsu.crash.seen-count"
 
+    /// After a freeze the app went on, so nobody needs to be told that it closed.
+    private var crashCount: Int { reports.filter { !$0.url.lastPathComponent.hasPrefix("hang-") }.count }
+
     private func hasUnseenReport() -> Bool {
-        reports.count > UserDefaults.standard.integer(forKey: seenKey)
+        crashCount > UserDefaults.standard.integer(forKey: seenKey)
     }
 
     func markSeen() {
-        UserDefaults.standard.set(reports.count, forKey: seenKey)
+        UserDefaults.standard.set(crashCount, forKey: seenKey)
         showCrashPrompt = false
     }
 
@@ -137,7 +156,7 @@ final class CrashReporter: NSObject, ObservableObject {
     /// A prefilled GitHub issue. The body is kept short; the full report is attached by hand.
     func issueURL() -> URL? {
         let latest = reports.first?.summary ?? "No crash saved"
-        let body = "**What happened:** \n\n**Latest report:** \(latest)\n\n```\n\(CrashReporter.deviceInfo())\n```\n\nPlease attach the \"Kotatsu report.txt\" file from Settings › Crash reports."
+        let body = "**What happened:** \n\n**Latest report:** \(latest)\n\n```\n\(CrashReporter.deviceInfo())\n```\n\nPlease attach the \"Kotatsu report.txt\" file from Settings › Updates, help and about › Crash reports."
         var components = URLComponents(string: "https://github.com/\(SiteRequest.repository)/issues/new")
         components?.queryItems = [
             URLQueryItem(name: "title", value: "Problem report: \(latest.prefix(60))"),
@@ -191,11 +210,12 @@ final class CrashReporter: NSObject, ObservableObject {
 
 extension CrashReporter: MXMetricManagerSubscriber {
     nonisolated func didReceive(_ payloads: [MXDiagnosticPayload]) {
-        var saved = 0
+        var saved = 0, crashes = 0
         for payload in payloads {
             for crash in payload.crashDiagnostics ?? [] {
                 CrashReporter.write(CrashReporter.describe(crash), kind: "crash")
                 saved += 1
+                crashes += 1
             }
             for hang in payload.hangDiagnostics ?? [] {
                 let text = "The app froze for \(hang.hangDuration.formatted())\n" + CrashReporter.deviceInfo() + "\n\n"
@@ -205,9 +225,10 @@ extension CrashReporter: MXMetricManagerSubscriber {
             }
         }
         guard saved > 0 else { return }
+        let hasCrashed = crashes > 0
         Task { @MainActor in
             CrashReporter.shared.reload()
-            CrashReporter.shared.showCrashPrompt = true
+            if hasCrashed { CrashReporter.shared.showCrashPrompt = true }
         }
     }
 }

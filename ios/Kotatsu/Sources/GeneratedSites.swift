@@ -6,12 +6,22 @@ import Foundation
 /// the one built into the app, so sites can be fixed or added without a new build.
 enum GeneratedSites {
     static var all: [WordPressSite] {
-        SiteListUpdater.cachedSites() ?? bundled
+        SiteListUpdater.cachedSites(notOlderThan: bundledVersion) ?? bundled
     }
 
+    /// Sites where a chapter opened in the last check of every site.
+    static var workingIDs: Set<String> {
+        let data = SiteListUpdater.cachedData(notOlderThan: bundledVersion) ?? bundledData
+        return data.map(SiteListUpdater.workingIDs) ?? []
+    }
+
+    private static let bundledData = Bundle.main.url(forResource: "sites", withExtension: "json").flatMap { try? Data(contentsOf: $0) }
+
+    /// A new build can carry a newer list than the one downloaded or published.
+    static let bundledVersion = bundledData.map { SiteListUpdater.version(of: $0) } ?? 0
+
     static let bundled: [WordPressSite] = {
-        guard let url = Bundle.main.url(forResource: "sites", withExtension: "json"),
-              let data = try? Data(contentsOf: url),
+        guard let data = bundledData,
               let sites = SiteListUpdater.decodeSites(data) else {
             assertionFailure("sites.json is missing or invalid")
             return []

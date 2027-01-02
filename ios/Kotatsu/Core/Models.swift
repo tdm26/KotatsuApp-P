@@ -64,6 +64,27 @@ struct Manga: Identifiable, Hashable, Codable, Sendable {
 
     var key: String { MangaKey.make(sourceID: sourceID, mangaID: id) }
 
+    /// The site says no more chapters are coming.
+    var isFinished: Bool { SiteStatus(status) == .completed }
+
+    /// The status in the app's words, or the site's own when it isn't a known one.
+    var statusTitle: String? { SiteStatus(status)?.rawValue ?? status }
+
+    /// Takes a new cover, description and status from the site, keeping what the site leaves out.
+    /// The title stays, so a title in the library doesn't change its name.
+    func refreshed(from new: Manga) -> Manga {
+        Manga(
+            id: id, sourceID: sourceID, title: title,
+            description: new.description.isEmpty ? description : new.description,
+            coverURL: new.coverURL ?? coverURL,
+            contentRating: new.contentRating == .unknown ? contentRating : new.contentRating,
+            webURL: new.webURL ?? webURL,
+            tags: new.tags.isEmpty ? tags : new.tags,
+            authors: new.authors.isEmpty ? authors : new.authors,
+            status: new.status ?? status
+        )
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, sourceID, title, description, coverURL, contentRating, webURL, tags, authors, status
     }
@@ -117,6 +138,8 @@ struct MangaDetails: Hashable, Sendable {
     let manga: Manga
     /// Chapters in reading order (oldest first), same as Android's `MangaDetails.chapters`.
     let chapters: [Chapter]
+    /// Numbers of chapters the site lists but doesn't show for free (yet). They aren't in `chapters`.
+    var locked: [String] = []
 }
 
 struct Page: Identifiable, Hashable, Sendable {
@@ -185,16 +208,25 @@ enum ContentFilterMode: String, CaseIterable, Identifiable, Sendable {
 enum RepositoryError: LocalizedError, Equatable {
     case invalidResponse
     case requestFailed(String)
+    /// The server says there's no such picture, so asking again won't help.
+    case gone(String)
+    /// Too many requests. `wait` is how many seconds the site asks for, when it says so.
+    case busy(message: String, wait: Double?)
     case decodingFailed
     case unavailable(String)
     /// The site answered with a bot check (usually Cloudflare); open it in the browser once.
     case verificationRequired(source: String, url: URL)
 
+    /// The chapter's own page, for sites that only show some chapters to members.
+    case signInRequired(message: String, url: URL)
+
     var errorDescription: String? {
         switch self {
+        case let .signInRequired(message, _), let .busy(message, _):
+            return message
         case .invalidResponse:
             return "The source returned an unexpected response."
-        case let .requestFailed(message):
+        case let .requestFailed(message), let .gone(message):
             return message
         case .decodingFailed:
             return "The source response could not be read."
@@ -213,7 +245,17 @@ extension Error {
 
     /// The page to open when a site needs a browser check before the app can read it.
     var verificationURL: URL? {
-        if case let .verificationRequired(_, url)? = self as? RepositoryError { return url }
-        return nil
+        switch self as? RepositoryError {
+        case let .verificationRequired(_, url)?, let .signInRequired(_, url)?: return url
+        default: return nil
+        }
+    }
+
+    var needsSignIn: Bool {
+        if case .signInRequired? = self as? RepositoryError { return true }
+        return false
     }
 }
+
+/// "1 title", "3 titles".
+func counted(_ count: Int, _ noun: String) -> String { "\(count) \(noun)\(count == 1 ? "" : "s")" }

@@ -28,12 +28,12 @@ struct WeebCentralRepository: MangaRepository, @unchecked Sendable {
         let document = try await client.document(client.url("/search"))
         var seen = Set<String>()
         let tags = try document.select("section[x-show=show_filter] div:contains(tags) fieldset label, fieldset label:has(input[name=included_tag])").array().compactMap { label -> FilterTag? in
-            let value = try label.select("input[id$=value], input").first()?.attr("value") ?? ""
-            guard !value.isEmpty, seen.insert(value).inserted else { return nil }
-            let title = try label.select("span").first()?.text() ?? value
-            return FilterTag(key: value, title: title)
+            // The search takes the genre's name. The first input's own value only says whether it's ticked.
+            let title = try (label.select("span").first()?.text() ?? label.text()).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty, seen.insert(title).inserted else { return nil }
+            return FilterTag(key: title, title: title)
         }
-        return FilterOptions(tags: tags, statuses: [.ongoing, .completed, .hiatus, .cancelled])
+        return FilterOptions(tags: tags, statuses: [.ongoing, .completed, .hiatus, .cancelled], kinds: MangaKind.allCases, allowsExcluding: true)
     }
 
     func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
@@ -53,7 +53,8 @@ struct WeebCentralRepository: MangaRepository, @unchecked Sendable {
             ("sort", cleaned.isEmpty ? sort.0 : "Best Match"), ("order", cleaned.isEmpty ? sort.1 : "Ascending"),
             ("official", "Any"), ("anime", "Any"), ("adult", "Any"), ("display_mode", "Full Display")
         ]
-        items += filter.tags.sorted().map { ("included_tag", $0) }
+        items += filter.tags.sorted().map { ("included_tag", $0) } + filter.excluded.sorted().map { ("excluded_tag", $0) }
+        if let kind = filter.kind { items.append(("included_type", kind.rawValue.capitalized)) }
         switch filter.status {
         case .ongoing: items.append(("included_status", "Ongoing"))
         case .completed: items.append(("included_status", "Complete"))
@@ -83,6 +84,12 @@ struct WeebCentralRepository: MangaRepository, @unchecked Sendable {
             return Manga(id: id, sourceID: source.id, title: title, coverURL: image.flatMap(SiteClient.imageURL),
                          webURL: URL(string: "https://\(client.host)/series/\(id)"))
         })
+    }
+
+    /// "/series/id/name"
+    func titleIDs(for link: URL) -> [String] {
+        let parts = link.path.split(separator: "/").map(String.init)
+        return parts.count >= 2 && parts[0] == "series" ? [parts[1]] : []
     }
 
     func mangaDetails(id: String) async throws -> MangaDetails {

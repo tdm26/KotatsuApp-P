@@ -7,7 +7,11 @@ struct SiteClient: Sendable {
     let http: SourceHTTP
 
     init(domain: String, name: String, session: URLSession = .shared) {
-        baseURL = URL(string: "https://\(domain)")!
+        self.init(baseURL: URL(string: "https://\(domain)")!, name: name, session: session)
+    }
+
+    init(baseURL: URL, name: String, session: URLSession = .shared) {
+        self.baseURL = baseURL
         http = SourceHTTP(session: session, sourceName: name)
     }
 
@@ -16,14 +20,18 @@ struct SiteClient: Sendable {
 
     func url(_ path: String, _ query: [(String, String)] = []) -> URL {
         if let absolute = URL(string: path), absolute.scheme != nil { return absolute }
-        let strict = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_.~"))
         var string = baseURL.absoluteString + (path.hasPrefix("/") ? path : "/" + path)
         if !query.isEmpty {
             string += (string.contains("?") ? "&" : "?") + query.map {
-                "\($0.0)=\($0.1.addingPercentEncoding(withAllowedCharacters: strict) ?? $0.1)"
+                "\($0.0)=\(Self.escaped($0.1))"
             }.joined(separator: "&")
         }
         return URL(string: string) ?? URL(string: string.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "") ?? baseURL
+    }
+
+    /// Text as it can stand in the query of an address.
+    static func escaped(_ text: String) -> String {
+        text.addingPercentEncoding(withAllowedCharacters: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_.~"))) ?? text
     }
 
     func document(_ url: URL, headers: [String: String] = [:]) async throws -> Document {
@@ -83,10 +91,17 @@ struct SiteClient: Sendable {
             .enumerated().map { Page(index: $0.offset, url: $0.element, headers: headers) }
     }
 
-    /// Chapter number from a label, preferring the number after "Chapter"/"Ch." ("Group 2 Chapter 386" -> "386").
+    /// The words for "chapter" the sites use, so that "Tome 3 Chapitre 12" isn't taken for chapter 3.
+    private static let chapterWords = "chapter|chapitre|chap|ch|episode|épisode|episodio|episódio|ep|capítulo|capitulo|capitolo|cap|kapitel|rozdział|bölüm|bolum"
+        + "|глава|розділ|эпизод|chương|chuong|bab|الفصل|فصل|บทที่|ตอนที่|ตอน"
+
+    /// Chapter number from a label, preferring the number after "Chapter"/"Ch." ("Group 2 Chapter 386" -> "386") or before "話".
     static func chapterNumber(_ text: String) -> String? {
-        if let range = text.range(of: #"(?i)(chapter|ch\.?|episode|ep\.?)\s*\d+(?:[.\-]\d+)?"#, options: .regularExpression) {
-            return ManhuaTopRepository.chapterNumber(String(text[range]))
+        let number = #"\d+(?:[.\-]\d+)?"#
+        for pattern in [#"(?i)(?:\#(chapterWords))[.:#\s\-]*\#(number)"#, #"\#(number)\s*[話话章回화]"#] {
+            if let range = text.range(of: pattern, options: .regularExpression) {
+                return ManhuaTopRepository.chapterNumber(String(text[range]))
+            }
         }
         return ManhuaTopRepository.chapterNumber(text)
     }

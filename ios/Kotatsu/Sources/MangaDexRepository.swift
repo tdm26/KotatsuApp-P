@@ -39,7 +39,7 @@ struct MangaDexRepository: MangaRepository, @unchecked Sendable {
     }
 
     private var dataSaver: Bool {
-        settingsDefaults.bool(forKey: Self.dataSaverKey)
+        settingsDefaults.bool(forKey: Self.dataSaverKey) || SmallerPictures.isOn
     }
 
     func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] {
@@ -48,7 +48,7 @@ struct MangaDexRepository: MangaRepository, @unchecked Sendable {
 
     func filterOptions() async throws -> FilterOptions {
         let data = try await http.data(for: makeURL("manga/tag", []))
-        return FilterOptions(tags: Self.parseTags(data), statuses: MangaStatusFilter.allCases)
+        return FilterOptions(tags: Self.parseTags(data), statuses: MangaStatusFilter.allCases, kinds: MangaKind.allCases, allowsExcluding: true)
     }
 
     /// `/manga/tag` → tags sorted by English name.
@@ -84,7 +84,7 @@ struct MangaDexRepository: MangaRepository, @unchecked Sendable {
             items.append(("title", trimmed))
             items.append(("order[relevance]", "desc"))
         }
-        items += filter.tags.sorted().map { ("includedTags[]", $0) }
+        items += Self.filterItems(filter)
         switch filter.status {
         case .ongoing: items.append(("status[]", "ongoing"))
         case .completed: items.append(("status[]", "completed"))
@@ -97,6 +97,24 @@ struct MangaDexRepository: MangaRepository, @unchecked Sendable {
         let url = makeURL("manga", items)
         let response: APIResponse<APIEntity> = try await http.decode(APIResponse<APIEntity>.self, from: url, decoder: .mangaDex)
         return response.data.compactMap { makeManga($0, policy: policy) }
+    }
+
+    static func filterItems(_ filter: MangaFilter) -> [(String, String)] {
+        let languages: [String]
+        switch filter.kind {
+        case .manga: languages = ["ja"]
+        case .manhwa: languages = ["ko"]
+        case .manhua: languages = ["zh", "zh-hk"]
+        case .none: languages = []
+        }
+        return filter.tags.sorted().map { ("includedTags[]", $0) } + filter.excluded.sorted().map { ("excludedTags[]", $0) }
+            + languages.map { ("originalLanguage[]", $0) }
+    }
+
+    /// "/title/id/name"
+    func titleIDs(for link: URL) -> [String] {
+        let parts = link.path.split(separator: "/").map(String.init)
+        return parts.count >= 2 && parts[0] == "title" ? [parts[1]] : []
     }
 
     func mangaDetails(id: String) async throws -> MangaDetails {

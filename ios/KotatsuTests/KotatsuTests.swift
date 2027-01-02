@@ -128,7 +128,7 @@ final class ReadingFlowTests: XCTestCase {
             progressStore: progressStore
         )
         await reader.load()
-        XCTAssertEqual(reader.pages.map(\.index), [0, 1])
+        XCTAssertEqual(reader.pages.map(\.index), [0, 1, 2])
     }
 }
 
@@ -203,7 +203,8 @@ private struct StubRepository: MangaRepository {
     func chapterPages(chapterID: String) async throws -> [Page] {
         [
             Page(index: 0, url: URL(string: "https://example.test/1.jpg")!),
-            Page(index: 1, url: URL(string: "https://example.test/2.jpg")!)
+            Page(index: 1, url: URL(string: "https://example.test/2.jpg")!),
+            Page(index: 2, url: URL(string: "https://example.test/3.jpg")!)
         ]
     }
 }
@@ -294,7 +295,7 @@ final class ReaderNavigationTests: XCTestCase {
         let search = SearchViewModel(repository: StubRepository())
         await search.search()
         XCTAssertEqual(search.results.count, 1)
-        await search.loadMoreIfNeeded(current: search.results[0])
+        await search.loadMore()
         XCTAssertFalse(search.canLoadMore)
     }
 }

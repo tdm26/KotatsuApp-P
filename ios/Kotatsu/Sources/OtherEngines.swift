@@ -117,7 +117,7 @@ extension WordPressRepository {
             .compactMap { entry -> Chapter? in
                 guard let chapterPath = relativePath(entry.href) else { return nil }
                 if chapterPath.split(separator: "/").last.map(String.init) == mangaSlug { return nil }
-                return Chapter(id: chapterPath, title: entry.title, chapterNumber: ManhuaTopRepository.chapterNumber(entry.title), publishedAt: entry.published)
+                return Chapter(id: chapterPath, title: entry.title, chapterNumber: SiteClient.chapterNumber(entry.title), publishedAt: entry.published)
             }
     }
 
@@ -168,7 +168,7 @@ extension WordPressRepository {
         let chapters = try document.select("#All_chapters ul li a").array().compactMap { link -> Chapter? in
             guard let path = relativePath(try link.attr("href")), seen.insert(path).inserted else { return nil }
             let title = try link.text()
-            return Chapter(id: path, title: title, chapterNumber: ManhuaTopRepository.chapterNumber(title))
+            return Chapter(id: path, title: title, chapterNumber: SiteClient.chapterNumber(title))
         }
         return chapters.reversed()
     }
@@ -231,7 +231,7 @@ extension WordPressRepository {
             let title = try link.select("span.truncate").first()?.text() ?? link.text()
             let date: String? = try link.select("div.text-xs.w-fit").last()?.text()
             return Chapter(
-                id: path, title: title, chapterNumber: ManhuaTopRepository.chapterNumber(title),
+                id: path, title: title, chapterNumber: SiteClient.chapterNumber(title),
                 publishedAt: WordPressDates.parse(date, pattern: site.datePattern ?? "MMM d, yyyy", language: site.language)
             )
         }

@@ -1,0 +1,267 @@
+- Moving a title to another site keeps the reading mode you chose for it, and whether its pages open translated
+- Your own comics: an issue of a series is named with its number, such as "Saga 12". Before, every issue that carries details about itself was just called "Saga"
+- Reader: pages that couldn't load after you left a chapter open for a while now do. Many sites change the addresses of their pages, and the app asks for the new ones
+- Reader: pages and chapters that failed without a connection load by themselves once it's back, and a page from a busy server is tried again after a short wait
+- Sync: a new device now takes over the settings of your other devices. Before, its fresh settings could replace theirs
+- Downloads: when a site says it gets too many requests, the app now takes a break and goes on by itself. Before, every chapter left from that site could fail
+- Checking for new chapters also waits for such a site, and then leaves it alone instead of asking for every title
+- Fix: "too many requests" was often shown as a check that you're not a robot
+- Looking for your titles on other sites no longer waits minutes for a site that doesn't answer, which makes moving titles and adding them from a list much faster
+- Fix: stopping "Check my sites", or starting it without a connection, marked sites that work as not working
+- Fix: the app could say it "closed unexpectedly" when nothing had gone wrong: after checking for new chapters in the background, after an update, or after the phone was restarted
+- Reader: turn off "Show a page between chapters" and the last page leads right into the next chapter (Settings › Reader › Chapters)
+- Chapter lists remember their order and filter for each title. Tap the order above the list to use yours for all titles
+- Webtoons: a tap that stops the strip while it's still gliding only stops it. Before, it could also jump a screen or show the controls
+- Fewer waves and grids in the dotted grey of manga pages when a page is much bigger than your screen, for example with two pages side by side
+- Add titles from a list: paste the names of what you read, or choose a text file or spreadsheet, and the app looks for them on your sites. Put "ch. 41" after a name to mark what you've read (Settings › Sync and backup › Add titles from a list)
+- Edit details: besides the name and cover, you can now change a title's author and genres, for when a site has them wrong or not at all. The library searches, filters and groups by yours (title page › ⋯ › Edit details)
+- Library: group your titles by author (⋯ › Group by › Author)
+- Updates: a new chapter you started but didn't finish shows the page you're on
+- Fix: ComicHubFree showed no issues, or only the newest 50. Long series now list all of them
+- All reader settings are now in Settings › Reader too, in groups. Before, most were only in the reader itself. "Find a setting" finds them, and the reader's own settings have a search field as well
+- Marked the wrong chapters as read? When you mark several at once, a bar now offers Undo. It also brings back the page you were on and the badge with new chapters
+- "Sum up the last chapters" now reads speech bubbles from left to right in comics and webtoons you read that way
+- New: smaller pictures, to save mobile data. A free service makes covers and pages smaller before they reach your phone. It's off until you turn it on in Settings › Sites and content
+- A title's page says which chapters are still locked on the site, for HiveToons, VortexScans, OmegaScans, ReManga, EzManga and a few more. Before, they just looked like they weren't out yet
+- Mihon and Tachiyomi backups now find titles from Weeb Central, Webtoons, HiveToons, VortexScans and OmegaScans
+- Links to titles on HiveToons, VortexScans and OmegaScans open in the app
+- Fix: titles from HiveToons, VortexScans, OmegaScans, ReManga, Webtoons and some smaller sites came out of an Android backup broken or without your place. Restore the backup again to fix them
+- Coming from Kotatsu on Android: when a title's site doesn't answer while you restore a backup, or isn't in this app, your place and bookmarks are no longer lost. They come back when the title loads. Move the title to another site and the app works out your place from how much you had read
+- Coming from Mihon or Tachiyomi: titles whose site isn't in this app now go on a list after you restore a backup, so the app can look for them on your sites and add them with what you've read (Settings › Sync and backup)
+- Mihon and Tachiyomi backups also bring your notes, bookmarked chapters and links to AniList, MyAnimeList, Kitsu and MangaUpdates. "Continue" then goes to the chapter after the last one you finished
+- Home servers: when your server gets another address, change it in the app and keep your titles and your place. You can also add a second address for when you're out, and the app picks the one that answers (Explore › Your own comics, then touch and hold the server)
+- Mac and iPad: the wheel of a mouse now turns pages that lie side by side. Before, it did nothing there. A zoomed page scrolls to its end first
+- Your own comic files open in the direction they say they're read in, when your reading mode turns pages from side to side
+- Chapters you save as comic files (CBZ or EPUB) now tell other apps to read them right to left, if that's how you read the title
+- Library: marking or downloading several titles at once is faster, shows how far it is, and "Select all" keeps what you selected in another category
+- Home servers: getting a very big comic no longer fills up the memory, which could close the app
+- Saving chapters as files now says so when a page is damaged, instead of blaming full storage
+- Go straight on to the next chapter: at the end of one, tap, swipe or press once more. Before, only the button did it, and the end of a webtoon ignored the volume buttons
+- Long webtoon chapters need far less memory, which could make iOS close the app in the middle of one
+- Fix: "Save to Photos" said it was saved even when the app wasn't allowed to
+- Covers on the screen load first. Before, every cover you scrolled past had to finish before them, so fast scrolling on a slow connection left you waiting
+- Fix: "Replace the other copy", when you add a title you already have from another site, lost your place, read chapters, note and tracking. They now move along
+- Fix: moving a title to a site where you had already read further put you back to the older place
+- Fix: a picture that was missing once stayed missing, even after the site added it
+- Fix: "Pack for a trip" named titles in private categories
+- Komga: chapters you read or mark while your server can't be reached are marked there the next time it can. Before, those marks were lost
+- Fix: titles in private categories were still named in Statistics, Year in review, recommendations and the list of titles that couldn't be checked
+- Fix: when your AniList sign-in had ended, the app only said "Invalid token". It now asks you to sign in again
+- Fix: the app lock only asked when Kotatsu was started, not when you came back to it. It now locks again each time, after the delay you chose (Settings › Privacy)
+- Fix: while locked, or in the app switcher, an open chapter stayed in view. The lock now covers everything
+- Fix: when a search on a site failed, the titles of the search before stayed on screen as if they were the answer
+- Fix: replacing a comic in the Files app with another of the same name still showed the old pages and cover
+- Opening or dropping a big comic file no longer freezes the app while it's added, and your own comics show it right away
+- Recommendations stay when AniList doesn't answer, and the app says so instead of "no suggestions"
+- Fix: turning the phone could move you to another page of a webtoon. It now goes back to the spot where you were, also when the pages take a while to settle
+- Fix: with webtoons set narrower than the screen, turning or unfolding the phone moved the strip to the left edge, and could mark the chapter as read
+- Fix: tapping "next chapter" twice quickly could show one chapter's pages under the other's name
+- Fix: moving a title to another site lost chapters that were only marked as read, for example after importing a backup
+- Turning pages saves less, which should spare the battery when you have a long history
+- Fix: with sync turned on, the app could stop responding for a moment every few minutes, or for longer when iCloud was slow. Syncing and the daily backup now happen in the background, and a sync with nothing new no longer writes anything
+- Fix: chapters the app downloads by itself went on over mobile data when you left Wi-Fi halfway, even with "Only on Wi-Fi" on. They now wait. To get one anyway, touch and hold it in Downloads
+- Fix: opening the app without a connection used up the check for new chapters, so the next one came hours later
+- Statistics, your streak and your year in review are now part of backups and sync. Before, they were lost when you installed the app again
+- Library: sort by newest chapter or by fewest chapters left, and show only titles you don't track yet (filter › Not tracked, or type tracked:no)
+- Library: pin titles to keep them at the top, whichever way it's sorted (touch and hold a cover › Pin to the top)
+- Choose the order of the tabs and turn off the ones you don't use (Settings › Appearance › Tabs)
+- Tracking: paste the link of a title's page on AniList, MyAnimeList, Kitsu or MangaUpdates into the search, for when its name finds the wrong one. "id:" and a number works too
+- Sync and backups: chapters you left halfway keep their page on your other devices too
+- Choose several chapters of a title to mark, download or delete them together: touch and hold a chapter › Choose several. To pick a whole stretch, hold the last one › Choose up to here
+- Reader: choose up to three buttons for the top bar, such as Translate, Share page or Read aloud (reader settings › Display › Buttons in the top bar)
+- Tracking: hide single titles from other people on AniList and Kitsu (a title's ••• menu › Tracking › Only I can see this)
+- Downloads: choose several titles and delete them together (⋯ › Choose several)
+- Give each library category its own reading mode, for example right to left for manga and a long strip for webtoons (Library › ⋯ › Manage categories)
+- Library: show only covers, without the names under them (⋯ › Show names under covers)
+- After an update, the library shows what changed. The whole list is in Settings › Updates, help and about › What's new. When a newer version is out, only the changes you don't have yet are listed
+- Large text: History shows its page, time and site again instead of dots, stars no longer overlap, and the reader's bar has room for the title
+- Downloads: when a site has lost a page of a chapter, the rest is saved and a note stands in for that page. Before, the whole chapter failed
+- Two pages side by side meet in the middle on a phone held sideways, instead of standing apart. For a bit of space between them, there's a setting (reader settings › Layout)
+- Fix: "Fill the width when the screen is wide" did nothing unless two pages side by side and "Fit layout to screen shape" were both off
+- The reader's own chapter list shows volumes too
+- Chapter lists show volumes: tap a volume to fold it away, or mark or download all of it from its menu (⋯). For titles whose site names the volumes
+- The app's browser, used for robot checks, blocks ads and stops pages from sending you to another site. Its menu (⋯) can turn the ad blocking off
+- Reader: "Fill the width when the screen is wide" shows one page as wide as an iPad or a phone held sideways. A tap goes down the page first, then to the next one (reader settings › Layout)
+- "Translate in the bubbles" also translates speech bubbles that are cut in two between the pictures of a webtoon
+- Private DNS: when your internet provider blocks sites, the app can look them up at Cloudflare, Google, Quad9 or AdGuard instead (Settings › Sites and content)
+- Clear cookies, for when a site keeps asking for a robot check (Settings › Downloads and storage)
+- Pinch to zoom in webtoons: zoom the whole strip up to three times, keep scrolling, and drag to the sides. Pinch back to fit the screen
+- Reader background "Match the page": the space around a page takes on the page's own colour, white or black (reader settings › Background)
+- Read aloud speaks the translation when "Translate in the bubbles" is on
+- Translate in the bubbles: in the reader's page tools (⋯). The next pages are translated while you read, on your device, and the words show inside the speech bubbles. The app remembers it for each title, and the reader's settings have the language. Needs iOS 18 or macOS 26
+- Japanese written in columns is found when you translate, look up words or have a page read aloud
+- Two more sites in English: MangaKatana and MangaHere
+- Each chapter keeps its own page: when you read something else of a title in between, a chapter you left halfway opens where you stopped, and the chapter list shows the page
+- Shortcuts app: open a library title, turn incognito mode on or off (for example when a Focus starts), and get the minutes you read today
+- Look back can sum up the last chapters you read in a few sentences, from the text on their pages. It's written on your device and needs iOS 26 with Apple Intelligence
+- Mac and iPad keyboards: Command with 1 to 4 opens the library, history, explore and downloads, Command-R checks for new chapters and Command-comma opens the settings
+- Tracking: see and set your score on AniList, MyAnimeList and Kitsu, on a linked title's Tracking page. Settings › Tracking can also send your stars as scores, and offer tracking whenever you add a title
+- Library search understands status:completed, unread:>10, chapters:<50, stars:5 and genre:drama,comedy
+- Keep a library search or filter as a view: it shows next to your categories
+- Home servers behind Cloudflare Access or a similar login page: type the headers it asks for when you add the server
+- Library: the Read next row can be hidden
+- Turn off translation groups you don't like for a title: its page › ⋯ › Translation groups. Their chapters are no longer listed, counted, announced or downloaded
+- New widget "New chapters" for the Home Screen: titles in your library with new chapters, and the ones expected this week
+- Reader: going back from a chapter's first page opens the last page of the chapter before. Tap or swipe back, or pull a webtoon down and let go
+- Descriptions show headings, lists and links properly instead of ** and [ ] signs, and keep their paragraphs. A link to a title on one of your sites opens in the app
+- Library: filter for titles with bookmarks
+- iOS 26 and later: downloads and long checks for new chapters can go on after you leave the app. The Lock Screen shows how far they are and has a button to stop them
+- Titles in private categories are no longer named on the Lock Screen while they download
+- Fix: search found nothing on ScanVf and AnzMangasHd unless you typed the start of the name, and nothing at all on KomikStation, KomikCinta and similar sites when only their search page has a robot check
+- Fix: genres in Arabic, Thai and other scripts did nothing when you filtered by them
+- About 20 more sites have genres to filter by
+- Filter: pick manga, manhwa or manhua, on MangaDex, Weeb Central, MangaPill and many other sites. Where the site can do it, tap a genre twice to leave it out. Saved searches keep both
+- Fix: filtering by genre on Weeb Central didn't work
+- Fix: a search on many sites ignored the filter you had set
+- Change name or cover: a button clears the name
+- Fix: many sites that aren't in English showed no chapter dates or wrong ones. On Indonesian sites, "2 weeks ago" was read as 2 minutes ago. This also makes "next chapter expected" better there
+- Finished titles are recognised in more languages, so they can be left out of checks for new chapters and are grouped as Finished. The status is shown in English
+- A title you're reading shows about how long the rest takes at your pace, above its chapters
+- iPad: with an Apple Pencil that has them, a double-tap turns the page and a squeeze goes back
+- Fix: on many sites "Volume 3 Chapter 12" could be taken for chapter 3, which mixed up tracking, missing chapters and matching between sites. Numbers in Arabic and full-width digits are read now too
+- Fix: finishing a chapter could set your progress on AniList, MyAnimeList, Kitsu or MangaUpdates back, when you had gone further on their website or in another app
+- Tracking: a title's Tracking page shows where it stands on the service now. If you're further there, one tap marks those chapters as read here
+- Komga: your page is saved on the server too, so you can go on where you left off on another device. Open the title's page to pick up the newest place
+- Kavita: downloading a chapter no longer marks it as read here
+- Home servers without single pages can now hand over CBR and CB7 files
+- When a title's chapters are marked as read but it has no saved place, its button now goes on with the next unread chapter ("Read chapter 51") instead of starting at chapter 1
+- Clearer names: "Popular in your genres" (now also under Explore › Recommended for you) and "Sites" in Settings
+- Your own comics: CBR (RAR) and CB7 (7z) files open now. Ones with a password don't
+- PDF comics open right away. Before, every page was drawn first, which took long for thick books
+- A cover lying beside the chapter folders in a comic file no longer shows up as a chapter called "All pages"
+- Library: filter by genre. "Sci-Fi" and "Sci Fi" count as the same one
+- Library: each category can keep its own sort order (library ⋯ menu › Sort each category its own way)
+- Deleting a category asks first, and can move its titles to another category
+- Turning pages no longer redraws your library, History and Explore behind the reader, which should make reading smoother with a long history
+- Checking a big library for new chapters redraws it at most about once a second instead of several times per title, so scrolling should stutter less meanwhile
+- Downloads are faster: three pages at a time instead of one
+- Downloads no longer fill the picture cache with a second copy of every page, which also pushed out the pages you were reading
+- When a site wants to check that you're not a robot, its other downloads stop too, and Downloads has a button to do the check and go on
+- Swipe a waiting download and choose Next to get that chapter first. "Cancel all" asks before it throws away a long list
+- Continue opens faster: the chapter you're about to read is asked for while you're still on the title page, in History or in the library (not on mobile data if you turned on "Load ahead only on Wi-Fi")
+- Going back to a chapter you just read doesn't load its page list again
+- The page on your screen is prepared before the ones after it, so fast page turning waits less
+- Control Center: add a "Continue reading" button that opens the chapter you were reading last. It also works on the Lock Screen and the Action button (iOS 18 or newer)
+- Reader: "Page slider at the side when pages go down" puts the slider where your thumb is, in webtoon and top-to-bottom mode (reader settings)
+- Reader: choose how big the edges you tap to turn pages are (reader settings › Tap zones)
+- New sites: MangaMana (French) and TemakiMangas (Portuguese)
+- New chapter notifications have two more buttons: Mark as read and Download. They work without opening the app (hold the notification to see them)
+- Search finds titles when you leave out words: "attack titan" now matches "Attack on Titan"
+- When the next titles on a site don't load, there's a button to try again. Before, the list just ended
+- Fix: with a big library, background checks always looked at the same titles first and often never got to the rest. The ones that waited longest now go first
+- Fix: when a site sent an error page instead of a page's picture, trying again showed the same error until the cache was cleared
+- PDF and EPUB comics with a table of contents now open as separate chapters. One you already started stays in one piece, so your place is kept
+- Restoring a Tachiyomi or Mihon backup is much faster, and no longer freezes the app on titles with very many chapters
+- Fix: AniList, MyAnimeList and Kitsu no longer sign you out when the connection drops at the wrong moment, and one title they refuse no longer holds up the others
+- Fix: titles you removed from your Kitsu list on its website can be updated from the app again
+- Find text: search what people say in the chapters you downloaded of a title, and open the page it's on. Chapters you haven't read are left out unless you ask for them (title page › ⋯ › Find text in downloaded chapters)
+- Reader: "Zoom in on wide pages" opens a drawing across two pages as tall as your screen, at the side you read first. Drag to see the rest (reader settings)
+- Reader: turn off "Double-tap to zoom" and a tap turns the page right away, instead of waiting for a second tap (reader settings)
+- One more site: Komiic, with manga in Chinese
+- Fix: Read next also shows when your library is empty
+- Fix: the new chapter badge goes down when you read the chapters from Continue reading, History or Updates too, not only when you open the title's page
+- Fix: with sync on, chapters you marked as unread no longer turn back to read, and categories you removed or renamed no longer come back from your other devices. Install this version on all of them
+- Fix: titles in your history still open after their site gave the chapters new addresses
+- Fix: chapters waiting for Wi-Fi or charging are no longer downloaded when you've read them in the meantime
+- Look back: when you return to a title after two weeks or more, its page offers the last pages you read before your place. It's also in the ⋯ menu of every title you started
+- Read a whole site privately: touch and hold it in Explore. What you read there stays out of your history, statistics and tracking lists
+- Check only some titles for new chapters: pull down in a library category, or select titles and tap Mark › Check for new chapters
+- History shows how many unread chapters are left in your library titles
+- Share your library as a spreadsheet for Numbers, Excel or Google Sheets (Settings › Sync and backup)
+- Fix: when a site briefly showed no chapters or renamed them all, every chapter was counted, announced and downloaded as new. "Continue" also keeps your place when chapters are renamed
+- Fix: downloads no longer save a site's error page as a blank page, and finishing a chapter no longer slows the app when you have many downloads
+- Drag comics or folders of comics onto the app to add them: from Finder on a Mac, or from Files next to it on an iPad
+- "Find duplicates" also finds copies with different names, when both are linked to the same title on AniList, MyAnimeList, Kitsu or MangaUpdates
+- Pages no longer slide when Reduce Motion is on in the iPhone's settings
+- Hold the app's icon to go straight to one of the last three titles you read, or to your new chapters
+- Turn pages with a game controller: A and the shoulder buttons turn pages, the triggers change chapter, X bookmarks, Y shows the menu and B closes
+- Six more sites: Komiku (Indonesian), NetTruyenVie (Vietnamese), MangaLib, SlashLib and ReManga (Russian) and Baozimh (Chinese). Some may ask for a robot check first or not answer in every country
+- Reader: "Keep zoom on the next page" opens every page as far zoomed in as the last one, at its first corner (reader settings)
+- Private categories: titles in them stay hidden until you open them with Face ID or your passcode (Library › ⋯ › Manage categories, swipe left on one)
+- Open CBT comics, and CBR files that are really ZIP archives
+- Fixed: titles and sites often didn't open from pages inside a tab, such as Your own comics, New on your sites, Best matches in search, Updates and Statistics
+- Read next: line up titles for later (hold a cover or title page › ⋯ › Add to Read next). They show at the top of your library, the reader offers the first one after your last chapter, and a title leaves the list once you read it
+- When a site moves to a new address, the app finds it by itself in many cases. Your titles from it keep working
+- TruyenQQ works again at its new address
+- Pack for a trip: say how many hours you'll be offline, and the app downloads that much of the titles you're reading (Downloads › plane button)
+- Reader: hold a finger near the top or bottom of a webtoon to keep scrolling, faster near the edge (Reader settings › Hold top or bottom to keep scrolling)
+- Explore: your sites are near the top now. Touch and hold one to pin it. Files, folders and home servers are together under Your own comics
+- Learning a language? Reader › page tools ⋯ › Look up words shows the page's text. Tap a word for its reading, the dictionary or a translation, and save it. Saved words are in History › Statistics, and can be exported for flash cards
+- Read from Kavita, Ubooquity, Calibre and other home servers that have an OPDS catalog (Explore › Your own comics)
+- Save as comic files can put all the chapters you pick in one file, with a table of contents in EPUB files
+- Add a folder of comics: every file or folder in it becomes a chapter of one title (Explore › Your own comics). A folder with several series adds each of them
+- Comics you added from files can be deleted in the app: title page › ⋯ › Delete from this device
+- Reader: "Whiten yellow or grey scans" gives old black-and-white pages white paper and black ink. Colour pages stay as they are (reader settings)
+- Reader: a chapter you already finished opens at its first page again, not its last
+- Read from your own Komga server: Explore › Your own comics. It takes the server's address and an API key, and shares what you've read with it
+- Save downloaded chapters as PDF or EPUB files too, for Apple Books, Kobo and Kindle (title page › ⋯ › Save as comic files)
+- Three more sites: TruyenQQ in Vietnamese, Scantrad Union and FuryoSociety in French
+- Open comics saved as EPUB files, next to CBZ, ZIP and PDF
+- New chapter alerts: check a title only around the day its next chapter is expected, to save battery and data (Settings › New chapters)
+- A "Reading goal" widget for the Home Screen and Lock Screen: what you read today, your goal and your streak
+- Statistics: a daily reminder to read, at the time you pick. It stays quiet on days you've already read enough
+- Tap a genre on a title's page for more titles like it on that site or in your library. Tap the author to search all sites for them
+- Library: "Find duplicates" in the ⋯ menu shows titles you have from more than one site
+- Title page › ⋯ can download just the chapters you bookmarked
+- Read privately: turn this on in the ⋯ menu of a title and what you read of it stays out of your history, statistics and tracking lists
+- Reader: the mode that turns pages from top to bottom can have its own tap zones (Reader settings › Tap zones)
+- Two more sites in Italian: HastaTeam and HastaTeam DDT. Both may ask you to pass a robot check first
+- Title pages take on the colours of the cover. Turn it off in Settings › Appearance
+- Reader: the top bar shows about how long the rest of the chapter takes you, going by how fast you read
+- Two more sites: ManhwaLatino (Spanish) and MgKomik (Indonesian). Both ask you to pass a robot check first
+- Paste a title's address from a site into the search in Explore to open it in the app. A chapter's address usually works too. There's also an "Open link" action for the Shortcuts app
+- Library search: put - before a word to leave titles out, or search one place with genre:, author: or site:, such as genre:"slice of life" -romance
+- Downloads stop with a message when the device has less than 500 MB free, instead of filling it up
+- Year in review: your time, pages, longest streak and most read titles of a year, with a picture to share (History › Statistics)
+- Two more sites in English: ManhwaZ and KdtScans. Both ask you to pass a robot check first
+- After the last chapter: rate the title and find similar ones. "Similar titles" is also in the ⋯ menu of every title
+- Choose the screen the app opens on: library, history, explore or downloads (Settings › Appearance › Open the app on)
+- Two more sites in English: ComicHubFree (Western comics) and ReadOnePiece
+- Tracking: add the titles on your AniList, MyAnimeList or Kitsu list to your library, with the chapters you've read (Settings › Tracking › Add titles from my list)
+- Two more sites: Arc-Relight (Steins;Gate and other science adventure manga) and AssortedScans, both in English
+- Rate titles with one to five stars on the title page, and sort the library by your rating
+- Missing chapters: add the ones your site doesn't have from another site, and read them in the same list with your place kept (title page › Find on other sites)
+- Three more sites: ReadComicsOnline (English comics), AnzMangasHd (Spanish) and ScanVf (French)
+- Tracking: MangaUpdates, next to AniList, MyAnimeList and Kitsu (Settings › Tracking)
+- Reader: tap the top or bottom of the screen to scroll a webtoon (reader settings › Tap top or bottom to scroll webtoons)
+- Upcoming: show one library category at a time
+- Comic files (CBZ) keep the day a chapter came out, when you save them and when you open them
+- Reader: let the phone read the speech bubbles aloud and turn the pages for you (page tools ⋯ › Read aloud)
+- Translate page: text is found in long webtoon pages too, and bubbles side by side no longer get mixed up
+- Reader: read panel by panel. The page zooms in on one panel, and a tap goes to the next (reader settings › Panel by panel)
+- Six more sites: DeathTollScans, Mangatellers and Seinagi (English), Menudo Fansub (Spanish), ReadNifTeam (Italian) and Weloma (Japanese)
+- Reader: choose how pages turn: slide, curl like paper, or no animation (reader settings › Layout)
+- Title page: translate a description that isn't in your language
+- Other sites: "Keep both" adds another site's copy with your place in it, and leaves the old one in your library
+- Updates: several new chapters of one title are now one row. Tap it to see them, or play to start with the oldest unread one
+- Reader: swipe a chapter in the chapter list to download it or mark it as read
+- Statistics: set a daily reading goal, and see totals and your most read titles for a week, a month or a year
+- One more site: HoneyManga (Ukrainian)
+- Save downloaded chapters as comic files (CBZ) for other apps, a computer or an e-reader: Downloads › hold a title, or title page › ⋯
+- Hide what you don't want to see while browsing: touch and hold a cover, or add words and genres in Settings › Sites and content › Hidden titles
+- Touch and hold a cover to add it to your library. Titles you already have show a heart
+- Save a search on a site with its genres, status and sort order: open the site and tap the bookmark. Saved searches are in Explore and in backups
+- History: show only chapters you didn't finish or one site, and select several titles to remove
+- Faster with a big library or a long history: turning pages and scrolling the library no longer wait for saving and counting
+- Choose for each title whether you're notified and whether new chapters are downloaded: title page › ⋯ › New chapters
+- Find library titles with the iPhone's own search. Turn it off in Settings › Privacy
+- Undo: a button to take it back after removing a title from your library or history
+- Lock Screen widget: the title you read last, tap it to read on
+- Three more sites: ManhwaBreakup (Thai), Manhwa-Es (Spanish), YomuComics (Portuguese)
+- Library: group titles by site, by what you've read, or by ongoing and finished (⋯ › Group by)
+- Reader: warmer, darker pages in the evening, in the reader settings. In two-page view, pair the pages differently when a picture is split
+- Tracking: link many library titles to AniList, MyAnimeList or Kitsu at once in Settings › Tracking
+- Tracking: chapters finished without a connection are sent later, and titles stay linked when you move them to another site
+- Reader: the page slider shows the page you're about to jump to, with a button to go back. Tap the page number to see all pages
+- Automatic daily backups: the last seven are in Settings › Sync and backup, to bring back something removed by mistake
+- Sync: what you remove from your library, history or bookmarks now goes away on your other devices too, instead of coming back
+- New chapters that wait for Wi-Fi or charging are no longer forgotten when the app closes
+- Give a title your own name and cover: title page › ⋯ › Change name or cover, or Use as cover in the reader
+- Covers keep their shape everywhere, and no longer run into the text next to them
+- Explore › New on your sites shows what every site you use updated last, in one place
+- When titles can't be checked for new chapters, the library now shows which ones and why
+- Updates: show one library category at a time, and download every unread chapter listed
+- Settings are split into short pages, and you can search them
+- Tap a new-chapter notification to open that title, or its Read button to go straight to the chapter
+- The widget opens the title you tap
+- ManhuaTop: series with hundreds of chapters load again, and much faster

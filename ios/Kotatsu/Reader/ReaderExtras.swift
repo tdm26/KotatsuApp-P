@@ -33,8 +33,6 @@ struct TapZones: Codable, Equatable, Sendable {
         ("Top and bottom", .topBottom), ("Only show controls", .menuOnly)
     ]
 
-    /// `point` is in 0...1 on both axes. In right-to-left mode previous and next swap,
-    /// so "next" is always the direction the story goes.
     /// The same grid flipped left to right (for left-handed use).
     var mirrored: TapZones {
         TapZones(cells: stride(from: 0, to: cells.count, by: 3).flatMap { row in
@@ -42,9 +40,16 @@ struct TapZones: Codable, Equatable, Sendable {
         })
     }
 
-    func action(at point: CGPoint, rightToLeft: Bool = false) -> TapAction {
-        let column = min(2, max(0, Int(point.x * 3)))
-        let row = min(2, max(0, Int(point.y * 3)))
+    /// How much of the page each outer zone takes, across and down.
+    static let evenEdge = 1.0 / 3
+    static let edges = 0.15...0.45
+
+    /// `point` is in 0...1 on both axes. In right-to-left mode previous and next swap,
+    /// so "next" is always the direction the story goes.
+    func action(at point: CGPoint, rightToLeft: Bool = false, edge: Double = TapZones.evenEdge) -> TapAction {
+        func third(_ position: Double) -> Int { position < edge ? 0 : position >= 1 - edge ? 2 : 1 }
+        let column = third(point.x)
+        let row = third(point.y)
         let action = cells.indices.contains(row * 3 + column) ? cells[row * 3 + column] : .menu
         guard rightToLeft else { return action }
         switch action {

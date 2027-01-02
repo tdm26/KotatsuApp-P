@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 
 /// Bottom tabs, mirroring the Android app's main navigation. On iPad and Mac the tabs
@@ -13,6 +14,9 @@ struct MainView: View {
     @AppStorage(Onboarding.doneKey) private var onboardingDone = false
     @State private var importMessage: String?
     @State private var showCrashReports = false
+    @AppStorage(StartScreen.key) private var startScreen = StartScreen.lastUsed
+    @AppStorage(TabChoice.key) private var tabChoice = TabChoice()
+    @State private var started = false
 
     enum MainTab: String {
         case library, history, explore, downloads, settings
@@ -20,17 +24,37 @@ struct MainView: View {
 
     var body: some View {
         tabs
+            .modifier(UndoBarModifier())
+            .onReceive(router.tabs) { tab = $0 }
             // "Open in Kotatsu" from the Files app or another app.
             .onOpenURL { url in
                 if url.scheme == "kotatsu", url.host == "history" { tab = .history; return }
+                if let route = AppRoute(url: url) { router.pending = route; return }
                 guard url.isFileURL else { return }
-                importMessage = LocalImport.handle(.success([url]))
                 tab = .explore
+                Task { await importFiles([url]) }
+            }
+            .modifier(ComicDrop { files in
+                tab = .explore
+                await importFiles(files)
+            })
+            // A library title found with the iPhone's search.
+            .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                guard let key = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return }
+                router.pending = .title(key)
             }
             .onChange(of: router.pending) { _, route in
                 handle(route)
             }
-            .onAppear { handle(router.pending) }
+            .onAppear {
+                if !started {
+                    if let first = startScreen.tab { tab = first }
+                    // Left out since, or only shown for a moment the last time.
+                    if tabChoice.hidden.contains(tab), let first = tabChoice.order.first(where: { !tabChoice.hidden.contains($0) }) { tab = first }
+                }
+                started = true
+                handle(router.pending)
+            }
             .alert("Import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -60,6 +84,12 @@ struct MainView: View {
             }
     }
 
+    /// Away from the screen, because a big file takes a while to check and copy.
+    private func importFiles(_ files: [URL]) async {
+        importMessage = await Task.detached(priority: .userInitiated) { LocalImport.handle(.success(files)) }.value
+        NotificationCenter.default.post(name: LocalRepository.didChange, object: nil)
+    }
+
     private var crashPromptBinding: Binding<Bool> {
         Binding(get: { crashes.showCrashPrompt && onboardingDone }, set: { if !$0 { crashes.showCrashPrompt = false } })
     }
@@ -72,9 +102,11 @@ struct MainView: View {
     private func handle(_ route: AppRoute?) {
         guard let route else { return }
         switch route {
-        case .continueReading:
+        case .continueReading, .read:
             tab = .history
-        case .search:
+        case .title, .updates:
+            tab = .library
+        case .search, .link:
             tab = .explore
         case .library:
             tab = .library
@@ -85,31 +117,24 @@ struct MainView: View {
     @ViewBuilder
     private var tabs: some View {
         if #available(iOS 18.0, macCatalyst 18.0, *) {
-            SidebarTabs(tab: $tab)
+            SidebarTabs(tab: $tab, shown: tabChoice.shown(with: tab), badge: badge)
         } else {
-            classicTabs
+            TabView(selection: $tab) {
+                ForEach(tabChoice.shown(with: tab)) { item in
+                    item.screen
+                        .tabItem { Label(item.title, systemImage: item.systemImage) }
+                        .badge(badge(item))
+                        .tag(item)
+                }
+            }
         }
     }
 
-    private var classicTabs: some View {
-        TabView(selection: $tab) {
-            LibraryView()
-                .tabItem { Label("Library", systemImage: "heart.text.square") }
-                .badge(library.totalNewChapters)
-                .tag(MainTab.library)
-            HistoryView()
-                .tabItem { Label("History", systemImage: "clock") }
-                .tag(MainTab.history)
-            ExploreView()
-                .tabItem { Label("Explore", systemImage: "safari") }
-                .tag(MainTab.explore)
-            DownloadsView()
-                .tabItem { Label("Downloads", systemImage: "arrow.down.circle") }
-                .badge(downloads.queue.count)
-                .tag(MainTab.downloads)
-            SettingsView()
-                .tabItem { Label("Settings", systemImage: "gearshape") }
-                .tag(MainTab.settings)
+    private func badge(_ tab: MainTab) -> Int {
+        switch tab {
+        case .library: return library.totalNewChapters
+        case .downloads: return downloads.queue.count
+        default: return 0
         }
     }
 }
@@ -118,27 +143,16 @@ struct MainView: View {
 @available(iOS 18.0, macCatalyst 18.0, *)
 private struct SidebarTabs: View {
     @Binding var tab: MainView.MainTab
-    @EnvironmentObject private var library: LibraryStore
-    @EnvironmentObject private var downloads: DownloadManager
+    let shown: [MainView.MainTab]
+    let badge: @MainActor (MainView.MainTab) -> Int
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("Library", systemImage: "heart.text.square", value: MainView.MainTab.library) {
-                LibraryView()
-            }
-            .badge(library.totalNewChapters)
-            Tab("History", systemImage: "clock", value: MainView.MainTab.history) {
-                HistoryView()
-            }
-            Tab("Explore", systemImage: "safari", value: MainView.MainTab.explore) {
-                ExploreView()
-            }
-            Tab("Downloads", systemImage: "arrow.down.circle", value: MainView.MainTab.downloads) {
-                DownloadsView()
-            }
-            .badge(downloads.queue.count)
-            Tab("Settings", systemImage: "gearshape", value: MainView.MainTab.settings) {
-                SettingsView()
+            ForEach(shown) { item in
+                Tab(item.title, systemImage: item.systemImage, value: item) {
+                    item.screen
+                }
+                .badge(badge(item))
             }
         }
         .tabViewStyle(.sidebarAdaptable)

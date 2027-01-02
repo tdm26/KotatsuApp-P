@@ -64,7 +64,7 @@ struct MangaGekoRepository: MangaRepository, @unchecked Sendable {
 
     func parseDetails(_ document: Document, path: String) throws -> Manga {
         let title = try document.select("h1").first()?.text() ?? ""
-        let description = try document.select(".description").first()?.text() ?? ""
+        let description = DescriptionFormat.paragraphs(try document.select(".description").first()) ?? ""
         let authorText = try document.select(".author").first()?.text().replacingOccurrences(of: "Author:", with: "").trimmingCharacters(in: .whitespaces)
         let author = authorText.flatMap { $0.isEmpty || $0.lowercased() == "updating" ? nil : $0 }
         let status = try document.select(".header-stats span:contains(Status) strong").first()?.text()

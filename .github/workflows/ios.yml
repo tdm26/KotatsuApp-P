@@ -7,19 +7,124 @@ on:
   pull_request:
     paths: ["ios/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
+    inputs:
+      check_sites:
+        description: Check every site instead of building the app
+        type: boolean
+        default: false
+      only_sites:
+        description: "With the option above: only these site ids, separated by commas"
+        type: string
+        default: ""
+      only_walk:
+        description: "Only build the app and tap through these tests in the simulator, separated by commas, e.g. test3ReadAComicAndContinueIt"
+        type: string
+        default: ""
+      walk_times:
+        description: "How often to repeat the test in only_walk, to catch what goes wrong only sometimes"
+        type: string
+        default: "1"
+      check_duo:
+        description: "Only build with Xcode 27 and draw the screens on an iPhone Duo simulator"
+        type: boolean
+        default: false
+      make_duo:
+        description: "Only make Kotatsu-Duo.ipa with Xcode 27.1 and add it to the latest release"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}${{ inputs.check_sites && '-sites' || inputs.only_walk && '-walk' || inputs.check_duo && '-duo' || inputs.make_duo && '-make-duo' || '' }}
   cancel-in-progress: true
 
 jobs:
+  # Only an app made with Xcode 27.1 or newer fills the opened iPhone Duo.
+  duo:
+    name: Xcode 27 and iPhone Duo
+    if: ${{ inputs.check_duo }}
+    runs-on: xcode-27
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v5
+      - name: What this machine has
+        run: |
+          sw_vers
+          ls -d /Applications/Xcode*.app
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i ios
+          xcrun simctl list runtimes
+          xcrun simctl list devicetypes | grep -i "duo\|iPhone 1[78]"
+          xcrun simctl list devices available | head -40
+          xcrun simctl help | head -80
+      - name: Draw the screens
+        env:
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screens
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          found = [d for r in json.load(sys.stdin)["devices"].values() for d in r if d["name"].startswith("iPhone")]
+          found.sort(key=lambda d: "Duo" not in d["name"])
+          print(found[0]["udid"] if found else "")')
+          status=0
+          xcodebuild test -project Kotatsu.xcodeproj -scheme Kotatsu -destination "id=$UDID" -derivedDataPath build/tests \
+            -only-testing:KotatsuTests/ScreenshotTests -only-testing:KotatsuTests/AdaptiveLayoutTests \
+            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO > build-test.log 2>&1 || status=$?
+          grep -aE "error:|Test Case .* (passed|failed)|Executed|\*\* (BUILD|TEST)" build-test.log || tail -40 build-test.log
+          for file in "$RUNNER_TEMP"/screens/*.jpg; do
+            [ -e "$file" ] || continue
+            echo "SCREEN-BEGIN $(basename "$file")"
+            base64 -b 4000 -i "$file"
+            echo "SCREEN-END"
+          done
+          exit $status
+
+  # A file of its own, started by hand after the normal build: these machines are often all taken.
+  duo-app:
+    name: App for iPhone Duo
+    if: ${{ inputs.make_duo }}
+    runs-on: xcode-27
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: ios
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and publish Kotatsu-Duo.ipa
+        run: |
+          xcodebuild -version
+          # The same number as the normal build, so the app can tell which one is newer.
+          BUILD=$(gh release view ios-latest --json body --jq .body | grep -oE 'build [0-9]+' | head -1 | cut -c7-)
+          test -n "$BUILD"
+          status=0
+          xcodebuild build -project Kotatsu.xcodeproj -scheme Kotatsu -configuration Release -sdk iphoneos \
+            -destination "generic/platform=iOS" -derivedDataPath build/device \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            MARKETING_VERSION=0.2.$BUILD CURRENT_PROJECT_VERSION=$BUILD > build-device.log 2>&1 || status=$?
+          grep -aE "error:|\*\* BUILD" build-device.log || true
+          test $status -eq 0
+          mkdir -p Payload
+          cp -R build/device/Build/Products/Release-iphoneos/Kotatsu.app Payload/
+          plutil -p Payload/Kotatsu.app/Info.plist | grep -E "DTPlatformVersion|CFBundleVersion"
+          codesign --force --sign - --entitlements Config/KotatsuWidget.entitlements Payload/Kotatsu.app/PlugIns/KotatsuWidget.appex
+          codesign --force --sign - --entitlements Config/Kotatsu.entitlements Payload/Kotatsu.app
+          zip -qry Kotatsu-Duo.ipa Payload
+          python3 scripts/altstore_source.py Kotatsu-Duo.ipa "0.2.$BUILD" "$BUILD" altstore-duo.json
+          for try in 1 2 3; do gh release upload ios-latest Kotatsu-Duo.ipa altstore-duo.json --clobber && break; [ $try -lt 3 ]; sleep 15; done
+
   build:
     name: Build, test and package
-    runs-on: macos-26
-    timeout-minutes: 60
+    if: ${{ !inputs.check_duo && !inputs.make_duo }}
+    # Intel, because Apple silicon runners were out of capacity and jobs got cancelled. Same Xcode; the app is still built for arm64.
+    runs-on: macos-26-intel
+    timeout-minutes: 115
     defaults:
       run:
         working-directory: ios
@@ -42,21 +147,84 @@ jobs:
                       print(device["udid"]); sys.exit(0)
           ')
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      # The connection to GitHub sometimes drops, and without the packages nothing can be built.
+      - name: Fetch the packages
+        run: |
+          for try in 1 2 3; do
+            if xcodebuild -resolvePackageDependencies -project Kotatsu.xcodeproj -scheme Kotatsu -derivedDataPath build/tests; then exit 0; fi
+            sleep 20
+          done
+          exit 1
           echo "Simulator: $UDID"
 
-      - name: Run tests on the simulator
+      - name: Check every site
+        if: inputs.check_sites
+        env:
+          TEST_RUNNER_CHECK_SITES: "1"
+          TEST_RUNNER_ONLY_SITES: ${{ inputs.only_sites }}
         run: |
           status=0
+          # Stops a check that hangs, so the results up to then are still printed.
+          ( sleep 2400; pkill xcodebuild ) &
+          xcodebuild test \
+            -project Kotatsu.xcodeproj -scheme Kotatsu \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build/tests \
+            -parallel-testing-enabled NO \
+            -only-testing:KotatsuTests/LiveSiteTests \
+            -only-testing:KotatsuTests/LongChapterListTests \
+            SWIFT_OPTIMIZATION_LEVEL=-O \
+            CODE_SIGNING_ALLOWED=NO > build-sites.log 2>&1 || status=$?
+          grep -aoE "SITE"$'\t'".*" build-sites.log | sort -u > sites.tsv || true
+          cut -f4 sites.tsv | sort | uniq -c
+          # Hundreds of short lines get lost in the job log, so the list is printed packed.
+          echo "SITES-BEGIN"
+          gzip -c sites.tsv | base64 -b 4000
+          echo "SITES-END"
+          grep -aE "LONG LIST|Executed|TEST (FAILED|SUCCEEDED)" build-sites.log || true
+          sleep 5
+          grep -aE "error:" build-sites.log || true
+          exit $status
+
+      - name: Run tests on the simulator
+        if: ${{ !inputs.check_sites && !inputs.only_walk }}
+        env:
+          # xcodebuild passes TEST_RUNNER_* variables on to the tests without the prefix.
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screens
+        run: |
+          status=0
+          # A process that eats all the memory takes the whole machine down, and its log with it. This ends it first and names it.
+          ( while sleep 10; do
+              ps -axo pid=,rss=,command= | awk '$2 > 7000000' | while read -r pid rss name; do
+                echo "error: $((rss / 1024)) MB used by ${name:0:400}"
+                kill -9 "$pid" || true
+              done
+            done ) &
+          watch=$!
           xcodebuild test \
             -project Kotatsu.xcodeproj -scheme Kotatsu \
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath build/tests \
             -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO > build-test.log 2>&1 || status=$?
-          grep -E "error:|Test Case .* (passed|failed)|Executed|\*\* (BUILD|TEST)" build-test.log || true
+          kill "$watch" || true
+          grep -aE "error:|LONG LIST|Test Case .* (passed|failed)|Executed|\*\* (BUILD|TEST)" build-test.log || true
           exit $status
 
+      # Made-up titles only. In the log as base64 so they can be read where artifact downloads can't.
+      - name: Pictures of the main screens
+        if: ${{ always() && !inputs.check_sites && !inputs.only_walk }}
+        run: |
+          for file in "$RUNNER_TEMP"/screens/*.jpg; do
+            [ -e "$file" ] || continue
+            echo "SCREEN-BEGIN $(basename "$file")"
+            base64 -b 4000 -i "$file"
+            echo "SCREEN-END"
+          done
+
       - name: Build unsigned iPhone app (.ipa)
+        if: ${{ !inputs.check_sites && !inputs.only_walk }}
         run: |
           status=0
           xcodebuild build \
@@ -65,8 +233,8 @@ jobs:
             -destination "generic/platform=iOS" \
             -derivedDataPath build/device \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }} > build-device.log 2>&1 || status=$?
-          grep -E "error:|\*\* BUILD" build-device.log || true
+            MARKETING_VERSION=0.2.${{ github.run_number }} CURRENT_PROJECT_VERSION=${{ github.run_number }} > build-device.log 2>&1 || status=$?
+          grep -aE "error:|\*\* BUILD" build-device.log || true
           test $status -eq 0
           mkdir -p Payload
           cp -R build/device/Build/Products/Release-iphoneos/Kotatsu.app Payload/
@@ -78,6 +246,9 @@ jobs:
           ls -lh Kotatsu-unsigned.ipa
 
       - name: Upload .ipa
+        if: ${{ !inputs.check_sites && !inputs.only_walk }}
+        # An extra copy; a storage hiccup at GitHub is no reason to stop.
+        continue-on-error: true
         uses: actions/upload-artifact@v5
         with:
           name: Kotatsu-iPhone-${{ github.run_number }}
@@ -85,22 +256,99 @@ jobs:
           retention-days: 30
 
       - name: Publish to the "iPhone app (latest)" release
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: ${{ !inputs.check_sites && !inputs.only_walk && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp Kotatsu-unsigned.ipa Kotatsu.ipa
-          NOTES="Latest iPhone build from ${GITHUB_HEAD_REF:-$GITHUB_REF_NAME} (${GITHUB_SHA::7}), build ${{ github.run_number }}. Install with Sideloadly or AltStore."
+          NOTES="Latest iPhone build from ${GITHUB_HEAD_REF:-$GITHUB_REF_NAME} (${GITHUB_SHA::7}), build ${{ github.run_number }}. Install with Sideloadly or AltStore.
+
+          What's new:
+          $(cat Kotatsu/Resources/whats-new.txt)"
+          # Lets AltStore and SideStore offer the new build on the phone itself.
+          python3 scripts/altstore_source.py Kotatsu.ipa "0.2.${{ github.run_number }}" "${{ github.run_number }}" altstore.json
           if gh release view ios-latest >/dev/null 2>&1; then
-            gh release upload ios-latest Kotatsu.ipa --clobber
+            # GitHub sometimes keeps the file but loses its answer, and then the upload counts as failed. --clobber makes a second try safe.
+            for try in 1 2 3; do gh release upload ios-latest Kotatsu.ipa altstore.json --clobber && break; [ $try -lt 3 ]; sleep 15; done
             # A full (not pre-) release, so it shows in the repo's Releases box and as "Latest".
-            gh release edit ios-latest --notes "$NOTES" --prerelease=false --latest
+            for try in 1 2 3; do gh release edit ios-latest --notes "$NOTES" --prerelease=false --latest && break; [ $try -lt 3 ]; sleep 20; done
           else
-            gh release create ios-latest Kotatsu.ipa --latest --title "iPhone app (latest)" --notes "$NOTES" --target "$GITHUB_SHA"
+            gh release create ios-latest Kotatsu.ipa altstore.json --latest --title "iPhone app (latest)" --notes "$NOTES" --target "$GITHUB_SHA"
           fi
+
+      # Taps through the real app with a made-up comic. Reported, but it doesn't hold a build back.
+      - name: Walk through the app
+        if: ${{ !inputs.check_sites }}
+        continue-on-error: true
+        timeout-minutes: 50
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screens
+          ONLY_WALK: ${{ inputs.only_walk }}
+          WALK_TIMES: ${{ inputs.walk_times }}
+          TEST_RUNNER_ANIMATION_LOG: ${{ runner.temp }}/animations.txt
+        run: |
+          only=()
+          for name in ${ONLY_WALK//,/ }; do only+=("-only-testing:KotatsuUITests/AppWalkthroughTests/$name"); done
+          run() {
+            xcodebuild "$1" -project Kotatsu.xcodeproj -scheme KotatsuUITests -destination "id=$UDID" \
+              -derivedDataPath build/tests -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO \
+              ${only[@]+"${only[@]}"} "${@:2}"
+          }
+          status=0
+          # The simulator sometimes stalls for most of a minute while iOS loads its own files, so a failed test gets a second try.
+          # Both tries are in the log, and failing twice still counts.
+          repeat=(-retry-tests-on-failure -test-iterations 2)
+          if [ "${WALK_TIMES:-1}" -gt 1 ]; then repeat=(-test-iterations "$WALK_TIMES"); fi
+          mkdir -p "$TEST_RUNNER_SCREENSHOT_DIR"
+          run build-for-testing > build-walk.log 2>&1 || status=$?
+          if [ $status -eq 0 ]; then
+            # A fresh install, so the first-launch tour shows.
+            xcrun simctl boot "$UDID" 2>/dev/null || true
+            xcrun simctl uninstall "$UDID" com.kotatsu.reader || true
+            xcrun simctl install "$UDID" build/tests/Build/Products/Debug-iphonesimulator/Kotatsu.app
+            LOCAL="$(xcrun simctl get_app_container "$UDID" com.kotatsu.reader data)/Documents/Local"
+            mkdir -p "$LOCAL"
+            python3 scripts/make_sample_comic.py "$LOCAL/Sample Story.cbz"
+            # Stops before the step's own limit, so what happened up to then is still printed.
+            ( sleep $((2760 - SECONDS)); pkill xcodebuild ) > /dev/null 2>&1 &
+            run test-without-building "${repeat[@]}" >> build-walk.log 2>&1 || status=$?
+            # A slow machine sometimes can't start the tests at all; that says nothing about the app.
+            if [ $status -ne 0 ] && grep -q "failed to initialize for UI testing" build-walk.log; then
+              status=0
+              run test-without-building "${repeat[@]}" >> build-walk.log 2>&1 || status=$?
+            fi
+          fi
+          echo "WALK-BEGIN"
+          grep -aE "error:|Test Case .* (passed|failed)|Executed" build-walk.log || true
+          # The tests didn't even start.
+          grep -q "Test Case .* started" build-walk.log || tail -30 build-walk.log | cut -c1-400
+          # What the test did last, then what was on screen.
+          if [ $status -ne 0 ]; then grep -aE "^ +t = " build-walk.log | tail -45 || true; fi
+          grep -A120 "UI TREE" build-walk.log | head -300 || true
+          # When the waiting began, and what kept moving.
+          grep -nE -m1 -B12 "notification not received" build-walk.log || true
+          # What the app was busy with whenever it didn't answer.
+          HANGS="$TEST_RUNNER_ANIMATION_LOG.hangs"
+          if [ -s "$HANGS" ]; then
+            echo "HANG-BEGIN"
+            # As it is: on a slow machine the tool that makes the names readable took longer than the step may.
+            tail -400 "$HANGS" | cut -c1-260 || true
+            echo "HANG-END"
+          fi
+          echo "WALK-END status $status"
+          for file in "$RUNNER_TEMP"/screens/[45]*.jpg; do
+            [ -e "$file" ] || continue
+            echo "SCREEN-BEGIN $(basename "$file")"
+            base64 -b 4000 -i "$file"
+            echo "SCREEN-END"
+          done
+          exit $status
 
       - name: Upload logs
         if: always()
+        # An extra copy; a storage hiccup at GitHub is no reason to stop.
+        continue-on-error: true
         uses: actions/upload-artifact@v5
         with:
           name: build-logs-${{ github.run_number }}
@@ -125,8 +373,10 @@ jobs:
   mac:
     name: Mac app (Apple silicon)
     needs: build
-    runs-on: macos-26
-    timeout-minutes: 45
+    if: ${{ !inputs.check_sites && !inputs.only_walk }}
+    # Intel, because Apple silicon runners were out of capacity and jobs got cancelled. Same Xcode; the app is still built for arm64.
+    runs-on: macos-26-intel
+    timeout-minutes: 80
     # The iPhone app is the main build; a Mac problem must not hold it up.
     continue-on-error: true
     defaults:
@@ -146,8 +396,8 @@ jobs:
             SUPPORTS_MACCATALYST=YES DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER=NO \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }} > build-mac.log 2>&1 || status=$?
-          grep -E "error:|\*\* BUILD" build-mac.log || true
+            MARKETING_VERSION=0.2.${{ github.run_number }} CURRENT_PROJECT_VERSION=${{ github.run_number }} > build-mac.log 2>&1 || status=$?
+          grep -aE "error:|\*\* BUILD" build-mac.log || true
           test $status -eq 0
           APP=build/mac/Build/Products/Release-maccatalyst/Kotatsu.app
           # Ad-hoc signature so macOS on Apple chips will open it after "xattr -cr".
@@ -159,6 +409,8 @@ jobs:
           ls -lh Kotatsu-Mac.zip
 
       - name: Upload Mac app
+        # An extra copy; a storage hiccup at GitHub is no reason to stop.
+        continue-on-error: true
         uses: actions/upload-artifact@v5
         with:
           name: Kotatsu-Mac-${{ github.run_number }}
@@ -169,7 +421,8 @@ jobs:
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload ios-latest Kotatsu-Mac.zip --clobber
+        run: |
+          for try in 1 2 3; do gh release upload ios-latest Kotatsu-Mac.zip --clobber && break; [ $try -lt 3 ]; sleep 15; done
 
       - name: Show Mac build errors
         if: failure()
@@ -179,6 +432,8 @@ jobs:
 
       - name: Upload Mac log
         if: always()
+        # An extra copy; a storage hiccup at GitHub is no reason to stop.
+        continue-on-error: true
         uses: actions/upload-artifact@v5
         with:
           name: build-mac-log-${{ github.run_number }}

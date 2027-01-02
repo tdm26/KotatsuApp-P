@@ -3,6 +3,23 @@ import SwiftSoup
 import XCTest
 @testable import Kotatsu
 
+/// A Madara site with "load more" switched off (HTTP 400) and a single page of search results.
+private final class NoLoadMoreURLProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let status = request.httpMethod == "POST" ? 400 : url.path.contains("/page/") ? 404 : 200
+        let body = #"<div class="row c-tabs-item__content"><a href="https://m.example.test/manga/hero/"></a><div class="tab-summary"><h3>Hero</h3></div></div>"#
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data((status == 200 ? body : "0").utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
 /// Fixtures are trimmed copies of what the live sites returned in December 2026.
 final class MoreEnginesTests: XCTestCase {
     func testIkenListChaptersAndPages() throws {
@@ -18,6 +35,8 @@ final class MoreEnginesTests: XCTestCase {
         let chapters = try JSONSerialization.jsonObject(with: Data(#"{"post":{"chapters":[{"id":3,"slug":"chapter-3","number":3,"title":"","price":50,"isPermanentlyLocked":false,"createdAt":"2026-12-01T15:36:38.537Z","mangaPost":{"slug":"eleceed"}},{"id":2,"slug":"chapter-2","number":2,"title":"Rescue","price":0,"isPermanentlyLocked":false,"createdAt":"2026-11-01T15:36:38.537Z","mangaPost":{"slug":"eleceed"}},{"id":1,"slug":"chapter-1","number":1.0,"title":"","price":0,"isPermanentlyLocked":false,"createdAt":"2026-10-01T15:36:38Z","mangaPost":{"slug":"eleceed"}}]}}"#.utf8))
         let parsed = repo.parseChapters(chapters, slug: "eleceed")
         XCTAssertEqual(parsed.map(\.id), ["/series/eleceed/chapter-1", "/series/eleceed/chapter-2"])
+        XCTAssertEqual(IkenRepository.lockedNumbers(chapters), ["3"])
+        XCTAssertEqual(ChapterGaps.lockedMessage(for: parsed, locked: ["3"]), "Chapter 3 is still locked on this site.")
         XCTAssertEqual(parsed[0].chapterNumber, "1")
         XCTAssertEqual(parsed[0].title, "Chapter 1")
         XCTAssertEqual(parsed[1].title, "Rescue")
@@ -25,6 +44,36 @@ final class MoreEnginesTests: XCTestCase {
 
         let html = #"<main><section><img src="https://storage.hivetoon.com/x/1.webp" data-reader-page-image="true"><img src="https://storage.hivetoon.com/x/2.webp" data-reader-page-image="true"><img src="/logo.png"></section></main>"#
         XCTAssertEqual(try IkenRepository.pageURLs(html: html, baseURL: repo.client.baseURL).count, 2)
+    }
+
+    func testEzManhwaListAndChapters() throws {
+        let repo = EzManhwaRepository(site: EzManhwaRepository.sites[0], policy: .all)
+        let list = try JSONSerialization.jsonObject(with: Data(#"{"data":[{"slug":"hero","title":"Hero","cover":"https://media.test/a.webp","type":"MANHWA","status":"HIATUS","genres":[{"name":"Action"}],"author":" Kim ","artist":"Kim"},{"slug":"book","title":"Book","type":"NOVEL"}],"current":1,"totalPages":1}"#.utf8))
+        let manga = repo.parseList(list)
+        XCTAssertEqual(manga.map(\.id), ["/series/hero"])
+        XCTAssertEqual(manga.first?.authors, ["Kim"])
+        XCTAssertEqual(manga.first?.status, "Hiatus")
+
+        let chapters = try JSONSerialization.jsonObject(with: Data(#"{"data":[{"slug":"chapter-3","number":3,"requiresPurchase":true},{"slug":"chapter-2","number":2.5,"title":"Rescue","createdAt":"2026-12-01T10:00:00.000Z"},{"slug":"chapter-1","number":1,"createdAt":"2026-11-01T10:00:00Z"}]}"#.utf8))
+        let parsed = EzManhwaRepository.parseChapters(chapters, slug: "hero")
+        XCTAssertEqual(parsed.map(\.id), ["/series/hero/chapter-2", "/series/hero/chapter-1"])
+        XCTAssertEqual(parsed.map(\.title), ["Rescue", "Chapter 1"])
+        XCTAssertFalse(parsed.contains { $0.publishedAt == nil })
+
+        // Ids saved before the sites moved to this platform.
+        XCTAssertEqual(EzManhwaRepository.slug("/series/hero/"), "hero")
+        XCTAssertEqual(EzManhwaRepository.slug("12|hero"), "hero")
+    }
+
+    func testMadaraListFallsBackToTheSearchPage() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [NoLoadMoreURLProtocol.self]
+        let site = WordPressSite(id: "T_MADARA", name: "M", language: "en", domain: "m.example.test", engine: .madara)
+        let repo = WordPressRepository(site: site, session: URLSession(configuration: configuration), policy: .all)
+        let first = try await repo.listManga(query: "", order: .popular, page: 0)
+        XCTAssertEqual(first.map(\.title), ["Hero"])
+        let past = try await repo.listManga(query: "", order: .popular, page: 1)
+        XCTAssertTrue(past.isEmpty)
     }
 
     func testHeanCmsChaptersSkipPaidAndPages() throws {

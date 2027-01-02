@@ -10,6 +10,8 @@ final class SearchViewModel: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var hasLoaded = false
     @Published private(set) var canLoadMore = true
+    /// The next page didn't come, but there may well be one.
+    @Published private(set) var loadMoreFailed = false
     @Published private(set) var verificationURL: URL?
     @Published var order: MangaSortOrder
     @Published var filter = MangaFilter()
@@ -18,10 +20,27 @@ final class SearchViewModel: ObservableObject {
 
     let repository: MangaRepository
     private var page = 0
+    /// Goes up with every reload, so a slow answer to an older choice doesn't replace a newer one.
+    private var reloadCount = 0
+    /// What the titles on screen are the answer to.
+    private struct Listing: Equatable {
+        let query: String
+        let order: MangaSortOrder
+        let filter: MangaFilter
+    }
+    private var shown: Listing?
 
-    init(repository: MangaRepository) {
+    init(repository: MangaRepository, saved: SavedSearch? = nil) {
         self.repository = repository
         self.order = repository.sortOrders.first ?? .popular
+        if let saved { fill(from: saved) }
+    }
+
+    /// Takes over a saved search. A sort order the site no longer has is left as it is.
+    func fill(from saved: SavedSearch) {
+        query = saved.query
+        if let wanted = MangaSortOrder(rawValue: saved.order), repository.sortOrders.contains(wanted) { order = wanted }
+        filter = saved.filter
     }
 
     func updateQuery(_ query: String) {
@@ -42,32 +61,62 @@ final class SearchViewModel: ObservableObject {
         errorMessage = nil
         verificationURL = nil
         page = 0
+        loadMoreFailed = false
+        isLoadingMore = false
+        reloadCount += 1
+        let ticket = reloadCount
+        let wanted = Listing(query: query.trimmingCharacters(in: .whitespacesAndNewlines), order: order, filter: filter)
         do {
-            let items = try await repository.listManga(query: query.trimmingCharacters(in: .whitespacesAndNewlines), order: order, page: 0, filter: filter)
+            let items = try await repository.listManga(query: wanted.query, order: wanted.order, page: 0, filter: wanted.filter)
+            guard ticket == reloadCount else { return }
+            shown = wanted
             results = Self.unique(items)
             canLoadMore = !items.isEmpty
             hasLoaded = true
         } catch is CancellationError {
         } catch {
+            guard ticket == reloadCount else { return }
+            // The titles of an earlier search would look like the answer to this one.
+            if shown != wanted { results = [] }
             errorMessage = error.userMessage
             verificationURL = error.verificationURL
         }
-        isLoading = false
+        if ticket == reloadCount { isLoading = false }
     }
 
-    func loadMoreIfNeeded(current manga: Manga) async {
-        guard canLoadMore, !isLoading, !isLoadingMore, manga.id == results.last?.id else { return }
+    func loadMore() async {
+        guard canLoadMore, !isLoading, !isLoadingMore else { return }
         isLoadingMore = true
+        let ticket = reloadCount
+        defer { if ticket == reloadCount { isLoadingMore = false } }
         do {
             let next = try await repository.listManga(query: query.trimmingCharacters(in: .whitespacesAndNewlines), order: order, page: page + 1, filter: filter)
+            guard ticket == reloadCount else { return }
             page += 1
             let before = results.count
             results = Self.unique(results + next)
             canLoadMore = results.count > before
         } catch {
+            // Scrolling away cancels the request; that says nothing about the site.
+            guard ticket == reloadCount, !Task.isCancelled else { return }
             canLoadMore = false
+            loadMoreFailed = !Self.isPastTheEnd(error)
         }
-        isLoadingMore = false
+    }
+
+    func retryLoadMore() async {
+        loadMoreFailed = false
+        canLoadMore = true
+        await loadMore()
+    }
+
+    /// Many sites answer with "not found", or a page the app can't read, after their last one.
+    nonisolated static func isPastTheEnd(_ error: Error) -> Bool {
+        switch error as? RepositoryError {
+        case let .requestFailed(message)?: return message.contains("returned HTTP 4")
+        case .verificationRequired?, .busy?: return false
+        default: return true
+        }
     }
 
     /// Loads the site's genres and statuses once, for the filter sheet.
@@ -102,8 +151,8 @@ final class GlobalSearchViewModel: ObservableObject {
     }
 
     /// One title and every site it was found on, best site first.
-    struct TitleMatch: Identifiable {
-        struct Hit: Identifiable {
+    struct TitleMatch: Identifiable, Hashable {
+        struct Hit: Identifiable, Hashable {
             let manga: Manga
             let source: MangaSource
             let seconds: Double
@@ -251,7 +300,7 @@ final class GlobalSearchViewModel: ObservableObject {
         return out
     }
 
-    /// How closely a title matches the search: 3 exact, 2 starts with it, 1 contains it, 0 otherwise.
+    /// How closely a title matches the search: 3 exact, 2 starts with it, 1 contains it or all its words, 0 otherwise.
     nonisolated static func closeness(_ title: String, query: String) -> Int {
         let name = normalize(title)
         let wanted = normalize(query)
@@ -259,6 +308,9 @@ final class GlobalSearchViewModel: ObservableObject {
         if name == wanted { return 3 }
         if name.hasPrefix(wanted) { return 2 }
         if name.contains(wanted) { return 1 }
+        // "attack titan" is "Attack on Titan".
+        let words = query.split(whereSeparator: \.isWhitespace).map { normalize(String($0)) }.filter { !$0.isEmpty }
+        if words.count > 1, words.allSatisfy({ name.contains($0) }) { return 1 }
         return 0
     }
 
@@ -311,12 +363,19 @@ final class MangaDetailsViewModel: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var verificationURL: URL?
 
+    /// When the shown chapters were saved, while they come from the saved copy and not from the site.
+    @Published private(set) var savedCopyDate: Date?
+    /// Goes up each time the site answers, also when nothing changed.
+    @Published private(set) var refreshCount = 0
+
     private let repository: MangaRepository?
+    private let cache: DetailsCache
     let mangaID: String
 
-    init(mangaID: String, repository: MangaRepository?) {
+    init(mangaID: String, repository: MangaRepository?, cache: DetailsCache = .shared) {
         self.mangaID = mangaID
         self.repository = repository
+        self.cache = cache
     }
 
     func load() async {
@@ -327,8 +386,32 @@ final class MangaDetailsViewModel: ObservableObject {
         isLoading = details == nil
         errorMessage = nil
         verificationURL = nil
+        let key = MangaKey.make(sourceID: repository.source.id, mangaID: mangaID)
+        if details == nil, let saved = await cache.load(key: key) {
+            savedCopyDate = saved.date
+            details = saved.details
+            isLoading = false
+        }
         do {
-            details = try await repository.mangaDetails(id: mangaID)
+            let fresh = try await repository.mangaDetails(id: mangaID)
+            // A site that has trouble sometimes answers with an empty page; keep the saved chapters then.
+            if !(fresh.chapters.isEmpty && savedCopyDate != nil) {
+                details = fresh
+                savedCopyDate = nil
+                refreshCount += 1
+                WaitingPlaces.shared.settle(fresh, key: key)
+                if !ReadingProgressStore.shared.isPrivate(fresh.manga.key) { await cache.save(fresh, key: key) }
+                // What was read away from home goes there first, or the server's answer would be out of date.
+                if repository is KomgaRepository { await ServerMarks.shared.sendAll() }
+                if let server = repository as? ReadingServer, var reading = try? await server.reading(seriesID: mangaID) {
+                    if repository is CatalogRepository {
+                        // Kavita counts every page that is fetched as read, so for downloaded chapters its marks say nothing.
+                        reading.finished.removeAll { DownloadManager.shared.isDownloaded(mangaKey: key, chapterID: $0) }
+                    }
+                    reading.finished.removeAll { ServerMarks.shared.isWaiting(mangaKey: key, chapterID: $0) }
+                    ReadingProgressStore.shared.takeOver(reading, manga: fresh.manga, chapters: fresh.chapters)
+                }
+            }
         } catch is CancellationError {
         } catch {
             errorMessage = error.userMessage

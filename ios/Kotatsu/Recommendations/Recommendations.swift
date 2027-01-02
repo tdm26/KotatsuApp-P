@@ -20,20 +20,20 @@ enum RecommendationEngine {
     query ($search: String) {
       Media(search: $search, type: MANGA) {
         recommendations(sort: RATING_DESC, perPage: 12) {
-          nodes { rating mediaRecommendation { title { romaji english } coverImage { large } genres } }
+          nodes { rating mediaRecommendation { title { romaji english } coverImage { large } genres isAdult } }
         }
       }
     }
     """
 
     /// Parses one AniList answer into suggestions for `seed`.
-    static func parse(_ json: Any, seed: String) -> [Recommendation] {
+    static func parse(_ json: Any, seed: String, allowsAdult: Bool = false) -> [Recommendation] {
         guard let root = json as? [String: Any], let data = root["data"] as? [String: Any],
               let media = data["Media"] as? [String: Any],
               let recommendations = media["recommendations"] as? [String: Any],
               let nodes = recommendations["nodes"] as? [[String: Any]] else { return [] }
         return nodes.compactMap { node in
-            guard let item = node["mediaRecommendation"] as? [String: Any],
+            guard let item = node["mediaRecommendation"] as? [String: Any], allowsAdult || item["isAdult"] as? Bool != true,
                   let titles = item["title"] as? [String: Any],
                   let title = (titles["english"] as? String) ?? (titles["romaji"] as? String), !title.isEmpty else { return nil }
             let cover = ((item["coverImage"] as? [String: Any])?["large"] as? String).flatMap(URL.init(string:))
@@ -69,8 +69,12 @@ enum RecommendationEngine {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["query": query, "variables": ["search": seed]])
         let (data, response) = try await session.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { return [] }
-        return parse(try JSONSerialization.jsonObject(with: data), seed: seed)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        // AniList says "not found" when it doesn't know the title.
+        if status == 404 { return [] }
+        guard status == 200 else { throw RepositoryError.requestFailed("AniList returned HTTP \(status)") }
+        return parse(try JSONSerialization.jsonObject(with: data), seed: seed,
+                         allowsAdult: ContentFilterMode.current(.standard).policy.allows(.pornographic))
     }
 }
 
@@ -90,24 +94,32 @@ final class RecommendationsViewModel: ObservableObject {
 
     func load(progress: ReadingProgressStore, library: LibraryStore) async {
         guard !isLoading else { return }
-        let seeds = Self.seeds(progress: progress.entries, library: library.entries)
+        // The suggestions name the titles they come from.
+        let hidden = PrivateCategories.shared.hidden(in: library.entries)
+        let seeds = Self.seeds(progress: progress.entries.filter { !hidden.contains($0.mangaKey) }, library: library.entries.filter { !hidden.contains($0.id) })
         guard !seeds.isEmpty else {
             message = "Read something or add titles to your library, and suggestions will show up here."
             return
         }
         isLoading = true
         message = nil
+        defer { isLoading = false }
         var lists: [[Recommendation]] = []
-        await withTaskGroup(of: [Recommendation].self) { group in
+        await withTaskGroup(of: [Recommendation]?.self) { group in
             for seed in seeds {
-                group.addTask { (try? await RecommendationEngine.fetch(for: seed)) ?? [] }
+                group.addTask { try? await RecommendationEngine.fetch(for: seed) }
             }
-            for await list in group { lists.append(list) }
+            for await list in group { if let list { lists.append(list) } }
+        }
+        if Task.isCancelled { return }
+        // Without an answer, what was there before stays.
+        guard !lists.isEmpty else {
+            if items.isEmpty { message = "AniList didn't answer. Check your connection, then pull down to try again." }
+            return
         }
         let owned = Set(library.entries.map { LibraryStore.titleKey($0.manga.title) } + progress.entries.map { LibraryStore.titleKey($0.mangaTitle) })
         items = RecommendationEngine.merge(lists, excluding: owned)
         if items.isEmpty { message = "No suggestions were found right now. Pull down to try again." }
-        isLoading = false
     }
 }
 
@@ -115,9 +127,13 @@ struct RecommendationsView: View {
     @EnvironmentObject private var progressStore: ReadingProgressStore
     @EnvironmentObject private var library: LibraryStore
     @StateObject private var viewModel = RecommendationsViewModel()
+    @ObservedObject private var hidden = HiddenTitles.shared
 
     var body: some View {
         List {
+            NavigationLink(value: Screen.suggestions) {
+                Label("Popular in your genres", systemImage: "flame")
+            }
             if viewModel.isLoading && viewModel.items.isEmpty {
                 HStack(spacing: 10) {
                     ProgressView()
@@ -127,26 +143,8 @@ struct RecommendationsView: View {
             if let message = viewModel.message {
                 Text(message).foregroundStyle(.secondary)
             }
-            ForEach(viewModel.items) { item in
-                NavigationLink {
-                    AlternativesView(manga: Manga(id: item.id, sourceID: "RECOMMENDATION", title: item.title, coverURL: item.coverURL))
-                        .navigationTitle(item.title)
-                } label: {
-                    HStack(spacing: 12) {
-                        CoverImage(url: item.coverURL)
-                            .frame(width: 52, height: 74)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(item.title).font(.headline).lineLimit(2)
-                            if !item.genres.isEmpty {
-                                Text(item.genres.prefix(3).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Text("Because you read \(item.becauseOf.prefix(2).joined(separator: " and "))")
-                                .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-                        }
-                    }
-                }
+            ForEach(viewModel.items.filter { !hidden.rules.hides(title: $0.title, tags: $0.genres) }) { item in
+                RecommendationRow(item: item, showsReason: true)
             }
         }
         .navigationTitle("Recommended for you")

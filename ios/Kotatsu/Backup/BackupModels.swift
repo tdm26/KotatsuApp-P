@@ -12,6 +12,11 @@ enum AndroidUID {
         return hash
     }
 
+    /// Sites that number their titles and chapters are hashed by that number.
+    static func generate(source: String, number: Int64) -> Int64 {
+        31 &* generate(source: source, url: "") &+ number
+    }
+
     /// Android's `MangaParserSource` name for an iPhone source id. They are the same except MangaDex.
     static func androidSourceName(_ sourceID: String) -> String {
         sourceID == MangaDexRepository.source.id ? "MANGADEX" : sourceID
@@ -144,9 +149,10 @@ enum AndroidBackup {
 extension AndroidBackup.Manga {
     init(_ manga: Kotatsu.Manga) {
         let source = AndroidUID.androidSourceName(manga.sourceID)
-        id = AndroidUID.generate(source: source, url: manga.id)
+        let address = AndroidAddresses.android(source: source, mangaID: manga.id)
+        id = address.id
         title = manga.title
-        url = manga.id
+        url = address.url
         publicUrl = manga.webURL?.absoluteString ?? ""
         rating = -1
         nsfw = manga.contentRating == .erotica || manga.contentRating == .pornographic
@@ -176,7 +182,7 @@ extension AndroidBackup.Manga {
         }
         let authors = (author ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         return Kotatsu.Manga(
-            id: url,
+            id: AndroidAddresses.mangaID(source: source, url: url, androidID: id, publicURL: publicUrl),
             sourceID: AndroidUID.iosSourceID(source),
             title: title,
             coverURL: URL(string: coverUrl),
@@ -222,6 +228,32 @@ struct IOSBackupState: Codable {
     var readChapters: [String: Set<String>]
     var bookmarks: [PageBookmark]
     var enabledSources: [String]
+    /// Missing in backups made before notes existed.
+    var notes: [String: MangaNote]?
+    /// Your own names for titles; missing in older backups.
+    var names: [String: MangaNote]?
+    /// Your own stars; missing in older backups.
+    var ratings: [String: MangaNote]? = nil
+    /// Words kept while reading; missing in older backups.
+    var words: [String: SavedWord]? = nil
+    /// The Read next list; missing in older backups.
+    var readNext: [String: ReadNextItem]? = nil
+    /// Missing in older backups. Sync leaves them alone: a removed one would come back.
+    var savedSearches: [SavedSearch]?
+    var hidden: HiddenTitles.Rules?
+    /// Only in sync files, see `SyncRemovals`.
+    var removed: [String: Date]?
+    var revived: [String: Date]?
+    /// Only in sync files, see `ReadingProgressStore.unreadMarks`.
+    var unread: [String: [String: Date]]? = nil
+    /// The page of each chapter that was left halfway; missing in older backups.
+    var leftPlaces: [String: [String: LeftPlace]]? = nil
+    /// Titles pinned to the top of the library; missing in older backups.
+    var pinned: [String: MangaNote]? = nil
+    /// Reading time and pages; missing in older backups.
+    var stats: [ReadingStatRecord]? = nil
+    /// Only in sync files, see `ReadingStatsStore.clearedDay`.
+    var statsClearedDay: String? = nil
 }
 
 struct RestoreSummary: Equatable {
@@ -232,6 +264,10 @@ struct RestoreSummary: Equatable {
     var sources = 0
     /// History or bookmarks whose chapter could not be found on the site.
     var unmatched = 0
+    /// Titles whose site didn't answer or isn't in this app, see `WaitingPlaces`.
+    var waiting = 0
+    /// Titles whose place was worked out from how many chapters were read.
+    var estimated = 0
     var fromAndroid = false
 
     var message: String {
@@ -243,7 +279,13 @@ struct RestoreSummary: Equatable {
         if sources > 0 { parts.append("\(sources) sites turned on") }
         var text = parts.isEmpty ? "Nothing new was found in this backup." : "Restored " + parts.joined(separator: ", ") + "."
         if unmatched > 0 {
-            text += " \(unmatched) history or bookmark item(s) could not be matched to a chapter, because the site changed or could not be reached."
+            text += " \(counted(unmatched, "history or bookmark item")) could not be matched to a chapter, because the site changed."
+        }
+        if estimated > 0 {
+            text += " For \(counted(estimated, "title")) the site changed its chapters, so your place was worked out from how much you had read. It can be a few chapters off."
+        }
+        if waiting > 0 {
+            text += " The site of \(counted(waiting, "title")) didn't answer or isn't in this app. Your place there is kept, and comes back when the title loads or when you move it to another site."
         }
         return text
     }

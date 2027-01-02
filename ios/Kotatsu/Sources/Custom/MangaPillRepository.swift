@@ -31,7 +31,7 @@ struct MangaPillRepository: MangaRepository, @unchecked Sendable {
             guard !value.isEmpty, seen.insert(value).inserted else { return nil }
             return FilterTag(key: value, title: value)
         }
-        return FilterOptions(tags: tags, statuses: [.ongoing, .completed, .hiatus, .cancelled])
+        return FilterOptions(tags: tags, statuses: [.ongoing, .completed, .hiatus, .cancelled], kinds: [.manga, .manhua])
     }
 
     func listManga(query: String, order: MangaSortOrder, page: Int, filter: MangaFilter) async throws -> [Manga] {
@@ -42,9 +42,9 @@ struct MangaPillRepository: MangaRepository, @unchecked Sendable {
         case .completed: status = "finished"
         case .hiatus: status = "on hiatus"
         case .cancelled: status = "discontinued"
-        case .none: status = query.isEmpty && filter.tags.isEmpty ? "publishing" : ""
+        case .none: status = query.isEmpty && filter.isEmpty ? "publishing" : ""
         }
-        items = [("type", ""), ("status", status)]
+        items = [("type", filter.kind?.rawValue ?? ""), ("status", status)]
         if !query.isEmpty { items.append(("q", query)) }
         items += filter.tags.sorted().map { ("genre", $0) }
         items.append(("page", String(page + 1)))

@@ -1,8 +1,11 @@
 import AuthenticationServices
 import SwiftUI
 
-/// Settings > Tracking: sign in to AniList, MyAnimeList and Kitsu.
+/// Settings > Tracking: sign in to AniList, MyAnimeList, Kitsu and MangaUpdates.
 struct TrackingSection: View {
+    @AppStorage(Tracker.sendsStarsKey) private var sendsStars = false
+    @AppStorage(Tracker.offersKey) private var offers = false
+
     var body: some View {
         Section {
             ForEach(Tracker.all) { tracker in
@@ -11,7 +14,13 @@ struct TrackingSection: View {
         } header: {
             Text("Tracking")
         } footer: {
-            Text("Link titles from a title's ••• menu › Tracking. Finished chapters then update your progress on every linked service, like on Android.")
+            Text("Link titles from a title's ••• menu › Tracking, or many at once with Link library titles. Finished chapters then update your progress on every linked service, like on Android.")
+        }
+        Section {
+            Toggle("Offer tracking for new titles", isOn: $offers)
+            Toggle("Send my stars as scores", isOn: $sendsStars)
+        } footer: {
+            Text("The first opens a title's Tracking page when you add it to your library. The second sets your score on AniList, MyAnimeList and Kitsu when you rate a linked title: five stars are 10 out of 10.")
         }
     }
 }
@@ -32,6 +41,12 @@ private struct TrackerAccountRow: View {
                     Button("Sign out", role: .destructive) { tracker.signOut() }
                         .font(.caption)
                         .buttonStyle(.borderless)
+                }
+                NavigationLink("Link library titles") { LinkLibraryView(tracker: tracker) }
+                    .font(.subheadline)
+                if tracker.backend.canList {
+                    NavigationLink("Add titles from my list") { ImportListView(tracker: tracker) }
+                        .font(.subheadline)
                 }
             } else {
                 Button {
@@ -69,7 +84,7 @@ private struct TrackerAccountRow: View {
     }
 }
 
-/// Kitsu only offers sign-in with the account's email and password, as on Android.
+/// Kitsu and MangaUpdates only offer sign-in with the account's name and password.
 private struct PasswordSignInSheet: View {
     @ObservedObject var tracker: Tracker
     @Environment(\.dismiss) private var dismiss
@@ -117,6 +132,7 @@ private struct PasswordSignInSheet: View {
 /// The Tracking sheet on a title's page: every service, linked or not.
 struct TrackingHubSheet: View {
     let manga: Manga
+    let chapters: [Chapter]
     let readChapters: Int
     @Environment(\.dismiss) private var dismiss
 
@@ -124,7 +140,7 @@ struct TrackingHubSheet: View {
         NavigationStack {
             List {
                 ForEach(Tracker.all) { tracker in
-                    TrackerHubRow(tracker: tracker, manga: manga, readChapters: readChapters)
+                    TrackerHubRow(tracker: tracker, manga: manga, chapters: chapters, readChapters: readChapters)
                 }
             }
             .navigationTitle("Tracking")
@@ -137,11 +153,12 @@ struct TrackingHubSheet: View {
 private struct TrackerHubRow: View {
     @ObservedObject var tracker: Tracker
     let manga: Manga
+    let chapters: [Chapter]
     let readChapters: Int
 
     var body: some View {
         NavigationLink {
-            TrackingSheet(tracker: tracker, manga: manga, readChapters: readChapters)
+            TrackingSheet(tracker: tracker, manga: manga, chapters: chapters, readChapters: readChapters)
         } label: {
             LabeledContent(tracker.name, value: status)
         }
@@ -158,12 +175,15 @@ private struct TrackerHubRow: View {
 struct TrackingSheet: View {
     @ObservedObject var tracker: Tracker
     let manga: Manga
+    let chapters: [Chapter]
+    /// The highest chapter read here.
     let readChapters: Int
     @State private var query = ""
     @State private var results: [TrackMedia] = []
     @State private var isSearching = false
     @State private var searchError: String?
     @State private var isSaving = false
+    @State private var linksPrivately = false
 
     var body: some View {
         Group {
@@ -199,13 +219,39 @@ struct TrackingSheet: View {
                 Stepper(value: Binding(get: { link.progress }, set: { value in save(progress: value) }), in: 0...max(link.totalChapters ?? 9999, link.progress)) {
                     LabeledContent("Chapters read", value: link.totalChapters.map { "\(link.progress) / \($0)" } ?? "\(link.progress)")
                 }
+                if !tracker.backend.scores.isEmpty {
+                    let score = link.score ?? 0
+                    Picker("Score", selection: Binding(get: { score }, set: { save(score: $0) })) {
+                        Text(Tracker.scoreText(0)).tag(0.0)
+                        ForEach(tracker.backend.scores.reversed(), id: \.self) { Text(Tracker.scoreText($0)).tag($0) }
+                        // Set on the website, in smaller steps.
+                        if score != 0, !tracker.backend.scores.contains(score) { Text(Tracker.scoreText(score)).tag(score) }
+                    }
+                }
+                if tracker.backend.canHide {
+                    Toggle("Only I can see this", isOn: Binding(get: { link.isPrivate == true }, set: { save(isPrivate: $0) }))
+                }
             } footer: {
-                if let error = tracker.lastError { Text(error) }
+                if let error = tracker.lastError {
+                    Text(error)
+                } else if tracker.backend.canHide {
+                    Text("Only I can see this: hides the title from other people on \(tracker.name).")
+                }
+            }
+            if link.progress > readChapters, !chapters.isEmpty {
+                Section {
+                    Button("Mark chapters up to \(link.progress) as read here") {
+                        ReadingProgressStore.shared.markRead(upTo: link.progress, of: manga, chapters: chapters)
+                    }
+                } footer: {
+                    Text("You're further on \(tracker.name) than in this app.")
+                }
             }
             Section {
                 Button("Stop tracking", role: .destructive) { tracker.unlink(mangaKey: manga.key) }
             }
         }
+        .task { await tracker.refresh(mangaKey: manga.key) }
     }
 
     private var searchList: some View {
@@ -213,11 +259,15 @@ struct TrackingSheet: View {
             if isSearching { HStack { Spacer(); ProgressView(); Spacer() } }
             if let searchError { Text(searchError).foregroundStyle(.secondary) }
             if let error = tracker.lastError { Text(error).foregroundStyle(.red) }
+            if tracker.backend.canHide, !results.isEmpty {
+                Toggle("Only I can see it on \(tracker.name)", isOn: $linksPrivately)
+            }
             ForEach(results) { media in
                 Button {
                     isSaving = true
                     Task {
-                        await tracker.link(mangaKey: manga.key, media: media, readChapters: readChapters)
+                        await tracker.link(mangaKey: manga.key, media: media, readChapters: readChapters,
+                                           privately: tracker.backend.canHide && linksPrivately)
                         isSaving = false
                     }
                 } label: {
@@ -232,7 +282,7 @@ struct TrackingSheet: View {
                 }
             }
         }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search \(tracker.name)")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search \(tracker.name), or paste a link")
         .onSubmit(of: .search) { Task { await search() } }
         .task {
             if query.isEmpty { query = manga.title; await search() }
@@ -245,9 +295,25 @@ struct TrackingSheet: View {
         defer { isSearching = false }
         do {
             results = try await tracker.search(query)
-            if results.isEmpty { searchError = "No matches. Try another title." }
+            if results.isEmpty { searchError = "No matches. Try another title, or paste the link of its page on \(tracker.name)." }
         } catch {
             searchError = error.userMessage
+        }
+    }
+
+    private func save(isPrivate: Bool) {
+        isSaving = true
+        Task {
+            await tracker.setPrivate(isPrivate, mangaKey: manga.key)
+            isSaving = false
+        }
+    }
+
+    private func save(score: Double) {
+        isSaving = true
+        Task {
+            await tracker.setScore(score, mangaKey: manga.key)
+            isSaving = false
         }
     }
 

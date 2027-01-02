@@ -26,6 +26,13 @@
 			remoteGlobalIDString = 500000000000000000000003;
 			remoteInfo = KotatsuWidget;
 		};
+		3000000000000000000000F1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 400000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 500000000000000000000001;
+			remoteInfo = Kotatsu;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -50,6 +57,7 @@
 		200000000000000000000012 /* Widget-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Widget-Info.plist"; sourceTree = "<group>"; };
 		200000000000000000000013 /* Kotatsu.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Kotatsu.entitlements; sourceTree = "<group>"; };
 		200000000000000000000014 /* KotatsuWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = KotatsuWidget.entitlements; sourceTree = "<group>"; };
+		2000000000000000000000F1 /* KotatsuUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KotatsuUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -66,6 +74,11 @@
 		B00000000000000000000003 /* KotatsuWidget */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = KotatsuWidget;
+			sourceTree = "<group>";
+		};
+		B000000000000000000000F1 /* KotatsuUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = KotatsuUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -93,6 +106,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		6000000000000000000000F2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -102,6 +122,7 @@
 				B00000000000000000000001 /* Kotatsu */,
 				B00000000000000000000002 /* KotatsuTests */,
 				B00000000000000000000003 /* KotatsuWidget */,
+				B000000000000000000000F1 /* KotatsuUITests */,
 				700000000000000000000005 /* Config */,
 				700000000000000000000004 /* Products */,
 			);
@@ -113,6 +134,7 @@
 				20000000000000000000000E /* Kotatsu.app */,
 				20000000000000000000000F /* KotatsuTests.xctest */,
 				200000000000000000000011 /* KotatsuWidget.appex */,
+				2000000000000000000000F1 /* KotatsuUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -197,6 +219,27 @@
 			productReference = 200000000000000000000011 /* KotatsuWidget.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		5000000000000000000000F1 /* KotatsuUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9000000000000000000000F1 /* Build configuration list for PBXNativeTarget "KotatsuUITests" */;
+			buildPhases = (
+				6000000000000000000000F1 /* Sources */,
+				6000000000000000000000F2 /* Frameworks */,
+				6000000000000000000000F3 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				8000000000000000000000F1 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				B000000000000000000000F1 /* KotatsuUITests */,
+			);
+			name = KotatsuUITests;
+			productName = KotatsuUITests;
+			productReference = 2000000000000000000000F1 /* KotatsuUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -217,6 +260,10 @@
 					};
 					500000000000000000000003 = {
 						CreatedOnToolsVersion = 26.2;
+					};
+					5000000000000000000000F1 = {
+						CreatedOnToolsVersion = 26.2;
+						TestTargetID = 500000000000000000000001;
 					};
 				};
 			};
@@ -240,6 +287,7 @@
 				500000000000000000000001 /* Kotatsu */,
 				500000000000000000000002 /* KotatsuTests */,
 				500000000000000000000003 /* KotatsuWidget */,
+				5000000000000000000000F1 /* KotatsuUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -260,6 +308,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		60000000000000000000000A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6000000000000000000000F3 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -290,6 +345,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		6000000000000000000000F1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -302,6 +364,11 @@
 			isa = PBXTargetDependency;
 			target = 500000000000000000000003 /* KotatsuWidget */;
 			targetProxy = 300000000000000000000002 /* PBXContainerItemProxy */;
+		};
+		8000000000000000000000F1 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 500000000000000000000001 /* Kotatsu */;
+			targetProxy = 3000000000000000000000F1 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -473,6 +540,34 @@
 			};
 			name = Release;
 		};
+		A000000000000000000000F1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGNING_ALLOWED = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.kotatsu.readerUITests;
+				PRODUCT_NAME = KotatsuUITests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TEST_TARGET_NAME = Kotatsu;
+			};
+			name = Debug;
+		};
+		A000000000000000000000F2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGNING_ALLOWED = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.kotatsu.readerUITests;
+				PRODUCT_NAME = KotatsuUITests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TEST_TARGET_NAME = Kotatsu;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -508,6 +603,15 @@
 			buildConfigurations = (
 				A00000000000000000000007 /* Debug */,
 				A00000000000000000000008 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9000000000000000000000F1 /* Build configuration list for PBXNativeTarget "KotatsuUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A000000000000000000000F1 /* Debug */,
+				A000000000000000000000F2 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -25,8 +25,49 @@ final class BackupManager: ObservableObject {
         progress: ReadingProgressStore,
         bookmarks: BookmarksStore,
         registry: SourceRegistry,
+        notes: NotesStore? = nil,
+        removals: SyncRemovals? = nil,
         now: Date = Date()
     ) throws -> Data {
+        try file(of: snapshot(library: library, progress: progress, bookmarks: bookmarks, registry: registry, notes: notes, removals: removals), now: now)
+    }
+
+    /// Everything that goes into a backup, as it is right now.
+    static func snapshot(
+        library: LibraryStore,
+        progress: ReadingProgressStore,
+        bookmarks: BookmarksStore,
+        registry: SourceRegistry,
+        notes: NotesStore? = nil,
+        removals: SyncRemovals? = nil
+    ) -> IOSBackupState {
+        let notes = notes ?? .shared
+        return IOSBackupState(
+            categories: library.categories,
+            entries: library.entries,
+            progress: progress.entries,
+            readChapters: progress.readChapters,
+            bookmarks: bookmarks.bookmarks,
+            enabledSources: registry.enabledIDs.sorted(),
+            notes: notes.notes,
+            names: PersonalLooks.shared.names,
+            ratings: PersonalRatings.shared.all,
+            words: SavedWords.shared.all,
+            readNext: ReadNextList.shared.all,
+            savedSearches: SavedSearches.shared.items,
+            hidden: HiddenTitles.shared.rules,
+            removed: removals?.removed,
+            revived: removals?.revived,
+            unread: removals == nil ? nil : progress.unreadMarks,
+            leftPlaces: progress.leftPlaces,
+            pinned: PinnedTitles.shared.all,
+            stats: ReadingStatsStore.shared.export(device: FolderSync.shared.deviceID),
+            statsClearedDay: removals == nil ? nil : ReadingStatsStore.shared.clearedDay
+        )
+    }
+
+    /// The backup file. With a big library this takes a while, so call it away from the main thread where possible.
+    nonisolated static func file(of state: IOSBackupState, now: Date = Date()) throws -> Data {
         let encoder = AndroidBackup.encoder
         let createdAt = Int64(now.timeIntervalSince1970 * 1000)
         var zip = ZipWriter()
@@ -36,7 +77,7 @@ final class BackupManager: ObservableObject {
 
         // Android category ids are numbers; number them in library order.
         var categoryNumbers: [UUID: Int64] = [:]
-        let categories = library.categories.enumerated().map { offset, category -> AndroidBackup.Category in
+        let categories = state.categories.enumerated().map { offset, category -> AndroidBackup.Category in
             let number = Int64(offset + 1)
             categoryNumbers[category.id] = number
             return AndroidBackup.Category(
@@ -47,7 +88,7 @@ final class BackupManager: ObservableObject {
         zip.add(name: "categories", data: try encoder.encode(categories), date: now)
 
         var favourites: [AndroidBackup.Favourite] = []
-        for (offset, entry) in library.entries.enumerated() {
+        for (offset, entry) in state.entries.enumerated() {
             let manga = AndroidBackup.Manga(entry.manga)
             for categoryID in entry.categoryIDs {
                 guard let number = categoryNumbers[categoryID] else { continue }
@@ -59,22 +100,22 @@ final class BackupManager: ObservableObject {
         }
         zip.add(name: "favourites", data: try encoder.encode(favourites), date: now)
 
-        let history = progress.entries.map { item -> AndroidBackup.History in
+        let history = state.progress.map { item -> AndroidBackup.History in
             let manga = AndroidBackup.Manga(item.manga)
             return AndroidBackup.History(
                 mangaId: manga.id, createdAt: millis(item.updatedAt), updatedAt: millis(item.updatedAt),
-                chapterId: AndroidUID.generate(source: manga.source, url: item.chapterID),
+                chapterId: AndroidAddresses.chapterCodes(source: manga.source, chapterID: item.chapterID, host: item.manga.webURL?.host)[0],
                 page: item.pageIndex, scroll: 0, percent: -1, chapters: 0, manga: manga
             )
         }
         zip.add(name: "history", data: try encoder.encode(history), date: now)
 
-        let groups = Dictionary(grouping: bookmarks.bookmarks, by: \.manga.key)
+        let groups = Dictionary(grouping: state.bookmarks, by: \.manga.key)
         let bookmarkGroups = groups.values.compactMap { items -> AndroidBackup.BookmarkGroup? in
             guard let first = items.first else { return nil }
             let manga = AndroidBackup.Manga(first.manga)
             let list = items.map { item -> AndroidBackup.Bookmark in
-                let chapterID = AndroidUID.generate(source: manga.source, url: item.chapter.id)
+                let chapterID = AndroidAddresses.chapterCodes(source: manga.source, chapterID: item.chapter.id, host: item.manga.webURL?.host)[0]
                 return AndroidBackup.Bookmark(
                     mangaId: manga.id, pageId: AndroidUID.generate(source: manga.source, url: "\(item.chapter.id)/\(item.pageIndex)"),
                     chapterId: chapterID, page: item.pageIndex, scroll: 0,
@@ -85,24 +126,16 @@ final class BackupManager: ObservableObject {
         }
         zip.add(name: "bookmarks", data: try encoder.encode(bookmarkGroups), date: now)
 
-        let sources = registry.enabledIDs.sorted().enumerated().map { offset, id in
+        let sources = state.enabledSources.enumerated().map { offset, id in
             AndroidBackup.Source(source: AndroidUID.androidSourceName(id), sortKey: offset, usedAt: 0, addedIn: 0, pinned: false, enabled: true)
         }
         zip.add(name: "sources", data: try encoder.encode(sources), date: now)
 
-        let state = IOSBackupState(
-            categories: library.categories,
-            entries: library.entries,
-            progress: progress.entries,
-            readChapters: progress.readChapters,
-            bookmarks: bookmarks.bookmarks,
-            enabledSources: registry.enabledIDs.sorted()
-        )
         zip.add(name: IOSBackupState.entryName, data: try JSONEncoder.kotatsu.encode(state), date: now)
         return zip.finish()
     }
 
-    private static func millis(_ date: Date) -> Int64 { Int64(date.timeIntervalSince1970 * 1000) }
+    nonisolated private static func millis(_ date: Date) -> Int64 { Int64(date.timeIntervalSince1970 * 1000) }
 
     // MARK: - Restore
 
@@ -125,7 +158,7 @@ final class BackupManager: ObservableObject {
         status = "Reading Tachiyomi/Mihon backup…"
         defer { isWorking = false; status = nil }
         let data = try Data(contentsOf: url)
-        return try await restoreTachiyomi(data: data, library: library, progress: progress, registry: registry).message
+        return try await restoreTachiyomi(data: data, library: library, progress: progress, bookmarks: bookmarks, registry: registry).message
     }
 
     func restore(
@@ -145,23 +178,19 @@ final class BackupManager: ObservableObject {
         return try await restore(zip: zip, library: library, progress: progress, bookmarks: bookmarks, registry: registry)
     }
 
+    /// `prepare` can change an iPhone backup's contents before they're added (sync leaves out removed titles).
     func restore(
         zip: ZipReader,
         library: LibraryStore,
         progress: ReadingProgressStore,
         bookmarks: BookmarksStore,
-        registry: SourceRegistry
+        registry: SourceRegistry,
+        waiting: WaitingPlaces? = nil,
+        prepare: ((inout IOSBackupState) -> Void)? = nil
     ) async throws -> RestoreSummary {
-        if let entry = zip.entry(named: IOSBackupState.entryName),
-           let state = try? JSONDecoder.kotatsu.decode(IOSBackupState.self, from: zip.contents(of: entry)) {
-            var summary = RestoreSummary()
-            summary.sources = registry.enable(state.enabledSources)
-            let merged = library.mergeBackup(categories: state.categories, entries: state.entries)
-            summary.favourites = merged.entries
-            summary.categories = merged.categories
-            summary.history = progress.mergeBackup(progress: state.progress, readChapters: state.readChapters)
-            summary.bookmarks = bookmarks.mergeBackup(state.bookmarks)
-            return summary
+        let waiting = waiting ?? WaitingPlaces.shared
+        if let state = Self.state(in: zip) {
+            return merge(state, library: library, progress: progress, bookmarks: bookmarks, registry: registry, prepare: prepare)
         }
 
         let known = ["index", "history", "categories", "favourites", "bookmarks", "sources"]
@@ -214,50 +243,100 @@ final class BackupManager: ObservableObject {
         // History and bookmarks store chapter ids as hashes, so each title's chapters are
         // fetched from its site and hashed the same way to find the chapter.
         var wanted: [String: Manga] = [:]
-        for item in history { let manga = item.manga.iosManga; wanted[manga.key] = manga }
-        for group in bookmarkGroups { let manga = group.manga.iosManga; wanted[manga.key] = manga }
+        var places: [String: WaitingPlace] = [:]
+        for item in history {
+            let manga = item.manga.iosManga
+            wanted[manga.key] = manga
+            places[manga.key, default: WaitingPlace(source: item.manga.source)].take(item)
+        }
+        for group in bookmarkGroups {
+            let manga = group.manga.iosManga
+            wanted[manga.key] = manga
+            for bookmark in group.bookmarks { places[manga.key, default: WaitingPlace(source: group.manga.source)].take(bookmark) }
+        }
         let chapters = await fetchChapters(for: Array(wanted.values), registry: registry)
 
         var progressItems: [ReadingProgress] = []
         var readChapters: [String: Set<String>] = [:]
-        for item in history {
-            let manga = item.manga.iosManga
-            guard let list = chapters[manga.key],
-                  let index = Self.chapterIndex(in: list, androidID: item.chapterId, source: item.manga.source) else {
-                summary.unmatched += 1
+        var pageBookmarks: [PageBookmark] = []
+        var later: [String: WaitingPlace] = [:]
+        for (key, place) in places {
+            guard let manga = wanted[key] else { continue }
+            // A site that has trouble sometimes answers with an empty list.
+            guard let list = chapters[key], !list.isEmpty else {
+                later[key] = place
                 continue
             }
-            let updated = Date(timeIntervalSince1970: Double(item.updatedAt) / 1000)
-            progressItems.append(ReadingProgress(manga: manga, chapter: list[index], pageIndex: max(0, item.page), pageCount: 0, updatedAt: updated))
-            // Android counts every chapter before the current one as read.
-            readChapters[manga.key] = Set(list[..<index].map(\.id))
-        }
-        summary.history = progress.mergeBackup(progress: progressItems, readChapters: readChapters)
-
-        var pageBookmarks: [PageBookmark] = []
-        for group in bookmarkGroups {
-            let manga = group.manga.iosManga
-            for bookmark in group.bookmarks {
-                guard let list = chapters[manga.key],
-                      let index = Self.chapterIndex(in: list, androidID: bookmark.chapterId, source: group.manga.source) else {
+            let found = place.find(in: list, of: manga)
+            if let item = found.progress { progressItems.append(item) }
+            if !found.read.isEmpty { readChapters[key] = found.read }
+            pageBookmarks += found.bookmarks
+            summary.unmatched += found.missedMarks
+            if found.isPlaceMissing {
+                let hadPlace = progress.progress(for: key) != nil
+                if place.estimate(in: MangaDetails(manga: manga, chapters: list), progress: progress) != nil {
+                    summary.estimated += 1
+                } else if !hadPlace {
                     summary.unmatched += 1
-                    continue
                 }
-                pageBookmarks.append(PageBookmark(
-                    manga: manga, chapter: list[index], pageIndex: max(0, bookmark.page),
-                    createdAt: Date(timeIntervalSince1970: Double(bookmark.createdAt) / 1000),
-                    imageURL: URL(string: bookmark.imageUrl)
-                ))
             }
         }
+        summary.history = progress.mergeBackup(progress: progressItems, readChapters: readChapters) + summary.estimated
         summary.bookmarks = bookmarks.mergeBackup(pageBookmarks)
+        waiting.remove(places.keys.filter { later[$0] == nil })
+        waiting.add(later)
+        summary.waiting = later.count
+        return summary
+    }
+
+    /// What the iPhone app wrote, or nil for an Android backup.
+    nonisolated static func state(in zip: ZipReader) -> IOSBackupState? {
+        guard let entry = zip.entry(named: IOSBackupState.entryName) else { return nil }
+        return try? JSONDecoder.kotatsu.decode(IOSBackupState.self, from: zip.contents(of: entry))
+    }
+
+    /// Adds an iPhone backup's contents. With `prepare` it's a sync, which leaves some things out.
+    func merge(
+        _ state: IOSBackupState,
+        library: LibraryStore,
+        progress: ReadingProgressStore,
+        bookmarks: BookmarksStore,
+        registry: SourceRegistry,
+        prepare: ((inout IOSBackupState) -> Void)? = nil
+    ) -> RestoreSummary {
+        var state = state
+        prepare?(&state)
+        var summary = RestoreSummary()
+        summary.sources = registry.enable(state.enabledSources)
+        let merged = library.mergeBackup(categories: state.categories, entries: state.entries)
+        summary.favourites = merged.entries
+        summary.categories = merged.categories
+        summary.history = progress.mergeBackup(progress: state.progress, readChapters: state.readChapters,
+                                                unread: prepare == nil ? nil : state.unread ?? [:], left: state.leftPlaces ?? [:])
+        summary.bookmarks = bookmarks.mergeBackup(state.bookmarks)
+        NotesStore.shared.merge(state.notes ?? [:])
+        PersonalLooks.shared.mergeNames(state.names ?? [:])
+        PersonalRatings.shared.merge(state.ratings ?? [:])
+        PinnedTitles.shared.merge(state.pinned ?? [:])
+        let device = FolderSync.shared.deviceID
+        if prepare == nil {
+            ReadingStatsStore.shared.merge(state.stats ?? [], device: device)
+        } else {
+            ReadingStatsStore.shared.merge(state.stats ?? [], device: device, clearedDay: .some(state.statsClearedDay))
+        }
+        SavedWords.shared.merge(state.words ?? [:])
+        ReadNextList.shared.merge(state.readNext ?? [:])
+        if prepare == nil {
+            SavedSearches.shared.merge(state.savedSearches ?? [])
+            HiddenTitles.shared.merge(state.hidden ?? .init())
+        }
         return summary
     }
 
     /// Finds the chapter whose Android id (a hash of source and chapter url) matches.
-    static func chapterIndex(in chapters: [Chapter], androidID: Int64, source: String) -> Int? {
+    static func chapterIndex(in chapters: [Chapter], androidID: Int64, source: String, host: String? = nil) -> Int? {
         chapters.firstIndex { chapter in
-            candidateURLs(for: chapter.id).contains { AndroidUID.generate(source: source, url: $0) == androidID }
+            AndroidAddresses.chapterCodes(source: source, chapterID: chapter.id, host: host).contains(androidID)
         }
     }
 
