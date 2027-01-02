@@ -204,6 +204,39 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(list.titles.map(\.title), ["Sun"])
     }
 
+    func testReadsAPastedList() {
+        let list = PastedTitles.parse("""
+        1. Moon Ledger - ch. 41
+        - [x] Paper Comets (Chapter 12.5)
+        20th Century Boys
+        moon ledger
+
+        https://example.com/only-a-link
+        Lantern Harbor https://example.com/lantern
+        Kaiju No. 8
+        Search 7
+        Glass Orchard ch8
+        """)
+        XCTAssertEqual(list.map(\.title), ["Moon Ledger", "Paper Comets", "20th Century Boys", "Lantern Harbor", "Kaiju No. 8", "Search 7", "Glass Orchard"])
+        XCTAssertEqual(list.map(\.read), [41, 12, 0, 0, 0, 0, 8])
+    }
+
+    func testReadsASpreadsheetOfTitles() {
+        let own = LibraryList.csv([
+            LibraryList.Row(manga: Manga(id: "a", sourceID: "S", title: "-One, \"Two\""), site: "Site", lastChapter: "Vol. 2 Chapter 41: The Storm", unread: 3, stars: 0, addedAt: Date()),
+            LibraryList.Row(manga: Manga(id: "b", sourceID: "S", title: "Sun"), site: "Site", lastChapter: "", unread: nil, stars: 5, addedAt: Date())
+        ])
+        let back = PastedTitles.parse(own)
+        XCTAssertEqual(back.map(\.title), ["-One, \"Two\"", "Sun"])
+        XCTAssertEqual(back.map(\.read), [41, 0])
+        let other = PastedTitles.parse("Status;Name;Progress\nReading;Moon;12 / 80\n")
+        XCTAssertEqual(other.map(\.title), ["Moon"])
+        XCTAssertEqual(other.map(\.read), [12])
+        // A comma in a title doesn't make a table.
+        XCTAssertEqual(PastedTitles.parse("Oh, Moon\nSun").map(\.title), ["Oh, Moon", "Sun"])
+        XCTAssertEqual(PastedTitles.text(from: Data([0xFF, 0xFE, 0x41, 0x00])), "A")
+    }
+
     func testAPlaceWithoutAPageCount() {
         XCTAssertEqual(ReadingProgress.pageText(5, of: 0), "Page 6")
         XCTAssertEqual(ReadingProgress.pageText(5, of: 20), "Page 6/20")

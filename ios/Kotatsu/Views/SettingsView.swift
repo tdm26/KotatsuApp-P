@@ -59,7 +59,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
         case .downloads: return ["Download new chapters", "Save ahead while reading", "Only on Wi-Fi", "Only while charging", "Delete chapters after reading", "Storage limit", "Clear image cache", "Clear cookies"]
         case .privacy: return ["Incognito mode", "App lock", "Face ID and passcode", "Lock after", "Show my library in iPhone search"]
         case .tracking: return ["AniList", "MyAnimeList", "Kitsu", "MangaUpdates", "Reading lists", "Link library titles", "Add titles from my list", "Offer tracking for new titles", "Send my stars as scores"]
-        case .sync: return ["Sync between devices", "iCloud Drive", "Sync settings too", "Backup and restore", "Automatic backups", "Restore from Android, Tachiyomi or Mihon"]
+        case .sync: return ["Sync between devices", "iCloud Drive", "Sync settings too", "Backup and restore", "Automatic backups", "Add titles from a list", "Share my library as a spreadsheet", "Restore from Android, Tachiyomi or Mihon"]
         case .about: return ["Tell me about new versions", "What's new", "AltStore and SideStore", "Crash reports", "Version", "Show the welcome tour again"]
         }
     }
@@ -376,6 +376,7 @@ struct BackupSection: View {
                 NavigationLink { LeftOutTitlesView() } label: { LabeledContent("Titles left out of your backup", value: "\(leftOut.titles.count)") }
             }
             NavigationLink("Automatic backups") { AutoBackupsView() }
+            NavigationLink("Add titles from a list") { LeftOutTitlesView(isPasted: true) }
             LibraryListButton()
             if manager.isWorking {
                 HStack(spacing: 10) {

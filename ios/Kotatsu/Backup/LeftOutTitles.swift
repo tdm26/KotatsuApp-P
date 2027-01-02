@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// A title from a Tachiyomi or Mihon backup whose site isn't in this app, or didn't answer.
 struct LeftOutTitle: Codable, Identifiable, Equatable, Sendable {
@@ -19,6 +20,8 @@ struct LeftOutTitle: Codable, Identifiable, Equatable, Sendable {
 @MainActor
 final class LeftOutTitles: ObservableObject {
     static let shared = LeftOutTitles()
+    /// Titles from a pasted list, kept the same way.
+    static let pasted = LeftOutTitles(filename: "pasted-titles.json")
 
     @Published private(set) var titles: [LeftOutTitle]
     private let file: JSONFileStore<[LeftOutTitle]>?
@@ -66,6 +69,7 @@ extension TachiyomiBackup {
     }
 }
 
+/// Titles that wait to be found on the sites: from a backup, or from a list that was pasted here.
 struct LeftOutTitlesView: View {
     private struct Found {
         var candidates: [MoveTitlesViewModel.Candidate]
@@ -74,7 +78,8 @@ struct LeftOutTitlesView: View {
         var chosen: MoveTitlesViewModel.Candidate? { candidates.first { $0.id == choice } }
     }
 
-    @ObservedObject private var store = LeftOutTitles.shared
+    @ObservedObject private var store: LeftOutTitles
+    private let isPasted: Bool
     @EnvironmentObject private var registry: SourceRegistry
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var progressStore: ReadingProgressStore
@@ -84,14 +89,24 @@ struct LeftOutTitlesView: View {
     @State private var total = 0
     @State private var message: String?
     @State private var asksToClear = false
+    @State private var text = ""
+    @State private var choosesFile = false
+    @FocusState private var isTyping: Bool
 
+    init(isPasted: Bool = false) {
+        self.isPasted = isPasted
+        _store = ObservedObject(wrappedValue: isPasted ? LeftOutTitles.pasted : LeftOutTitles.shared)
+    }
+
+    private var name: String { isPasted ? "Add from a list" : "Left out of your backup" }
     private var chosenCount: Int { store.titles.filter { found[$0.id]?.chosen != nil }.count }
 
     var body: some View {
         List {
+            if isPasted { input }
             Section {
                 if store.titles.isEmpty {
-                    Text("Nothing is left on this list.").foregroundStyle(.secondary)
+                    Text(isPasted ? "Your titles show up here." : "Nothing is left on this list.").foregroundStyle(.secondary)
                 } else if work != nil {
                     HStack(spacing: 10) {
                         ProgressView()
@@ -103,14 +118,14 @@ struct LeftOutTitlesView: View {
                     Button("Find these on my sites") { search() }
                 }
             } footer: {
-                Text("These titles were in your backup, but their site isn't in this app or didn't answer. The app looks on up to \(ImportListViewModel.siteLimit) sites you have turned on. Nothing is added until you tap Add. Chapters you read, categories, notes and tracking come along.")
+                Text(isPasted ? "The app looks on up to \(ImportListViewModel.siteLimit) sites you have turned on. Nothing is added until you tap Add." : "These titles were in your backup, but their site isn't in this app or didn't answer. The app looks on up to \(ImportListViewModel.siteLimit) sites you have turned on. Nothing is added until you tap Add. Chapters you read, categories, notes and tracking come along.")
             }
             Section {
                 ForEach(store.titles) { row($0) }
                     .onDelete { places in store.remove(Set(places.map { store.titles[$0].id })) }
             }
         }
-        .navigationTitle("Left out of your backup")
+        .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
@@ -123,16 +138,66 @@ struct LeftOutTitlesView: View {
             }
         }
         .onDisappear { stop() }
+        .fileImporter(isPresented: $choosesFile, allowedContentTypes: [.plainText, .commaSeparatedText, .tabSeparatedText]) { open($0) }
         .confirmationDialog("Clear this list?", isPresented: $asksToClear, titleVisibility: .visible) {
             Button("Clear list", role: .destructive) { store.remove(Set(store.titles.map(\.id))) }
         } message: {
-            Text("Your library stays as it is. Restoring the backup again brings the list back.")
+            Text(isPasted ? "Your library stays as it is." : "Your library stays as it is. Restoring the backup again brings the list back.")
         }
-        .alert("Left out of your backup", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+        .alert(name, isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(message ?? "")
         }
+    }
+
+    private var input: some View {
+        Section {
+            TextField("Moon Ledger\nPaper Comets ch. 41", text: $text, axis: .vertical)
+                .lineLimit(4...10)
+                .focused($isTyping)
+                .autocorrectionDisabled()
+                .accessibilityLabel("Titles, one per line")
+            Button("Use these titles") {
+                isTyping = false
+                if take(text) { text = "" }
+            }
+            .disabled(work != nil || text.allSatisfy(\.isWhitespace))
+            Button("Choose a file") { choosesFile = true }
+                .disabled(work != nil)
+        } header: {
+            Text("Your list")
+        } footer: {
+            Text("One title per line. Put \u{201C}ch. 41\u{201D} after a title to mark the chapters up to 41 as read. A file can be plain text, or a spreadsheet saved as CSV with a Title column.")
+        }
+    }
+
+    private func open(_ result: Result<URL, Error>) {
+        do {
+            let url = try result.get()
+            let accessing = url.startAccessingSecurityScopedResource()
+            defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+            if let read = PastedTitles.text(from: try Data(contentsOf: url)) { take(read) } else { message = "This file has no text the app can read." }
+        } catch {
+            message = error.userMessage
+        }
+    }
+
+    /// Adds what the text names to the list. False when it names nothing.
+    @discardableResult
+    private func take(_ text: String) -> Bool {
+        let named = PastedTitles.parse(text)
+        guard !named.isEmpty else {
+            message = "No titles were found in this text."
+            return false
+        }
+        // The newest one counts, in case it has a later chapter.
+        let ids = Set(named.map(\.id))
+        let waiting = named + store.titles.filter { !ids.contains($0.id) }
+        store.set(waiting, library: library.entries)
+        let owned = waiting.count - store.titles.count
+        if owned > 0 { message = "\(counted(owned, "title")) \(owned == 1 ? "is" : "are") in your library already and \(owned == 1 ? "was" : "were") left off." }
+        return true
     }
 
     private func stop() {
@@ -174,7 +239,7 @@ struct LeftOutTitlesView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title.title).font(.subheadline.weight(.medium)).lineLimit(2)
-                Text(title.site + " · " + (title.read > 0 ? "Read up to chapter \(title.read)" : "Not started"))
+                Text((title.site.isEmpty ? "" : title.site + " · ") + (title.read > 0 ? "Read up to chapter \(title.read)" : "Not started"))
                     .font(.caption).foregroundStyle(.secondary)
                 if let match = found[title.id] {
                     if match.candidates.isEmpty {
