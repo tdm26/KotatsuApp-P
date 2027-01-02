@@ -93,6 +93,20 @@ final class NewFeaturesTests: XCTestCase {
         XCTAssertFalse(checker.isChecking)
     }
 
+    func testASilentSiteDoesNotHoldUpALongList() async {
+        let site = AnsweringSite(source: MangaSource(id: "S", name: "", coverage: ""), answers: nil)
+        let silent = SilentSites()
+        let title = Manga(id: "", sourceID: "", title: "One")
+        for _ in 0..<2 {
+            XCTAssertFalse(silent.isSilent("S"))
+            let found = await MoveTitlesViewModel.candidates(for: title, on: [site], silent: silent, timeout: 0.2)
+            XCTAssertTrue(found.isEmpty)
+        }
+        XCTAssertTrue(silent.isSilent("S"))
+        silent.note("S", answered: true)
+        XCTAssertFalse(silent.isSilent("S"))
+    }
+
     // MARK: Global search
 
     func testTitleNormalizing() {

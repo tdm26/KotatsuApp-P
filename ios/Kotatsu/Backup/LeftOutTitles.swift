@@ -210,9 +210,10 @@ struct LeftOutTitlesView: View {
         let sites = Array(MoveTitlesViewModel.sitesToSearch(enabled: enabled, library: library.entries, only: nil).prefix(ImportListViewModel.siteLimit))
         let waiting = store.titles.filter { found[$0.id]?.candidates.isEmpty ?? true }
         (done, total) = (0, waiting.count)
+        let silent = SilentSites()
         work = Task {
             for title in waiting {
-                let candidates = await MoveTitlesViewModel.candidates(for: Manga(id: "", sourceID: "", title: title.title), on: sites)
+                let candidates = await MoveTitlesViewModel.candidates(for: Manga(id: "", sourceID: "", title: title.title), on: sites, silent: silent)
                 if Task.isCancelled { return }
                 found[title.id] = Found(candidates: candidates, choice: candidates.first?.id)
                 done += 1

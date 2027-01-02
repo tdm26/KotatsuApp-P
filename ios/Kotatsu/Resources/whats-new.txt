@@ -1,3 +1,4 @@
+- Looking for your titles on other sites no longer waits minutes for a site that doesn't answer, which makes moving titles and adding them from a list much faster
 - Fix: stopping "Check my sites", or starting it without a connection, marked sites that work as not working
 - Fix: the app could say it "closed unexpectedly" when nothing had gone wrong: after checking for new chapters in the background, after an update, or after the phone was restarted
 - Reader: turn off "Show a page between chapters" and the last page leads right into the next chapter (Settings › Reader › Chapters)

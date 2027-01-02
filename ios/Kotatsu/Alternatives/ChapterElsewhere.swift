@@ -43,12 +43,13 @@ final class ChapterElsewhereViewModel: ObservableObject {
     }
 
     nonisolated static func find(manga: Manga, chapter: Chapter, on site: MangaRepository) async -> Match? {
-        guard let results = try? await site.searchManga(query: manga.title) else { return nil }
+        guard let results = try? await GlobalSearchViewModel.withTimeout(GlobalSearchViewModel.siteTimeout, { try await site.searchManga(query: manga.title) }) else { return nil }
         let best = results
             .map { (manga: $0, score: AlternativesViewModel.similarity(manga.title, $0.title)) }
             .filter { $0.score >= minimumScore }
             .max { $0.score < $1.score }
-        guard let best, let details = try? await site.mangaDetails(id: best.manga.id),
+        guard let id = best?.manga.id,
+              let details = try? await GlobalSearchViewModel.withTimeout(GlobalSearchViewModel.siteTimeout, { try await site.mangaDetails(id: id) }),
               let found = AlternativesViewModel.matchingChapter(for: chapter, in: details.chapters) else { return nil }
         return Match(siteName: site.source.name, details: details, chapter: found)
     }

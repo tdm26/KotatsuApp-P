@@ -1,5 +1,18 @@
 import SwiftUI
 
+/// Sites that let a search run into its time limit twice in a row. Looking for a long list of titles leaves them out
+/// from then on, or a single dead site would hold up every title.
+final class SilentSites: @unchecked Sendable {
+    private let lock = NSLock()
+    private var misses: [String: Int] = [:]
+
+    func isSilent(_ id: String) -> Bool { lock.withLock { misses[id] ?? 0 } >= 2 }
+
+    func note(_ id: String, answered: Bool) {
+        lock.withLock { misses[id] = answered ? nil : (misses[id] ?? 0) + 1 }
+    }
+}
+
 /// Moves several library titles to other sites at once, for when a site shuts down or falls behind.
 @MainActor
 final class MoveTitlesViewModel: ObservableObject {
@@ -57,6 +70,7 @@ final class MoveTitlesViewModel: ObservableObject {
         isSearching = true
         defer { isSearching = false; hasSearched = true }
         let sites = Self.sitesToSearch(enabled: registry.enabled, library: library.entries, only: only)
+        let silent = SilentSites()
         for index in items.indices {
             items[index].state = .waiting
             items[index].candidates = []
@@ -67,7 +81,7 @@ final class MoveTitlesViewModel: ObservableObject {
             items[index].state = .searching
             let manga = items[index].entry.manga
             let targets = Array(sites.filter { $0.source.id != manga.sourceID }.prefix(Self.siteLimit))
-            let found = await Self.candidates(for: manga, on: targets)
+            let found = await Self.candidates(for: manga, on: targets, silent: silent)
             items[index].candidates = found
             items[index].choice = found.first?.id
             items[index].state = .done
@@ -75,18 +89,28 @@ final class MoveTitlesViewModel: ObservableObject {
     }
 
     /// Copies of a title with (nearly) the same name that have chapters, most complete first.
-    nonisolated static func candidates(for manga: Manga, on sites: [MangaRepository]) async -> [Candidate] {
+    nonisolated static func candidates(for manga: Manga, on sites: [MangaRepository], silent: SilentSites = SilentSites(),
+                                       timeout: Double = GlobalSearchViewModel.siteTimeout) async -> [Candidate] {
         let found = await withTaskGroup(of: Candidate?.self) { group in
-            for site in sites {
+            for site in sites where !silent.isSilent(site.source.id) {
                 group.addTask {
-                    guard let results = try? await site.searchManga(query: manga.title) else { return nil }
+                    let results: [Manga]
+                    do {
+                        results = try await GlobalSearchViewModel.withTimeout(timeout) { try await site.searchManga(query: manga.title) }
+                        silent.note(site.source.id, answered: true)
+                    } catch {
+                        if error is GlobalSearchViewModel.SiteTimeout { silent.note(site.source.id, answered: false) }
+                        return nil
+                    }
                     var best: (manga: Manga, score: Double)?
                     for result in results {
                         let score = AlternativesViewModel.similarity(manga.title, result.title)
                         if score >= 0.9, score > (best?.score ?? 0) { best = (result, score) }
                     }
-                    guard let best, let details = try? await site.mangaDetails(id: best.manga.id), !details.chapters.isEmpty else { return nil }
-                    return Candidate(details: details, siteName: site.source.name, score: best.score)
+                    guard let id = best?.manga.id, let score = best?.score,
+                          let details = try? await GlobalSearchViewModel.withTimeout(timeout, { try await site.mangaDetails(id: id) }),
+                          !details.chapters.isEmpty else { return nil }
+                    return Candidate(details: details, siteName: site.source.name, score: score)
                 }
             }
             var list: [Candidate] = []

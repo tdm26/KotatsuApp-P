@@ -72,6 +72,7 @@ final class ImportListViewModel: ObservableObject {
         defer { isSearching = false; progressText = nil }
         let enabled = registry.enabled.filter { $0.source.id != LocalRepository.source.id }
         let sites = Array(MoveTitlesViewModel.sitesToSearch(enabled: enabled, library: library.entries, only: nil).prefix(Self.siteLimit))
+        let silent = SilentSites()
         let waiting = shown.filter { $0.state != .done || $0.candidates.isEmpty }.map(\.id)
         for (offset, id) in waiting.enumerated() {
             guard let index = items.firstIndex(where: { $0.id == id }) else { continue }
@@ -80,7 +81,7 @@ final class ImportListViewModel: ObservableObject {
             var found: [Candidate] = []
             // Sites often use the English name while the list has the Japanese one, or the other way round.
             for name in Self.names(of: items[index].entry.media).prefix(3) where found.isEmpty && !Task.isCancelled {
-                found = await MoveTitlesViewModel.candidates(for: Manga(id: "", sourceID: "", title: name), on: sites)
+                found = await MoveTitlesViewModel.candidates(for: Manga(id: "", sourceID: "", title: name), on: sites, silent: silent)
             }
             guard !Task.isCancelled else {
                 items[index].state = .waiting

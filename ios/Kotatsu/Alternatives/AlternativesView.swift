@@ -73,7 +73,7 @@ final class AlternativesViewModel: ObservableObject {
             await withTaskGroup(of: (String, [Manga]?).self) { group in
                 for repository in batch {
                     group.addTask {
-                        let found = try? await repository.searchManga(query: title)
+                        let found = try? await GlobalSearchViewModel.withTimeout(GlobalSearchViewModel.siteTimeout) { try await repository.searchManga(query: title) }
                         return (repository.source.name, found)
                     }
                 }
