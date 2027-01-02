@@ -41,7 +41,7 @@ enum ReaderPart: String, CaseIterable, Identifiable, Hashable {
         case .layout: return ["Keep zoom on the next page", "Fill the width when the screen is wide", "Zoom in on wide pages", "Turning pages", "Two pages side by side", "Space between two pages", "Background"]
         case .color: return ["Brightness", "Contrast", "Sharpen", "Grayscale", "Invert colors", "Warmer and darker in the evening"]
         case .screen: return ["Fit layout to screen shape", "Rotation"]
-        case .chapters: return ["Skip duplicate chapters", "Load ahead only on Wi-Fi"]
+        case .chapters: return ["Skip duplicate chapters", "Show a page between chapters", "Load ahead only on Wi-Fi"]
         case .voice: return ["Reading speed", "Translate into"]
         }
     }
@@ -187,11 +187,12 @@ struct ReaderPartSections: View {
     private var chapters: some View {
         Section {
             Toggle("Skip duplicate chapters", isOn: $settings.skipDuplicates)
+            Toggle("Show a page between chapters", isOn: $settings.showsChapterEnd)
             Toggle("Load ahead only on Wi-Fi", isOn: $settings.loadAheadWifiOnly)
         } header: {
             Text("Chapters")
         } footer: {
-            Text("When several groups translated the same chapter, you only read it once. The next chapter loads while you finish this one, so it opens faster.")
+            Text("When several groups translated the same chapter, you only read it once. Without a page between chapters, turning the last page opens the next chapter. Webtoons always show the end. The next chapter loads while you finish this one, so it opens faster.")
         }
     }
 

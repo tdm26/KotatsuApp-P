@@ -296,6 +296,7 @@ struct ReaderView: View {
             sliderValue = Double(value)
             // After a swipe or a jump, start at the page's first panel.
             if panelPlace.page != value { panelPlace = PanelPlace(page: value) }
+            passChapterEnd()
             wakeUp()
         }
         .onChange(of: autoScrollOn) { _, isOn in
@@ -399,6 +400,18 @@ struct ReaderView: View {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         showToast(next.displayTitle)
         open(next)
+    }
+
+    /// Opens the next chapter in place of the page between them. The last chapter still ends with it.
+    private func passChapterEnd() {
+        guard !settings.showsChapterEnd, activeMode != .webtoon, isAtChapterEnd, viewModel.nextChapter != nil else { return }
+        let finished = viewModel.chapter.id
+        Task {
+            // The page that slides in comes to rest first.
+            try? await Task.sleep(for: .milliseconds(250))
+            guard viewModel.chapter.id == finished, isAtChapterEnd else { return }
+            goToNextChapter()
+        }
     }
 
     private func showToast(_ message: String) {
@@ -1095,7 +1108,10 @@ struct ReaderView: View {
         VStack(spacing: 16) {
             Text("End of \(viewModel.chapter.displayTitle)")
                 .font(.headline)
-            if let next = viewModel.nextChapter {
+            if !settings.showsChapterEnd, activeMode != .webtoon, let next = viewModel.nextChapter {
+                // Only seen for a moment.
+                Text("Next: \(next.displayTitle)").foregroundStyle(.secondary)
+            } else if let next = viewModel.nextChapter {
                 Button {
                     open(next)
                 } label: {

@@ -1,3 +1,4 @@
+- Reader: turn off "Show a page between chapters" and the last page leads right into the next chapter (Settings › Reader › Chapters)
 - Chapter lists remember their order and filter for each title. Tap the order above the list to use yours for all titles
 - Webtoons: a tap that stops the strip while it's still gliding only stops it. Before, it could also jump a screen or show the controls
 - Fewer waves and grids in the dotted grey of manga pages when a page is much bigger than your screen, for example with two pages side by side

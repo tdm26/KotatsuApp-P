@@ -284,6 +284,22 @@ final class AppWalkthroughTests: XCTestCase {
         picture("56-tabs")
     }
 
+    func testA3NoPageBetweenChapters() {
+        launch(["-kotatsu.reader.mode.v1", "leftToRight", "-kotatsu.reader.adaptive-layout.v1", "<false/>", "-kotatsu.reader.chapter-end.v1", "<false/>"])
+        openSample(chapter: 1)
+        XCTAssertTrue(app.buttons["Page 1 of 5"].waitForExistence(timeout: 20))
+        let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+        for page in 2...5 {
+            right.tap()
+            XCTAssertTrue(app.buttons["Page \(page) of 5"].waitForExistence(timeout: 20))
+        }
+        right.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)))
+        XCTAssertTrue(shows(", Chapter 2"), "A swipe on the last page opens the next chapter")
+        Thread.sleep(forTimeInterval: 1.5)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Page 5 of 5"].waitForExistence(timeout: 20), "And back to the last page")
+    }
+
     func test9ChooseChapters() {
         launch()
         openSampleTitle()

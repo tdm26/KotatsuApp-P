@@ -93,6 +93,8 @@ final class ReaderSettingsStore: ObservableObject {
     @Published var fillsWidth: Bool { didSet { defaults.set(fillsWidth, forKey: Keys.fillsWidth) } }
     @Published var fillsWidePages: Bool { didSet { defaults.set(fillsWidePages, forKey: Keys.fillsWidePages) } }
     /// Off, a tap turns the page at once instead of waiting for a second tap.
+    /// A page with buttons after a chapter's last one. Without it the next chapter opens right away.
+    @Published var showsChapterEnd: Bool { didSet { defaults.set(showsChapterEnd, forKey: Keys.showsChapterEnd) } }
     @Published var doubleTapZoom: Bool { didSet { defaults.set(doubleTapZoom, forKey: Keys.doubleTapZoom) } }
     /// Holding a finger near the top or bottom of a webtoon scrolls until it's lifted.
     @Published var holdToScroll: Bool { didSet { defaults.set(holdToScroll, forKey: Keys.holdToScroll) } }
@@ -180,6 +182,7 @@ final class ReaderSettingsStore: ObservableObject {
         static let keepsZoom = "kotatsu.reader.keeps-zoom.v1"
         static let fillsWidth = "kotatsu.reader.fill-width.v1"
         static let fillsWidePages = "kotatsu.reader.fill-wide-pages.v1"
+        static let showsChapterEnd = "kotatsu.reader.chapter-end.v1"
         static let doubleTapZoom = "kotatsu.reader.double-tap-zoom.v1"
         static let holdToScroll = "kotatsu.reader.hold-to-scroll.v1"
         static let sharpness = "kotatsu.reader.sharpness.v1"
@@ -211,6 +214,7 @@ final class ReaderSettingsStore: ObservableObject {
         keepsZoom = defaults.bool(forKey: Keys.keepsZoom)
         fillsWidth = defaults.bool(forKey: Keys.fillsWidth)
         fillsWidePages = defaults.bool(forKey: Keys.fillsWidePages)
+        showsChapterEnd = defaults.object(forKey: Keys.showsChapterEnd) as? Bool ?? true
         doubleTapZoom = defaults.object(forKey: Keys.doubleTapZoom) as? Bool ?? true
         holdToScroll = defaults.object(forKey: Keys.holdToScroll) as? Bool ?? true
         keepScreenOn = defaults.object(forKey: Keys.screenOn) as? Bool ?? true
@@ -257,6 +261,7 @@ final class ReaderSettingsStore: ObservableObject {
         keepsZoom = fresh.keepsZoom
         fillsWidth = fresh.fillsWidth
         fillsWidePages = fresh.fillsWidePages
+        showsChapterEnd = fresh.showsChapterEnd
         doubleTapZoom = fresh.doubleTapZoom
         holdToScroll = fresh.holdToScroll
         keepScreenOn = fresh.keepScreenOn
