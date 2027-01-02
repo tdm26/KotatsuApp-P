@@ -222,6 +222,15 @@ final class FeatureTests: XCTestCase {
         XCTAssertFalse(saved("b").newestFirst)
     }
 
+    func testAnUpdateOrARestartIsNoCrash() {
+        let left: [String: Any] = ["build": "1", "booted": 1000.0]
+        XCTAssertTrue(CrashReporter.endedUnexpectedly(left, build: "1", bootedAt: 1010))
+        XCTAssertFalse(CrashReporter.endedUnexpectedly(left, build: "2", bootedAt: 1010))
+        XCTAssertFalse(CrashReporter.endedUnexpectedly(left, build: "1", bootedAt: 90_000))
+        XCTAssertFalse(CrashReporter.endedUnexpectedly(nil, build: "1", bootedAt: 1000))
+        XCTAssertGreaterThan(CrashReporter.bootedAt, 1_600_000_000)
+    }
+
     func testReadsAPastedList() {
         let list = PastedTitles.parse("""
         1. Moon Ledger - ch. 41

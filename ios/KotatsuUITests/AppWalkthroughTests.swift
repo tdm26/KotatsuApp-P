@@ -381,7 +381,8 @@ final class AppWalkthroughTests: XCTestCase {
 
     /// Without the tour, also when test1 didn't run.
     private func launch(_ settings: [String] = []) {
-        app.launchArguments = ["-kotatsu.onboarding.done.v1", "YES"] + settings
+        // Each test ends the app while it's open, which would count as a crash in the next one.
+        app.launchArguments = ["-kotatsu.onboarding.done.v1", "YES", "-kotatsu.crash.open.v2", "<dict/>"] + settings
         if let log = ProcessInfo.processInfo.environment["ANIMATION_LOG"] { app.launchEnvironment["ANIMATION_LOG"] = log }
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
