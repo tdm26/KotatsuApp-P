@@ -32,6 +32,7 @@ final class ReaderViewModel: ObservableObject {
     /// Continue reading: when the saved chapter was read to the end, open the one after it.
     private var shouldResume: Bool
     private let pageLists: PageLists
+    let renewal = PageRenewal()
     private let settings: ReaderSettingsStore
     /// Pixel width the reader shows pages at, so images loaded early are the ones it uses.
     var pageWidth: CGFloat = 1800
@@ -95,6 +96,7 @@ final class ReaderViewModel: ObservableObject {
         guard turn == loadCount else { return false }
         do {
             if let local = downloads?.localPages(mangaKey: manga.key, chapterID: chapter.id) {
+                renewal.begin(local, fetch: nil)
                 pages = local
                 isOffline = true
             } else if let repository {
@@ -106,6 +108,8 @@ final class ReaderViewModel: ObservableObject {
                     found = try await repository.chapterPages(chapterID: chapter.id)
                 }
                 guard turn == loadCount else { return false }
+                // A list that was asked for early can be older, but not much.
+                renewal.begin(found) { [id = chapter.id] in try await repository.chapterPages(chapterID: id) }
                 pages = found
                 isOffline = false
             } else {
@@ -306,7 +310,7 @@ final class ReaderViewModel: ObservableObject {
         if safeIndex >= pages.count - 6 { preloadNextChapter() }
         if !isOffline, mayLoadAhead {
             let width = pageWidth
-            let upcoming = pages.filter { $0.index > safeIndex && $0.index <= safeIndex + 3 }
+            let upcoming = pages.filter { $0.index > safeIndex && $0.index <= safeIndex + 3 }.map(renewal.newest)
             Task { await ImageLoader.shared.prefetch(upcoming, maxWidth: width) }
         }
     }

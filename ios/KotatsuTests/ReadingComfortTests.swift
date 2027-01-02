@@ -726,6 +726,34 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(groups.map(\.sourceID), ["site-3", "a"])
     }
 
+    func testPagesGetNewAddressesWhenTheOldOnesExpired() async {
+        func pages(_ version: Int, count: Int = 3) -> [Page] { (0..<count).map { Page(index: $0, url: URL(string: "https://a.test/v\(version)/\($0).jpg")!) } }
+        let renewal = PageRenewal(), old = pages(1)
+        var asked = 0
+        renewal.begin(old) { asked += 1; return pages(2) }
+        let tooEarly = await renewal.renew(old[0], failed: old[0].url)
+        XCTAssertNil(tooEarly, "Addresses that are new aren't the problem")
+        XCTAssertEqual(asked, 0)
+
+        let long = Date(timeIntervalSinceNow: -1000)
+        renewal.begin(old, listedAt: long) { asked += 1; return pages(2) }
+        async let first = renewal.renew(old[0], failed: old[0].url)
+        async let second = renewal.renew(old[1], failed: old[1].url)
+        let found = await [first?.url.path, second?.url.path]
+        XCTAssertEqual(found, ["/v2/0.jpg", "/v2/1.jpg"])
+        XCTAssertEqual(asked, 1, "Pages that fail together ask once")
+        XCTAssertEqual(renewal.newest(old[2]).url.path, "/v2/2.jpg")
+        let again = await renewal.renew(old[0], failed: pages(2)[0].url)
+        XCTAssertNil(again)
+
+        renewal.begin(old, listedAt: long) { pages(3, count: 4) }
+        let other = await renewal.renew(old[0], failed: old[0].url)
+        XCTAssertNil(other, "With another number of pages it's unclear which is which")
+        renewal.begin(old, listedAt: long, fetch: nil)
+        let local = await renewal.renew(old[0], failed: old[0].url)
+        XCTAssertNil(local)
+    }
+
     func testUpdateCheckWaitsForABusySite() async {
         for (refusals, problems, asked) in [(2, 0, 5), (100, 3, 3)] {
             let library = LibraryStore(filename: nil)

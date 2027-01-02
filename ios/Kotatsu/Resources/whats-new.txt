@@ -1,3 +1,5 @@
+- Reader: pages that couldn't load after you left a chapter open for a while now do. Many sites change the addresses of their pages, and the app asks for the new ones
+- Reader: pages and chapters that failed without a connection load by themselves once it's back, and a page from a busy server is tried again after a short wait
 - Sync: a new device now takes over the settings of your other devices. Before, its fresh settings could replace theirs
 - Downloads: when a site says it gets too many requests, the app now takes a break and goes on by itself. Before, every chapter left from that site could fail
 - Checking for new chapters also waits for such a site, and then leaves it alone instead of asking for every title

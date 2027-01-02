@@ -96,6 +96,10 @@ struct ReaderView: View {
             backgroundColor.ignoresSafeArea()
                 .animation(.easeInOut(duration: 0.25), value: backgroundColor)
                 .task(id: readAloudKey) { await runReadAloud() }
+                .onReceive(NotificationCenter.default.publisher(for: NetworkStatus.didReconnect).receive(on: RunLoop.main)) { _ in
+                    // The chapter couldn't be opened without a connection.
+                    if viewModel.errorMessage != nil, !viewModel.isLoading, viewModel.verificationURL == nil { Task { await start() } }
+                }
                 .onChange(of: readsAloud) { _, isOn in
                     if isOn {
                         autoScrollOn = false
@@ -932,6 +936,7 @@ struct ReaderView: View {
             page: page,
             maxWidth: maxWidth,
             zoomable: zoomable,
+            renewal: viewModel.renewal,
             keeper: pageKeeper,
             translated: translator.pictures[page.url],
             isBookmarked: bookmarks.contains(mangaKey: manga.key, chapterID: viewModel.chapter.id, pageIndex: page.index),
@@ -1649,6 +1654,8 @@ struct ReaderPageImage: View {
     let page: Page
     let maxWidth: CGFloat
     let zoomable: Bool
+    /// Knows new addresses for pages whose old one no longer works.
+    var renewal: PageRenewal?
     /// Decides when the picture of a page off the screen is let go.
     var keeper: PageKeeper?
     /// The page with translated speech bubbles, shown instead of the original.
@@ -1682,6 +1689,8 @@ struct ReaderPageImage: View {
     @State private var releasedSize: CGSize?
     @State private var error: String?
     @State private var attempt = 0
+    /// How often the app waited by itself for a server that gets too many requests.
+    @State private var breaks = 0
     @State private var isZoomed = false
 
     var body: some View {
@@ -1705,7 +1714,10 @@ struct ReaderPageImage: View {
                         .font(.caption)
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
-                    Button("Try again") { attempt += 1 }
+                    Button("Try again") {
+                        breaks = 0
+                        attempt += 1
+                    }
                         .buttonStyle(.borderedProminent)
                 }
                 .foregroundStyle(.white)
@@ -1770,21 +1782,35 @@ struct ReaderPageImage: View {
         }
         .task(id: "\(page.url.absoluteString)#\(attempt)#\(sharpness)#\(cleans)#\(trim.rawValue)#\(onEdge != nil)#\(translated.map { ObjectIdentifier($0).hashValue } ?? 0)") {
             error = nil
+            let current = renewal?.newest(page) ?? page
             do {
                 let loaded: UIImage
-                if let translated { loaded = translated } else { loaded = try await ImageLoader.shared.image(for: page.url, headers: page.headers, maxWidth: maxWidth) }
+                if let translated { loaded = translated } else { loaded = try await load(current) }
                 image = await Self.processed(loaded, sharpness: sharpness, cleans: cleans, trim: trim)
                 if let onEdge { onEdge(await PageEdge.of(cleans ? image ?? loaded : loaded)) }
             } catch is CancellationError {
                 return
             } catch {
                 // One automatic retry for flaky connections, then show the error.
-                if let retried = try? await ImageLoader.shared.image(for: page.url, headers: page.headers, maxWidth: maxWidth) {
+                var wait: Double?
+                if case let .busy(_, seconds)? = error as? RepositoryError { wait = min(max(seconds ?? 15, 1), 120) }
+                let another = wait == nil ? await renewal?.renew(page, failed: current.url) : nil
+                if wait == nil, !Task.isCancelled, let retried = try? await load(another ?? current) {
                     image = await Self.processed(retried, sharpness: sharpness, cleans: cleans, trim: trim)
-                } else {
-                    self.error = error.userMessage
+                    if let onEdge { onEdge(await PageEdge.of(image ?? retried)) }
+                    return
                 }
+                if Task.isCancelled { return }
+                self.error = error.userMessage
+                guard let wait, breaks < 3 else { return }
+                try? await Task.sleep(for: .seconds(wait))
+                if Task.isCancelled { return }
+                breaks += 1
+                attempt += 1
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NetworkStatus.didReconnect).receive(on: RunLoop.main)) { _ in
+            if error != nil { attempt += 1 }
         }
         .task(id: panelKey) {
             guard let panelOrder, let picture = image?.cgImage else { return }
@@ -1802,6 +1828,10 @@ struct ReaderPageImage: View {
 }
 
 extension ReaderPageImage {
+    private func load(_ page: Page) async throws -> UIImage {
+        try await ImageLoader.shared.image(for: page.url, headers: page.headers, maxWidth: maxWidth)
+    }
+
     /// Changes when the panels have to be looked for (again).
     private var panelKey: String {
         guard let panelOrder, let image else { return "off" }
