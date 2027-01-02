@@ -1,3 +1,7 @@
+- Sync: a new device now takes over the settings of your other devices. Before, its fresh settings could replace theirs
+- Downloads: when a site says it gets too many requests, the app now takes a break and goes on by itself. Before, every chapter left from that site could fail
+- Checking for new chapters also waits for such a site, and then leaves it alone instead of asking for every title
+- Fix: "too many requests" was often shown as a check that you're not a robot
 - Looking for your titles on other sites no longer waits minutes for a site that doesn't answer, which makes moving titles and adding them from a list much faster
 - Fix: stopping "Check my sites", or starting it without a connection, marked sites that work as not working
 - Fix: the app could say it "closed unexpectedly" when nothing had gone wrong: after checking for new chapters in the background, after an update, or after the phone was restarted

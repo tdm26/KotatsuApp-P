@@ -57,6 +57,9 @@ final class DownloadManager: ObservableObject {
     /// The connection dropped: the queue goes on by itself when it's back.
     @Published private(set) var isWaitingForNetwork = false
 
+    /// Sites that asked for a break. The other sites' chapters go on meanwhile.
+    @Published private var rests = SiteRests()
+
     private let registry: SourceRegistry
     private let root: URL
     private var worker: Task<Void, Never>?
@@ -114,7 +117,12 @@ final class DownloadManager: ObservableObject {
 
     func waitsForWiFi(_ job: DownloadJob) -> Bool { job.state == .queued && !mayRun(job) }
 
-    private var nextJob: DownloadJob? { queue.first { $0.state == .queued && mayRun($0) } }
+    private var nextJob: DownloadJob? { queue.first { $0.state == .queued && mayRun($0) && rests.end(for: $0.manga.sourceID) == nil } }
+
+    /// Also true while every site with chapters left is having a break.
+    private var hasWork: Bool { queue.contains { $0.state == .queued && mayRun($0) } }
+
+    func restsUntil(_ job: DownloadJob) -> Date? { job.state == .queued ? rests.end(for: job.manga.sourceID) : nil }
 
     nonisolated static func isPicture(_ data: Data) -> Bool {
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return false }
@@ -219,6 +227,7 @@ final class DownloadManager: ObservableObject {
     }
 
     func resume() {
+        rests.clear()
         isPaused = false
         saveQueue()
         resumeAfterInterruption()
@@ -232,6 +241,7 @@ final class DownloadManager: ObservableObject {
     }
 
     func retryFailed() {
+        rests.clear()
         for job in queue where job.isFailed { setState(.queued, for: job.id) }
         startIfNeeded()
     }
@@ -260,7 +270,7 @@ final class DownloadManager: ObservableObject {
     private func startIfNeeded() {
         askToContinue()
         // A worker that was told to stop checks again when it's done, so there is never more than one.
-        guard worker == nil, canRun, nextJob != nil else { return }
+        guard worker == nil, canRun, hasWork else { return }
         worker = Task { [weak self] in
             await self?.runQueue()
         }
@@ -306,12 +316,18 @@ final class DownloadManager: ObservableObject {
                 self?.endBackgroundTask()
             }
         }
-        while !Task.isCancelled, canRun, let next = nextJob {
+        while !Task.isCancelled, canRun, hasWork {
+            guard let next = nextJob else {
+                // Short steps, so a chapter from another site that's added now doesn't wait along.
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                continue
+            }
             await download(next)
-            progress.finishedChapters += 1
+            // Put back in line, it isn't finished.
+            if job(mangaKey: next.manga.key, chapterID: next.chapter.id)?.state != .queued { progress.finishedChapters += 1 }
         }
         worker = nil
-        let isDone = !canRun || nextJob == nil
+        let isDone = !canRun || !hasWork
         if isDone {
             progress = QueueProgress()
             if continuesInBackground { ContinuedWork.downloads.finish(success: canRun) }
@@ -319,7 +335,7 @@ final class DownloadManager: ObservableObject {
         endBackgroundTask()
         if !canRun {
             DownloadLiveActivity.shared.end(message: isWaitingForNetwork ? "Downloads wait for a connection" : "Downloads paused")
-        } else if nextJob != nil {
+        } else if hasWork {
             startIfNeeded()
         } else if queue.contains(where: { $0.state == .queued }) {
             DownloadLiveActivity.shared.end(message: "Downloads wait for Wi-Fi")
@@ -402,6 +418,14 @@ final class DownloadManager: ObservableObject {
             } else if NetworkStatus.shared.isOffline {
                 setState(.queued, for: job.id)
                 waitForNetwork()
+            } else if case let RepositoryError.busy(message, wait) = error {
+                if rests.refused(by: job.manga.sourceID, wait: wait) {
+                    setState(.queued, for: job.id)
+                } else {
+                    for other in queue where other.id == job.id || (other.state == .queued && other.manga.sourceID == job.manga.sourceID) {
+                        setState(.failed(message), for: other.id)
+                    }
+                }
             } else {
                 guard case let RepositoryError.verificationRequired(source, url) = error else {
                     setState(.failed(error.userMessage), for: job.id)
@@ -461,7 +485,7 @@ final class DownloadManager: ObservableObject {
                     return (position, try Self.write(data, name: name, page: page, to: folder))
                 }
             }
-            for _ in 0..<Self.pagesAtOnce { startNext() }
+            for _ in 0..<(rests.gentle.contains(job.manga.sourceID) ? 1 : Self.pagesAtOnce) { startNext() }
             while let result = await group.nextResult() {
                 // Cancelled while pages were on their way.
                 try Task.checkCancellation()
@@ -471,6 +495,7 @@ final class DownloadManager: ObservableObject {
                 case let .success((position, file)):
                     if let file {
                         files[position] = file
+                        rests.worked(job.manga.sourceID)
                         showProgress()
                     } else {
                         gone.append(position)
@@ -557,7 +582,7 @@ final class DownloadManager: ObservableObject {
         } catch {
             switch error {
             // Asking again right away gets the same answer.
-            case RepositoryError.verificationRequired, RepositoryError.gone: throw error
+            case RepositoryError.verificationRequired, RepositoryError.gone, RepositoryError.busy: throw error
             default: break
             }
             try await Task.sleep(nanoseconds: 1_500_000_000)

@@ -516,11 +516,12 @@ final class LibraryStore: ObservableObject {
     private func checkLane(_ titles: [FavouriteEntry], repository: MangaRepository) async -> LaneResult {
         var result = LaneResult()
         result.sourceID = repository.source.id
+        var refusals = 0
         for entry in titles {
             // iOS can end a background check early; stop asking the site then.
             if Task.isCancelled || stopsCheck { break }
             do {
-                let details = try await repository.mangaDetails(id: entry.manga.id)
+                let details = try await patientDetails(of: entry.manga.id, from: repository, refusals: &refusals)
                 result.answered = true
                 guard !details.chapters.isEmpty || entry.knownChapterIDs.isEmpty else {
                     throw RepositoryError.unavailable("The site lists no chapters for this title right now.")
@@ -536,9 +537,9 @@ final class LibraryStore: ObservableObject {
                     if !isFirstCheck { result.fresh.append(.init(manga: entry.manga, chapters: chapters)) }
                 }
             } catch {
-                if Task.isCancelled { break }
+                if Task.isCancelled || stopsCheck { break }
                 result.problems.append(.init(manga: entry.manga, reason: error.userMessage))
-                if error.verificationURL != nil { result.answered = true }
+                if error.verificationURL != nil || refusals > 0 { result.answered = true }
             }
             quietly { updateProgress.done += 1 }
             ContinuedWork.updates.update(title: "Checking for new chapters", subtitle: "\(updateProgress.done) of \(counted(updateProgress.total, "title"))",
@@ -546,6 +547,29 @@ final class LibraryStore: ObservableObject {
         }
         save()
         return result
+    }
+
+    /// Waits when the site says it gets too many requests. After the third time its other titles aren't asked for:
+    /// that would only make it stricter.
+    private func patientDetails(of mangaID: String, from repository: MangaRepository, refusals: inout Int) async throws -> MangaDetails {
+        while true {
+            guard refusals <= 2 else {
+                throw RepositoryError.unavailable("\(repository.source.name) got too many requests. Check again in a few minutes.")
+            }
+            do {
+                let details = try await repository.mangaDetails(id: mangaID)
+                refusals = 0
+                return details
+            } catch let RepositoryError.busy(_, wait) {
+                refusals += 1
+                guard refusals <= 2 else { continue }
+                let end = Date().addingTimeInterval(min(max(wait ?? 20, 0), 60))
+                while !stopsCheck, end > Date() {
+                    try await Task.sleep(for: .seconds(min(max(end.timeIntervalSinceNow, 0), 1)))
+                }
+                if stopsCheck { throw CancellationError() }
+            }
+        }
     }
 
     /// For the changes of an update check. With a big library there are several every second, and drawing

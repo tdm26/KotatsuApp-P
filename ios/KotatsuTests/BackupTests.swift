@@ -235,6 +235,40 @@ final class BackupTests: XCTestCase {
         XCTAssertNil(mine.0.entry(for: one.key))
     }
 
+    func testANewDeviceTakesTheSettingsOfTheOthers() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sync-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let key = "kotatsu.theme.accent", stores = makeStores()
+        func makeSync(_ name: String) throws -> (sync: FolderSync, defaults: UserDefaults) {
+            let data = folder.appendingPathComponent("data-\(name)", isDirectory: true)
+            try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+            let defaults = UserDefaults(suiteName: UUID().uuidString)!
+            let sync = FolderSync(defaults: defaults, dataDirectory: data)
+            sync.setFolder(folder)
+            return (sync, defaults)
+        }
+        func run(_ sync: FolderSync) async { await sync.sync(library: stores.0, progress: stores.1, bookmarks: stores.2, registry: stores.3) }
+
+        let old = try makeSync("old"), new = try makeSync("new")
+        old.defaults.set("pink", forKey: key)
+        await run(old.sync)
+        new.defaults.set("blue", forKey: key)
+        await run(new.sync)
+        XCTAssertEqual(new.defaults.string(forKey: key), "pink", "A new device starts with the settings of the others")
+        await run(old.sync)
+        XCTAssertEqual(old.defaults.string(forKey: key), "pink")
+        // From then on the newest change wins. The file keeps whole seconds.
+        try await Task.sleep(nanoseconds: 1_100_000_000)
+        new.defaults.set("green", forKey: key)
+        await run(new.sync)
+        await run(old.sync)
+        XCTAssertEqual(old.defaults.string(forKey: key), "green")
+
+        let waiting = folder.appendingPathComponent(".Kotatsu sync - A.bk.zip.icloud")
+        XCTAssertEqual(FolderSync.realFile(waiting).lastPathComponent, "Kotatsu sync - A.bk.zip")
+        XCTAssertEqual(FolderSync.realFile(folder).path, folder.path)
+    }
+
     func testSyncLeavesOutAndRemovesWhatWasRemoved() async throws {
         let (library, progress, bookmarks, registry) = makeStores()
         let kept = Manga(id: "/manga/kept/", sourceID: "MANHUATOP", title: "Kept")

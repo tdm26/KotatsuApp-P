@@ -210,6 +210,8 @@ enum RepositoryError: LocalizedError, Equatable {
     case requestFailed(String)
     /// The server says there's no such picture, so asking again won't help.
     case gone(String)
+    /// Too many requests. `wait` is how many seconds the site asks for, when it says so.
+    case busy(message: String, wait: Double?)
     case decodingFailed
     case unavailable(String)
     /// The site answered with a bot check (usually Cloudflare); open it in the browser once.
@@ -220,7 +222,7 @@ enum RepositoryError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case let .signInRequired(message, _):
+        case let .signInRequired(message, _), let .busy(message, _):
             return message
         case .invalidResponse:
             return "The source returned an unexpected response."

@@ -277,9 +277,17 @@ struct SourceHTTP: Sendable {
 
     func data(for request: URLRequest) async throws -> Data {
         do {
-            let (data, response) = try await answer(to: request)
+            var (data, response) = try await answer(to: request)
+            // A short break is often all the site wants.
+            if let http = response as? HTTPURLResponse, Self.asksForBreak(http), (http.secondsToWait ?? 2) <= 5 {
+                try await Task.sleep(nanoseconds: UInt64((http.secondsToWait ?? 2) * 1_000_000_000))
+                (data, response) = try await answer(to: request)
+            }
             guard let http = response as? HTTPURLResponse else { throw RepositoryError.invalidResponse }
             guard (200..<300).contains(http.statusCode) else {
+                if Self.asksForBreak(http) {
+                    throw RepositoryError.busy(message: "\(sourceName) gets too many requests from you right now. Wait a few minutes and try again.", wait: http.secondsToWait)
+                }
                 if http.statusCode == 403 || http.statusCode == 503 || http.statusCode == 429 {
                     let challenged = http.value(forHTTPHeaderField: "cf-mitigated") != nil
                         || (http.value(forHTTPHeaderField: "Server") ?? "").lowercased().contains("cloudflare")
@@ -303,6 +311,11 @@ struct SourceHTTP: Sendable {
         } catch {
             throw RepositoryError.requestFailed("\(sourceName) could not be reached. Check your connection and try again.")
         }
+    }
+
+    /// Too many requests, and not a check that you're not a robot, which Cloudflare marks.
+    private static func asksForBreak(_ response: HTTPURLResponse) -> Bool {
+        response.statusCode == 429 && response.value(forHTTPHeaderField: "cf-mitigated") == nil
     }
 
     /// Copies a big file to this device without holding it in memory.

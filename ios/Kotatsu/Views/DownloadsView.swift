@@ -39,7 +39,8 @@ struct DownloadsView: View {
                             VerifyInBrowserButton(url: url) { downloads.retryFailed() }
                         }
                         ForEach(downloads.queue.filter { !hidden.contains($0.manga.key) }) { job in
-                            DownloadJobRow(job: job, isPaused: downloads.isPaused, waitsForWiFi: downloads.waitsForWiFi(job))
+                            DownloadJobRow(job: job, isPaused: downloads.isPaused, waitsForWiFi: downloads.waitsForWiFi(job),
+                                           restsUntil: downloads.restsUntil(job))
                                 .selectionDisabled()
                                 .swipeActions {
                                     Button(role: .destructive) {
@@ -237,6 +238,14 @@ private struct DownloadJobRow: View {
     let job: DownloadJob
     let isPaused: Bool
     let waitsForWiFi: Bool
+    let restsUntil: Date?
+
+    private var waitingText: String {
+        if isPaused { return "Paused" }
+        if waitsForWiFi { return "Waiting for Wi-Fi" }
+        if let restsUntil { return "The site asks for a break. Goes on at \(restsUntil.formatted(date: .omitted, time: .shortened))" }
+        return "Waiting…"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -244,7 +253,7 @@ private struct DownloadJobRow: View {
             Text(job.chapter.displayTitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             switch job.state {
             case .queued:
-                Text(isPaused ? "Paused" : waitsForWiFi ? "Waiting for Wi-Fi" : "Waiting…").font(.caption).foregroundStyle(.secondary)
+                Text(waitingText).font(.caption).foregroundStyle(.secondary)
             case let .running(done, total):
                 if total > 0 {
                     ProgressView(value: Double(done), total: Double(total)) {

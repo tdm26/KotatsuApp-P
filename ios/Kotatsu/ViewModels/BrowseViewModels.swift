@@ -114,7 +114,7 @@ final class SearchViewModel: ObservableObject {
     nonisolated static func isPastTheEnd(_ error: Error) -> Bool {
         switch error as? RepositoryError {
         case let .requestFailed(message)?: return message.contains("returned HTTP 4")
-        case .verificationRequired?: return false
+        case .verificationRequired?, .busy?: return false
         default: return true
         }
     }

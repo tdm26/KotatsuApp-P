@@ -140,7 +140,9 @@ final class FolderSync: ObservableObject {
             removals.finish(current: SyncRemovals.current(library: library, progress: progress, bookmarks: bookmarks))
             removalsFile.save(removals)
             let state = BackupManager.snapshot(library: library, progress: progress, bookmarks: bookmarks, registry: registry, removals: removals)
-            let settings = mySettings == nil ? nil : syncedSettings(newest: others.settings, registry: registry)
+            // A new device waits until it could read the settings of the others.
+            let isTooEarly = others.missedSettings && others.settings == nil && SettingsSync.isJoining(defaults)
+            let settings = mySettings == nil || isTooEarly ? nil : syncedSettings(newest: others.settings, registry: registry)
 
             let file = folder.appendingPathComponent(mine), before = written[file.path]
             written[file.path] = try await Task.detached(priority: .utility) {
@@ -163,8 +165,9 @@ final class FolderSync: ObservableObject {
 
     /// Takes the newest settings any device wrote, and returns this device's file.
     private func syncedSettings(newest: (values: [String: Any], changedAt: Date)?, registry: SourceRegistry) -> Data? {
+        let isJoining = SettingsSync.isJoining(defaults)
         var changedAt = SettingsSync.localChangeDate(defaults)
-        if let newest, newest.changedAt > changedAt {
+        if let newest, isJoining || newest.changedAt > changedAt {
             SettingsSync.apply(newest.values, to: defaults, changedAt: newest.changedAt)
             changedAt = newest.changedAt
             ReaderSettingsStore.shared.reload()
@@ -178,12 +181,14 @@ final class FolderSync: ObservableObject {
     private struct Others: @unchecked Sendable {
         var devices: [(name: String, modified: Double, state: IOSBackupState)] = []
         var settings: (values: [String: Any], changedAt: Date)?
+        /// Another device's settings are there, but can't be read yet, for example without a connection.
+        var missedSettings = false
     }
 
     /// The other devices' files that changed since `seen`, and the newest settings.
     nonisolated private static func readOthers(in folder: URL, seen: [String: Double], mine: String, mySettings: String?) throws -> Others {
         var others = Others()
-        for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey]) {
+        for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey]).map(realFile) {
             let name = file.lastPathComponent
             if isOtherDeviceFile(name, mine: mine) {
                 // iCloud Drive may only have a placeholder for files from other devices.
@@ -194,7 +199,10 @@ final class FolderSync: ObservableObject {
                 others.devices.append((name, modified, state))
             } else if let mySettings, name.hasPrefix(SettingsSync.filePrefix), name != mySettings {
                 try? FileManager.default.startDownloadingUbiquitousItem(at: file)
-                guard let data = coordinatedRead(file), let decoded = SettingsSync.decode(data) else { continue }
+                guard let data = coordinatedRead(file), let decoded = SettingsSync.decode(data) else {
+                    others.missedSettings = true
+                    continue
+                }
                 if decoded.changedAt > others.settings?.changedAt ?? .distantPast { others.settings = decoded }
             }
         }
@@ -211,6 +219,13 @@ final class FolderSync: ObservableObject {
         let code = Data(SHA256.hash(data: id))
         if code != before || !FileManager.default.fileExists(atPath: file.path) { try coordinatedWrite(try data(), to: file) }
         return code
+    }
+
+    /// iCloud Drive can show a file that isn't on this device yet as ".Name.icloud".
+    nonisolated static func realFile(_ file: URL) -> URL {
+        let name = file.lastPathComponent
+        guard name.hasPrefix("."), name.hasSuffix(".icloud") else { return file }
+        return file.deletingLastPathComponent().appendingPathComponent(String(name.dropFirst().dropLast(".icloud".count)))
     }
 
     nonisolated static func isOtherDeviceFile(_ name: String, mine: String) -> Bool {

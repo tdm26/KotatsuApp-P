@@ -726,6 +726,19 @@ final class ReadingComfortTests: XCTestCase {
         XCTAssertEqual(groups.map(\.sourceID), ["site-3", "a"])
     }
 
+    func testUpdateCheckWaitsForABusySite() async {
+        for (refusals, problems, asked) in [(2, 0, 5), (100, 3, 3)] {
+            let library = LibraryStore(filename: nil)
+            let site = BusySite(refusals: refusals)
+            let registry = SourceRegistry(repositories: [site], defaults: defaults())
+            for title in ["x", "y", "z"] { library.add(Manga(id: title, sourceID: "busy", title: title), chapters: [chapter("c1", "1")]) }
+            await library.checkForUpdates(using: registry)
+            XCTAssertEqual(library.updateProblems.count, problems)
+            let requests = await site.counter.requests
+            XCTAssertEqual(requests, asked, "A site that keeps refusing isn't asked for every title")
+        }
+    }
+
     func testAnUnfinishedCheckGoesOnWithTheTitlesLeft() async {
         let library = LibraryStore(filename: nil)
         let site = ComfortRepository(id: "site")
@@ -1684,4 +1697,29 @@ private struct SlowChapterRepository: MangaRepository {
         if chapterID == "slow" { try await Task.sleep(nanoseconds: 400_000_000) }
         return (0..<3).map { Page(index: $0, url: URL(string: "https://example.test/\($0)/\(chapterID).jpg")!) }
     }
+}
+
+/// Says it gets too many requests a few times, then answers.
+private struct BusySite: MangaRepository {
+    actor Counter {
+        var refusals: Int
+        private(set) var requests = 0
+        init(refusals: Int) { self.refusals = refusals }
+        func refuses() -> Bool {
+            requests += 1
+            refusals -= 1
+            return refusals >= 0
+        }
+    }
+
+    let source = MangaSource(id: "busy", name: "Busy", coverage: "Tests")
+    let counter: Counter
+    init(refusals: Int) { counter = Counter(refusals: refusals) }
+
+    func listManga(query: String, order: MangaSortOrder, page: Int) async throws -> [Manga] { [] }
+    func mangaDetails(id: String) async throws -> MangaDetails {
+        if await counter.refuses() { throw RepositoryError.busy(message: "Too many", wait: 0.05) }
+        return MangaDetails(manga: Manga(id: id, sourceID: "busy", title: id), chapters: [Chapter(id: "c1", title: "", chapterNumber: "1")])
+    }
+    func chapterPages(chapterID: String) async throws -> [Page] { [] }
 }

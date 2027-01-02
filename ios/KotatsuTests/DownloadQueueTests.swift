@@ -42,6 +42,36 @@ final class DownloadQueueTests: XCTestCase {
         XCTAssertNotNil(ContinuedWork.updates.identifier)
     }
 
+    func testSiteRests() {
+        var rests = SiteRests()
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        XCTAssertNil(rests.end(for: "s", now: now))
+        XCTAssertTrue(rests.refused(by: "s", wait: nil, now: now))
+        XCTAssertEqual(rests.end(for: "s", now: now), now.addingTimeInterval(30))
+        XCTAssertNil(rests.end(for: "other", now: now))
+        XCTAssertNil(rests.end(for: "s", now: now.addingTimeInterval(31)))
+        XCTAssertTrue(rests.refused(by: "s", wait: nil, now: now))
+        XCTAssertEqual(rests.end(for: "s", now: now), now.addingTimeInterval(60), "Longer each time")
+        rests.worked("s")
+        XCTAssertTrue(rests.refused(by: "s", wait: 7, now: now))
+        XCTAssertEqual(rests.end(for: "s", now: now), now.addingTimeInterval(7), "As long as the site says")
+        XCTAssertFalse(rests.refused(by: "s", wait: 3600, now: now))
+        for _ in 0..<SiteRests.mostRefusals { XCTAssertTrue(rests.refused(by: "s", wait: 1, now: now)) }
+        XCTAssertFalse(rests.refused(by: "s", wait: 1, now: now))
+
+        XCTAssertEqual(HTTPURLResponse.seconds(inRetryAfter: " 12 "), 12)
+        XCTAssertEqual(HTTPURLResponse.seconds(inRetryAfter: "Mon, 12 Jan 1970 13:47:00 GMT", now: now), 20)
+        XCTAssertNil(HTTPURLResponse.seconds(inRetryAfter: "soon"))
+    }
+
+    func testABusySiteGetsABreakAndTheChapterFinishes() async throws {
+        let server = PageServer(refusals: 2)
+        let downloads = manager(server)
+        downloads.enqueue(manga: manga, chapters: [first, Chapter(id: "c2", title: "", chapterNumber: "2")])
+        try await waitUntil("both chapters finish") { downloads.queue.isEmpty }
+        XCTAssertEqual(downloads.downloadedChapters(mangaKey: manga.key).count, 2)
+    }
+
     func testRetryOnlyFetchesTheMissingPages() async throws {
         let server = PageServer(brokenPage: 2)
         let downloads = manager(server)
@@ -209,12 +239,15 @@ private actor PageServer {
     private let gonePages: Set<Int>
     private let slowFirst: Bool
     private let asksForCheck: Bool
+    /// How many requests get "too many requests" as the answer.
+    private var refusals: Int
 
-    init(brokenPage: Int? = nil, gonePages: Set<Int> = [], slowFirst: Bool = false, asksForCheck: Bool = false) {
+    init(brokenPage: Int? = nil, gonePages: Set<Int> = [], slowFirst: Bool = false, asksForCheck: Bool = false, refusals: Int = 0) {
         self.brokenPage = brokenPage
         self.gonePages = gonePages
         self.slowFirst = slowFirst
         self.asksForCheck = asksForCheck
+        self.refusals = refusals
     }
 
     func repair() { brokenPage = nil }
@@ -222,6 +255,10 @@ private actor PageServer {
     func data(for page: Page) async throws -> Data {
         requests[page.index, default: 0] += 1
         if asksForCheck { throw RepositoryError.verificationRequired(source: "S", url: page.url) }
+        if refusals > 0 {
+            refusals -= 1
+            throw RepositoryError.busy(message: "Too many", wait: 0.2)
+        }
         if slowFirst { try await Task.sleep(nanoseconds: UInt64(4 - page.index) * 50_000_000) }
         if gonePages.contains(page.index) { throw RepositoryError.gone("HTTP 404") }
         if page.index == brokenPage { throw RepositoryError.requestFailed("Broken page") }

@@ -84,6 +84,8 @@ final class SourceHealthChecker: ObservableObject {
     nonisolated static func classify(seconds: Double, itemCount: Int, error: Error?) -> (SiteHealthStatus, String?) {
         if let error {
             if error.verificationURL != nil { return (.needsVerification, "Open the site once in the app to pass its robot check.") }
+            // It's there, it only wants a break.
+            if case .busy? = error as? RepositoryError { return (.slow, error.userMessage) }
             if error is HealthTimeout { return (.broken, "Didn't answer within \(Int(timeout)) seconds.") }
             return (.broken, error.userMessage)
         }

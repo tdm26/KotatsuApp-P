@@ -94,6 +94,9 @@ actor ImageLoader {
         let session = other ?? self.session
         let (data, response) = try await HomeServers.shared.send(request) { try await session.data(for: $0, delegate: HomeServerRedirects.shared) }
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            if http.statusCode == 429 {
+                throw RepositoryError.busy(message: "The image server gets too many requests from you right now. Wait a few minutes and try again.", wait: http.secondsToWait)
+            }
             let message = "The image server returned HTTP \(http.statusCode)."
             throw [404, 410].contains(http.statusCode) ? RepositoryError.gone(message) : .requestFailed(message)
         }
